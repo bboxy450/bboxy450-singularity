@@ -8,6 +8,8 @@
 mod qos;
 #[cfg(all(feature = "browser", target_os = "macos"))]
 mod browser_host;
+#[cfg(all(feature = "browser", target_os = "macos"))]
+mod browser_surface;
 
 #[cfg(feature = "desktop")]
 include!("main.rs");

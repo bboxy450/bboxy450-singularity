@@ -436,7 +436,7 @@ fn publish(
     updates: &Latest<Arc<Model>>,
 ) -> Result<()> {
     let _measurement = bbt_rt::diagnostics::span(bbt_rt::diagnostics::Phase::ModelPublish);
-    let seats: Vec<_> = seats.values().cloned().collect();
+    let seats: Vec<_> = seats.values().cloned().chain(previous.browser_panes.values().map(browser_row)).collect();
     let records: Vec<_> = seats.iter().map(|seat| seat.record.clone()).collect();
     let mut next = model::build(&records, grids, previous);
     next.apply_seat_states(&seats);
@@ -457,6 +457,38 @@ fn publish(
     let _latest = bbt_rt::diagnostics::span(bbt_rt::diagnostics::Phase::LatestPublish);
     updates.publish(previous.clone());
     Ok(())
+}
+
+fn browser_row(pane: &bbt_proto::gui::BrowserPane) -> GuiSeat {
+    use bbt_proto::seat_state::{Placement, SeatState};
+    let mut record = bbt_proto::SeatRecord::new(pane.id, pane.swarm, "Browser", "browser");
+    record.generation = pane.generation;
+    record.automation = false;
+    let tab = bbt_ui_model::TabId::from_u128(pane.id.0);
+    record.launch_placement = Some(match pane.split {
+        Some(side) => Placement::Split {
+            tab, target: SeatId::from_u128(pane.seat.0), target_generation: pane.generation, side,
+        },
+        None => Placement::NewTab { tab },
+    });
+    GuiSeat {
+        record,
+        state: SeatState {
+            generation: pane.generation,
+            process: ProcessStatus::Retained,
+            activity: bbt_ui_model::Activity::Idle,
+            grade: bbt_ui_model::Grade::Reported,
+            title: "Browser".into(),
+            detail: None,
+            stale: false,
+            turn_open: false,
+            observed_ms: 0,
+            subagents: vec![],
+        },
+        rich_socket: None,
+        attention: None,
+        notification_episode: None,
+    }
 }
 
 fn queue_action(outgoing: &mut VecDeque<GuiAction>, action: GuiAction) {
@@ -641,7 +673,7 @@ impl ActionReplies {
     }
     fn sent(&mut self, action: &GuiAction) {
         // Journal completions are operation-correlated by WindowWrites, outside this FIFO.
-        if matches!(action, GuiAction::WindowSave { .. }) {
+        if matches!(action, GuiAction::WindowSave { .. } | GuiAction::BrowserWindow { .. }) {
             return;
         }
         debug_assert!(!self.full());
@@ -1191,10 +1223,8 @@ async fn run_with_control(
         session.supervisor.id().unwrap_or(0),
         session.logic.id().unwrap_or(0)
     ));
-    let mut seats: BTreeMap<_, _> = session
-        .list()
-        .await?
-        .into_iter()
+    let (seats, browser_panes) = session.list_with_browser_panes().await?;
+    let mut seats: BTreeMap<_, _> = seats.into_iter()
         .map(|seat| (seat.record.id, seat))
         .collect();
     let mut identity = session.endpoint.identity.clone();
@@ -1234,6 +1264,7 @@ async fn run_with_control(
     let mut grids = Grids::new();
     let mut initial = Model {
         launch_directory: cwd.to_string_lossy().into_owned(),
+        browser_panes: browser_panes.into_iter().map(|pane| (SeatId::from_u128(pane.id.0), pane)).collect(),
         ..Model::default()
     };
     if seats.is_empty() {
@@ -1645,6 +1676,7 @@ async fn run_with_control(
                             schedule_canvas_read(&model,&mut canvas_reads,&mut canvas_jobs,swarm,root);
                         }
                     },
+                    UiMsg::BrowserWindow(request)=>queue_action(&mut outgoing,GuiAction::BrowserWindow { id:Ulid::new(), request:request.clone() }),
                     UiMsg::Canvas {source,beside}=> {
                         Arc::make_mut(&mut model).open_canvas(source.clone(),*beside);
                         publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?;
@@ -1985,6 +2017,20 @@ async fn run_with_control(
                             if moved && let Some(Some(before))=seat_drops.remove(&id) && Arc::make_mut(&mut model).ui.window.sidebar.move_seat(id,before) {
                                 publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?;
                             }
+                            }
+                        }
+                        GuiReply::BrowserPanes(panes)=> {
+                            let next = panes.into_iter().map(|pane|(SeatId::from_u128(pane.id.0),pane)).collect();
+                            if model.browser_panes != next {
+                                Arc::make_mut(&mut model).browser_panes = next;
+                                if model.metadata_initialized {
+                                    publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?;
+                                }
+                            }
+                        }
+                        GuiReply::BrowserWindow {op,error}=>{
+                            if let Some(reason)=error {
+                                logger.write(format!("browser pane {op}: {reason}"));
                             }
                         }
                          GuiReply::Spawned {op,seat}=> {

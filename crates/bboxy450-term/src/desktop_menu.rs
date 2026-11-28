@@ -68,6 +68,8 @@ impl App {
             Action::IncreaseTerminalFont => self.change_terminal_font(1),
             Action::DecreaseTerminalFont => self.change_terminal_font(-1),
             Action::Paste => {
+                #[cfg(all(feature = "browser", target_os = "macos"))]
+                if self.browser_paste() { return None; }
                 if self.composer.view.focus {
                     self.composer_paste();
                 } else {
@@ -75,6 +77,8 @@ impl App {
                 }
             }
             Action::Copy => {
+                #[cfg(all(feature = "browser", target_os = "macos"))]
+                if self.browser_copy() { return None; }
                 self.copy_terminal_selection();
             }
             Action::ShowWindow

@@ -23,6 +23,7 @@ use crate::seat_state::{GuiSeat, SpawnSpec, text_id};
 use crate::{SeatId, Update, View};
 
 mod app;
+mod browser;
 mod debug;
 mod dream;
 mod events;
@@ -38,6 +39,7 @@ mod swarm;
 mod task;
 mod ui;
 use self::app::{app_actions, app_replies};
+use self::browser::{browser_actions, browser_replies};
 use self::debug::{debug_actions, debug_replies};
 use self::dream::{dream_actions, dream_replies};
 use self::events::{events_actions, events_replies};
@@ -54,7 +56,7 @@ use self::swarm::{swarm_actions, swarm_replies};
 use self::task::{task_actions, task_replies};
 use self::ui::{ui_actions, ui_replies};
 pub use self::{
-    app::*, debug::*, events::*, identity::*, plugin::*, question::*, record::*, roles::*, seat::*, ui::*,
+    app::*, browser::*, debug::*, events::*, identity::*, plugin::*, question::*, record::*, roles::*, seat::*, ui::*,
 };
 
 pub type Row = Vec<bbt_core::Cell>;
@@ -105,7 +107,7 @@ macro_rules! common_replies {
 flat_enum! {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "body")]
-    pub enum GuiAction from [dream_actions, ui_actions, app_actions, debug_actions, plugin_actions, identity_actions, host_actions, seat_actions, swarm_actions, events_actions, question_actions, message_actions, task_actions, record_actions, role_actions]
+    pub enum GuiAction from [dream_actions, ui_actions, app_actions, debug_actions, plugin_actions, identity_actions, host_actions, seat_actions, swarm_actions, events_actions, question_actions, message_actions, task_actions, record_actions, role_actions, browser_actions]
 }
 
 flat_enum! {
@@ -115,7 +117,7 @@ flat_enum! {
     clippy::large_enum_variant,
     reason = "keep the decided C1 shared API; transport bounds each message"
 )]
-    pub enum GuiReply from [dream_replies, ui_replies, app_replies, debug_replies, plugin_replies, identity_replies, host_replies, seat_replies, swarm_replies, events_replies, question_replies, message_replies, task_replies, record_replies, role_replies, common_replies]
+    pub enum GuiReply from [dream_replies, ui_replies, app_replies, debug_replies, plugin_replies, identity_replies, host_replies, seat_replies, swarm_replies, events_replies, question_replies, message_replies, task_replies, record_replies, role_replies, browser_replies, common_replies]
 }
 
 #[cfg(test)]

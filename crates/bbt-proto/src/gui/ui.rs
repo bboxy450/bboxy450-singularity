@@ -180,6 +180,7 @@ impl UiRequest {
             {
                 Err("invalid_ui_spawn: invalid launch inputs")
             }
+            Self::Open(UiTarget::Browser(url)) => super::browser_url(url),
             Self::Open(UiTarget::Docs(path))
                 if path.is_empty() || path.len() > 4096 || path.chars().any(char::is_control) =>
             {
@@ -513,6 +514,7 @@ pub enum UiTarget {
     Settings,
     Launcher,
     Docs(String),
+    Browser(String),
 }
 
 /// A canvas pane is content, never a process identity or an execution grant.

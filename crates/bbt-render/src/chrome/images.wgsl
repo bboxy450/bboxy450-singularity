@@ -4,7 +4,7 @@
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
-// One textured quad: a terminal picture (Kitty graphics) over the cells.
+// One textured quad over a pane: a terminal image or an imported browser frame.
 // Straight-alpha sRGB texture, premultiplied on the way out, source-over.
 struct Quad {
     // Destination rectangle in physical pixels: x, y, w, h.
@@ -14,7 +14,7 @@ struct Quad {
     // Source rectangle in texture UV: u0, v0, u1, v1.
     uv: vec4f,
     // Target size in physical pixels, unused, unused, unused.
-    target: vec4f,
+    viewport: vec4f,
 }
 @group(0) @binding(0) var picture: texture_2d<f32>;
 @group(0) @binding(1) var picture_sampler: sampler;
@@ -33,7 +33,7 @@ struct Vertex {
     );
     let c = corners[vertex];
     let pixel = quad.rect.xy + c * quad.rect.zw;
-    let ndc = vec2f(pixel.x / quad.target.x * 2 - 1, 1 - pixel.y / quad.target.y * 2);
+    let ndc = vec2f(pixel.x / quad.viewport.x * 2 - 1, 1 - pixel.y / quad.viewport.y * 2);
     var out: Vertex;
     out.position = vec4f(ndc, 0, 1);
     out.uv = mix(quad.uv.xy, quad.uv.zw, c);

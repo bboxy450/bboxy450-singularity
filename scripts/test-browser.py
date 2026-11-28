@@ -30,7 +30,7 @@ def until(probe, description, seconds=8):
     raise AssertionError(description)
 
 
-TOOLS = {"browser_open", "browser_cdp", "browser_screenshot", "browser_close"}
+TOOLS = {"browser_open", "browser_pane", "browser_cdp", "browser_screenshot", "browser_close"}
 ADMISSION = ("BBOXY_SOCK", "BBOXY_SEAT_ID", "BBOXY_GENERATION", "BBOXY_CAPABILITY_FILE")
 INIT = {
     "protocolVersion": "2025-11-25",
@@ -70,12 +70,17 @@ class PrivateApp:
         subprocess.run(["/usr/bin/git", "init", "-q", self.work],
                        env=self.env, timeout=10, check=True)
         self.log = root / "app.log"
-        with self.log.open("w") as log:
+        self.launch_window()
+
+    def launch_window(self, capture=None):
+        args = [self.bin, "--headless", "--ctl", "--unattended", "--test-account",
+                self.root / "account", "--run-dir", self.run, "--repository", self.work]
+        if capture:
+            args += ["--capture", capture]
+        with self.log.open("a") as log:
             self.app = subprocess.Popen(
-                [self.bin, "--headless", "--ctl", "--unattended", "--test-account",
-                 root / "account", "--run-dir", self.run, "--repository", self.work],
-                env=self.env, stdin=subprocess.DEVNULL, stdout=log, stderr=log,
-                start_new_session=True,
+                args, env=self.env, stdin=subprocess.DEVNULL, stdout=log,
+                stderr=log, start_new_session=True,
             )
 
     def ctl(self, *args, optional=False):
@@ -86,7 +91,7 @@ class PrivateApp:
         assert out.returncode == 0, (args, out.stdout[-2000:], out.stderr[-2000:])
         return json.loads(out.stdout)["data"]
 
-    def start(self):
+    def ready(self):
         def ready():
             assert self.app.poll() is None, "private headless app exited early"
             status = self.ctl("app", "status", optional=True)
@@ -96,8 +101,17 @@ class PrivateApp:
 
         status = until(ready, "headless private app did not start", 40)
         assert status["windows"] == 0 and status["custody_backend"] == "file", status
+
+    def start(self):
+        self.ready()
         self.swarm = self.ctl("ui", "layout")["swarm"]
         self.ctl("ui", "swarm-workdir", self.swarm, self.work)
+
+    def reattach(self, capture):
+        self.app.send_signal(signal.SIGHUP)
+        assert self.app.wait(timeout=15) == 0, "private window failed to detach"
+        self.launch_window(capture)
+        self.ready()
 
     def seat(self, name, role):
         seat = self.ctl("seat", "spawn", "zsh", "--place", "tab", "--name", name,
@@ -131,9 +145,17 @@ class PrivateApp:
             assert not response["isError"], (name, data)
         return data
 
-    def evaluate(self, seat, expression, **arguments):
-        result = self.tool(seat, "browser_cdp", method="Runtime.evaluate",
-                           params={"expression": expression, "returnByValue": True}, **arguments)
+    def evaluate(self, seat, expression, allow_busy=False, **arguments):
+        response = self.mcp(seat, "tools/call", {
+            "name": "browser_cdp",
+            "arguments": {"method": "Runtime.evaluate",
+                          "params": {"expression": expression, "returnByValue": True},
+                          **arguments},
+        })
+        result = response["structuredContent"]
+        if allow_busy and response["isError"] and result["error"]["code"] == "browser_busy":
+            return None
+        assert not response["isError"], result
         return result["result"]["result"]["value"]
 
     def screenshot(self, seat, full_page=False):
@@ -215,10 +237,8 @@ def page(title):
     )
 
 
-def sample_png(app, data, height):
-    png = app.root / "captured.png"
+def read_png(png, x=None, y=None):
     bmp = png.with_suffix(".bmp")
-    png.write_bytes(data)
     bmp.unlink(missing_ok=True)
     subprocess.run(["/usr/bin/sips", "-s", "format", "bmp", png, "--out", bmp],
                    capture_output=True, timeout=5, check=True)
@@ -226,11 +246,94 @@ def sample_png(app, data, height):
     assert image[:2] == b"BM"
     offset, = struct.unpack_from("<I", image, 10)
     width, rows, planes, bits, compression = struct.unpack_from("<iiHHI", image, 18)
-    assert (width, abs(rows)) == (1024, height), (width, rows)
+    height = abs(rows)
     assert planes == 1 and bits in (24, 32) and compression in (0, 3)
     stride = ((width * bits + 31) // 32) * 4
-    center = offset + stride * (height // 2) + (width // 2) * (bits // 8)
-    assert image[center:center + 3] == bytes((181, 92, 27)), image[center:center + 3].hex()
+    x = width // 2 if x is None else x
+    y = height // 2 if y is None else y
+    assert 0 <= x < width and 0 <= y < height, (x, y, width, height)
+    base = offset + stride * (height - y - 1 if rows > 0 else y) + x * (bits // 8)
+    return (width, height), tuple(reversed(image[base:base + 3]))
+
+
+def sample_png(app, data, height):
+    png = app.root / "mcp.png"
+    png.write_bytes(data)
+    assert read_png(png) == ((1024, height), (27, 92, 181))
+
+
+def pane_page(title):
+    return "data:text/html," + quote(f"""<title>{title}</title>
+        <style>
+            html, body {{margin:0; height:100%; background:#1b5cb5}}
+            body {{min-height:1200px}}
+            body.changed {{background:#c3492a}}
+            button {{width:100%; height:100%; color:transparent; background:transparent;
+                     border:0; outline:none}}
+            input {{position:absolute; top:10px; left:10px}}
+        </style>
+        <body><button aria-label="Change color" onclick="
+            document.body.classList.add('changed');
+            document.title='Clicked in pane';
+        ">Change color</button><input id="entry" aria-label="Browser input" spellcheck="false"></body>""", safe="")
+
+
+def pane_frame(app, pane):
+    def produced():
+        layout = app.ctl("ui", "layout")
+        rect = layout.get("regions", {}).get(f"browser/{pane}/frame")
+        return rect if layout["focused"] == pane else None
+    return until(produced, f"browser pane {pane} did not present a frame", 20)
+
+
+def pane_pixel(app, png, point):
+    receipt = app.ctl("seat", "capture", "window", png)
+    assert receipt["offscreen"] and receipt["frame_seq"] > 0 and not receipt["stale"], receipt
+    return read_png(png, *point)[1]
+
+
+def verify_pane(app, first_id, first, pid):
+    opened = app.tool(first, "browser_pane", url=pane_page("Shared browser"), split="right")
+    pane = opened["pane"]
+    assert opened["seat"] == first_id and pane != first_id
+    assert app.host(first_id)[0] == pid, "presenting the page started another browser"
+    pane_frame(app, pane)
+    before = app.root / "window-before.png"
+    app.reattach(before)
+    x, y, w, h = pane_frame(app, pane)
+    point = (round(x + w * .55), round(y + h * .52))
+    until(before.is_file, "headless --capture did not produce the retained browser pane")
+    initial = read_png(before, *point)
+    assert initial[1] == (27, 92, 181), (initial, point, (x, y, w, h))
+    assert app.host(first_id)[0] == pid
+    assert app.evaluate(first, "document.title", pane=pane) == "Shared browser"
+
+    app.ctl("ui", "click", *map(str, point))
+    until(lambda: app.evaluate(first, "document.title", pane=pane) == "Clicked in pane",
+          "scripted window click did not reach the same Chromium DOM")
+    after = app.root / "window-after.png"
+    until(lambda: pane_pixel(app, after, point) == (195, 73, 42),
+          "next window capture did not show the click's new Chromium pixels")
+    assert app.evaluate(first, "document.body.className") == "changed"
+    app.ctl("ui", "input", json.dumps([
+        {"kind": "click", "x": round(x + 25), "y": round(y + 18)},
+        {"kind": "key", "logical": "a", "physical": "KeyA", "unmodified": "a",
+         "event": "press", "text": "a"},
+        {"kind": "key", "logical": "a", "physical": "KeyA", "unmodified": "a",
+         "event": "release", "text": "a"},
+        {"kind": "commit", "text": "β"},
+        {"kind": "wheel", "x": point[0], "y": point[1], "dy": -200},
+    ]))
+    value = "document.querySelector('#entry').value"
+    try:
+        until(lambda: app.evaluate(first, value) == "aβ",
+              "native key or IME text did not reach Chromium")
+    except AssertionError as error:
+        received = app.evaluate(first, f"JSON.stringify([{value}, document.activeElement.id])")
+        raise AssertionError(f"{error}: {received}") from error
+    until(lambda: app.evaluate(first, "scrollY > 0"), "native wheel did not scroll Chromium")
+    print("headless --capture showed the reattached IOSurface; a native pane click changed both capture pixels and the seat's DOM")
+    return pane, point
 
 
 def pending(app, pool, seat, expected_error):
@@ -308,19 +411,32 @@ def verify(app):
                              "awaitPromise": True, "returnByValue": True})
     assert later["result"]["result"]["value"] == "current", later
     print("private MCP read two isolated pages and decoded viewport and full-page PNG pixels")
+    pane, point = verify_pane(app, first_id, first, first_pid)
+    app.tool(second, "browser_cdp", "browser_pane_unavailable", pane=pane, method="Runtime.evaluate")
 
     with ThreadPoolExecutor(max_workers=1) as pool:
         crashed = pending(app, pool, first, "browser_disconnected")
         os.kill(first_pid, signal.SIGKILL)
         crashed.result(timeout=6)
         assert not first_profile.exists()
+        def disconnected_pane():
+            layout = app.ctl("ui", "layout")
+            regions = layout.get("regions", {})
+            return (layout["focused"] == pane and f"browser/{pane}/page" in regions
+                    and f"browser/{pane}/frame" not in regions)
+        until(disconnected_pane, "visible crash retained an old IOSurface")
+        assert pane_pixel(app, app.root / "window-crash.png", point) != (195, 73, 42)
         app.tool(first, "browser_open", url=page("Chromium B"))
+        pane_frame(app, pane)
         restarted, restarted_profile = app.host(first_id)
         assert restarted != first_pid and restarted_profile != first_profile
         assert app.evaluate(first, "document.title + ':' + typeof boxyPrivate") == "Chromium B:undefined"
         assert app.evaluate(second, "document.title") == "Chromium B"
-        assert app.tool(first, "browser_close")["closed"] is True
-        assert not restarted_profile.exists()
+        app.ctl("ui", "key", "cmd-w")
+        until(lambda: not restarted_profile.exists(), "native pane close left its browser profile")
+        until(lambda: f"browser/{pane}/page" not in app.ctl("ui", "layout").get("regions", {}),
+              "native pane close left its pane visible")
+        assert app.tool(first, "browser_close")["closed"] is False
         app.tool(first, "browser_open", url=page("Chromium A"))
         restarted, restarted_profile = app.host(first_id)
         assert app.evaluate(first, "document.title + ':' + typeof boxyPrivate") == "Chromium A:undefined"
@@ -330,7 +446,29 @@ def verify(app):
         closing.result(timeout=5)
         assert not restarted_profile.exists()
         assert not any(row[1] == restarted for row in app.browsers())
-    assert app.tool(second, "browser_close")["closed"] is True
+    app.ctl("ui", "focus", second_id)
+    app.ctl("ui", "open", "browser", pane_page("Opened by the window"))
+    until(lambda: app.evaluate(second, "document.title", allow_busy=True) == "Opened by the window",
+          "window browser open did not use the focused seat's host")
+    assert app.host(second_id)[0] == second_pid
+    def window_pane():
+        layout = app.ctl("ui", "layout")
+        pane = layout.get("focused")
+        return pane if f"browser/{pane}/frame" in layout.get("regions", {}) else None
+    second_pane = until(window_pane, "window-opened pane did not paint")
+    address = pane_page("Typed into the address field")
+    app.ctl("ui", "input", json.dumps([
+        {"kind": "key", "logical": "l", "physical": "KeyL", "unmodified": "l",
+         "event": "press", "modifiers": {"command": True}},
+        {"kind": "key", "logical": "l", "physical": "KeyL", "unmodified": "l",
+         "event": "release", "modifiers": {"command": True}},
+        {"kind": "commit", "text": address},
+        {"kind": "key", "logical": "Enter", "physical": "Enter", "unmodified": "Enter",
+         "event": "press"},
+    ]))
+    until(lambda: app.evaluate(second, "document.title", pane=second_pane) == "Typed into the address field",
+          "address edit did not navigate the shared browser")
+    assert app.tool(second, "browser_close", pane=second_pane)["closed"] is True
     until(lambda: not app.browsers(), "explicit/seat close left browser hosts or helpers")
     assert not list(app.run.glob("browser-*"))
     assert app.tool(second, "browser_close")["closed"] is False
@@ -355,6 +493,8 @@ def main():
             verify(app)
         except BaseException:
             print(app.log.read_text(errors="replace")[-6000:], file=sys.stderr)
+            for log in sorted(app.run.glob("browser-*/*.log")):
+                print(f"{log.name}\n{log.read_text(errors='replace')[-1800:]}", file=sys.stderr)
             raise
         finally:
             app.cleanup()

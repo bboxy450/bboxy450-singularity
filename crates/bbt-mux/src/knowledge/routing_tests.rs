@@ -375,6 +375,7 @@ impl Fixture {
             current_attention: Arc::default(),
             inbox_notices: tokio::sync::broadcast::channel(128).0,
             captures: Arc::default(),
+            browser_panes: tokio::sync::watch::channel(Vec::new()).0,
             gui_watch_epoch: Arc::default(),
             window_journal: None,
         };

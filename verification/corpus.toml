@@ -2500,3 +2500,8 @@ expected = "pass"
 name = "BrokenBrowserHost"
 frontend = "project"
 expected = "safety"
+
+[[model]]
+name = "BrokenBrowserPaneFrame"
+frontend = "project"
+expected = "safety"

@@ -249,7 +249,11 @@ enum Command {
     #[cfg(all(feature = "browser", target_os = "macos"))]
     BrowserCapture(Box<browser::Capture>),
     #[cfg(all(feature = "browser", target_os = "macos"))]
-    BrowserRetired(Ulid),
+    BrowserRetired(Ulid, Ulid),
+    #[cfg(all(feature = "browser", target_os = "macos"))]
+    BrowserAddress(Ulid, Ulid, String),
+    BrowserWindow(Ulid, bbt_proto::gui::BrowserWindow, oneshot::Sender<Result<serde_json::Value>>),
+    BrowserInput(Ulid, Ulid, bbt_proto::gui::BrowserInput),
     ControlCall(
         Ulid,
         u64,
@@ -959,6 +963,7 @@ pub struct LogicClient {
     pub(crate) inbox_notices: tokio::sync::broadcast::Sender<inbox::InboxNotice>,
     /// Captures asked of the window on the operator's behalf.
     pub(crate) captures: Arc<crate::gui_capture::Captures>,
+    pub(crate) browser_panes: tokio::sync::watch::Sender<Vec<bbt_proto::gui::BrowserPane>>,
     gui_watch_epoch: Arc<AtomicU64>,
     pub(crate) window_journal: Option<Arc<crate::window_journal::Journal>>,
 }
@@ -2370,6 +2375,7 @@ impl Logic {
             current_attention: Arc::default(),
             inbox_notices: tokio::sync::broadcast::channel(128).0,
             captures: Arc::default(),
+            browser_panes: tokio::sync::watch::channel(Vec::new()).0,
             gui_watch_epoch: Arc::default(),
             window_journal: Some(Arc::new(crate::window_journal::Journal::open(
                 &config.run_dir,
@@ -12196,7 +12202,11 @@ impl Worker {
                     #[cfg(all(feature = "browser", target_os = "macos"))]
                     Command::BrowserCapture(capture) => self.finish_browser_capture(*capture),
                     #[cfg(all(feature = "browser", target_os = "macos"))]
-                    Command::BrowserRetired(seat) => self.browsers.forget_retired(seat),
+                    Command::BrowserRetired(seat, host) => self.browsers.forget_retired(&self.client, seat, Some(host)),
+                    #[cfg(all(feature = "browser", target_os = "macos"))]
+                    Command::BrowserAddress(seat, host, url) => self.browsers.address(&self.client, seat, host, url),
+                    Command::BrowserWindow(op, request, reply) => self.browser_window(op, request, reply),
+                    Command::BrowserInput(pane, host, input) => self.browser_input(pane, host, input),
                     Command::RecoverSeats(reply, progress) => {
                         if self.active_recovery.is_some() {
                             let _ = reply.send(Err(invalid("session recovery already active")));
@@ -14150,6 +14160,7 @@ mod identity_retry_clock_tests {
             current_attention: Arc::default(),
             inbox_notices: tokio::sync::broadcast::channel(128).0,
             captures: Arc::default(),
+            browser_panes: tokio::sync::watch::channel(Vec::new()).0,
             gui_watch_epoch: Arc::default(),
             window_journal: None,
         };
@@ -14849,6 +14860,7 @@ pub(super) mod dream_public_api_tests {
                 current_attention: Arc::default(),
                 inbox_notices: tokio::sync::broadcast::channel(128).0,
                 captures: Arc::default(),
+                browser_panes: tokio::sync::watch::channel(Vec::new()).0,
                 gui_watch_epoch: Arc::default(),
                 window_journal: Some(Arc::new(
                     crate::window_journal::Journal::open(&run_dir).unwrap(),

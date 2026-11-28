@@ -14,6 +14,7 @@ description = "Chromium (CEF) with bboxy450's private, prompt-free defaults, and
 # (shared through CEF_PATH, see scripts/cache-env.sh) and compiles its C++
 # wrapper with cmake and ninja.
 engine = ["dep:cef"]
+accelerated-osr = ["engine", "cef/accelerated_osr"]
 
 [dependencies]
 cef = { version = "=156.7.0", default-features = false, features = ["sandbox"], optional = true }

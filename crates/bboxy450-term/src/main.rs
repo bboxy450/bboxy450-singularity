@@ -6,6 +6,8 @@
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 // R2 app shell: event-driven native scene, memory-only UI drain and hitch meter.
 mod animation_clock;
+#[cfg(all(feature = "browser", target_os = "macos"))]
+mod app_browser;
 mod app_canvas;
 mod app_overlays;
 mod app_inbox;
@@ -649,7 +651,7 @@ fn pane_controls(
     let mut watched: Vec<_> = bounds
         .iter()
         .filter_map(|(id, _)| {
-            if model.canvas_sources.contains_key(id) {
+            if model.canvas_sources.contains_key(id) || model.browser_panes.contains_key(id) {
                 return None;
             }
             let generation = model.ui.seats.get(id)?.process_generation;
@@ -668,7 +670,7 @@ fn pane_controls(
     watched.sort_by_key(|(id, _)| Some(*id) != focused);
     let mut sizes = Vec::new();
     for (id, rect) in bounds {
-        if model.canvas_sources.contains_key(id) {
+        if model.canvas_sources.contains_key(id) || model.browser_panes.contains_key(id) {
             continue;
         }
         let Some(metadata) = model.ui.seats.get(id) else {
@@ -2286,6 +2288,8 @@ impl UiProxy {
     }
 }
 struct App {
+    #[cfg(all(feature = "browser", target_os = "macos"))]
+    browser: app_browser::Browser,
     canvas_views: BTreeMap<SeatId, app_canvas::View>,
     canvas_observation: BTreeMap<bbt_mux::Ulid, bbt_proto::gui::UiCanvasView>,
     canvas_roots: Vec<(bbt_ui_model::SwarmId, Option<String>)>,
@@ -2525,6 +2529,8 @@ impl App {
             let _ = time_proxy.send_event(UiEvent::LocalTimeReady);
         }));
         Self {
+            #[cfg(all(feature = "browser", target_os = "macos"))]
+            browser: app_browser::Browser::default(),
             canvas_views: BTreeMap::new(),
             canvas_observation: BTreeMap::new(),
             canvas_roots: vec![],
@@ -3153,6 +3159,10 @@ impl App {
         matches!(&self.local_tab,Some(LocalTab::Settings {controller,..}) if controller.editing())
     }
     fn text_ime_allowed(&self) -> bool {
+        #[cfg(all(feature = "browser", target_os = "macos"))]
+        if self.browser_target().is_some() {
+            return true;
+        }
         if self.app_overlays.open() {
             self.app_overlays.focused_field().is_some()
         } else {
@@ -5294,7 +5304,45 @@ impl App {
         }
         false
     }
+    fn open_browser_pane(&mut self, target: Option<SeatId>, url: String) -> Result<(), String> {
+        if !cfg!(all(feature = "browser", target_os = "macos")) {
+            return Err("Chromium requires a macOS bundle built with BROWSER=1".into());
+        }
+        let model = self.live_state.as_ref().ok_or("window not ready")?;
+        let stage = self.focus.stage.as_ref().unwrap_or(&model.ui.window.stage);
+        let focused = target.or(stage.focused).ok_or("Select the seat that will share this browser")?;
+        if target.is_some() && let Some((&pane, _)) = model.browser_panes.iter()
+            .find(|(_, pane)| pane.seat.0 == focused.0.0 && pane.host.is_some())
+        {
+            self.focus_action(FocusAction::Activate(pane, FocusOrigin::Row));
+            return Ok(());
+        }
+        let (seat, generation) = if let Some(pane) = model.browser_panes.get(&focused) {
+            (pane.seat, pane.generation)
+        } else {
+            let seat = model.ui.seats.get(&focused)
+                .filter(|_| model.states.get(&focused).is_some_and(|state| matches!(
+                    state.process, bbt_proto::seat_state::ProcessStatus::Running { .. }
+                )))
+                .ok_or("Select a running seat to share its browser")?;
+            (bbt_mux::Ulid(focused.0.0), seat.process_generation)
+        };
+        if self.try_queue(live::UiMsg::BrowserWindow(bbt_proto::gui::BrowserWindow::Open { seat, generation, url })) {
+            Ok(())
+        } else {
+            Err("browser pane control is busy".into())
+        }
+    }
+
     fn close_seat(&mut self, seat: SeatId, id: bbt_mux::Ulid, undo: bool) {
+        if self.live_state.as_ref().is_some_and(|m| m.browser_panes.contains_key(&seat)) {
+            if !undo {
+                self.queue(live::UiMsg::BrowserWindow(bbt_proto::gui::BrowserWindow::Close {
+                    pane: bbt_mux::Ulid(seat.0.0),
+                }));
+            }
+            return;
+        }
         if self.live_state
             .as_ref()
             .is_some_and(|m| m.canvas_sources.contains_key(&seat))
@@ -6042,6 +6090,11 @@ impl App {
                     .then_some((op, request.outcome.clone()))
                 })
                 .collect();
+            let new_browser = self.live_state.as_ref().filter(|old| old.metadata_initialized)
+                .and_then(|old| state.browser_panes.iter()
+                    .filter(|(seat, pane)| old.browser_panes.get(seat).is_none_or(|before| before.reveal != pane.reveal))
+                    .max_by_key(|(_, pane)| pane.reveal)
+                    .map(|(seat, _)| *seat));
             let restored = state.ui.window.stage.focused.filter(|id| {
                 self.live_state.as_ref().is_some_and(|old| {
                     old.ui
@@ -6138,6 +6191,9 @@ impl App {
             {
                 let _drop = bbt_rt::diagnostics::span(bbt_rt::diagnostics::Phase::UiOldModelDrop);
                 self.live_state = Some(state);
+            }
+            if let Some(seat) = new_browser {
+                self.focus_action_applied(FocusAction::Activate(seat, FocusOrigin::Row));
             }
             let roots = self
                 .live_state
@@ -7266,6 +7322,10 @@ impl App {
         if self.startup.visible || self.rich_ime(&event) {
             return;
         }
+        #[cfg(all(feature = "browser", target_os = "macos"))]
+        if self.browser_ime(&event) {
+            return;
+        }
         match event {
             event if self.app_overlays.open() => match event {
                 Ime::Preedit(text, cursor) => {
@@ -7353,6 +7413,11 @@ impl App {
                     self.retry_startup();
                 }
             }
+            return None;
+        }
+        #[cfg(all(feature = "browser", target_os = "macos"))]
+        if self.browser_key(input) {
+            self.keyboard.consumed(input.physical_key, input.state);
             return None;
         }
         if self.rich_key(input) {
@@ -7570,7 +7635,15 @@ impl App {
             UiRequest::Copy => {
                 self.desktop_action(bboxy450_term_desktop::Action::Copy);
             }
-            UiRequest::RightClick { x, y } => self.overlay_right_click([x as f32, y as f32]),
+            UiRequest::RightClick { x, y } => {
+                let at = [x as f32,y as f32];
+                #[cfg(all(feature = "browser", target_os = "macos"))]
+                if self.browser_click(at, 2, true) {
+                    self.browser_click(at, 2, false);
+                    return Ok(None);
+                }
+                self.overlay_right_click(at);
+            }
             UiRequest::Click { x, y } => {
                 self.pointer_pressed([x as f32, y as f32]);
                 self.pointer_released();
@@ -7661,6 +7734,7 @@ impl App {
             UiRequest::Open(UiTarget::Graph) => self.open_graph(),
             UiRequest::Open(UiTarget::Settings) => self.open_settings("Account"),
             UiRequest::Open(UiTarget::Docs(path)) => self.open_document(path),
+            UiRequest::Open(UiTarget::Browser(url)) => self.open_browser_pane(None, url)?,
             UiRequest::Key(keys) => {
                 for (applied, key) in keys.into_iter().enumerate() {
                     let input = chrome_input(&key)?;
@@ -7795,12 +7869,14 @@ impl App {
             .pane_bounds
             .iter()
             .filter_map(|(seat, rect)| {
-                let (_, (_, cols, rows)) = sizes.iter().find(|(id, _)| id == seat)?;
+                let (cols, rows) = sizes.iter().find(|(id, _)| id == seat)
+                    .map(|(_, (_, cols, rows))| (*cols, *rows))
+                    .or_else(|| model.browser_panes.contains_key(seat).then_some((0, 0)))?;
                 Some(UiPane {
                     seat: bbt_mux::Ulid::from(seat.0.0),
                     rect: rect_array(*rect),
-                    cols: *cols,
-                    rows: *rows,
+                    cols,
+                    rows,
                     focused: stage.focused == Some(*seat),
                     scroll: model
                         .scroll
@@ -8202,7 +8278,7 @@ impl App {
     fn window_restore_waits(&self) -> bool {
         self.live_state.as_ref().is_some_and(|model| {
             self.pane_bounds.iter().any(|(id, _)| {
-                if model.canvas_sources.contains_key(id) {return false;}
+                if model.canvas_sources.contains_key(id) || model.browser_panes.contains_key(id) {return false;}
                 model.window_waiting.contains(id)
                     || (self.window_first_frame && !model.frames.contains_key(id))
             })
@@ -8477,6 +8553,12 @@ impl App {
         pane_overlay.extend(self.paint_terminal_selection());
         pane_overlay.extend(self.rich_paints());
         pane_overlay.extend(self.canvas_paints());
+        #[cfg(all(feature = "browser", target_os = "macos"))]
+        let browser_frames = {
+            let (toolbar, frames) = self.browser_present(scale);
+            pane_overlay.extend(toolbar);
+            frames
+        };
         let (document_paints, document_observation) =
             self.document_paint(self.meter.total_frames() + 1);
         // The conversation dock is painted between the pane foreground and the
@@ -8528,7 +8610,7 @@ impl App {
                     && !self
                         .live_state
                         .as_ref()
-                        .is_some_and(|m| m.canvas_sources.contains_key(id))
+                        .is_some_and(|m| m.canvas_sources.contains_key(id) || m.browser_panes.contains_key(id))
             })
             .copied()
             .collect();
@@ -8546,6 +8628,8 @@ impl App {
             self.live_state.as_ref().map(|model| gpu::Panes {
                 model,
                 bounds: &terminal_bounds,
+                #[cfg(all(feature = "browser", target_os = "macos"))]
+                browser: &browser_frames,
                 focused: self.scene.focused(),
                 overlay: pane_overlay,
                 retained,
@@ -9212,6 +9296,8 @@ impl ApplicationHandler<UiEvent> for App {
                 }
             }
             UiEvent::BackendLost(reason) => {
+                #[cfg(all(feature = "browser", target_os = "macos"))]
+                self.browser_detach();
                 self.role_settings.disconnected();
                 self.logger
                     .write(format!("backend lost; retaining last pane frame: {reason}"));
@@ -9344,6 +9430,8 @@ impl ApplicationHandler<UiEvent> for App {
             WindowEvent::Occluded(occluded) => {
                 self.occluded = occluded;
                 if occluded {
+                    #[cfg(all(feature = "browser", target_os = "macos"))]
+                    self.browser_detach();
                     self.attention_tick = None;
                     self.attention_requested = false;
                     self.rich_panes.clear();
@@ -9394,6 +9482,8 @@ impl ApplicationHandler<UiEvent> for App {
                 if self.startup.visible {
                     return;
                 }
+                #[cfg(all(feature = "browser", target_os = "macos"))]
+                self.browser_move(self.pointer, false);
                 if self.overlay_hover(self.pointer) {
                     return;
                 }
@@ -9507,7 +9597,15 @@ impl ApplicationHandler<UiEvent> for App {
                 state: ElementState::Pressed,
                 button: MouseButton::Right,
                 ..
-            } => self.overlay_right_click(self.pointer),
+            } => {
+                #[cfg(all(feature = "browser", target_os = "macos"))]
+                if self.browser_click(self.pointer, 2, true) { return; }
+                self.overlay_right_click(self.pointer);
+            }
+            #[cfg(all(feature = "browser", target_os = "macos"))]
+            WindowEvent::MouseInput { state, button: button @ (MouseButton::Right | MouseButton::Middle), .. } => {
+                self.browser_click(self.pointer, if button == MouseButton::Right { 2 } else { 1 }, state.is_pressed());
+            }
             WindowEvent::DroppedFile(path) => {
                 if let Some(pane) = self
                     .focus
@@ -11820,7 +11918,8 @@ mod input_tests {
                 | live::UiMsg::ArtifactImage { .. }
                 | live::UiMsg::DocumentRead { .. }
                 | live::UiMsg::ConsumeDocument { .. } => {}
-                live::UiMsg::CloseCanvas { .. }
+                live::UiMsg::BrowserWindow(_)
+                | live::UiMsg::CloseCanvas { .. }
                 | live::UiMsg::RestoreCanvas { .. }
                 | live::UiMsg::Canvas { .. }
                 | live::UiMsg::CanvasRefresh { .. }

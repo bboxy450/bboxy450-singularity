@@ -58,6 +58,7 @@ const GUI_WRITE_CAPACITY: usize = 64;
 /// the UI for retry; no socket or process operation runs in the window handler.
 #[cfg(feature = "desktop")]
 pub enum UiMsg {
+    BrowserWindow(bbt_proto::gui::BrowserWindow),
     ArtifactImage {
         id: bbt_mux::Ulid,
         revision: Option<u64>,
@@ -1031,6 +1032,7 @@ struct Recovered {
     endpoint: LogicReady,
     io: GuiIo,
     seats: Vec<GuiSeat>,
+    browser_panes: Vec<bbt_proto::gui::BrowserPane>,
     watches: BTreeMap<SeatId, View>,
 }
 /// Socket and process notifications consumed by the app's IO owner.
@@ -1463,6 +1465,9 @@ impl Session {
                             }
                             self.disconnected = false;
                             self.deferred.push_back(Event::Reply(Box::new(GuiReply::Identity(self.endpoint.identity.clone()))));
+                            if cfg!(all(feature = "browser", target_os = "macos")) {
+                                self.deferred.push_back(Event::Reply(Box::new(GuiReply::BrowserPanes(recovered.browser_panes))));
+                            }
                             Ok(Event::Reply(Box::new(GuiReply::Seats(recovered.seats))))
                         }
                         // Fall back to replacing logic; restart follows its observed exit.
@@ -1494,17 +1499,26 @@ impl Session {
             };
         }
     }
-    /// Obtain the catalogue before any views are watched.
+    /// List seats before any views are watched.
     pub async fn list(&mut self) -> Result<Vec<GuiSeat>> {
+        self.list_with_browser_panes().await.map(|(seats, _)| seats)
+    }
+
+    /// Read the browser snapshot that precedes the seat list for window restore.
+    pub async fn list_with_browser_panes(
+        &mut self,
+    ) -> Result<(Vec<GuiSeat>, Vec<bbt_proto::gui::BrowserPane>)> {
         self.send(GuiAction::ListSeats).await?;
         let mut events = VecDeque::new();
         let mut bytes = 0;
+        let mut browser_panes = Vec::new();
         loop {
             match self.receive().await? {
                 GuiReply::Seats(seats) => {
                     self.deferred.extend(events);
-                    return Ok(seats);
+                    return Ok((seats, browser_panes));
                 }
+                GuiReply::BrowserPanes(panes) => browser_panes = panes,
                 reply @ (GuiReply::Event { .. }
                 | GuiReply::Gap { .. }
                 | GuiReply::Events { .. }
@@ -1794,7 +1808,7 @@ async fn recover(
         .map_or(&ready, |supervisor| &supervisor.ready);
     let mut logic =
         start_logic(&config, ready, replace_supervisor, &launch_path, &progress).await?;
-    let (seats, watches) = tokio::time::timeout(
+    let (seats, browser_panes, watches) = tokio::time::timeout(
         STARTUP_TIMEOUT,
         catalogue(&mut logic.io, &mut logic.endpoint, watches),
     )
@@ -1806,6 +1820,7 @@ async fn recover(
         endpoint: logic.endpoint,
         io: logic.io,
         seats,
+        browser_panes,
         watches,
     })
 }
@@ -1817,27 +1832,32 @@ async fn reattach(
 ) -> Result<Recovered> {
     progress(Phase::AttachingGui);
     let mut io = attach_gui(&config, &mut endpoint, true).await?;
-    let (seats, watches) = catalogue(&mut io, &mut endpoint, watches).await?;
+    let (seats, browser_panes, watches) = catalogue(&mut io, &mut endpoint, watches).await?;
     Ok(Recovered {
         supervisor: None,
         logic: None,
         endpoint,
         io,
         seats,
+        browser_panes,
         watches,
     })
 }
+type Catalogue = (Vec<GuiSeat>, Vec<bbt_proto::gui::BrowserPane>, BTreeMap<SeatId, View>);
+
 /// Re-read the seat catalogue and fresh view generations for retained watches.
 async fn catalogue(
     io: &mut GuiIo,
     endpoint: &mut LogicReady,
     watches: BTreeMap<SeatId, View>,
-) -> Result<(Vec<GuiSeat>, BTreeMap<SeatId, View>)> {
+) -> Result<Catalogue> {
     io.try_send(GuiAction::ListSeats)?;
+    let mut browser_panes = Vec::new();
     let seats = loop {
         match io.event().await {
             Event::Reply(reply) => match *reply {
                 GuiReply::Seats(seats) => break seats,
+                GuiReply::BrowserPanes(panes) => browser_panes = panes,
                 GuiReply::Identity(identity) => endpoint.identity = identity,
                 GuiReply::Error { reason, .. } => return Err(invalid(reason)),
                 _ => {}
@@ -1865,7 +1885,7 @@ async fn catalogue(
             ))
         })
         .collect();
-    Ok((seats, watches))
+    Ok((seats, browser_panes, watches))
 }
 
 async fn read_replies(read: OwnedReadHalf, sender: mpsc::Sender<Result<GuiReply>>) {

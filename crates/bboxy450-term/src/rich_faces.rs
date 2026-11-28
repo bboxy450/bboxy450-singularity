@@ -864,6 +864,8 @@ mod verification {
             crate::gpu::Panes {
                 model: &model,
                 bounds: &[],
+                #[cfg(all(feature = "browser", target_os = "macos"))]
+                browser: &[],
                 focused: None,
                 overlay: vec![],
                 retained: None,

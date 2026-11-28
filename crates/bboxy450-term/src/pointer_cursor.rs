@@ -237,6 +237,8 @@ impl App {
     }
 
     pub(super) fn pointer_left(&mut self) {
+        #[cfg(all(feature = "browser", target_os = "macos"))]
+        self.browser_move(self.pointer, true);
         if self.titlebar.hit(self.pointer) == Some(crate::desktop_window::Hit::Usage) {
             self.request_redraw();
         }

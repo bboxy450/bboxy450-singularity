@@ -123,6 +123,8 @@ struct FrameTime {
 pub struct Panes<'a> {
     pub model: &'a Model,
     pub bounds: &'a [(SeatId, Rect)],
+    #[cfg(all(feature = "browser", target_os = "macos"))]
+    pub browser: &'a [crate::app_browser::Frame],
     /// Window-local focus, projected in the same frame as the pane chrome.
     pub focused: Option<SeatId>,
     /// Foreground painted over the cells, before the retained layer.
@@ -1849,12 +1851,11 @@ fn draw_pane_pictures(
     scale: f32,
     encoder: &mut wgpu::CommandEncoder,
 ) -> Result<(), String> {
-    let Some([cell_w, cell_h]) = panes.model.terminal_cell_pixels else {
-        return Ok(());
-    };
-    let (cell_w, cell_h) = (cell_w as f32, cell_h as f32);
+    let cell_pixels = panes.model.terminal_cell_pixels;
     let mut quads = Vec::new();
     for (id, rect) in panes.bounds {
+        let Some([cell_w, cell_h]) = cell_pixels else { break };
+        let (cell_w, cell_h) = (cell_w as f32, cell_h as f32);
         let Some(screen) = panes.model.screens.get(id) else {
             continue;
         };
@@ -1906,6 +1907,19 @@ fn draw_pane_pictures(
                 ],
             });
         }
+    }
+    #[cfg(all(feature = "browser", target_os = "macos"))]
+    for frame in panes.browser {
+        let key = format!("browser/{}", frame.pane);
+        if !renderer.pictures().has_import(&key, frame.revision) {
+            let Some(view) = frame.surface.texture(&renderer.context.device) else { continue };
+            renderer.pictures().import(key.clone(), frame.revision, view);
+        }
+        let rect = [
+            (frame.rect.x * scale).round(), (frame.rect.y * scale).round(),
+            (frame.rect.w * scale).round(), (frame.rect.h * scale).round(),
+        ];
+        quads.push(bbt_render::chrome::images::Quad {key, rect, clip: rect, uv: [0.,0.,1.,1.]});
     }
     let view = destination.create_view(&Default::default());
     let size = destination.size();
@@ -2101,6 +2115,8 @@ impl VerificationFrame {
             Panes {
                 model,
                 bounds,
+                #[cfg(all(feature = "browser", target_os = "macos"))]
+                browser: &[],
                 focused: model.ui.window.stage.focused,
                 overlay: vec![],
                 retained: None,
@@ -3210,6 +3226,8 @@ mod clear_fold_tests {
                         &Panes {
                             model: &model,
                             bounds: &[(id, Rect::new(x, 0., 32., 24.))],
+                            #[cfg(all(feature = "browser", target_os = "macos"))]
+                            browser: &[],
                             focused,
                             overlay: vec![],
                             retained: None,

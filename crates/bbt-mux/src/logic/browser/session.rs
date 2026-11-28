@@ -15,6 +15,7 @@ use std::{
 
 use base64::{Engine, engine::general_purpose::STANDARD};
 use bboxy450_cef::cdp::{Client, Incoming};
+use bbt_proto::gui::{BrowserInput, BrowserPane, browser_url};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::{
@@ -42,11 +43,16 @@ const EVENTS: usize = 128;
 const READY: &str = "BBoxy.browserReady";
 
 #[derive(Default)]
-pub(in crate::logic) struct Sessions(BTreeMap<Ulid, Slot>);
+pub(in crate::logic) struct Sessions {
+    slots: BTreeMap<Ulid, Slot>,
+    panes: BTreeMap<Ulid, BrowserPane>,
+}
 
 struct Slot {
     generation: u64,
+    host: Ulid,
     commands: mpsc::Sender<Work>,
+    inputs: mpsc::Sender<BrowserInput>,
     stop: Option<oneshot::Sender<Option<Close>>>,
     busy: Arc<Semaphore>,
     task: tokio::task::JoinHandle<()>,
@@ -75,20 +81,23 @@ pub(super) struct Submission {
 
 struct Work {
     request: Submission,
+    pane: Option<Ulid>,
     _turn: OwnedSemaphorePermit,
 }
 
 pub(super) enum Action {
-    Open(Open),
+    Open(Open, bool),
     Cdp(Cdp),
     Screenshot(Screenshot),
-    Close,
+    Close(Option<Ulid>),
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(super) struct Open {
     url: String,
+    pane: Option<Ulid>,
+    split: Option<bbt_proto::seat_state::Side>,
 }
 
 #[derive(Deserialize)]
@@ -97,6 +106,7 @@ pub(super) struct Cdp {
     method: String,
     params: Option<serde_json::Map<String, Value>>,
     timeout_ms: Option<u64>,
+    pane: Option<Ulid>,
 }
 
 #[derive(Deserialize)]
@@ -104,22 +114,36 @@ pub(super) struct Cdp {
 pub(super) struct Screenshot {
     #[serde(default)]
     full_page: bool,
+    pane: Option<Ulid>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PaneSelector {
+    pane: Option<Ulid>,
 }
 
 impl Action {
+    pub(super) fn pane(&self) -> Option<Ulid> {
+        match self {
+            Self::Open(open, _) => open.pane,
+            Self::Cdp(cdp) => cdp.pane,
+            Self::Screenshot(capture) => capture.pane,
+            Self::Close(pane) => *pane,
+        }
+    }
+
     pub(super) fn parse(call: &Call) -> std::result::Result<Self, String> {
         use mcp::tools::parse;
         match call.tool.as_str() {
-            "browser_open" => {
+            "browser_open" | "browser_pane" => {
                 let open: Open = parse(&call.args)?;
-                if open.url != "about:blank"
-                    && !["https://", "http://", "data:"]
-                        .iter()
-                        .any(|prefix| open.url.starts_with(prefix))
-                {
-                    return Err("url must be HTTP(S), data:, or about:blank".into());
+                browser_url(&open.url)?;
+                let reveal = call.tool == "browser_pane";
+                if reveal && open.pane.is_some() || !reveal && open.split.is_some() {
+                    return Err("browser_pane accepts split, browser_open accepts pane".into());
                 }
-                Ok(Self::Open(open))
+                Ok(Self::Open(open, reveal))
             }
             "browser_cdp" => {
                 let cdp: Cdp = parse(&call.args)?;
@@ -136,7 +160,9 @@ impl Action {
                 Ok(Self::Cdp(cdp))
             }
             "browser_screenshot" => parse(&call.args).map(Self::Screenshot),
-            "browser_close" => parse::<mcp::tools::Empty>(&call.args).map(|_| Self::Close),
+            "browser_close" => {
+                parse::<PaneSelector>(&call.args).map(|selector| Self::Close(selector.pane))
+            }
             _ => unreachable!(),
         }
     }
@@ -151,12 +177,21 @@ impl Sessions {
         request: Submission,
     ) {
         let seat = request.actor.seat_id;
-        self.forget_retired(seat);
+        self.forget_retired(logic, seat, None);
         let generation = request.actor.process_generation;
         let op = request.call.op_id;
 
-        if let Some(slot) = self.0.get_mut(&seat) {
-            if let Action::Close = request.action
+        if matches!(request.action, Action::Close(_))
+            && self
+                .panes
+                .get(&seat)
+                .is_some_and(|pane| pane.generation == generation)
+        {
+            self.panes.remove(&seat);
+            self.publish(logic);
+        }
+        if let Some(slot) = self.slots.get_mut(&seat) {
+            if let Action::Close(_) = request.action
                 && slot.generation == generation
                 && let Some(stop) = slot.stop.take()
             {
@@ -178,28 +213,33 @@ impl Sessions {
                 )));
                 return;
             }
-        } else if matches!(request.action, Action::Open(_)) {
+        } else if matches!(request.action, Action::Open(..)) {
+            let host = Ulid::new();
             let (commands, receive) = mpsc::channel(1);
+            let (inputs, input) = mpsc::channel(64);
             let (stop, stopped) = oneshot::channel();
             let task = handle.spawn(run(
                 logic.clone(),
                 profile_root.to_owned(),
-                seat,
+                (seat, host),
                 receive,
+                input,
                 stopped,
             ));
-            self.0.insert(
+            self.slots.insert(
                 seat,
                 Slot {
                     generation,
+                    host,
                     commands,
+                    inputs,
                     stop: Some(stop),
                     busy: Arc::new(Semaphore::new(1)),
                     task,
                 },
             );
         } else {
-            let result = if matches!(request.action, Action::Close) {
+            let result = if matches!(request.action, Action::Close(_)) {
                 mcp::success(op, json!({"closed": false}))
             } else {
                 mcp::error(op, "browser_absent", "call browser_open first")
@@ -207,7 +247,7 @@ impl Sessions {
             let _ = request.reply.send(Ok(result));
             return;
         }
-        let slot = &self.0[&seat];
+        let slot = &self.slots[&seat];
         let Ok(turn) = slot.busy.clone().try_acquire_owned() else {
             let _ = request.reply.send(Ok(mcp::error(
                 op,
@@ -216,8 +256,29 @@ impl Sessions {
             )));
             return;
         };
+        let host = slot.host;
+        let pane = if let Action::Open(open, true) = &request.action {
+            let pane = self.panes.entry(seat).or_insert_with(|| BrowserPane {
+                id: Ulid::new(),
+                seat,
+                generation,
+                swarm: request.actor.swarm_id,
+                url: open.url.clone(),
+                reveal: op,
+                split: open.split,
+                host: Some(host),
+            });
+            pane.reveal = op;
+            Some(pane.id)
+        } else {
+            None
+        };
+        if let Some(pane) = self.panes.get_mut(&seat) {
+            pane.host = Some(host);
+        }
         if let Err(error) = slot.commands.try_send(Work {
             request,
+            pane,
             _turn: turn,
         }) {
             let _ = error.into_inner().request.reply.send(Ok(mcp::error(
@@ -225,22 +286,93 @@ impl Sessions {
                 "browser_disconnected",
                 "browser stopped; call browser_open again",
             )));
+            self.forget_retired(logic, seat, Some(host));
         }
+        self.publish(logic);
     }
 
-    pub(in crate::logic) fn forget_retired(&mut self, seat: Ulid) {
-        if self
-            .0
-            .get(&seat)
-            .is_some_and(|slot| slot.commands.is_closed())
+    fn publish(&self, logic: &LogicClient) {
+        logic.browser_panes.send_if_modified(|old| {
+            if old.iter().eq(self.panes.values()) {
+                return false;
+            }
+            *old = self.panes.values().cloned().collect();
+            true
+        });
+    }
+
+    pub(in crate::logic) fn pane(&self, id: Ulid) -> Option<&BrowserPane> {
+        self.panes.values().find(|pane| pane.id == id)
+    }
+
+    pub(in crate::logic) fn send(&self, id: Ulid, host: Ulid, input: BrowserInput) -> Result<()> {
+        use crate::store::invalid;
+        input.validate().map_err(invalid)?;
+        let pane = self
+            .pane(id)
+            .ok_or_else(|| invalid("browser pane closed"))?;
+        let slot = self
+            .slots
+            .get(&pane.seat)
+            .filter(|slot| slot.host == host && slot.stop.is_some() && pane.host == Some(host))
+            .ok_or_else(|| invalid("browser host changed"))?;
+        slot.inputs.try_send(input).map_err(|error| {
+            invalid(match error {
+                mpsc::error::TrySendError::Full(_) => "browser input queue full",
+                mpsc::error::TrySendError::Closed(_) => "browser host disconnected",
+            })
+        })
+    }
+
+    pub(in crate::logic) fn address(
+        &mut self,
+        logic: &LogicClient,
+        seat: Ulid,
+        host: Ulid,
+        url: String,
+    ) {
+        if let Some(pane) = self.panes.get_mut(&seat)
+            && pane.host == Some(host)
+            && pane.url != url
         {
-            self.0.remove(&seat);
+            pane.url = url;
+            self.publish(logic);
         }
     }
 
-    pub(in crate::logic) fn retire(&mut self, seat: Ulid, generation: u64) {
-        self.forget_retired(seat);
-        if let Some(slot) = self.0.get_mut(&seat)
+    pub(in crate::logic) fn forget_retired(
+        &mut self,
+        logic: &LogicClient,
+        seat: Ulid,
+        host: Option<Ulid>,
+    ) {
+        let Some(slot) = self
+            .slots
+            .get(&seat)
+            .filter(|slot| host.is_none_or(|host| slot.host == host) && slot.commands.is_closed())
+        else {
+            return;
+        };
+        if let Some(pane) = self.panes.get_mut(&seat)
+            && pane.host == Some(slot.host)
+        {
+            pane.host = None;
+        }
+        self.slots.remove(&seat);
+        self.publish(logic);
+    }
+
+    pub(in crate::logic) fn retire(&mut self, logic: &LogicClient, seat: Ulid, generation: u64) {
+        self.forget_retired(logic, seat, None);
+        if self
+            .panes
+            .get(&seat)
+            .is_some_and(|pane| pane.generation == generation)
+        {
+            self.panes.remove(&seat);
+            self.publish(logic);
+        }
+        if let Some(slot) = self.slots.get_mut(&seat)
             && slot.generation == generation
         {
             // Dropping the independent stop sender interrupts pipe IO immediately.
@@ -249,13 +381,13 @@ impl Sessions {
     }
 
     pub(in crate::logic) fn begin_shutdown(&mut self) {
-        for slot in self.0.values_mut() {
+        for slot in self.slots.values_mut() {
             slot.stop.take();
         }
     }
 
     pub(in crate::logic) fn stop_all(&mut self, handle: &Handle) {
-        let slots = std::mem::take(&mut self.0);
+        let slots = std::mem::take(&mut self.slots);
         let jobs: Vec<_> = slots.into_values().map(|slot| slot.task).collect();
         handle.block_on(async {
             for job in jobs {
@@ -268,16 +400,18 @@ impl Sessions {
 async fn run(
     logic: LogicClient,
     profile_root: PathBuf,
-    seat: Ulid,
+    owner: (Ulid, Ulid),
     mut commands: mpsc::Receiver<Work>,
+    input: mpsc::Receiver<BrowserInput>,
     mut stop: oneshot::Receiver<Option<Close>>,
 ) {
     let mut process = None;
+    let mut input = Some(input);
     let mut work = None::<Work>;
     let result = tokio::select! {
         biased;
         close = &mut stop => Ok(close.ok().flatten()),
-        result = serve(&logic, &profile_root, seat, &mut commands, &mut process, &mut work) => result.map(|()| None),
+        result = serve(&logic, &profile_root, owner, &mut commands, &mut process, &mut input, &mut work) => result.map(|()| None),
     };
     let cleanup = if let Some(process) = process {
         process.stop().await
@@ -287,7 +421,15 @@ async fn run(
     // Close admission after reaping the old host and removing its profile. The
     // next open after a reported crash can immediately start a fresh child.
     commands.close();
-    let _ = logic.tx.try_send(LogicCommand::BrowserRetired(seat));
+    let retired = LogicCommand::BrowserRetired(owner.0, owner.1);
+    if let Err(mpsc::error::TrySendError::Full(retired)) = logic.tx.try_send(retired) {
+        // Reaping can run during Worker::stop_all, when the worker joins this
+        // task. An out-of-band retry never makes cleanup wait on that worker.
+        let queue = logic.tx.clone();
+        tokio::spawn(async move {
+            let _ = queue.send(retired).await;
+        });
+    }
     let (close, reason) = match result {
         Ok(close) => (
             close,
@@ -313,9 +455,10 @@ async fn run(
 async fn serve(
     logic: &LogicClient,
     profile_root: &Path,
-    seat: Ulid,
+    owner: (Ulid, Ulid),
     commands: &mut mpsc::Receiver<Work>,
     process: &mut Option<Process>,
+    inputs: &mut Option<mpsc::Receiver<BrowserInput>>,
     work: &mut Option<Work>,
 ) -> Flow<()> {
     loop {
@@ -337,7 +480,12 @@ async fn serve(
         };
         let deadline = Instant::now() + Duration::from_millis(limit);
         if process.is_none() {
-            let child = Process::spawn(profile_root, seat)?;
+            let child = Process::spawn(
+                profile_root,
+                owner,
+                logic.clone(),
+                inputs.take().expect("one browser process"),
+            )?;
             let _ = process.insert(child);
             process
                 .as_mut()
@@ -347,13 +495,13 @@ async fn serve(
         }
         let process = process.as_mut().expect("started");
         let outcome = match &current.request.action {
-            Action::Open(open) => process.open(&open.url, deadline).await.map(Output::Value),
+            Action::Open(open, _) => process.open(&open.url, deadline).await.map(Output::Value),
             Action::Cdp(cdp) => process.cdp(cdp, deadline).await.map(Output::Value),
             Action::Screenshot(capture) => process
                 .screenshot(capture.full_page, deadline)
                 .await
                 .map(Output::Png),
-            Action::Close => unreachable!(),
+            Action::Close(_) => unreachable!(),
         };
         if matches!(&outcome, Err(error) if error.fatal) {
             return outcome.map(|_| ());
@@ -367,6 +515,7 @@ async fn serve(
                     reply,
                     ..
                 },
+            pane,
             _turn,
         } = work.take().expect("active work");
         // Release the flight slot before returning the result.
@@ -386,7 +535,18 @@ async fn serve(
                     .await
                     .map_err(|_| Problem::crash("logic stopped"))?;
             }
-            Ok(Output::Value(value)) => {
+            Ok(Output::Value(mut value)) => {
+                if let Some(url) = value["url"].as_str().filter(|url| url.len() <= 32 * 1024) {
+                    let _ = logic.tx.try_send(LogicCommand::BrowserAddress(
+                        owner.0,
+                        owner.1,
+                        url.into(),
+                    ));
+                }
+                if let Some(pane) = pane {
+                    value["pane"] = json!(pane);
+                    value["seat"] = json!(actor.seat_id);
+                }
                 let _ = reply.send(Ok(bounded(call.op_id, value)));
             }
             Err(error) => {
@@ -451,10 +611,21 @@ struct Process {
     events: VecDeque<(usize, Value)>,
     event_bytes: usize,
     dropped: u64,
+    owner: (Ulid, Ulid),
+    inputs: mpsc::Receiver<BrowserInput>,
+    pane_line: Vec<u8>,
+    pane_written: usize,
+    logic: LogicClient,
 }
 
 impl Process {
-    fn spawn(profile_root: &Path, seat: Ulid) -> Flow<Self> {
+    fn spawn(
+        profile_root: &Path,
+        owner: (Ulid, Ulid),
+        logic: LogicClient,
+        inputs: mpsc::Receiver<BrowserInput>,
+    ) -> Flow<Self> {
+        let (seat, _) = owner;
         let executable = std::env::current_exe()?;
         if !executable.parent().is_some_and(|directory| {
             directory.join("../Frameworks/Chromium Embedded Framework.framework/Chromium Embedded Framework").is_file()
@@ -490,6 +661,11 @@ impl Process {
             events: VecDeque::new(),
             event_bytes: 0,
             dropped: 0,
+            owner,
+            inputs,
+            pane_line: Vec::new(),
+            pane_written: 0,
+            logic,
         })
     }
 
@@ -530,6 +706,28 @@ impl Process {
                     return Err(disconnected(self.profile.path(), Some(status?)));
                 }
                 bytes = self.output.fill_buf() => bytes?,
+                Some(input) = self.inputs.recv(), if self.pane_line.is_empty() => {
+                    let mut line = serde_json::to_vec(&json!({"pane":input}))
+                        .map_err(|error| Problem::crash(error.to_string()))?;
+                    line.push(b'\n');
+                    if line.len() <= 128 * 1024 {
+                        self.pane_line = line;
+                    }
+                    continue;
+                }
+                count = async {
+                    self.input.as_mut().expect("stdin until shutdown")
+                        .write(&self.pane_line[self.pane_written..]).await
+                }, if !self.pane_line.is_empty() => {
+                    let count = count?;
+                    if count == 0 { return Err(Problem::crash("Chromium did not read pane input")); }
+                    self.pane_written += count;
+                    if self.pane_written == self.pane_line.len() {
+                        self.pane_line.clear();
+                        self.pane_written = 0;
+                    }
+                    continue;
+                }
             };
             if ready.is_empty() {
                 return Err(disconnected(self.profile.path(), None));
@@ -552,7 +750,17 @@ impl Process {
         self.line.clear();
         let incoming =
             incoming.map_err(|_| Problem::crash("Chromium sent an invalid CDP frame"))?;
-        if let Incoming::Event {
+        if let Incoming::Event { method, params, .. } = &incoming
+            && method == "BBoxy.address"
+        {
+            if let Some(url) = params["url"].as_str().filter(|url| url.len() <= 32 * 1024) {
+                let (seat, host) = self.owner;
+                let _ =
+                    self.logic
+                        .tx
+                        .try_send(LogicCommand::BrowserAddress(seat, host, url.into()));
+            }
+        } else if let Incoming::Event {
             method,
             params,
             session,
@@ -586,9 +794,18 @@ impl Process {
         let mut request = self.cdp.request(method, params, None);
         request.bytes.push(b'\n');
         let input = self.input.as_mut().expect("stdin until shutdown");
-        timeout_at(deadline, input.write_all(&request.bytes))
-            .await
-            .map_err(|_| Problem::crash("Chromium did not read the CDP command"))??;
+        // An expired CDP receive can cancel message() between pane bytes.
+        // Finish that line before a later request writes its own envelope.
+        timeout_at(deadline, async {
+            input
+                .write_all(&self.pane_line[self.pane_written..])
+                .await?;
+            input.write_all(&request.bytes).await
+        })
+        .await
+        .map_err(|_| Problem::crash("Chromium did not read the CDP command"))??;
+        self.pane_line.clear();
+        self.pane_written = 0;
         loop {
             match timeout_at(deadline, self.message()).await {
                 Err(_) => {

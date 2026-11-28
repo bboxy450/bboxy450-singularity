@@ -2981,6 +2981,7 @@ fn mcp_browser_tools_are_advertised_and_name_the_missing_build_flag() {
         let tools = catalogue["result"]["tools"].as_array().unwrap();
         for (name, arguments) in [
             ("browser_open", json!({"url":"about:blank"})),
+            ("browser_pane", json!({"url":"about:blank"})),
             ("browser_cdp", json!({"method":"Runtime.evaluate"})),
             ("browser_screenshot", json!({})),
             ("browser_close", json!({})),
@@ -3006,7 +3007,7 @@ fn mcp_minted_read_ids_are_retryable_and_every_catalogue_explains_optional_ids()
         for tool in catalogue["result"]["tools"].as_array().unwrap() {
             let schema = &tool["inputSchema"];
             let guidance = schema["properties"]["op_id"]["description"].as_str().unwrap();
-            if matches!(tool["name"].as_str(), Some("browser_open" | "browser_cdp" | "browser_close")) {
+            if matches!(tool["name"].as_str(), Some("browser_open" | "browser_pane" | "browser_cdp" | "browser_close")) {
                 assert!(guidance.contains("correlation ID"));
             } else {
                 assert!(guidance.contains("retry"));

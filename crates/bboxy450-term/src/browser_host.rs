@@ -5,19 +5,24 @@
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 //! One offscreen CEF browser. The only DevTools transport is its inherited pipes.
+use crate::browser_surface::Publisher;
 use bboxy450_cef::{
     cdp::Request,
     defaults::Defaults,
     engine::{self, cef},
 };
+use bbt_mux::Ulid;
+use bbt_proto::gui::BrowserInput;
 use cef::{application_mac::*, *};
 use objc2::{ClassType, MainThreadMarker, define_class, msg_send, runtime::Bool};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSEvent};
+use objc2_io_surface::IOSurfaceRef;
 use std::{
     cell::{Cell, RefCell},
     io::{self, BufRead, Write},
     path::{Path, PathBuf},
-    ptr,
+    ptr::{self, NonNull},
+    rc::Rc,
     sync::mpsc::{self, SyncSender},
 };
 
@@ -70,18 +75,43 @@ wrap_render_handler! {
     impl RenderHandler {
         fn view_rect(&self, _browser: Option<&mut Browser>, rect: Option<&mut Rect>) {
             if let Some(rect) = rect {
-                *rect = VIEWPORT.clone();
+                *rect = VIEW.with(|view| view.borrow().rect.clone());
             }
         }
 
         fn screen_info(&self, _browser: Option<&mut Browser>, info: Option<&mut ScreenInfo>) -> i32 {
             let Some(info) = info else { return 0 };
-            info.device_scale_factor = 1.0;
-            info.depth = 24;
-            info.depth_per_component = 8;
-            info.rect = VIEWPORT.clone();
-            info.available_rect = VIEWPORT.clone();
+            VIEW.with(|view| {
+                let view = view.borrow();
+                info.device_scale_factor = view.scale;
+                info.depth = 24;
+                info.depth_per_component = 8;
+                info.rect = view.rect.clone();
+                info.available_rect = view.rect.clone();
+            });
             1
+        }
+
+        fn on_accelerated_paint(
+            &self, _browser: Option<&mut Browser>, kind: PaintElementType,
+            _dirty: Option<&[Rect]>, info: Option<&AcceleratedPaintInfo>,
+        ) {
+            if kind != PaintElementType::VIEW {
+                return;
+            }
+            let Some(info) = info else { return };
+            let bgra = info.format == ColorType::BGRA_8888;
+            if !bgra && info.format != ColorType::RGBA_8888 {
+                return;
+            }
+            let Some(surface) = NonNull::new(info.shared_texture_io_surface.cast::<IOSurfaceRef>()) else { return };
+            let stream = VIEW.with(|view| view.borrow().publisher.clone());
+            // SAFETY: CEF keeps the IOSurface alive for this callback. The
+            // publisher completes the GPU copy before we return it to CEF.
+            let surface = unsafe { surface.as_ref() };
+            if let Some(stream) = stream && !stream.paint(surface, bgra) {
+                VIEW.with(|view| view.borrow_mut().publisher = None);
+            }
         }
     }
 }
@@ -134,10 +164,39 @@ wrap_jsdialog_handler! {
     }
 }
 
+wrap_display_handler! {
+    struct Address {
+        output: SyncSender<Vec<u8>>,
+    }
+
+    impl DisplayHandler {
+        fn on_address_change(
+            &self, _browser: Option<&mut Browser>, frame: Option<&mut Frame>,
+            url: Option<&CefString>,
+        ) {
+            if let Some(url) = url
+                && frame.is_some_and(|frame| frame.is_main() != 0)
+            {
+                let url = url.to_string();
+                if url.len() <= 32 * 1024 {
+                    let notice = serde_json::json!({"method":"BBoxy.address","params":{"url":url}});
+                    let _ = self.output.try_send(notice.to_string().into_bytes());
+                }
+            }
+        }
+    }
+}
+
 wrap_client! {
-    struct OffscreenClient;
+    struct OffscreenClient {
+        output: SyncSender<Vec<u8>>,
+    }
 
     impl Client {
+        fn display_handler(&self) -> Option<DisplayHandler> {
+            Some(Address::new(self.output.clone()))
+        }
+
         fn render_handler(&self) -> Option<RenderHandler> {
             Some(Offscreen::new())
         }
@@ -152,14 +211,30 @@ wrap_client! {
     }
 }
 
+struct View {
+    rect: Rect,
+    scale: f32,
+    ticket: Ulid,
+    publisher: Option<Rc<Publisher>>,
+}
+
+#[derive(Clone)]
+enum PipeInput {
+    DevTools(Request),
+    Pane(BrowserInput),
+}
+
 thread_local! {
+    static VIEW: RefCell<View> = const { RefCell::new(View {
+        rect: VIEWPORT, scale: 1.0, ticket: Ulid::nil(), publisher: None,
+    }) };
     static SENDING_EVENT: Cell<Bool> = const { Cell::new(Bool::NO) };
     static HOST: RefCell<Option<BrowserHost>> = const { RefCell::new(None) };
 }
 
 wrap_task! {
     struct PipeMessage {
-        request: Option<Request>,
+        request: Option<PipeInput>,
         output: SyncSender<Vec<u8>>,
     }
 
@@ -169,13 +244,182 @@ wrap_task! {
             let Some(host) = host else { return };
             match &self.request {
                 None => host.close_browser(1),
-                Some(request) if !engine::send(&host, request) => {
+                Some(PipeInput::Pane(input)) => pane_input(&host, input),
+                Some(PipeInput::DevTools(request)) if !engine::send(&host, request) => {
                     let error = serde_json::json!({
                         "id":request.id,"error":{"code":-32000,"message":"CEF refused CDP request"}
                     });
                     let _ = self.output.send(error.to_string().into_bytes());
                 }
                 Some(_) => {}
+            }
+        }
+    }
+}
+
+fn pane_input(host: &BrowserHost, input: &BrowserInput) {
+    match input {
+        BrowserInput::View {
+            stream: (name, ticket),
+            width,
+            height,
+            scale,
+        } => {
+            let changed = VIEW.with(|view| {
+                let mut view = view.borrow_mut();
+                let changed = view.scale != *scale;
+                view.rect.width = *width as i32;
+                view.rect.height = *height as i32;
+                view.scale = *scale;
+                view.ticket = *ticket;
+                view.publisher = Publisher::connect(name, *ticket).map(Rc::new);
+                changed
+            });
+            if changed {
+                host.notify_screen_info_changed();
+            }
+            host.was_resized();
+            host.invalidate(PaintElementType::VIEW);
+        }
+        BrowserInput::Hide { ticket } => {
+            let hidden = VIEW.with(|view| {
+                let mut view = view.borrow_mut();
+                if view.ticket != *ticket {
+                    return false;
+                }
+                view.publisher = None;
+                view.ticket = Ulid::nil();
+                true
+            });
+            if hidden {
+                host.send_capture_lost_event();
+                host.set_focus(0);
+            }
+        }
+        BrowserInput::Move {
+            x,
+            y,
+            modifiers,
+            leave,
+        } => {
+            host.send_mouse_move_event(
+                Some(&MouseEvent {
+                    x: *x,
+                    y: *y,
+                    modifiers: *modifiers,
+                }),
+                i32::from(*leave),
+            );
+        }
+        BrowserInput::Click {
+            x,
+            y,
+            modifiers,
+            button,
+            down,
+            count,
+        } => {
+            let button = match button {
+                0 => MouseButtonType::LEFT,
+                1 => MouseButtonType::MIDDLE,
+                _ => MouseButtonType::RIGHT,
+            };
+            host.send_mouse_click_event(
+                Some(&MouseEvent {
+                    x: *x,
+                    y: *y,
+                    modifiers: *modifiers,
+                }),
+                button,
+                i32::from(!down),
+                i32::from(*count),
+            );
+        }
+        BrowserInput::Wheel {
+            x,
+            y,
+            modifiers,
+            dx,
+            dy,
+        } => {
+            host.send_mouse_wheel_event(
+                Some(&MouseEvent {
+                    x: *x,
+                    y: *y,
+                    modifiers: *modifiers,
+                }),
+                *dx,
+                *dy,
+            );
+        }
+        BrowserInput::Focus { focused } => host.set_focus(i32::from(*focused)),
+        BrowserInput::Key {
+            down,
+            modifiers,
+            native,
+            character,
+            unmodified,
+        } => {
+            let mut event = KeyEvent {
+                type_: if *down {
+                    KeyEventType::KEYDOWN
+                } else {
+                    KeyEventType::KEYUP
+                },
+                native_key_code: *native as i32,
+                character: *character,
+                unmodified_character: *unmodified,
+                modifiers: *modifiers,
+                ..Default::default()
+            };
+            host.send_key_event(Some(&event));
+            // CEF's macOS key-down carries key metadata. Insert printable
+            // keystrokes as character events; IME commits use their own API.
+            if *down
+                && modifiers & ((1 << 2) | (1 << 7)) == 0
+                && char::from_u32(u32::from(*character))
+                    .is_some_and(|c| !c.is_control() && !('\u{f700}'..='\u{f8ff}').contains(&c))
+            {
+                event.type_ = KeyEventType::CHAR;
+                host.send_key_event(Some(&event));
+            }
+        }
+        BrowserInput::Text { text } => {
+            // The CEF callback requires a range pointer. Chromium's
+            // invalid range sentinel commits at the current selection.
+            let range = cef::Range {
+                from: u32::MAX,
+                to: u32::MAX,
+            };
+            host.ime_commit_text(Some(&CefString::from(text.as_str())), Some(&range), 0);
+        }
+        BrowserInput::Navigate { url } => {
+            if let Some(frame) = host.browser().and_then(|browser| browser.main_frame()) {
+                frame.load_url(Some(&CefString::from(url.as_str())));
+            }
+        }
+        BrowserInput::Back => {
+            if let Some(browser) = host.browser() {
+                browser.go_back();
+            }
+        }
+        BrowserInput::Forward => {
+            if let Some(browser) = host.browser() {
+                browser.go_forward();
+            }
+        }
+        BrowserInput::Reload => {
+            if let Some(browser) = host.browser() {
+                browser.reload();
+            }
+        }
+        BrowserInput::Copy | BrowserInput::Paste => {
+            if let Some(frame) = host.browser().and_then(|browser| browser.focused_frame()) {
+                if matches!(input, BrowserInput::Copy) {
+                    frame.copy();
+                } else {
+                    frame.paste();
+                }
             }
         }
     }
@@ -263,19 +507,23 @@ fn run(root: &Path) -> Result<()> {
 }
 
 fn serve() -> Result<()> {
-    let window = WindowInfo::default().set_as_windowless(ptr::null_mut());
-    let mut client = OffscreenClient::new();
+    let mut window = WindowInfo::default().set_as_windowless(ptr::null_mut());
+    window.shared_texture_enabled = 1;
+    let (send, receive) = mpsc::sync_channel::<Vec<u8>>(32);
+    let mut client = OffscreenClient::new(send.clone());
     let browser = browser_host_create_browser_sync(
         Some(&window),
         Some(&mut client),
         Some(&CefString::from("about:blank")),
-        Some(&BrowserSettings::default()),
+        Some(&BrowserSettings {
+            windowless_frame_rate: 30,
+            ..Default::default()
+        }),
         None,
         None,
     )
     .ok_or("CEF could not create the offscreen browser")?;
     let host = browser.host().ok_or("CEF browser has no host")?;
-    let (send, receive) = mpsc::sync_channel::<Vec<u8>>(32);
     let registration =
         host.add_dev_tools_message_observer(Some(&mut engine::observer(send.clone())));
     HOST.with(|cell| cell.replace(Some(host)));
@@ -307,13 +555,22 @@ fn serve() -> Result<()> {
             let Ok(value) = serde_json::from_slice::<serde_json::Value>(&line) else {
                 break;
             };
-            let Some(id) = value["id"].as_u64() else {
+            let input = if let Some(id) = value["id"].as_u64() {
+                PipeInput::DevTools(Request { id, bytes: line })
+            } else if let Some(pane) = value.get("pane") {
+                let Ok(input) = serde_json::from_value::<BrowserInput>(pane.clone()) else {
+                    break;
+                };
+                if input.validate().is_err() {
+                    break;
+                }
+                PipeInput::Pane(input)
+            } else {
                 break;
             };
-            let request = Request { id, bytes: line };
             if post_task(
                 ThreadId::UI,
-                Some(&mut PipeMessage::new(Some(request), send.clone())),
+                Some(&mut PipeMessage::new(Some(input), send.clone())),
             ) == 0
             {
                 return;
@@ -324,6 +581,7 @@ fn serve() -> Result<()> {
 
     run_message_loop();
     HOST.with(|cell| cell.take());
+    VIEW.with(|view| view.borrow_mut().publisher = None);
     drop(registration);
     // Shutdown retires any task/observer holding a sender. Do not join the
     // writer before then: Chromium may still own a DevTools callback.

@@ -1054,7 +1054,13 @@ impl Scene {
             .filter(|(_, s)| s.lifecycle == bbt_ui_model::Lifecycle::Open)
             .map(|(id, seat)| {
                 let mut row = SeatRow::new(id.to_string(), &seat.name, &seat.harness.0);
-                row.role = if model.canvas_sources.contains_key(id) {Some("canvas".into())} else {seat.role.as_ref().map(|role|role.name.clone())};
+                row.role = if model.canvas_sources.contains_key(id) {
+                    Some("canvas".into())
+                } else if model.browser_panes.contains_key(id) {
+                    None
+                } else {
+                    seat.role.as_ref().map(|role| role.name.clone())
+                };
                 row.title = model
                     .history_errors
                     .get(id)
@@ -1068,7 +1074,7 @@ impl Scene {
                 row.grade = seat.grade;
                 row.stale = model.states.get(id).is_some_and(|state| state.stale);
                 row.muted = seat.muted;
-                row.may_mute = self.live && !model.canvas_sources.contains_key(id);
+                row.may_mute = self.live && !model.canvas_sources.contains_key(id) && !model.browser_panes.contains_key(id);
                 // Only a harness seat asks questions a decision model can answer.
                 row.automation = (self.live && seat.harness.0 == "bboxy450-harness")
                     .then_some(seat.automation);

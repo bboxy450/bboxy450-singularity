@@ -372,6 +372,8 @@ fn replay(control: Control, scale: u32) -> Result<(usize, usize), String> {
                         &target,
                         &Panes {
                             model: &model,
+                            #[cfg(all(feature = "browser", target_os = "macos"))]
+                            browser: &[],
                             bounds: &[(
                                 seat,
                                 Rect::new(

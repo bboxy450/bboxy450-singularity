@@ -266,12 +266,18 @@ pub(super) fn parse(words: &[&str], cx: &super::ParseCx) -> Result<Option<Comman
             "graph" => bbt_proto::gui::UiTarget::Graph,
             "settings" => bbt_proto::gui::UiTarget::Settings,
             "launcher" => bbt_proto::gui::UiTarget::Launcher,
+            "browser" => bbt_proto::gui::UiTarget::Browser("about:blank".into()),
             _ => {
                 return Err(format!(
-                    "{USAGE_PREFIX}ui open graph|settings|launcher|docs <path>"
+                    "{USAGE_PREFIX}ui open graph|settings|launcher|docs <path>|browser [url]"
                 ));
             }
         })),
+        ["ui", "open", "browser", url] => {
+            let request = bbt_proto::gui::UiRequest::Open(bbt_proto::gui::UiTarget::Browser(url.into()));
+            request.validate().map_err(|e| format!("{USAGE_PREFIX}{e}"))?;
+            Command::Ui(request)
+        }
         ["ui", "open", "docs", path] => {
             let request =
                 bbt_proto::gui::UiRequest::Open(bbt_proto::gui::UiTarget::Docs(path.into()));

@@ -507,6 +507,7 @@ pub struct Model {
     pub gui_seats: Arc<[GuiSeat]>,
     /// Presentation leaves only: these keys never identify registry seats or processes.
     pub canvas_sources: BTreeMap<SeatId, bbt_proto::gui::UiCanvasSource>,
+    pub browser_panes: BTreeMap<SeatId, bbt_proto::gui::BrowserPane>,
     pub canvas_catalog: BTreeMap<(ui::SwarmId, String), Arc<Vec<crate::canvas_host::Row>>>,
     pub messaging_deferred: BTreeMap<SeatId, bbt_ui::modules::seat_row::Deferred>,
     pub hosts: Vec<bbt_proto::GuiHost>,
@@ -781,6 +782,7 @@ impl Default for Model {
             launch_directory: String::new(),
             gui_seats: Arc::default(),
             canvas_sources: BTreeMap::new(),
+            browser_panes: BTreeMap::new(),
             canvas_catalog: BTreeMap::new(),
             messaging_deferred: BTreeMap::new(),
             ui: ui::Model::new(vec![], vec![]).expect("empty model"),
@@ -1607,6 +1609,7 @@ fn build_with_clock(
         launch_directory: previous.launch_directory.clone(),
         gui_seats: previous.gui_seats.clone(),
         canvas_sources: previous.canvas_sources.clone(),
+        browser_panes: previous.browser_panes.clone(),
         canvas_catalog: previous.canvas_catalog.clone(),
         messaging_deferred: previous.messaging_deferred.clone(),
         hosts: previous.hosts.clone(),

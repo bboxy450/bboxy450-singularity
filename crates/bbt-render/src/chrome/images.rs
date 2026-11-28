@@ -25,6 +25,7 @@ struct Picture {
     /// The view keeps its texture alive.
     view: wgpu::TextureView,
     frame: u64,
+    imported_revision: Option<u64>,
 }
 
 #[derive(Default)]
@@ -37,6 +38,24 @@ impl Layer {
     pub fn has(&self, key: &str) -> bool {
         self.pictures.contains_key(key)
     }
+    pub fn has_import(&self, key: &str, revision: u64) -> bool {
+        self.pictures
+            .get(key)
+            .is_some_and(|picture| picture.imported_revision == Some(revision))
+    }
+
+    /// Replace the native texture under this picture's stable key.
+    pub fn import(&mut self, key: String, revision: u64, view: wgpu::TextureView) {
+        self.pictures.insert(
+            key,
+            Picture {
+                view,
+                frame: self.frame,
+                imported_revision: Some(revision),
+            },
+        );
+    }
+
     /// Straight-alpha RGBA, uploaded once per key.
     pub fn upload(
         &mut self,
@@ -89,6 +108,7 @@ impl Layer {
             Picture {
                 view,
                 frame: self.frame,
+                imported_revision: None,
             },
         );
         Ok(())
@@ -96,8 +116,14 @@ impl Layer {
     /// Pictures not drawn for `keep` frames are freed.
     pub fn sweep(&mut self, keep: u64) {
         let frame = self.frame;
-        self.pictures
-            .retain(|_, p| frame.saturating_sub(p.frame) <= keep);
+        self.pictures.retain(|_, p| {
+            frame.saturating_sub(p.frame)
+                <= if p.imported_revision.is_some() {
+                    0
+                } else {
+                    keep
+                }
+        });
     }
     pub fn len(&self) -> usize {
         self.pictures.len()

@@ -299,6 +299,8 @@ pub fn run() -> Result<serde_json::Value, String> {
             crate::gpu::Panes {
                 model: &sample.model,
                 bounds: &bounds,
+                #[cfg(all(feature = "browser", target_os = "macos"))]
+                browser: &[],
                 focused: sample.model.ui.window.stage.focused,
                 overlay,
                 retained: None,

@@ -55,6 +55,12 @@ pub fn images() -> Result<Assets, String> {
         .find(|(name, _)| name == "book")
         .ok_or("missing document mark")?;
     assets.svgs.push(("canvas".into(), book.clone()));
+    #[cfg(all(feature = "browser", target_os = "macos"))]
+    {
+        let (_, open) = assets.svgs.iter().find(|(name, _)| name == "open")
+            .ok_or("missing open mark")?;
+        assets.svgs.push(("browser".into(), open.clone()));
+    }
     // The linked harness keeps its native icon bytes without replacing term's
     // same-named marks. rich_pane namespaces only the embedded Frame references.
     let rich = bboxy450_harness::frontends::gui::assets::icons();

@@ -13,6 +13,11 @@ const ISSUED: usize = 2;
 const SEAT_CLOSED: usize = 3;
 const OWNS_HOST: usize = 4;
 const MISDELIVERY: usize = 5;
+const PANE: usize = 6;
+const TICKET: usize = 7;
+const ISSUED_TICKET: usize = 8;
+const FRAME: usize = 9;
+const STALE_FRAME: usize = 10;
 
 const ABSENT: i64 = 0;
 const STARTING: i64 = 1;
@@ -22,10 +27,14 @@ const CRASHED: i64 = 4;
 const CLOSING: i64 = 5;
 
 pub(super) fn cases() -> impl Iterator<Item = (Model, &'static str)> {
-    [false, true].into_iter().map(|broken| {
+    (0..3).map(|control| {
         let mut model = model(
-            "BrowserHost",
-            broken,
+            if control == 2 {
+                "BrowserPaneFrame"
+            } else {
+                "BrowserHost"
+            },
+            control != 0,
             &[
                 ("phase", CLOSING, ABSENT),
                 ("epoch", 3, 0),
@@ -33,6 +42,11 @@ pub(super) fn cases() -> impl Iterator<Item = (Model, &'static str)> {
                 ("seat_closed", 1, 0),
                 ("owns_host", 1, 0),
                 ("misdelivery", 1, 0),
+                ("pane", 1, 0),
+                ("ticket", 2, 0),
+                ("issued_ticket", 2, 0),
+                ("frame", 1, 0),
+                ("stale_frame", 1, 0),
             ],
         );
         action(
@@ -79,7 +93,11 @@ pub(super) fn cases() -> impl Iterator<Item = (Model, &'static str)> {
                     all([
                         eq(PHASE, IN_FLIGHT),
                         possible,
-                        if broken { Bool(true) } else { admitted.clone() },
+                        if control == 1 {
+                            Bool(true)
+                        } else {
+                            admitted.clone()
+                        },
                     ]),
                     &[
                         (PHASE, Int(READY)),
@@ -91,17 +109,87 @@ pub(super) fn cases() -> impl Iterator<Item = (Model, &'static str)> {
                 );
             }
         }
+        let live = eq(PHASE, READY).or(eq(PHASE, IN_FLIGHT));
+        action(
+            &mut model,
+            "OpenPane",
+            all([eq(SEAT_CLOSED, 0), eq(PANE, 0), live.clone()]),
+            &[(PANE, Int(1))],
+        );
+        action(
+            &mut model,
+            "WindowAttach",
+            all([
+                eq(PANE, 1),
+                eq(TICKET, 0),
+                live.clone(),
+                Var(ISSUED_TICKET).lt(Int(2)),
+            ]),
+            &[
+                (ISSUED_TICKET, Var(ISSUED_TICKET).plus(Int(1))),
+                (TICKET, Var(ISSUED_TICKET).plus(Int(1))),
+            ],
+        );
+        action(
+            &mut model,
+            "WindowDetach",
+            Int(0).lt(Var(TICKET)),
+            &[(TICKET, Int(0)), (FRAME, Int(0))],
+        );
+        for epoch in 1..=3 {
+            for ticket in 1..=2 {
+                let admitted = eq(EPOCH, epoch).and(eq(TICKET, ticket));
+                action(
+                    &mut model,
+                    &format!("Frame{epoch}To{ticket}"),
+                    all([
+                        live.clone(),
+                        eq(PANE, 1),
+                        Int(0).lt(Var(TICKET)),
+                        Int(epoch - 1).lt(Var(EPOCH)),
+                        Int(ticket - 1).lt(Var(ISSUED_TICKET)),
+                        if control == 2 {
+                            Bool(true)
+                        } else {
+                            admitted.clone()
+                        },
+                    ]),
+                    &[
+                        (FRAME, Int(1)),
+                        (
+                            STALE_FRAME,
+                            Expr::Ite(Box::new(admitted), Box::new(Int(0)), Box::new(Int(1))),
+                        ),
+                    ],
+                );
+            }
+        }
         action(
             &mut model,
             "Crash",
             all([Int(ABSENT).lt(Var(PHASE)), Var(PHASE).lt(Int(CRASHED))]),
-            &[(PHASE, Int(CRASHED))],
+            &[(PHASE, Int(CRASHED)), (TICKET, Int(0)), (FRAME, Int(0))],
         );
         action(
             &mut model,
-            "BrowserClose",
-            all([Int(ABSENT).lt(Var(PHASE)), Var(PHASE).lt(Int(CLOSING))]),
-            &[(PHASE, Int(CLOSING))],
+            "BrowserCloseOrPaneClose",
+            all([
+                eq(PANE, 1).or(Int(ABSENT).lt(Var(PHASE))),
+                Var(PHASE).lt(Int(CLOSING)),
+            ]),
+            &[
+                (PANE, Int(0)),
+                (TICKET, Int(0)),
+                (FRAME, Int(0)),
+                (
+                    PHASE,
+                    Expr::Ite(
+                        Box::new(eq(OWNS_HOST, 0)),
+                        Box::new(Int(ABSENT)),
+                        Box::new(Int(CLOSING)),
+                    ),
+                ),
+            ],
         );
         action(
             &mut model,
@@ -109,6 +197,9 @@ pub(super) fn cases() -> impl Iterator<Item = (Model, &'static str)> {
             eq(SEAT_CLOSED, 0),
             &[
                 (SEAT_CLOSED, Int(1)),
+                (PANE, Int(0)),
+                (TICKET, Int(0)),
+                (FRAME, Int(0)),
                 (
                     PHASE,
                     Expr::Ite(
@@ -142,12 +233,30 @@ pub(super) fn cases() -> impl Iterator<Item = (Model, &'static str)> {
             "ClosedSeatCannotRun",
             implies(eq(SEAT_CLOSED, 1), eq(PHASE, ABSENT).or(eq(PHASE, CLOSING))),
         );
+        safe(
+            &mut model,
+            "OnlyCurrentHostAndWindowCanPaint",
+            eq(STALE_FRAME, 0),
+        );
+        safe(
+            &mut model,
+            "VisibleFrameHasPaneAndHost",
+            implies(
+                eq(FRAME, 1),
+                all([eq(PANE, 1), Int(0).lt(Var(TICKET)), live]),
+            ),
+        );
+        safe(
+            &mut model,
+            "ClosedSeatHasNoPane",
+            implies(eq(SEAT_CLOSED, 1), eq(PANE, 0)),
+        );
         model.weak_fair.push(vec![reap]);
         model.responses.push(Response {
             name: "RetiringHostEventuallyReaped".into(),
             request: retiring,
             response: eq(PHASE, ABSENT),
         });
-        (model, if broken { "safety" } else { "pass" })
+        (model, if control == 0 { "pass" } else { "safety" })
     })
 }

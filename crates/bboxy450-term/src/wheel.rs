@@ -117,6 +117,8 @@ impl App {
     }
 
     pub(super) fn mouse_wheel(&mut self, delta: MouseScrollDelta) {
+        #[cfg(all(feature = "browser", target_os = "macos"))]
+        if self.browser_wheel(delta) { return; }
         if let Some(id) = self.canvas_target()
             && let Some(view) = self.canvas_views.get_mut(&id)
         {

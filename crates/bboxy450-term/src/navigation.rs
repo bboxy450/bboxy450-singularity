@@ -134,6 +134,10 @@ impl App {
     }
     /// Complete the same pointer gesture for native input and private ctl clicks.
     pub(super) fn pointer_released(&mut self) {
+        #[cfg(all(feature = "browser", target_os = "macos"))]
+        if self.browser_click(self.pointer, 0, false) {
+            return;
+        }
         self.terminal_selection.release();
         self.ui_selection.release();
         if self.end_row_press() {
@@ -227,6 +231,11 @@ impl App {
             }
             self.logger.write(format!("ui navigation: {id}"));
             self.navigate_to(&id);
+            return;
+        }
+        #[cfg(all(feature = "browser", target_os = "macos"))]
+        if self.browser_click(at, 0, true) {
+            self.terminal_selection.clear();
             return;
         }
         if let Some(layout) = &self.conversation_layout
@@ -625,6 +634,8 @@ impl App {
             .iter()
             .map(|(id, r)| (id.clone(), [r.x, r.y, r.w, r.h]))
             .collect();
+        #[cfg(all(feature = "browser", target_os = "macos"))]
+        regions.extend(self.browser_regions());
         if let Some(r) = self.sidebar_resize_region {
             regions.insert("sidebar-resize".into(), [r.x, r.y, r.w, r.h]);
         }

@@ -98,7 +98,7 @@ decision, and wait.
 4. **Artifacts.** `artifact_claim` links what you produced to its task. It
    grants no permission over another seat.
 
-Use `browser_open`, `browser_cdp`, `browser_screenshot` and `browser_close` to drive and capture your seat’s offscreen Chromium.
+Use `browser_pane {url}` to share your seat’s Chromium with the native window. `browser_open`, `browser_cdp`, `browser_screenshot` and `browser_close` act on that same page and accept the returned `pane` ID.
 
 ## Retries
 

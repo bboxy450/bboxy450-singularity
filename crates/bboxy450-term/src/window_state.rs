@@ -111,7 +111,7 @@ pub fn capture(
             .seats
             .iter()
             .filter(|(id, seat)| {
-                seat.lifecycle == ui::Lifecycle::Open && !model.canvas_sources.contains_key(id)
+                seat.lifecycle == ui::Lifecycle::Open && !model.canvas_sources.contains_key(id) && !model.browser_panes.contains_key(id)
             })
             .map(|(id, _)| {
                 if model.window_waiting.contains(id)

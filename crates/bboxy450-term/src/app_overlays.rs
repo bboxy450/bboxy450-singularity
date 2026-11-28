@@ -811,7 +811,10 @@ impl App {
                     .as_ref()
                     .and_then(|m| m.ui.seats.get(&id))
                     .is_some_and(|s| s.muted);
-                vec![
+                if self.live_state.as_ref().is_some_and(|m| m.browser_panes.contains_key(&id)) {
+                    vec![("focus", "Focus pane"), ("close", "Close pane")]
+                } else {
+                    let mut items = vec![
                     ("focus", "Focus seat"),
                     ("mute", if muted { "Unmute" } else { "Mute" }),
                     ("role", "Change role…"),
@@ -819,7 +822,16 @@ impl App {
                     ("restart", "Restart seat…"),
                     ("kill", "Kill process…"),
                     ("close", "Close seat"),
-                ]
+                    ];
+                    if cfg!(all(feature = "browser", target_os = "macos"))
+                        && self.live_state.as_ref().and_then(|m| m.states.get(&id)).is_some_and(|state| {
+                            matches!(state.process, bbt_proto::seat_state::ProcessStatus::Running { .. })
+                        })
+                    {
+                        items.insert(1, ("browser", "Open Browser Pane"));
+                    }
+                    items
+                }
             }
         };
         self.suspend_overlay_focus();
@@ -1093,6 +1105,11 @@ impl App {
                             }
                             (Target::Seat(id), "focus") => {
                                 self.focus_action(FocusAction::Activate(id, FocusOrigin::Row))
+                            }
+                            (Target::Seat(id), "browser") => {
+                                if let Err(reason) = self.open_browser_pane(Some(id), "about:blank".into()) {
+                                    self.logger.write(reason);
+                                }
                             }
                             (Target::Seat(id), "mute") => self.mute_seat(id),
                             (Target::Seat(id), "close") => {
