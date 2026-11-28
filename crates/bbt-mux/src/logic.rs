@@ -5646,18 +5646,11 @@ impl Worker {
                             env: vec![],
                         },
                     )?;
-                    if let Some(name) = &args.harness_profile
-                        && !harness_profile_dir()?.join(format!("{name}.md")).is_file()
-                    {
-                        return Err(invalid(
-                            "no such bboxy450-harness profile; see harness_profiles",
-                        ));
-                    }
-                    if let Some(profile) = args.harness_profile {
-                        options
-                            .env
-                            .push(("BBOXY450_HARNESS_PROFILE".into(), profile));
-                    }
+                    options.env.extend(spawn_harness_profile_env(
+                        &harness.kind,
+                        &record.role.name,
+                        args.harness_profile,
+                    )?);
                     if let Some(workspace) = &managed {
                         options.env.push((
                             "BBOXY_WORKSPACE_ID".into(),
@@ -14537,6 +14530,34 @@ mod native_hook_tests {
 
 #[path = "logic/plugin_transport.rs"]
 mod plugin_transport;
+
+// Both MCP spawn paths use the profile of the resolved role and the same file check.
+fn spawn_harness_profile_env(
+    kind: &str,
+    role: &str,
+    explicit: Option<String>,
+) -> Result<Option<(String, String)>> {
+    if kind != crate::mcp::seats::DEFAULT_APPROVED_PROFILE {
+        return Ok(None);
+    }
+    let selected = explicit.or_else(|| {
+        let name = match role {
+            "executor" | "qa" | "researcher" => "codex",
+            "oracle" | "architect" | "creativity" | "solo" | bbt_proto::gui::SUDO_ROLE => "claude",
+            _ => return None,
+        };
+        Some(name.into())
+    });
+    let Some(name) = selected else {
+        return Ok(None);
+    };
+    if !harness_profile_dir()?.join(format!("{name}.md")).is_file() {
+        return Err(invalid(format!(
+            "no such bboxy450-harness profile: {name}; see harness_profiles"
+        )));
+    }
+    Ok(Some(("BBOXY450_HARNESS_PROFILE".into(), name)))
+}
 
 fn harness_profile_dir() -> Result<PathBuf> {
     Ok(std::env::var_os("HOME")

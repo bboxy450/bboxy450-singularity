@@ -137,3 +137,115 @@ fn codex_launch_doors_share_required_catalog_identity_resume_and_replay() {
         }
     }
 }
+
+#[test]
+fn spawn_default_seat_uses_the_resolved_role() {
+    isolated_seat_fixture("spawn-default-seat");
+}
+
+#[test]
+fn spawn_default_split_uses_the_resolved_role() {
+    isolated_seat_fixture("spawn-default-split");
+}
+
+#[test]
+fn spawn_default_sudo_accepts_role_defaults_and_overrides() {
+    isolated_seat_fixture("spawn-default-sudo");
+}
+
+pub(super) fn spawn_default_fixture(mode: &str) {
+    let profiles =
+        PathBuf::from(std::env::var_os("HOME").unwrap()).join(".bboxy450-harness/profiles");
+    std::fs::create_dir_all(&profiles).unwrap();
+    for profile in ["codex", "claude", "fixture"] {
+        std::fs::write(
+            profiles.join(format!("{profile}.md")),
+            "---\nname: Fixture\n---\n",
+        )
+        .unwrap();
+    }
+    let f = Fixture::new();
+    let caller = f.oracle.id;
+    let mut args = json!({"swarm_id":f.own.swarm,"cwd":f._temp.path()});
+    let tool = match mode {
+        "spawn-default-seat" => "seat_spawn",
+        "spawn-default-split" => {
+            args["seat_id"] = json!(f.peer.id);
+            args["expected_process_generation"] = json!("1");
+            args["side"] = json!("right");
+            "seat_split"
+        }
+        "spawn-default-sudo" => {
+            f.prepare_operator();
+            f.registry()
+                .update(caller, |record| {
+                    record.role.name = "sudo".into();
+                    Ok(())
+                })
+                .unwrap();
+            "sudo_spawn"
+        }
+        _ => unreachable!(),
+    };
+
+    let launch = |arguments: &Value, role: &str, profile: &str| {
+        let result = data(f.mutate(caller, Ulid::new(), tool, arguments.clone()));
+        assert_eq!(result["status"], "applied");
+        let seat = serde_json::from_value(result["seat_id"].clone()).unwrap();
+        let record = f.registry().get(seat).unwrap();
+        assert_eq!(record.harness_kind, "bboxy450-harness");
+        assert_eq!(record.role.name, role);
+        if tool == "seat_split" {
+            assert!(
+                matches!(record.launch_placement, Some(Placement::Split { target, .. })
+                if target.0.0 == f.peer.id.0)
+            );
+        }
+        let spec = f.record_link.as_ref().unwrap().launch_spec(seat);
+        let selection = format!("BBOXY450_HARNESS_PROFILE={profile}");
+        assert!(
+            spec.args.windows(3).any(|argv| {
+                argv[0] == "/usr/bin/env" && argv[1] == selection && argv[2] == "bboxy450-harness"
+            }),
+            "{tool}: expected {selection} on the harness invocation"
+        );
+    };
+
+    launch(&args, "executor", "codex");
+    args["role"] = json!("oracle");
+    launch(&args, "oracle", "claude");
+    if tool == "seat_spawn" {
+        for (role, profile) in [
+            ("qa", "codex"),
+            ("researcher", "codex"),
+            ("architect", "claude"),
+            ("creativity", "claude"),
+            ("solo", "claude"),
+        ] {
+            args["role"] = json!(role);
+            launch(&args, role, profile);
+        }
+        args["role"] = json!("oracle");
+    }
+    if tool == "sudo_spawn" {
+        args["role"] = json!("sudo");
+        launch(&args, "sudo", "claude");
+        args["role"] = json!("oracle");
+    }
+
+    let baseline = f.registry().list().unwrap().len();
+    std::fs::remove_file(profiles.join("claude.md")).unwrap();
+    refused(
+        f.mutate(caller, Ulid::new(), tool, args.clone()),
+        "no such bboxy450-harness profile: claude",
+    );
+    args["harness_profile"] = json!("unknown-profile");
+    refused(
+        f.mutate(caller, Ulid::new(), tool, args.clone()),
+        "no such bboxy450-harness profile: unknown-profile",
+    );
+    assert_eq!(f.registry().list().unwrap().len(), baseline);
+    args["approved_profile"] = json!("bboxy450-harness");
+    args["harness_profile"] = json!("fixture");
+    launch(&args, "oracle", "fixture");
+}

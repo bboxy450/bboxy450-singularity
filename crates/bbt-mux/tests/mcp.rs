@@ -4911,6 +4911,13 @@ fn isolated_seat_fixture(mode: &str) {
         .env("BBOXY_TEST_CUSTODY", "memory")
         .env("BBOXY_MCP_SEAT_FIXTURE", mode);
     if mode.starts_with("harness") {
+        let profiles = temp.path().join(".bboxy450-harness/profiles");
+        std::fs::create_dir_all(&profiles).unwrap();
+        std::fs::write(
+            profiles.join("codex.md"),
+            "---\nname: Scripted fixture\n---\n",
+        )
+        .unwrap();
         if let Some(control) = std::env::var_os("BBOXY_RICH_TEST_CONTROL") {
             command.env("BBOXY_RICH_TEST_CONTROL", control);
         }
@@ -4981,6 +4988,9 @@ fn mcp_seat_native_interrupt_is_bounded_audited_and_never_replayed() {
 fn mcp_seat_isolated_process() {
     match std::env::var("BBOXY_MCP_SEAT_FIXTURE").unwrap().as_str() {
         "spawn" => seat_spawn_fixture(),
+        mode @ ("spawn-default-seat" | "spawn-default-split" | "spawn-default-sudo") => {
+            launch_tests::spawn_default_fixture(mode);
+        }
         "orchestrate" => seat_orchestration_fixture(),
         "native" => seat_native_fixture(),
         "harness" => seat_harness_fixture(false, None, false),
@@ -5070,7 +5080,7 @@ fn seat_harness_agent_exit_fixture() {
 args = sys.argv[1:]
 at = args.index('--mcp-config')
 del args[at:at+2]
-os.execv(BINARY, [BINARY, *args, '--profile', 'exit-fixture'])
+os.execv(BINARY, [BINARY, *args])
 "#;
     std::fs::write(&shim, launcher).unwrap();
     std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -5085,7 +5095,8 @@ os.execv(BINARY, [BINARY, *args, '--profile', 'exit-fixture'])
         Ulid::new(),
         "seat_spawn",
         json!({
-            "swarm_id": f.own.swarm, "approved_profile": "bboxy450-harness", "cwd": f._temp.path()
+            "swarm_id": f.own.swarm, "approved_profile": "bboxy450-harness",
+            "harness_profile": "exit-fixture", "cwd": f._temp.path()
         }),
     ));
     assert_eq!(spawn["status"], "applied", "{spawn}");

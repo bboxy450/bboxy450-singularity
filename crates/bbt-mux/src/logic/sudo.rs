@@ -115,6 +115,7 @@ impl Worker {
                     swarm,
                     swarm_name,
                     profile,
+                    harness_profile,
                     cwd,
                     role,
                     name,
@@ -136,6 +137,13 @@ impl Worker {
                     if !cwd.is_dir() {
                         return Err("spawn cwd is not an available directory".into());
                     }
+                    self.roles_idle().map_err(|e| e.to_string())?;
+                    let (resolved_role, _) = self
+                        .configured_role(&profile, role.as_deref())
+                        .map_err(|e| e.to_string())?;
+                    let env =
+                        spawn_harness_profile_env(&profile, &resolved_role.name, harness_profile)
+                            .map_err(|e| e.to_string())?;
                     let seat = self
                         .gui_spawn(
                             op,
@@ -153,7 +161,7 @@ impl Worker {
                                 via: None,
                                 command: None,
                                 args: vec![],
-                                env: vec![],
+                                env: env.into_iter().collect(),
                             },
                             crate::mcp::Door::Ctl,
                         )
