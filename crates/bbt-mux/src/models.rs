@@ -80,14 +80,14 @@ fn dream_live_status(broken: bool) -> Model {
         &[
             ("currentBinding", 2, 0), // A1, B2, A3
             ("published", 1, 0),
-            ("computeBorrowed", 1, 0),
+            ("borrowed", 2, 0), // no borrow, prepared compute, public metadata
             ("statusReply", 3, 0), // pending, visible, stale, missing
         ],
     );
     let current_run = all([eq(BINDING, 0), eq(PUBLISHED, 1)]);
     action(&mut m, "Publish", all([eq(BINDING, 0), eq(PUBLISHED, 0)]), &[(PUBLISHED, Int(1))]);
     action(&mut m, "BorrowComputeSession", all([eq(PUBLISHED, 1), eq(BORROWED, 0)]), &[(BORROWED, Int(1))]);
-    action(&mut m, "ReleaseComputeSession", eq(BORROWED, 1), &[(BORROWED, Int(0))]);
+    action(&mut m, "ReleaseRead", ne(BORROWED, 0), &[(BORROWED, Int(0))]);
     action(&mut m, "SelectB", eq(BINDING, 0), &[(BINDING, Int(1)), (REPLY, Int(0))]);
     action(&mut m, "SelectAAgain", eq(BINDING, 1), &[(BINDING, Int(2)), (REPLY, Int(0))]);
     action(
@@ -99,7 +99,7 @@ fn dream_live_status(broken: bool) -> Model {
     action(
         &mut m,
         "StatusWhileBorrowed",
-        all([current_run.clone(), eq(BORROWED, 1), eq(REPLY, 0)]),
+        all([current_run.clone(), ne(BORROWED, 0), eq(REPLY, 0)]),
         &[(REPLY, Int(if broken { 3 } else { 1 }))],
     );
     action(
@@ -107,6 +107,12 @@ fn dream_live_status(broken: bool) -> Model {
         "RefuseStaleStatus",
         all([ne(BINDING, 0), eq(PUBLISHED, 1), eq(REPLY, 0)]),
         &[(REPLY, Int(2))],
+    );
+    action(
+        &mut m,
+        "BorrowPublicMetadata",
+        all([eq(PUBLISHED, 1), eq(BORROWED, 0)]),
+        &[(BORROWED, Int(2))],
     );
     safe(&mut m, "OnlyCurrentRunVisible", implies(eq(REPLY, 1), current_run));
     safe(&mut m, "ComputeBorrowDoesNotHideRun", ne(REPLY, 3));

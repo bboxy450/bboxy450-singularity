@@ -15300,12 +15300,14 @@ pub(super) mod dream_public_api_tests {
         let old_epoch = f.registry.routing_epoch();
         f.registry.update_swarm_workdir(Ulid::new(), None).unwrap();
         assert!(f.registry.routing_epoch() > old_epoch);
-        f.dream_runtime.with_borrowed_run_session(record, &f.authority, || {
-            for status in [f.mcp(f.own.id, f.status(None)), f.gui(f.own.id, f.status(None))] {
-                assert_eq!(status["ok"], true, "{status}");
-                assert_eq!(status["run"]["state"], "running", "{status}");
-                assert_eq!(status["run"]["settled"], false, "{status}");
-            }
+        f.authority.port.host.with_dream_metadata_read(|| {
+            f.dream_runtime.with_borrowed_run_session(record, &f.authority, || {
+                for status in [f.mcp(f.own.id, f.status(None)), f.gui(f.own.id, f.status(None))] {
+                    assert_eq!(status["ok"], true, "{status}");
+                    assert_eq!(status["run"]["state"], "running", "{status}");
+                    assert_eq!(status["run"]["settled"], false, "{status}");
+                }
+            });
         });
     }
 

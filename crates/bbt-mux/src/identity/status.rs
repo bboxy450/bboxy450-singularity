@@ -286,7 +286,7 @@ struct PublicFenceSource {
     publication: std::sync::atomic::AtomicU64,
     pin: std::sync::Mutex<Option<(PublicPin, (u64, u64))>>,
     installed: bool,
-    verified: std::sync::Mutex<Option<Arc<VerifiedPublicFence>>>,
+    verified: std::sync::RwLock<Option<Arc<VerifiedPublicFence>>>,
     #[cfg(test)]
     guard_profile_records: std::sync::atomic::AtomicU64,
     #[cfg(test)]
@@ -310,7 +310,7 @@ impl PublicFenceReader {
             publication: std::sync::atomic::AtomicU64::new(2),
             pin: std::sync::Mutex::new(pin),
             installed,
-            verified: std::sync::Mutex::new(None),
+            verified: std::sync::RwLock::new(None),
             #[cfg(test)]
             guard_profile_records: std::sync::atomic::AtomicU64::new(0),
             #[cfg(test)]
@@ -376,7 +376,7 @@ impl PublicFenceReader {
         Ok(self
             .0
             .verified
-            .try_lock()
+            .try_read()
             .map_err(|error| match error {
                 std::sync::TryLockError::WouldBlock => {
                     std::io::Error::from(std::io::ErrorKind::WouldBlock).into()
@@ -897,7 +897,7 @@ impl PublicFenceReader {
         let mut cache = self
             .0
             .verified
-            .try_lock()
+            .try_write()
             .map_err(|_| invalid("stale public identity cache publication"))?;
         if self.0.publication.load(Ordering::Acquire) != revision {
             return Err(invalid("stale public identity publication"));
@@ -2026,7 +2026,7 @@ mod dream_public_fence_tests {
         let next = reader.current().unwrap();
         assert!(next.fence_rev > captured.fence_rev);
         assert!(reader.still_current(&next));
-        let verified = reader.0.verified.try_lock().unwrap().clone().unwrap();
+        let verified = reader.0.verified.try_read().unwrap().clone().unwrap();
         assert!(verified.rows.len() <= 8);
         assert!(
             verified
@@ -2085,15 +2085,10 @@ mod dream_public_fence_tests {
         let (_root, _account, runtime) = certified();
         let reader = runtime.dream_fence();
         let captured = reader.current().unwrap();
-        let now = reader
-            .0
-            .verified
-            .try_lock()
-            .unwrap()
-            .as_ref()
-            .unwrap()
-            .verified_at;
+        let verified = reader.0.verified.try_read().unwrap();
+        let now = verified.as_ref().unwrap().verified_at;
         assert!(reader.still_current_at(&captured, now));
+        drop(verified);
         assert!(!reader.still_current_at(&captured, captured.expires_at.unwrap()));
         assert_eq!(reader.cached_revision() & 1, 1);
         assert!(
@@ -2108,7 +2103,7 @@ mod dream_public_fence_tests {
         let now = reader
             .0
             .verified
-            .try_lock()
+            .try_read()
             .unwrap()
             .as_ref()
             .unwrap()

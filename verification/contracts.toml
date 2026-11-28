@@ -1546,8 +1546,8 @@ title = "A Dream C1 compute borrow cannot hide a live own-seat run"
 models = ["TermDreamC1LiveStatus", "BrokenTermDreamC1LiveStatus"]
 sources = ["crates/bbt-mux/src/registry/dream_c1.rs", "crates/bbt-mux/src/identity/status.rs", "crates/bbt-mux/src/models.rs"]
 implementation_tests = ["crates/bbt-mux/src/logic.rs", "crates/bboxy450-term/tests/dream_c1.rs"]
-assumptions = "One published run and current authority incarnations A1/B2/A3. Publication, compute borrow/release, binding replacement and Status reply are atomic abstractions. The provider and the public account database are readable. The model assumes no scheduling fairness and covers neither catalogue failure nor wall time."
-property = "Status can read the current published run while the compute session is borrowed. Returning to the same binding label does not restore the old incarnation. The broken control answers missing while the current run exists and its compute session is borrowed."
+assumptions = "One published run and current authority incarnations A1/B2/A3. Publication, one prepared-compute or public-metadata borrow/release, binding replacement and Status reply are atomic abstractions. The provider and the public account database are readable. The model assumes no scheduling fairness and covers neither catalogue failure nor wall time."
+property = "Status can read the current published run while another owner borrows the prepared compute session or public metadata. Returning to the same binding label does not restore the old incarnation. The broken control answers missing while the current run exists and a reader holds either borrow."
 checks = ["make test-formal", "make test"]
 focused_checks = ["make test-dream-c1"]
 
