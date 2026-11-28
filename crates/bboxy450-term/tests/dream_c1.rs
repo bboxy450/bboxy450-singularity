@@ -68,6 +68,9 @@ impl Fixture {
         }
     }
     fn scripted() -> Self {
+        Self::scripted_with_deltas(16)
+    }
+    fn scripted_with_deltas(deltas: usize) -> Self {
         let f = Self::new();
         let runner = PathBuf::from(
             std::env::var_os("DREAM_C1_RUNNER")
@@ -95,7 +98,7 @@ impl Fixture {
         // durable source, leaving a measured opportunity to hold its real worker.
         let delta = "private C1 data ".repeat(512);
         let mut response = String::new();
-        for _ in 0..16 {
+        for _ in 0..deltas {
             response.push_str(&format!(
                 "data: {}\n\n",
                 json!({"choices":[{"index":0,"delta":{"content":delta},"finish_reason":null}]})
@@ -1152,7 +1155,7 @@ struct ClosedSource {
     sha256: String,
     bytes: usize,
     mcp: Option<bbt_mux::mcp::bridge::Bridge>,
-    close_requested_at: Instant,
+    closed_observed_at: Instant,
     exiting_source: Option<(u32, String)>,
 }
 
@@ -1333,7 +1336,6 @@ fn close_prepared_mode(f: &Fixture, prepared: OpenSource, retained: bool) -> Clo
             .expect("private managed source PID before good close");
         (pid, bbt_mux::adapters::dream_c1::process_stamp(pid).unwrap())
     });
-    let close_requested_at = Instant::now();
     if retained {
         native_source_op(f, &source_session, &source_path, json!({"type":"close"}));
     } else {
@@ -1341,7 +1343,7 @@ fn close_prepared_mode(f: &Fixture, prepared: OpenSource, retained: bool) -> Clo
         let mut client = bboxy450_term::ctl::Client::connect(&endpoint).unwrap();
         client.input(own.parse().unwrap(), source_generation, b"\x04".to_vec()).unwrap();
     }
-    let closed = wait("authoritative durable SessionClosed", || {
+    let (closed_observed_at, closed) = wait("authoritative durable SessionClosed", || {
         let bytes = fs::read(&source_path).ok()?;
         let value: Value = serde_json::from_slice(
             bytes
@@ -1349,7 +1351,7 @@ fn close_prepared_mode(f: &Fixture, prepared: OpenSource, retained: bool) -> Clo
                 .rfind(|line| !line.is_empty())?,
         )
         .ok()?;
-        (value["event"]["type"] == "session_closed").then_some(bytes)
+        (value["event"]["type"] == "session_closed").then(|| (Instant::now(), bytes))
     });
     ClosedSource {
         seat: own,
@@ -1360,7 +1362,7 @@ fn close_prepared_mode(f: &Fixture, prepared: OpenSource, retained: bool) -> Clo
         sha256: digest(&closed),
         bytes: closed.len(),
         mcp: Some(peer),
-        close_requested_at,
+        closed_observed_at,
         exiting_source,
     }
 }
@@ -1699,10 +1701,11 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
         );
         f.root.join("run/gui.endpoint").is_file().then_some(())
     });
-    // Prepare a second private root before the first job is admitted; the
-    // measured ready interval below starts at its actual authoritative close.
-    let mut independent_fixture = Fixture::scripted();
+    // The second root has its own small inspection. Prepare its real turn
+    // before A starts, then close it while A's exact child is held.
+    let mut independent_fixture = Fixture::scripted_with_deltas(1);
     independent_fixture.start();
+    let independent_prepared = prepare_source(&independent_fixture, "DreamIndependentRoot", 1);
     // The joined stall process publishes the backend door without a ctl UI owner.
     let probe = f.ctl(&["seat", "spawn", "zsh", "--name", "DreamInput"])["seat"]
         .as_str()
@@ -1740,16 +1743,9 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
     assert_eq!(started["worker_start"], start);
     native.c1_worker = Some((pid, start.clone()));
     let held = HeldWorker::stop(pid, start);
-    let independent_source = close_source(&independent_fixture, "DreamIndependentRoot", 1);
-    let independent_admitted = inspect_closed(
-        &independent_fixture,
-        &independent_source,
-        "00000000000000000000000028",
-    );
-    let independent_run = independent_admitted["run"]["run_id"]
-        .as_str()
-        .unwrap()
-        .to_owned();
+    let independent_source = close_prepared(&independent_fixture, independent_prepared);
+    assert!(independent_source.bytes < 64 * 1024, "independent inspection is a small real source");
+    let independent_run = automatically_admitted_run(&independent_fixture, &independent_source);
     let mut independent_peer = DreamPeer::connect(&independent_fixture.root);
     let independent_seat = independent_source.seat.parse().unwrap();
     let independent_terminal = wait(
@@ -1760,7 +1756,7 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
         },
     );
     let independent_ready_ms = independent_source
-        .close_requested_at
+        .closed_observed_at
         .elapsed()
         .as_secs_f64()
         * 1000.;
@@ -1802,6 +1798,7 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
         independent_source.sha256
     );
     let independent = json!({"run_id":independent_run,"ready_ms":independent_ready_ms,
+        "latency_start":"durable_close_observed","source_bytes":independent_source.bytes,
         "root":other_record["context"]["root"],"held_root":main_record["context"]["root"],
         "completed":true,"actual_reap":true,"held_worker_unchanged":true,"source_unchanged":true});
     drop(independent_fixture);
