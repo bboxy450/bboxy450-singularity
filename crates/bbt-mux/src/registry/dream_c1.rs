@@ -1363,6 +1363,15 @@ impl Authority {
         if session.is_some_and(|session| session.is_retiring()) {
             return Err(Code::Busy);
         }
+        let unavailable = |error| {
+            if session.is_some() {
+                // Prepared execution handoffs refuse unavailable public proof
+                // as stale. A contended borrow still returns Busy below.
+                Code::StaleContext
+            } else {
+                self.check_error(error)
+            }
+        };
         let Some(fence) = fence.as_ref() else {
             return Err(Code::StaleContext);
         };
@@ -1382,7 +1391,7 @@ impl Authority {
         {
             return Err(Code::StaleContext);
         }
-        let before = self.port.host.dream_metadata().map_err(|error| self.check_error(error))?;
+        let before = self.port.host.dream_metadata().map_err(unavailable)?;
         if before.0 != context.provider_epoch.0 || before.1 != context.provider.0 {
             return Err(Code::StaleContext);
         }
@@ -1391,13 +1400,13 @@ impl Authority {
             Some(session) => self.fence.try_with_current_session(fence, session, read),
             None => self.fence.with_current(fence, read).map(Some),
         }
-        .map_err(|error| self.check_error(error))?;
+        .map_err(unavailable)?;
         match matches {
             None => return Err(Code::Busy),
             Some(false) => return Err(Code::StaleContext),
             Some(true) => {}
         }
-        let after = self.port.host.dream_metadata().map_err(|error| self.check_error(error))?;
+        let after = self.port.host.dream_metadata().map_err(unavailable)?;
         if after != before {
             return Err(Code::StaleContext);
         }
