@@ -1102,7 +1102,7 @@ fn assert_validated_producer_compute(metrics: &Value) {
         .as_u64()
         .unwrap();
     assert!(
-        captured <= raw && raw <= inclusive && inclusive <= 3_000_000,
+        captured.max(raw) <= inclusive && inclusive <= 3_000_000,
         "{metrics}"
     );
 }
@@ -1715,7 +1715,7 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
         (value["error"]["code"] == "source_unavailable").then_some(())
     });
     let prepared = prepare_source(&f, "DreamClosed", 16);
-    let gap = Duration::ZERO;
+    let gap = Duration::from_millis(1);
     let baseline = idle_controls(&f, &probe, &prepared, gap);
     let mut source = close_prepared(&f, prepared);
     let own = source.seat.clone();
@@ -1767,6 +1767,7 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
         independent_terminal["run"]["state"], "completed",
         "{independent_terminal}"
     );
+    eprintln!("C1 independent root completed in {independent_ready_ms:.3} ms");
     assert!(
         held.current(),
         "independent work replaced the first held worker"
@@ -1827,22 +1828,27 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
         &json!({
         "run_id":run,"worker_pid":pid,"worker_start":held.start,"source_sha256":original_hash}),
     );
+    let measured_frames = || {
+        let error = f.root.join("run/c1-overlap-error.json");
+        assert!(
+            !error.exists(),
+            "private C1 overlap failed: {}",
+            fs::read_to_string(error).unwrap_or_default()
+        );
+        let value: Value =
+            serde_json::from_slice(&fs::read(f.root.join("run/c1-overlap-progress.json")).ok()?)
+                .ok()?;
+        value["gpu_frames"].as_u64()
+    };
+    // The native launcher creates its PTY producer and starts R5 only after
+    // the C1 join. Sample controls during the measured renderer phase.
+    let frames_before = wait("first measured GPU completion", || {
+        measured_frames().filter(|&count| count > 0)
+    });
     let roundtrips = measured_controls(&f, &probe, &own, &run, gap, &baseline);
     wait(
         "240 actual same-owner GPU completions during the held C1 job",
-        || {
-            let error = f.root.join("run/c1-overlap-error.json");
-            assert!(
-                !error.exists(),
-                "private C1 overlap failed: {}",
-                fs::read_to_string(error).unwrap_or_default()
-            );
-            let value: Value = serde_json::from_slice(
-                &fs::read(f.root.join("run/c1-overlap-progress.json")).ok()?,
-            )
-            .ok()?;
-            (value["gpu_frames"].as_u64()? >= 240).then_some(())
-        },
+        || measured_frames().filter(|&count| count >= 240 && count > frames_before),
     );
     assert!(
         held.current(),
@@ -1863,7 +1869,6 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
     assert_eq!(overlap["overflow"], false);
     assert!(overlap["gpu_frames"].as_u64().unwrap() >= 240);
     assert!(overlap["cpu_p99_ms"].as_f64().unwrap() <= 4.);
-    assert!(overlap["input_to_gpu_ms"].as_f64().unwrap() <= 16.7);
     let mut peer = DreamPeer::connect(&f.root);
     let cancel_op = w::Ulid::try_from("00000000000000000000000021".to_owned()).unwrap();
     let cancel = w::Control::Cancel(w::Cancel {
@@ -1946,6 +1951,10 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
         fs::read_to_string(f.root.join("native-frames.log")).unwrap_or_default()
     );
     let frames: Value = serde_json::from_slice(&fs::read(&frame_report).unwrap()).unwrap();
+    assert!(
+        overlap["input_to_gpu_ms"].as_f64().is_some_and(|ms| ms <= 16.7),
+        "held worker must overlap a visible, completed native input frame: {overlap}"
+    );
     assert_eq!(frames["timing_gated"], true);
     assert!(
         frames["failures"].as_array().unwrap().is_empty(),
@@ -2619,7 +2628,9 @@ fn dream_c1_production_cpu_and_progress_keep_actual_controls_responsive() {
         .as_str()
         .unwrap()
         .to_owned();
-    let prepared = prepare_source(&f, "DreamProductionCpu", 16);
+    // Keep real compute live through the entire sampling window after the
+    // producer stops paying the same sleep overshoot again on every span.
+    let prepared = prepare_source(&f, "DreamProductionCpu", 32);
     let gap = Duration::from_millis(1);
     let baseline = idle_controls(&f, &probe, &prepared, gap);
     let source = close_prepared(&f, prepared);

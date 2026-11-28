@@ -1639,6 +1639,16 @@ expected = "safety"
 frontend = "project"
 
 [[model]]
+name = "TermDreamC1PermitMonitor"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenTermDreamC1PermitMonitor"
+expected = "safety"
+frontend = "project"
+
+[[model]]
 name = "TermDreamC1SourceObservation"
 expected = "pass"
 frontend = "project"

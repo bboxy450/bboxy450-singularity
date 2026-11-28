@@ -1066,6 +1066,17 @@ impl Control {
             Err(Code::ResourceLimit)
         }
     }
+    pub(crate) fn monitor_public_authority(
+        &self,
+        guard: &AuthorityGuard,
+    ) -> Option<Result<(), Code>> {
+        // Before qualified Hello the one-shot Permit owns the prepared proof
+        // connection. It still performs the fresh authority check itself.
+        self.bootstrap_hello_observed
+            .load(Ordering::Acquire)
+            .then(|| guard())
+    }
+
     pub fn installed_authority_guard(&self) -> Option<Arc<AuthorityGuard>> {
         self.authority_prepared_guard
             .get()
@@ -9163,6 +9174,25 @@ mod disposal_tests {
         assert!(control.cleanup.max_unit_cpu_ns.load(Ordering::Acquire) <= nanos(OVERRUN));
         assert!(control.cleanup.cpu_ns.load(Ordering::Acquire) > 0);
     }
+    #[test]
+    fn dream_c1_monitor_cannot_borrow_the_one_shot_permit_proof() {
+        let control = Control::default();
+        let polls = Arc::new(AtomicU64::new(0));
+        let observed = polls.clone();
+        let guard = move || {
+            observed.fetch_add(1, Ordering::Relaxed);
+            Err(Code::StaleContext)
+        };
+        assert_eq!(control.monitor_public_authority(&guard), None);
+        assert_eq!(polls.load(Ordering::Relaxed), 0);
+        control.end_child_bootstrap(true).unwrap();
+        assert_eq!(
+            control.monitor_public_authority(&guard),
+            Some(Err(Code::StaleContext))
+        );
+        assert_eq!(polls.load(Ordering::Relaxed), 1);
+    }
+
     #[test]
     fn dream_c1_shared_authority_busy_defers_before_work_without_false_stale() {
         let calls = Arc::new(AtomicU64::new(0));

@@ -2219,7 +2219,7 @@ impl Runtime {
                                             monitor_control.cancelled.store(true,Ordering::Release);
                                         }
                                     }
-                                    let current=monitor_guard();
+                                    let current=monitor_control.monitor_public_authority(monitor_guard.as_ref());
                                     let used=bbt_rt::fault::thread_cpu_time().map(|cpu|cpu.saturating_sub(before));
                                     let overrun=match used {
                                         Ok(cpu)=>{
@@ -2229,7 +2229,7 @@ impl Runtime {
                                         Err(_)=>true,
                                     };
                                     if overrun {monitor_control.authority_monitor_overruns.fetch_add(1,Ordering::Relaxed);}
-                                    if overrun||retired.load(Ordering::Acquire)||matches!(current,Err(code) if code!=Code::Busy) {
+                                    if overrun||retired.load(Ordering::Acquire)||matches!(current,Some(Err(code)) if code!=Code::Busy) {
                                         let _=monitor_error.set(if overrun {Code::ResourceLimit} else if retired.load(Ordering::Acquire) {Code::WorkerLost} else {Code::StaleContext});
                                         monitor_control.cancelled.store(true,Ordering::Release);
                                         let _=monitor_authority.activity_latch.try_update(Ordering::AcqRel,Ordering::Acquire,|old|old.checked_add(2).map(|n|n|1));

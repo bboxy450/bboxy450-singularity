@@ -24,7 +24,7 @@ mod transport_launch;
 mod workspace_ready;
 mod workspace_retention;
 
-pub fn families() -> [fn(bool) -> Model; 24] {
+pub fn families() -> [fn(bool) -> Model; 25] {
     [
         plugin_activation,
         plugin_connection,
@@ -50,6 +50,7 @@ pub fn families() -> [fn(bool) -> Model; 24] {
         managed_workspace::managed_workspace_provider_lease,
         dream_read_prepare,
         dream_live_status,
+        dream_permit_monitor,
     ]
 }
 
@@ -66,6 +67,55 @@ pub fn cases() -> Vec<(Model, &'static str)> {
         .chain(measured_work_debt::cases())
         .chain(closed_exit_follower::cases())
         .collect()
+}
+
+// The one-shot Permit is the only prepared proof reader until paid Hello.
+fn dream_permit_monitor(broken: bool) -> Model {
+    const PHASE: usize = 0;
+    const MONITOR_BORROWED: usize = 1;
+    let mut m = model(
+        "TermDreamC1PermitMonitor",
+        broken,
+        &[
+            ("phase", 3, 0), // preparing, permitted, paid Hello, false Busy
+            ("monitorBorrowed", 1, 0),
+        ],
+    );
+    action(
+        &mut m,
+        "BorrowPreparedProofForMonitor",
+        if broken {
+            eq(MONITOR_BORROWED, 0)
+        } else {
+            all([eq(MONITOR_BORROWED, 0), eq(PHASE, 2)])
+        },
+        &[(MONITOR_BORROWED, Int(1))],
+    );
+    action(
+        &mut m,
+        "ReleaseMonitorProof",
+        eq(MONITOR_BORROWED, 1),
+        &[(MONITOR_BORROWED, Int(0))],
+    );
+    action(
+        &mut m,
+        "CheckAndGrantPermit",
+        all([eq(PHASE, 0), eq(MONITOR_BORROWED, 0)]),
+        &[(PHASE, Int(1))],
+    );
+    action(
+        &mut m,
+        "PermitRefusedByMonitorBorrow",
+        all([eq(PHASE, 0), eq(MONITOR_BORROWED, 1)]),
+        &[(PHASE, Int(3))],
+    );
+    action(&mut m, "ObservePaidHello", eq(PHASE, 1), &[(PHASE, Int(2))]);
+    safe(
+        &mut m,
+        "PermitCannotReturnBusyFromItsOwnMonitor",
+        ne(PHASE, 3),
+    );
+    m
 }
 
 // An owned, published run stays addressable while the compute session is held.

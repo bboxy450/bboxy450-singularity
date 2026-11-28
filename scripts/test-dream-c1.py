@@ -2766,8 +2766,10 @@ def native_debt_bounds(metrics):
     if captured > inclusive or inclusive > 3_000_000:
         raise ValueError("producer descriptor cutoff or full terminal maximum disagrees")
     compute_max = known_duration(metrics.get("producer_max_unit_cpu_ns"), "producer raw compute maximum")
-    if not captured <= compute_max <= inclusive:
-        raise ValueError("producer raw compute maximum is outside its verified capture cutoffs")
+    # The descriptor can be dominated by a concurrent control sample that
+    # the compute owner's raw maximum never measured.
+    if compute_max > inclusive:
+        raise ValueError("producer raw compute maximum exceeds the terminal inclusive maximum")
     for field in ("input", "protocol", "settlement", "output"):
         name = "producer_control_parts_" + field + "_max_cpu_ns"
         if finite_number(metrics.get(name), name) > 1_000_000:
@@ -2831,6 +2833,13 @@ def check_native_profile_controls():
     zero_publication.update({publication + field: 0 for field in publication_fields})
     native_debt_bounds(zero_publication)
 
+    control_dominates_compute = dict(baseline, producer_max_unit_cpu_ns=313_291,
+                                     producer_terminal_captured_max_cpu_ns=488_625,
+                                     producer_terminal_inclusive_max_cpu_ns=488_625,
+                                     producer_terminal_app_max_cpu_ns=313_291,
+                                     producer_terminal_control_max_cpu_ns=488_625)
+    native_debt_bounds(control_dominates_compute)
+
     rejected = []
 
     def refuses(label, field, value=None, *, remove=False, source=baseline):
@@ -2848,7 +2857,7 @@ def check_native_profile_controls():
 
     for label, field, value in (
         ("raw_above_terminal", "producer_max_unit_cpu_ns", 2_500_001),
-        ("raw_below_capture", "producer_max_unit_cpu_ns", 2_499_999),
+        ("capture_above_terminal", "producer_terminal_captured_max_cpu_ns", 2_500_001),
         ("parent_app_over_1ms", "native_app_max_cpu_ns", 1_000_001),
         ("child_app_over_1ms", "producer_terminal_app_max_cpu_ns", 1_000_001),
         ("child_control_over_1ms", "producer_terminal_control_max_cpu_ns", 1_000_001),

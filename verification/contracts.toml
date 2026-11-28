@@ -1552,6 +1552,18 @@ checks = ["make test-formal", "make test"]
 focused_checks = ["make test-dream-c1"]
 
 [[contract]]
+name = "TermDreamC1PermitMonitor"
+title = "One-shot Permit retains its prepared proof until paid Hello"
+models = ["TermDreamC1PermitMonitor", "BrokenTermDreamC1PermitMonitor"]
+controls = [{name = "BrokenTermDreamC1PermitMonitor", expected = "safety"}]
+sources = ["crates/bbt-mux/src/logic/dream_c1.rs", "crates/bbt-mux/src/registry/dream_c1.rs", "crates/bbt-mux/src/models.rs"]
+implementation_tests = ["crates/bbt-mux/src/logic/dream_c1.rs", "crates/bboxy450-term/tests/dream_c1.rs"]
+assumptions = "One original Permit and one shared prepared authority session. Four launch phases, a monitor borrow and release, and externally observed paid Hello. No OS or Hello progress fairness. The real guard still checks current rows for Permit and Start. Native effect quarantine and foreground control are independent of the periodic SQL reader and remain live before Hello. The Rust witness counts actual invocation of the monitor guard across the Hello boundary."
+property = "A monitor cannot cause an otherwise valid one-shot Permit to fail Busy by borrowing its own prepared authority connection. Removing the Hello ownership fence admits a causal Busy outcome. Current row and native bootstrap bounds remain implementation witnesses."
+checks = ["make test-formal", "make test"]
+additional_checks = ["make test-dream-c1"]
+
+[[contract]]
 name = "TermDreamC1SourceObservation"
 title = "Dream C1 retains a parsed close while its catalogue is busy"
 models = ["TermDreamC1SourceObservation", "BrokenTermDreamC1SourceObservation"]
