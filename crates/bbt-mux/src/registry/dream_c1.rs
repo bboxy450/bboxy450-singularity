@@ -1127,7 +1127,7 @@ impl Journal {
                     "UPDATE runs SET record=?2 WHERE id=?1",
                     params![record.view.run_id.0, bytes],
                 )
-                .map_err(|_| Code::StorageUnavailable)
+                .map_err(Self::sqlite_error)
         })?;
         Ok(())
     }
@@ -2017,7 +2017,7 @@ impl Runtime {
                     }
                     #[cfg(test)] trace.mark("root_and_cache");
                     let manual_inspect=close.is_none() && matches!(&request,w::Control::Inspect(_));
-                    let mut journal=if manual_inspect || matches!(&request,w::Control::Status(_)) {
+                    let mut journal=if manual_inspect || matches!(&request,w::Control::Status(_)|w::Control::Cancel(_)) {
                         // Lookup never creates a catalogue or changes journal mode.
                         match Journal::open_readonly_existing(&runtime.path,&context.seat) {
                             Err(Code::NotFound) if manual_inspect => return Err(
@@ -2313,8 +2313,13 @@ impl Runtime {
                                 }
                             })?;
                             if record.context!=context || record.identity_fence.as_ref()!=Some(&identity_fence) {return Err(Code::NotFound);}
-                            if !replayed {
-                                journal.cancel_operation(&actor,&cancel.op_id,&request,&cancel.run_id)?;
+                            if !replayed || !(record.started || record.view.settled) {
+                                journal.finish()?;
+                                journal=Journal::open(&runtime.path,&context.seat)?;
+                                journal_quantum=journal.quantum.clone();
+                                if !replayed {
+                                    journal.cancel_operation(&actor,&cancel.op_id,&request,&cancel.run_id)?;
+                                }
                             }
                             let run=root.runs.try_lock().map_err(|_|Code::Busy)?.get(&cancel.run_id.0).cloned();
                             if let Some(run)=run {

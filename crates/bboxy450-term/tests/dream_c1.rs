@@ -1364,6 +1364,31 @@ fn close_prepared_mode(f: &Fixture, prepared: OpenSource, retained: bool) -> Clo
         exiting_source,
     }
 }
+fn automatically_admitted_run(f: &Fixture, source: &ClosedSource) -> String {
+    let catalogue = runtime_path(f).join(format!("dream-c1/journals/{}.sqlite", source.seat));
+    wait("automatic run for this exact durable close", || {
+        let output = Command::new("/usr/bin/python3")
+            .args(["-I", "-c", concat!(
+                "import sqlite3,sys\n",
+                "c=sqlite3.connect('file:'+sys.argv[1]+'?mode=ro',uri=True,timeout=0)\n",
+                "r=c.execute(\"SELECT id FROM runs WHERE json_extract(record,'$.trigger')=1 ",
+                "AND json_array_length(record,'$.sources')=1 ",
+                "AND json_extract(record,'$.sources[0].session')=? ",
+                "AND json_extract(record,'$.sources[0].generation')=?\",",
+                "(sys.argv[2],int(sys.argv[3]))).fetchone()\n",
+                "if r: print(r[0])",
+            )])
+            .arg(&catalogue)
+            .arg(&source.session)
+            .arg(source.generation.to_string())
+            .env_clear()
+            .output()
+            .ok()?;
+        let id = std::str::from_utf8(&output.stdout).ok()?.trim();
+        (output.status.success() && id.parse::<bbt_mux::Ulid>().is_ok()).then(|| id.to_owned())
+    })
+}
+
 fn inspect_closed(f: &Fixture, source: &ClosedSource, op: &str) -> Value {
     let seat = source.seat.parse().unwrap();
     let request = inspect_request(&source.session, source.generation, op.parse().unwrap());
@@ -1703,8 +1728,9 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
         "fixture did not create a real multi-MiB source"
     );
     let inspect_op = "00000000000000000000000020";
-    let admitted = inspect_closed(&f, &source, inspect_op);
-    let run = admitted["run"]["run_id"].as_str().unwrap().to_owned();
+    // The real automatic owner establishes custody before the manual Inspect
+    // aliases its durable source key below.
+    let run = automatically_admitted_run(&f, &source);
     let started = running_worker_proof(&f, &own, &run);
     assert_eq!(started["run_id"], run);
     let (pid, start) = wait("owned real worker identity before replay", || {
@@ -2465,8 +2491,7 @@ fn dream_c1_actual_source_read_hold_keeps_controls_and_cancel_owner_until_releas
     let prepared = prepare_source(&f, "DreamHeldSource", 1);
     let baseline = idle_controls(&f, &probe, &prepared, Duration::ZERO);
     let source = close_prepared(&f, prepared);
-    let admitted = inspect_closed(&f, &source, "00000000000000000000000060");
-    let run = admitted["run"]["run_id"].as_str().unwrap().to_owned();
+    let run = automatically_admitted_run(&f, &source);
     let job = runtime_path(&f).join(format!("dream-c1/{run}"));
     let mut hold = SourceReadHold {
         path: job.join("test-source-read.fifo"),
