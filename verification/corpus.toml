@@ -1629,6 +1629,16 @@ expected = "safety"
 frontend = "project"
 
 [[model]]
+name = "TermDreamC1LiveStatus"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenTermDreamC1LiveStatus"
+expected = "safety"
+frontend = "project"
+
+[[model]]
 name = "TermDreamC1Scheduling"
 expected = "pass"
 frontend = "project"

@@ -24,7 +24,7 @@ mod transport_launch;
 mod workspace_ready;
 mod workspace_retention;
 
-pub fn families() -> [fn(bool) -> Model; 23] {
+pub fn families() -> [fn(bool) -> Model; 24] {
     [
         plugin_activation,
         plugin_connection,
@@ -49,6 +49,7 @@ pub fn families() -> [fn(bool) -> Model; 23] {
         managed_workspace::managed_workspace_ownership,
         managed_workspace::managed_workspace_provider_lease,
         dream_read_prepare,
+        dream_live_status,
     ]
 }
 
@@ -65,6 +66,51 @@ pub fn cases() -> Vec<(Model, &'static str)> {
         .chain(measured_work_debt::cases())
         .chain(closed_exit_follower::cases())
         .collect()
+}
+
+// An owned, published run stays addressable while the compute session is held.
+fn dream_live_status(broken: bool) -> Model {
+    const BINDING: usize = 0;
+    const PUBLISHED: usize = 1;
+    const BORROWED: usize = 2;
+    const REPLY: usize = 3;
+    let mut m = model(
+        "TermDreamC1LiveStatus",
+        broken,
+        &[
+            ("currentBinding", 2, 0), // A1, B2, A3
+            ("published", 1, 0),
+            ("computeBorrowed", 1, 0),
+            ("statusReply", 3, 0), // pending, visible, stale, missing
+        ],
+    );
+    let current_run = all([eq(BINDING, 0), eq(PUBLISHED, 1)]);
+    action(&mut m, "Publish", all([eq(BINDING, 0), eq(PUBLISHED, 0)]), &[(PUBLISHED, Int(1))]);
+    action(&mut m, "BorrowComputeSession", all([eq(PUBLISHED, 1), eq(BORROWED, 0)]), &[(BORROWED, Int(1))]);
+    action(&mut m, "ReleaseComputeSession", eq(BORROWED, 1), &[(BORROWED, Int(0))]);
+    action(&mut m, "SelectB", eq(BINDING, 0), &[(BINDING, Int(1)), (REPLY, Int(0))]);
+    action(&mut m, "SelectAAgain", eq(BINDING, 1), &[(BINDING, Int(2)), (REPLY, Int(0))]);
+    action(
+        &mut m,
+        "StatusWhileIdle",
+        all([current_run.clone(), eq(BORROWED, 0), eq(REPLY, 0)]),
+        &[(REPLY, Int(1))],
+    );
+    action(
+        &mut m,
+        "StatusWhileBorrowed",
+        all([current_run.clone(), eq(BORROWED, 1), eq(REPLY, 0)]),
+        &[(REPLY, Int(if broken { 3 } else { 1 }))],
+    );
+    action(
+        &mut m,
+        "RefuseStaleStatus",
+        all([ne(BINDING, 0), eq(PUBLISHED, 1), eq(REPLY, 0)]),
+        &[(REPLY, Int(2))],
+    );
+    safe(&mut m, "OnlyCurrentRunVisible", implies(eq(REPLY, 1), current_run));
+    safe(&mut m, "ComputeBorrowDoesNotHideRun", ne(REPLY, 3));
+    m
 }
 
 // One immutable producer pin, one Child/permit, two purposes and two

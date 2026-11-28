@@ -377,7 +377,12 @@ impl PublicFenceReader {
             .0
             .verified
             .try_lock()
-            .map_err(|_| invalid("stale public identity cache"))?
+            .map_err(|error| match error {
+                std::sync::TryLockError::WouldBlock => {
+                    std::io::Error::from(std::io::ErrorKind::WouldBlock).into()
+                }
+                std::sync::TryLockError::Poisoned(_) => invalid("stale public identity cache"),
+            })?
             .clone())
     }
     fn public_now(&self) -> u64 {

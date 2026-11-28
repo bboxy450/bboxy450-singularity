@@ -231,6 +231,7 @@ fn follow_sources(
     let mut peer_lost = false;
     let mut current_closed = false;
     let mut notified_activity = 0;
+    let poll_interval = Duration::from_millis(200);
     'watch: loop {
         let stopping = stop.load(Ordering::Acquire);
         if stopping && !peer_seen {
@@ -238,8 +239,13 @@ fn follow_sources(
         }
         let final_deadline = stopping.then(|| Instant::now() + super::dream_c1::JOB_TIMEOUT);
         // Every source unit retains the full actor/root/provider incarnation, including ABA.
-        if !authority.matches(&context, &Some(identity_fence.clone())) {
-            return Err(Code::StaleContext);
+        match authority.check(&context, &Some(identity_fence.clone())) {
+            Ok(()) => {}
+            Err(Code::Busy) if !stopping => {
+                std::thread::park_timeout(poll_interval);
+                continue 'watch;
+            }
+            Err(code) => return Err(code),
         }
         if stopping || Instant::now() >= discover_at {
             let discovered = bboxy450_harness_wake_up::native::verify_process(&binding)
@@ -373,9 +379,8 @@ fn follow_sources(
                             .block_on(client.dream_activity(binding.seat, binding.generation));
                     }
                     if let Some(closed) = closed {
-                        if !authority.matches(&context, &Some(identity_fence.clone())) {
-                            return Err(Code::StaleContext);
-                        }
+                        // DreamClosed rechecks the captured source and current authority
+                        // before registering any run.
                         let closed = proof(closed, &watched[index].proof);
                         if current_session.as_deref() == Some(closed.session.0.as_str())
                             && closed.generation == binding.generation
@@ -441,8 +446,13 @@ fn follow_sources(
                 if !current_closed || current_session.is_none() {
                     return Ok(());
                 }
-                if !authority.matches(&context, &Some(identity_fence.clone())) {
-                    return Err(Code::StaleContext);
+                match authority.check(&context, &Some(identity_fence.clone())) {
+                    Ok(()) => {}
+                    Err(Code::Busy) if !stopping => {
+                        std::thread::park_timeout(poll_interval);
+                        continue 'watch;
+                    }
+                    Err(code) => return Err(code),
                 }
                 if captured & CLOSED_EXIT_ACTIVITY != 0 {
                     return Ok(());
@@ -461,7 +471,7 @@ fn follow_sources(
             return Ok(());
         }
         if all_at_head {
-            std::thread::park_timeout(Duration::from_millis(200));
+            std::thread::park_timeout(poll_interval);
         }
     }
 }

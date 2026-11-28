@@ -431,7 +431,12 @@ impl Host {
             .0
             .selected
             .try_lock()
-            .map_err(|_| invalid("C1 provider selection unavailable"))?;
+            .map_err(|error| match error {
+                std::sync::TryLockError::WouldBlock => {
+                    std::io::Error::from(std::io::ErrorKind::WouldBlock).into()
+                }
+                std::sync::TryLockError::Poisoned(_) => invalid("C1 provider selection unavailable"),
+            })?;
         let binding = &selected.binding;
         if binding.revision > bbt_proto::dream::MAX_SAFE
             || binding.provider.is_empty()

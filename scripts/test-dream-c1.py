@@ -1361,6 +1361,7 @@ def run(command, environment, evidence, rows):
 def admitted_api_witnesses(command):
     """Consume actual per-test verdicts, not a blanket claim from one exit."""
     required = [
+        "dream_c1_live_status_is_independent_of_a_borrowed_compute_session",
         "dream_c1_real_admitted_mcp_and_gui_controls_make_zero_native_or_signing_calls",
         "dream_c1_structured_only_success_page_and_foreign_refusal_use_advertised_schema",
         "dream_c1_actual_lost_cancel_reply_keeps_original_unknown_recovery_identity",
@@ -3023,6 +3024,7 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
             or value.get("manifest_unchanged") is not True
             or value.get("no_new_worker") is not True
             or value.get("no_new_context_result") is not True
+            or type(value.get("predecessor_survived_daemon_loss")) is not bool
             or value.get("fixture_exact_orphan_cleanup") is not True):
         raise ValueError("missing actual daemon-loss/original-op/source-key quarantine witness")
     started = owned_running_proof(value, "public_running_before_restart")

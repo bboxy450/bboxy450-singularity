@@ -221,11 +221,11 @@ impl Journal {
         journal.db.quantum = Some(quantum.clone());
         quantum.unit(|| {
             journal.db.busy_timeout(std::time::Duration::ZERO)
-                .map_err(Self::initialization_error)
+                .map_err(Self::sqlite_error)
         })?;
         let version = quantum.unit(|| {
             journal.db.query_row("PRAGMA main.user_version", [], |row| row.get::<_, i64>(0))
-                .map_err(Self::initialization_error)
+                .map_err(Self::sqlite_error)
         });
         journal.finish()?;
         drop(existing);
@@ -259,7 +259,7 @@ impl Journal {
                 journal
                     .db
                     .busy_timeout(std::time::Duration::ZERO)
-                    .map_err(Self::initialization_error)
+                    .map_err(Self::sqlite_error)
             })?;
             // The already-required header check precedes NeedSchema PRAGMAs.
             // user_version emits Transaction(read)/ReadCookie/ResultRow without
@@ -311,29 +311,30 @@ impl Journal {
         quantum.check()?;
         Ok(version)
     }
-    fn initialization_error(error: rusqlite::Error) -> Code {
-        match error {
+    fn sqlite_busy(error: &rusqlite::Error) -> bool {
+        matches!(
+            error,
             rusqlite::Error::SqliteFailure(error, _)
-                if matches!(
-                    error.code,
-                    rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked
-                ) =>
-            {
-                Code::Busy
-            }
-            _ => Code::StorageUnavailable,
+                if matches!(error.code, rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked)
+        )
+    }
+    fn sqlite_error(error: rusqlite::Error) -> Code {
+        if Self::sqlite_busy(&error) {
+            Code::Busy
+        } else {
+            Code::StorageUnavailable
         }
     }
     fn initialization_step(rows: &mut rusqlite::Rows<'_>) -> Result<bool, Code> {
         rows.next()
             .map(|row| row.is_some())
-            .map_err(Self::initialization_error)
+            .map_err(Self::sqlite_error)
     }
     fn initialization_statement(&self, sql: &'static str, index: usize) -> Result<(), Code> {
         let quantum = self.quantum.as_ref().ok_or(Code::StorageUnavailable)?;
         let mut prepared = quantum.retain(
             quantum
-                .unit(|| self.db.prepare(sql).map_err(Self::initialization_error))
+                .unit(|| self.db.prepare(sql).map_err(Self::sqlite_error))
                 .inspect_err(|code| {
                     #[cfg(debug_assertions)]
                     eprintln!("C1 journal init refused index={index} phase=prepare code={code:?}");
@@ -348,11 +349,11 @@ impl Journal {
                 if index == 0 {
                     let row = rows
                         .next()
-                        .map_err(Self::initialization_error)?
+                        .map_err(Self::sqlite_error)?
                         .ok_or(Code::StorageUnavailable)?;
                     if row
                         .get_ref(0)
-                        .map_err(Self::initialization_error)?
+                        .map_err(Self::sqlite_error)?
                         .as_str()
                         .map_err(|_| Code::StorageUnavailable)?
                         != "persist"
@@ -393,7 +394,7 @@ impl Journal {
         let mut prepared = quantum.retain(quantum.required(|| {
             self.db
                 .prepare("ROLLBACK")
-                .map_err(Self::initialization_error)
+                .map_err(Self::sqlite_error)
         })?);
         let statement = &mut *prepared;
         let mut rows = quantum.retain(quantum.required(move || Ok(Self::rows(statement)))?);
@@ -413,7 +414,7 @@ impl Journal {
         quantum.unit(|| {
             self.db
                 .busy_timeout(std::time::Duration::ZERO)
-                .map_err(Self::initialization_error)
+                .map_err(Self::sqlite_error)
         })?;
         let initialized = (|| {
             self.initialization_statement("PRAGMA journal_mode=PERSIST", 0)?;
@@ -563,7 +564,7 @@ impl Journal {
             }) | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX
                 | rusqlite::OpenFlags::SQLITE_OPEN_NOFOLLOW,
         )
-        .map_err(|_| Code::StorageUnavailable)?;
+        .map_err(Self::sqlite_error)?;
         let before = existing
             .file
             .metadata()
@@ -584,7 +585,7 @@ impl Journal {
     pub fn prepare_version(&self) -> Result<rusqlite::Statement<'_>, Code> {
         self.db
             .prepare("PRAGMA main.user_version")
-            .map_err(|_| Code::StorageUnavailable)
+            .map_err(Self::sqlite_error)
     }
     pub fn rows<'statement, 'connection: 'statement>(
         statement: &'statement mut rusqlite::Statement<'connection>,
@@ -593,17 +594,17 @@ impl Journal {
     }
     pub fn read_version_first(rows: &mut rusqlite::Rows<'_>) -> Result<i64, Code> {
         rows.next()
-            .map_err(|_| Code::StorageUnavailable)?
+            .map_err(Self::sqlite_error)?
             .ok_or(Code::StorageUnavailable)?
             .get(0)
-            .map_err(|_| Code::StorageUnavailable)
+            .map_err(Self::sqlite_error)
     }
     pub fn configure_busy(&self) -> Result<(), Code> {
         let quantum = self.quantum.clone();
         Self::step(&quantum, || {
             self.db
                 .busy_timeout(std::time::Duration::ZERO)
-                .map_err(Self::initialization_error)
+                .map_err(Self::sqlite_error)
         })
     }
     pub fn configure_cache(&self) -> Result<(), Code> {
@@ -624,7 +625,7 @@ impl Journal {
                 JournalConfig::Mmap => "PRAGMA mmap_size=0",
                 JournalConfig::Sync => "PRAGMA synchronous=FULL",
             })
-            .map_err(|_| Code::StorageUnavailable)
+            .map_err(Self::sqlite_error)
     }
     fn configure_fixed(&self, config: JournalConfig) -> Result<(), Code> {
         let quantum = self.quantum.clone();
@@ -701,7 +702,7 @@ impl Journal {
             }
         }
         let bytes = Self::step(&quantum, || {
-            self.db.query_row("SELECT CASE WHEN length(error)<=16384 AND typeof(error)='blob' THEN error ELSE NULL END FROM source_errors WHERE session=?1 AND generation=?2",params![selection.session.0,selection.source_generation.0 as i64],|r|bounded_blob(r,0)).optional().map_err(|_|Code::StorageUnavailable)
+            self.db.query_row("SELECT CASE WHEN length(error)<=16384 AND typeof(error)='blob' THEN error ELSE NULL END FROM source_errors WHERE session=?1 AND generation=?2",params![selection.session.0,selection.source_generation.0 as i64],|r|bounded_blob(r,0)).optional().map_err(Self::sqlite_error)
         })?;
         let Some(bytes) = bytes else {
             return Ok(None);
@@ -719,7 +720,7 @@ impl Journal {
     fn source_set(&self, key: &str) -> Result<Option<Record>, Code> {
         let quantum = self.quantum.clone();
         let bytes = Self::step(&quantum, || {
-            self.db.query_row("SELECT CASE WHEN typeof(record)='blob' AND length(record)<=16384 THEN record ELSE NULL END FROM runs WHERE source_key=?1",[key],|r|bounded_blob(r,0)).optional().map_err(|_|Code::StorageUnavailable)
+            self.db.query_row("SELECT CASE WHEN typeof(record)='blob' AND length(record)<=16384 THEN record ELSE NULL END FROM runs WHERE source_key=?1",[key],|r|bounded_blob(r,0)).optional().map_err(Self::sqlite_error)
         })?;
         bytes
             .map(|bytes| Self::step(&quantum, || Self::decode_record(&self.db, &bytes)))
@@ -736,7 +737,7 @@ impl Journal {
                 |r| bounded_blob(r, 0),
             )
             .optional()
-            .map_err(|_| Code::StorageUnavailable)
+            .map_err(Self::sqlite_error)
         })?;
         let bytes = bytes.ok_or(Code::SourceUnavailable)?;
         let source: Bookmark = Self::step(&quantum, || {
@@ -771,7 +772,7 @@ impl Journal {
         let tx = Self::step(&quantum, || {
             self.db
                 .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-                .map_err(Self::initialization_error)
+                .map_err(Self::sqlite_error)
         })?;
         let mut tx = Self::retain(&quantum, tx);
         let old: Option<Vec<u8>> = Self::step(&quantum, || {
@@ -886,7 +887,7 @@ impl Journal {
                 bounded_blob(r, 0)
             })
             .optional()
-            .map_err(|_| Code::StorageUnavailable)
+            .map_err(Self::sqlite_error)
         })?;
         bytes
             .map(|b| Self::step(&quantum, || Self::decode_record(&self.db, &b)))
@@ -909,7 +910,7 @@ impl Journal {
                 |r| Ok((bounded_blob(r, 0)?, r.get(1)?)),
             )
             .optional()
-            .map_err(|_| Code::StorageUnavailable)
+            .map_err(Self::sqlite_error)
         })?;
         match old {
             Some((bytes, _)) if bytes != request => Err(Code::OpIdReused),
@@ -930,7 +931,7 @@ impl Journal {
             let tx = Self::step(&quantum, || {
                 self.db
                     .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-                    .map_err(Self::initialization_error)
+                    .map_err(Self::sqlite_error)
             })?;
             let mut tx = Self::retain(&quantum, tx);
             let prior: Option<(Vec<u8>, String)> = Self::step(&quantum, || {
@@ -941,7 +942,7 @@ impl Journal {
                 |r| Ok((bounded_blob(r, 0)?, r.get(1)?)),
             )
             .optional()
-            .map_err(|_| Code::StorageUnavailable)
+            .map_err(Self::sqlite_error)
             })?;
             if let Some((prior, prior_run)) = prior {
                 if prior != request || prior_run != run.0 {
@@ -966,7 +967,7 @@ impl Journal {
             Self::step(&quantum, || {
                 tx.take_value()
                     .commit()
-                    .map_err(|_| Code::StorageUnavailable)
+                    .map_err(Self::sqlite_error)
             })
         })
     }
@@ -976,13 +977,13 @@ impl Journal {
         let tx = Self::step(&quantum, || {
             self.db
                 .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
-                .map_err(Self::initialization_error)
+                .map_err(Self::sqlite_error)
         })?;
         let mut tx = Self::retain(&quantum, tx);
         let prior_op: Option<(Vec<u8>, String)> = Self::step(&quantum, || {
             tx.query_row(
             "SELECT CASE WHEN length(request)<=16384 AND typeof(request)='blob' THEN request ELSE NULL END,CASE WHEN length(run)=26 THEN run ELSE NULL END FROM ops WHERE actor=?1 AND op=?2",
-            params![actor,record.op_id.0],|r|Ok((bounded_blob(r,0)?,r.get(1)?))).optional().map_err(|_|Code::StorageUnavailable)
+            params![actor,record.op_id.0],|r|Ok((bounded_blob(r,0)?,r.get(1)?))).optional().map_err(Self::sqlite_error)
         })?;
         if let Some((request, id)) = prior_op {
             if request != record.request {
@@ -995,7 +996,7 @@ impl Journal {
             Self::step(&quantum, || {
                 tx.take_value()
                     .commit()
-                    .map_err(|_| Code::StorageUnavailable)
+                    .map_err(Self::sqlite_error)
             })?;
             return Ok(retained);
         }
@@ -1005,7 +1006,7 @@ impl Journal {
                 bounded_blob(r, 0)
             })
             .optional()
-            .map_err(|_| Code::StorageUnavailable)
+            .map_err(Self::sqlite_error)
         })?;
         let aliases: i64 = Self::step(&quantum, || {
             tx.query_row("SELECT count(*) FROM ops", [], |r| r.get(0))
@@ -1068,7 +1069,7 @@ impl Journal {
         Self::step(&quantum, || {
             tx.take_value()
                 .commit()
-                .map_err(|_| Code::StorageUnavailable)
+                .map_err(Self::sqlite_error)
         })?;
         Ok(actual)
     }
@@ -1208,6 +1209,20 @@ impl Drop for PhaseTrace {
     }
 }
 impl Authority {
+    fn check_error(&self, error: crate::store::Error) -> Code {
+        if error
+            .downcast_ref::<std::io::Error>()
+            .is_some_and(|error| error.kind() == std::io::ErrorKind::WouldBlock)
+            || error.downcast_ref::<rusqlite::Error>().is_some_and(Journal::sqlite_busy)
+        {
+            return Code::Busy;
+        }
+        #[cfg(debug_assertions)]
+        if self.private_fixture {
+            eprintln!("Dream C1 public proof refused: {error}");
+        }
+        Code::StaleContext
+    }
     pub fn capture(&self) -> Result<w::Context, Code> {
         self.capture_all().map(|(context, _)| context)
     }
@@ -1330,7 +1345,14 @@ impl Authority {
         context: &w::Context,
         fence: &Option<crate::identity::PublicFence>,
     ) -> bool {
-        self.matches_with_session(context, fence, None).is_ok()
+        self.check(context, fence).is_ok()
+    }
+    pub(crate) fn check(
+        &self,
+        context: &w::Context,
+        fence: &Option<crate::identity::PublicFence>,
+    ) -> Result<(), Code> {
+        self.matches_with_session(context, fence, None)
     }
     fn matches_with_session(
         &self,
@@ -1360,9 +1382,7 @@ impl Authority {
         {
             return Err(Code::StaleContext);
         }
-        let Ok(before) = self.port.host.dream_metadata() else {
-            return Err(Code::StaleContext);
-        };
+        let before = self.port.host.dream_metadata().map_err(|error| self.check_error(error))?;
         if before.0 != context.provider_epoch.0 || before.1 != context.provider.0 {
             return Err(Code::StaleContext);
         }
@@ -1371,22 +1391,17 @@ impl Authority {
             Some(session) => self.fence.try_with_current_session(fence, session, read),
             None => self.fence.with_current(fence, read).map(Some),
         }
-        .map_err(|_| Code::StaleContext)?;
+        .map_err(|error| self.check_error(error))?;
         match matches {
             None => return Err(Code::Busy),
             Some(false) => return Err(Code::StaleContext),
             Some(true) => {}
         }
-        if self
-            .port
-            .host
-            .dream_metadata()
-            .is_ok_and(|after| after == before)
-        {
-            Ok(())
-        } else {
-            Err(Code::StaleContext)
+        let after = self.port.host.dream_metadata().map_err(|error| self.check_error(error))?;
+        if after != before {
+            return Err(Code::StaleContext);
         }
+        Ok(())
     }
     fn rows_match(db: &Connection, context: &w::Context) -> crate::store::Result<bool> {
         let generation = crate::store::sqlint(context.generation.0)?;
@@ -1869,14 +1884,7 @@ impl Runtime {
         &self,
         authority: &Authority,
         request: &w::Control,
-    ) -> Result<
-        Option<(
-            w::Context,
-            crate::identity::PublicFence,
-            Arc<crate::identity::PublicFenceSession>,
-        )>,
-        Code,
-    > {
+    ) -> Result<Option<(w::Context, crate::identity::PublicFence, Arc<Run>)>, Code> {
         let run_id = match request {
             w::Control::Status(status) => &status.run_id,
             w::Control::Cancel(cancel) => &cancel.run_id,
@@ -1919,19 +1927,16 @@ impl Runtime {
         if run.initial.context.seat.0 != authority.seat.to_string() {
             return Err(Code::NotFound);
         }
-        let Some(session) = run.session.get().cloned() else {
-            return Ok(None);
-        };
         let Some(fence) = run.initial.identity_fence.clone() else {
             return Err(Code::StaleContext);
         };
         let context = run.initial.context.clone();
         let quantum = engine::JournalQuantum::default();
-        quantum.unit(|| {
-            authority.matches_with_session(&context, &Some(fence.clone()), Some(&session))
-        })?;
+        // The worker's prepared connection belongs to compute and settlement.
+        // A control validates the same public rows on its own bounded read.
+        quantum.unit(|| authority.matches_with_session(&context, &Some(fence.clone()), None))?;
         quantum.pay()?;
-        Ok(Some((context, fence, session)))
+        Ok(Some((context, fence, run)))
     }
     pub fn request(
         &self,
@@ -1973,19 +1978,24 @@ impl Runtime {
                     // catalogue header. Busy/missing storage can refuse without
                     // cold public-proof preparation; it never grants authority,
                     // reads a run, creates a file or changes journal mode. All
-                    // successful controls still capture/revalidate the full
-                    // public actor/context below. Active cached runs keep their
-                    // independent prepared-session path, with no catalogue IO.
+                    // successful controls still revalidate the full public
+                    // actor/context. Cached status needs no catalogue IO.
                     if retained.is_none() && matches!(&request,w::Control::Status(_)|w::Control::Cancel(_)) {
                         Journal::probe_control_header(&runtime.path,&authority.seat.into())?;
                     }
                     #[cfg(test)] trace.mark("header_preflight");
-                    let (context,identity_fence,request_session)=match retained {
-                        Some((context,fence,session))=>(context,fence,Some(session)),
-                        None=>{let (context,fence)=authority.capture_all()?;(context,fence,None)},
+                    let (context,identity_fence)=match retained {
+                        Some((context,fence,run))=>{
+                            if matches!(&request,w::Control::Status(w::Status { page:None,.. })) {
+                                presentation=Some((context,Some(fence)));
+                                return Ok(reply(&run.record()));
+                            }
+                            (context,fence)
+                        },
+                        None=>authority.capture_all()?,
                     };
                     #[cfg(test)] trace.mark("capture_authority");
-                    presentation=Some((context.clone(),Some(identity_fence.clone()),request_session.clone()));
+                    presentation=Some((context.clone(),Some(identity_fence.clone())));
                     let root_key=crate::store::digest(&w::canonical(&serde_json::json!([context.account,context.root])).map_err(|_|Code::BadRequest)?);
                     let root={
                         let mut roots=runtime.roots.try_lock().map_err(|_|Code::Busy)?;
@@ -1997,14 +2007,19 @@ impl Runtime {
                         if let Some(run)=cached {
                             // Current full public actor/context fence still applies;
                             // an active known run needs no catalogue/schema replay.
-                            return runtime.status_with_session(&root,&authority,&context,run.record(),status.page,request_session.as_deref());
+                            return runtime.status(&root,&authority,&context,run.record(),status.page);
                         }
                     }
                     #[cfg(test)] trace.mark("root_and_cache");
-                    let mut journal=if matches!(&request,w::Control::Status(_)) {
-                        // Read misses never bootstrap a catalogue, change WAL
-                        // mode or open a writable foreign-seat database.
-                        Journal::open_readonly_existing(&runtime.path,&context.seat)?
+                    let manual_inspect=close.is_none() && matches!(&request,w::Control::Inspect(_));
+                    let mut journal=if manual_inspect || matches!(&request,w::Control::Status(_)) {
+                        // Lookup never creates a catalogue or changes journal mode.
+                        match Journal::open_readonly_existing(&runtime.path,&context.seat) {
+                            Err(Code::NotFound) if manual_inspect => return Err(
+                                if runtime.owner().is_some() { Code::SourceUnavailable } else { Code::RunnerUnavailable }
+                            ),
+                            opened => opened?,
+                        }
                     } else {Journal::open(&runtime.path,&context.seat)?};
                     journal_quantum=journal.quantum.clone();
                     #[cfg(test)] trace.mark("journal_open");
@@ -2014,14 +2029,25 @@ impl Runtime {
                             let request=w::canonical(&serde_json::json!({"v":1,"context":context,"sources":inspect.sources,"algorithm":"d0-c1/1"})).map_err(|_|Code::BadRequest)?;
                             let actor=crate::store::digest(&w::canonical(&serde_json::json!([context,identity_fence])).map_err(|_|Code::BadRequest)?);
                             let retained=journal.operation(&actor,&inspect.op_id,&request)?;
-                            let record=if let Some(record)=retained {record} else {
-                            if runtime.owner().is_none() {return Err(Code::RunnerUnavailable);}
                             let automatic=close.is_some();
-                            let sources=if let Some(source)=close {
+                            let sources=if retained.is_some() {
+                                Vec::new()
+                            } else if runtime.owner().is_none() {
+                                return Err(Code::RunnerUnavailable);
+                            } else if let Some(source)=close {
                                 if inspect.sources.len()!=1 || inspect.sources[0].session!=source.session || inspect.sources[0].source_generation.0!=source.generation {return Err(Code::SourceMismatch);}
                                 if !source_current(&source,&context) || source.pid==0 || source.process_start.is_empty() || !source.socket.is_absolute() {return Err(Code::SourceMismatch);}
                                 vec![source]
                             } else {inspect.sources.iter().map(|s|{if let Some(code)=journal.source_error(&context,&identity_fence,s)? {return Err(code);}journal.source(&context,s)}).collect::<Result<Vec<_>,_>>()?};
+                            if manual_inspect && retained.as_ref().is_none_or(|record|
+                                record.view.state==w::State::Deferred ||
+                                (record.started && record.owner_incarnation!=runtime.incarnation && !record.view.settled)
+                            ) {
+                                journal.finish()?;
+                                journal=Journal::open(&runtime.path,&context.seat)?;
+                                journal_quantum=journal.quantum.clone();
+                            }
+                            let record=if let Some(record)=retained {record} else {
                             let keys=sources.iter().map(|s|serde_json::json!([context.account,context.root_revision,context.seat,s.generation,s.session,s.closed_seq,s.closed_line_sha256,"d0-c1/1"])).collect::<Vec<_>>();
                             let key=crate::store::digest(&w::canonical(&keys).map_err(|_|Code::BadRequest)?);
                             if sources.iter().any(|source|source.owner_fence.as_ref()!=Some(&identity_fence)) {
@@ -2272,12 +2298,19 @@ impl Runtime {
                         w::Control::Cancel(cancel)=> {
                             let actor=crate::store::digest(&w::canonical(&serde_json::json!([context,identity_fence])).map_err(|_|Code::BadRequest)?);
                             let request=w::canonical(&serde_json::json!({"v":1,"context":context,"method":"cancel","run_id":cancel.run_id})).map_err(|_|Code::BadRequest)?;
+                            let mut replayed=false;
                             let record=Journal::step(&journal.quantum.clone(),||{
-                                let previous=journal.operation(&actor,&cancel.op_id,&request)?;
-                                match previous {Some(r)=>Ok(r),None=>journal.run(&cancel.run_id)?.ok_or(Code::NotFound)}
+                                if let Some(record)=journal.operation(&actor,&cancel.op_id,&request)? {
+                                    replayed=true;
+                                    Ok(record)
+                                } else {
+                                    journal.run(&cancel.run_id)?.ok_or(Code::NotFound)
+                                }
                             })?;
                             if record.context!=context || record.identity_fence.as_ref()!=Some(&identity_fence) {return Err(Code::NotFound);}
-                            journal.cancel_operation(&actor,&cancel.op_id,&request,&cancel.run_id)?;
+                            if !replayed {
+                                journal.cancel_operation(&actor,&cancel.op_id,&request,&cancel.run_id)?;
+                            }
                             let run=root.runs.try_lock().map_err(|_|Code::Busy)?.get(&cancel.run_id.0).cloned();
                             if let Some(run)=run {
                                 let current=run.record();
@@ -2309,7 +2342,7 @@ impl Runtime {
                 if let Some(done)=done {
                     let response=match result {
                         Ok(response @ w::ControlReply::Success(_))=> {
-                            if presentation.as_ref().is_some_and(|(context,fence,session)|authority.matches_with_session(context,fence,session.as_deref()).is_ok()) {response}
+                            if presentation.as_ref().is_some_and(|(context,fence)|authority.matches(context,fence)) {response}
                             else {failure(Code::StaleContext)}
                         }
                         Ok(response)=>response,
@@ -2326,27 +2359,13 @@ impl Runtime {
         root: &RootState,
         authority: &Authority,
         context: &w::Context,
-        record: Record,
-        page: Option<u32>,
-    ) -> Result<w::ControlReply, Code> {
-        self.status_with_session(root, authority, context, record, page, None)
-    }
-    fn status_with_session(
-        &self,
-        root: &RootState,
-        authority: &Authority,
-        context: &w::Context,
         mut record: Record,
         page: Option<u32>,
-        session: Option<&crate::identity::PublicFenceSession>,
     ) -> Result<w::ControlReply, Code> {
-        if &record.context != context
-            || authority
-                .matches_with_session(context, &record.identity_fence, session)
-                .is_err()
-        {
+        if &record.context != context {
             return Err(Code::NotFound);
         }
+        authority.matches_with_session(context, &record.identity_fence, None)?;
         let cached = root
             .runs
             .try_lock()
@@ -2381,12 +2400,6 @@ impl Runtime {
                 Some(authority.guard(context, &record.identity_fence, None)?),
             )?);
         }
-        if authority
-            .matches_with_session(context, &record.identity_fence, session)
-            .is_err()
-        {
-            return Err(Code::StaleContext);
-        }
         Ok(w::ControlReply::Success(response))
     }
 }
@@ -2406,6 +2419,40 @@ impl Runtime {
 
 #[cfg(test)]
 impl Runtime {
+    pub(crate) fn with_borrowed_run_session(
+        &self,
+        mut record: Record,
+        authority: &Authority,
+        hold: impl FnOnce(),
+    ) {
+        let (_, session) = authority
+            .guard_with_session(&record.context, &record.identity_fence, None)
+            .unwrap();
+        let fence = record.identity_fence.clone().unwrap();
+        let key = crate::store::digest(
+            &w::canonical(&serde_json::json!([record.context.account, record.context.root])).unwrap(),
+        );
+        let root = self.roots.lock().unwrap().entry(key).or_default().clone();
+        let id = record.view.run_id.0.clone();
+        record.started = true;
+        record.view.state = w::State::Running;
+        record.view.settled = false;
+        let control = Arc::new(Control::default());
+        control.state.store(engine::RUNNING, Ordering::Release);
+        let run = Run {
+            initial: record,
+            started: AtomicBool::new(true),
+            final_record: OnceLock::new(),
+            control,
+            session: OnceLock::from(session.clone()),
+        };
+        assert!(root.runs.lock().unwrap().insert(id.clone(), Arc::new(run)).is_none());
+        authority.fence.with_current_session(&fence, &session, |_| {
+            hold();
+            Ok(())
+        }).unwrap();
+        root.runs.lock().unwrap().remove(&id);
+    }
     pub(crate) fn prepare_read_fixture(&self,record:&Record,authority:&Authority)->Result<(),Code> {
         self.read_cache.prepare(&self.path,record,authority,&engine::Control::default())
     }
@@ -2668,7 +2715,7 @@ mod registry_tests {
                 journal
                     .db
                     .busy_timeout(std::time::Duration::ZERO)
-                    .map_err(Journal::initialization_error)
+                    .map_err(Journal::sqlite_error)
             })
             .unwrap();
         assert_eq!(journal.schema_version().unwrap(), 0);
@@ -2683,7 +2730,7 @@ mod registry_tests {
         let quantum = journal.quantum.as_ref().unwrap();
         let mut statement=quantum.retain(quantum.unit(||journal.db.prepare(
             "SELECT count(*) FROM sqlite_schema WHERE type='table' AND name IN ('source_errors','sources','runs','ops','close_cursor')")
-            .map_err(Journal::initialization_error)).unwrap());
+            .map_err(Journal::sqlite_error)).unwrap());
         let borrowed = &mut *statement;
         let mut rows = quantum.retain(quantum.unit(move || Ok(Journal::rows(borrowed))).unwrap());
         let count = quantum
@@ -2739,7 +2786,7 @@ mod registry_tests {
                 recovered
                     .db
                     .query_row("PRAGMA journal_mode", [], |row| row.get(0))
-                    .map_err(Journal::initialization_error)
+                    .map_err(Journal::sqlite_error)
             })
             .unwrap();
         let sync: i64 = quantum
@@ -2747,7 +2794,7 @@ mod registry_tests {
                 recovered
                     .db
                     .query_row("PRAGMA synchronous", [], |row| row.get(0))
-                    .map_err(Journal::initialization_error)
+                    .map_err(Journal::sqlite_error)
             })
             .unwrap();
         assert_eq!(mode, "persist");
@@ -2797,6 +2844,29 @@ mod registry_tests {
         assert_eq!(contender.schema_version().unwrap(), 1);
         assert_eq!(schema_table_count(&contender), 5);
         contender.finish().unwrap();
+    }
+
+    #[test]
+    fn dream_c1_open_source_lookup_distinguishes_a_busy_catalogue() {
+        let fixture = Fixture::new();
+        let record = fixture.record(440);
+        let mut bookmark = record.sources[0].clone();
+        bookmark.closed_seq = 0;
+        let selection = w::Selection {
+            session: bookmark.session.clone(),
+            source_generation: w::Number(bookmark.generation),
+        };
+        let mut writer = fixture.journal();
+        writer.observe_source(&record.context, &bookmark).unwrap();
+        let reader = Journal::open_readonly_existing(&fixture.runtime, &record.context.seat).unwrap();
+
+        writer.db.execute_batch("BEGIN EXCLUSIVE").unwrap();
+        assert_eq!(reader.schema_version(), Err(Code::Busy));
+        assert!(matches!(reader.source(&record.context, &selection), Err(Code::Busy)));
+        writer.db.execute_batch("ROLLBACK").unwrap();
+
+        assert!(matches!(reader.source(&record.context, &selection), Err(Code::SourceOpen)));
+        assert_eq!(count(&writer, "runs"), 0);
     }
 
     #[test]

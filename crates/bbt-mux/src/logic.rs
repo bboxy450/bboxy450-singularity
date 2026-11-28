@@ -7827,15 +7827,7 @@ impl Worker {
         )?;
         // On an ambiguous spawn keep the overlay; deleting it could break a child
         // that actually started. Reconciliation uses the original durable seat ID.
-        let source_binding=self.workspaces.cache.current(record.swarm).ok().cloned();
-        let seat=record.id;
-        let generation=record.generation;
-        let spawned=self.spawn(record, plan.spec)?;
-        if dream_owned {
-            self.dream_owned.insert((seat,generation));
-            if let Some(binding)=source_binding {self.dream_source_bindings.insert((seat,generation),binding);}
-        }
-        Ok(spawned)
+        self.spawn(record, plan.spec)
     }
     fn prepare_seat_recovery(
         &mut self,
@@ -14737,6 +14729,7 @@ pub(super) mod dream_public_api_tests {
     }
     struct Fixture {
         read_cache:Arc<crate::registry::dream_read::Cache>,
+        dream_runtime: crate::registry::dream_c1::Runtime,
         runtime: tokio::runtime::Runtime,
         logic: Option<Logic>,
         supervisor: Option<crate::Supervisor>,
@@ -15038,6 +15031,7 @@ pub(super) mod dream_public_api_tests {
                 .unwrap();
             }
             let read_cache=worker.dream_runtime.read_cache_fixture();
+            let dream_runtime = worker.dream_runtime.clone();
             let stop = Arc::new(StopSignal::default());
             let stopping = stop.clone();
             let thread = std::thread::Builder::new()
@@ -15056,6 +15050,7 @@ pub(super) mod dream_public_api_tests {
             };
             let fixture = Self {
                 read_cache,
+                dream_runtime,
                 runtime,
                 logic: Some(logic),
                 supervisor: Some(supervisor),
@@ -15289,6 +15284,25 @@ pub(super) mod dream_public_api_tests {
     }
 
     include!(concat!(env!("CARGO_MANIFEST_DIR"),"/tests/dream_read.rs"));
+
+    #[test]
+    fn dream_c1_live_status_is_independent_of_a_borrowed_compute_session() {
+        let f = Fixture::open();
+        let (_, record) = f.retained_api_record();
+        let held_provider = f.authority.port.host.test_dream_hold_selection();
+        assert_eq!(
+            f.authority.check(&record.context, &record.identity_fence),
+            Err(w::Code::Busy)
+        );
+        drop(held_provider);
+        f.dream_runtime.with_borrowed_run_session(record, &f.authority, || {
+            for status in [f.mcp(f.own.id, f.status(None)), f.gui(f.own.id, f.status(None))] {
+                assert_eq!(status["ok"], true, "{status}");
+                assert_eq!(status["run"]["state"], "running", "{status}");
+                assert_eq!(status["run"]["settled"], false, "{status}");
+            }
+        });
+    }
 
     #[test]
     fn dream_c1_real_admitted_mcp_and_gui_controls_make_zero_native_or_signing_calls() {
