@@ -30,7 +30,15 @@ struct WatchedSource {
     reader: super::dream_c1::Reader,
     proof: Bookmark,
     current: bool,
-    saved: u64,
+    saved: Option<u64>,
+    pending: Option<SourceObservation>,
+}
+
+struct SourceObservation {
+    bookmark: Bookmark,
+    activity: Option<bool>,
+    captured_activity: u64,
+    at_head: bool,
 }
 fn proof(mut observed: Bookmark, original: &Bookmark) -> Bookmark {
     observed.pid = original.pid;
@@ -217,9 +225,10 @@ fn follow_sources(
             match super::dream_c1::Reader::resume(&source) {
                 Ok(reader) => watched.push(WatchedSource {
                     reader,
-                    saved: source.cursor,
+                    saved: Some(source.cursor),
                     proof: source,
                     current: false,
+                    pending: None,
                 }),
                 Err(code) => journal.observe_error(&context, &identity_fence, &selected, code)?,
             }
@@ -309,13 +318,13 @@ fn follow_sources(
                         let mut initial =
                             initial_proof(reader.bookmark()?, &binding, &socket, &context);
                         initial.owner_fence = Some(identity_fence.clone());
-                        journal.observe_source(&context, &initial)?;
                         known.insert((binding.generation, session));
                         watched.push(WatchedSource {
                             reader,
-                            saved: initial.cursor,
+                            saved: None,
                             proof: initial,
                             current: true,
+                            pending: None,
                         });
                     }
                 }
@@ -338,25 +347,55 @@ fn follow_sources(
         }
         let mut index = 0;
         let mut all_at_head = true;
+        let mut catalogue_busy = false;
         while index < watched.len() {
             if !stopping && stop.load(Ordering::Acquire) {
                 continue 'watch;
             }
+            if final_deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+                return Ok(());
+            }
             let captured = latch.load(Ordering::Acquire);
-            let reader = &mut watched[index].reader;
-            let result = match final_deadline {
-                Some(deadline) if Instant::now() >= deadline => return Ok(()),
-                Some(deadline) => reader.poll_before(deadline),
-                None => reader.poll(),
+            let source = &mut watched[index];
+            let result = if let Some(observation) = source.pending.take() {
+                Ok(observation)
+            } else {
+                let result = match final_deadline {
+                    Some(deadline) => source.reader.poll_before(deadline),
+                    None => source.reader.poll(),
+                };
+                result.and_then(|(_, activity)| {
+                    Ok(SourceObservation {
+                        bookmark: proof(source.reader.bookmark()?, &source.proof),
+                        activity,
+                        captured_activity: captured,
+                        at_head: source.reader.at_head(),
+                    })
+                })
             };
             match result {
-                Ok((closed, active)) => {
-                    let at_head = watched[index].reader.at_head();
-                    let observed = proof(watched[index].reader.bookmark()?, &watched[index].proof);
-                    if observed.cursor != watched[index].saved || closed.is_some() {
-                        journal.observe_source(&context, &observed)?;
-                        watched[index].saved = observed.cursor;
+                Ok(observation) => {
+                    if Some(observation.bookmark.cursor) != source.saved {
+                        match journal.observe_source(&context, &observation.bookmark) {
+                            Ok(()) => source.saved = Some(observation.bookmark.cursor),
+                            Err(Code::Busy) => {
+                                // Keep the exact parsed observation across the regular
+                                // follower tick. No source parse or close effect is repeated.
+                                source.pending = Some(observation);
+                                catalogue_busy = true;
+                                all_at_head = false;
+                                index += 1;
+                                continue;
+                            }
+                            Err(code) => return Err(code),
+                        }
                     }
+                    let SourceObservation {
+                        bookmark,
+                        activity: active,
+                        captured_activity: captured,
+                        at_head,
+                    } = observation;
                     let mut current = watched[index].current
                         && !peer_lost
                         && current_session.as_deref()
@@ -378,10 +417,10 @@ fn follow_sources(
                         let _ = handle
                             .block_on(client.dream_activity(binding.seat, binding.generation));
                     }
-                    if let Some(closed) = closed {
+                    if bookmark.closed_seq != 0 {
                         // DreamClosed rechecks the captured source and current authority
                         // before registering any run.
-                        let closed = proof(closed, &watched[index].proof);
+                        let closed = bookmark;
                         if current_session.as_deref() == Some(closed.session.0.as_str())
                             && closed.generation == binding.generation
                         {
@@ -470,7 +509,7 @@ fn follow_sources(
         if stopping {
             return Ok(());
         }
-        if all_at_head {
+        if all_at_head || catalogue_busy {
             std::thread::park_timeout(poll_interval);
         }
     }

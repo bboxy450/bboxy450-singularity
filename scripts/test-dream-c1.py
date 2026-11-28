@@ -2631,11 +2631,21 @@ def known_duration(value, label):
     return value
 
 
-def latency_bound(metrics, label):
-    if (metrics.get("samples") != 200
-            or finite_number(metrics.get("p99_ms"), label + " p99") > 100
-            or finite_number(metrics.get("max_ms"), label + " maximum") > 250):
-        raise ValueError(label + " lacks200 calls within unchanged latency bounds")
+def control_times(metrics, label):
+    p50 = finite_number(metrics.get("p50_ms"), label + " p50")
+    p99 = finite_number(metrics.get("p99_ms"), label + " p99")
+    maximum = finite_number(metrics.get("max_ms"), label + " maximum")
+    if metrics.get("samples") != 200 or not 0 <= p50 <= p99 <= maximum:
+        raise ValueError(label + " lacks 200 ordered latency samples")
+    return p99, maximum
+
+
+def latency_bound(metrics, label, idle=None):
+    p99, maximum = control_times(metrics, label)
+    idle_p99 = 0 if idle is None else control_times(idle, "idle " + label)[0]
+    limit = 100 if idle_p99 <= 100 else idle_p99 + 25
+    if p99 > limit or maximum > 250:
+        raise ValueError(f"{label} exceeds {limit}/250 ms")
 
 
 def owned_running_proof(value, running_key):
@@ -2643,7 +2653,7 @@ def owned_running_proof(value, running_key):
     run = value.get("run", value.get("run_id"))
     if (owned.get("run_id") != run or owned.get("worker_pid") != value.get("worker_pid")
             or owned.get("effect_stage") != "spawned_hello_validated"
-            or owned.get("work_started") is not False or owned.get("phase") != "validate"
+            or owned.get("work_started") is not False or owned.get("phase") != "spawned_hello_validated"
             or finite_number(owned.get("seq"), "owned Hello receipt sequence") != 0
             or ("worker_start" in value and owned.get("worker_start") != value["worker_start"])):
         raise ValueError("owned pre-Start receipt lacks its exact process/stage identity")
@@ -2940,12 +2950,9 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
             or finite_number(value.get("source_bytes"), "source bytes") < 2 * 1024 * 1024
             or not isinstance(value.get("worker_pid"), int) or value["worker_pid"] <= 0):
         raise ValueError("missing closed-source/cancellation/reap runtime evidence")
-    for name in ("input", "message", "status", "cancel"):
-        metrics = value["cancel_roundtrips"] if name == "cancel" else value["roundtrips"][name]
-        if (metrics.get("samples") != 200
-                or finite_number(metrics.get("p99_ms"), name + " p99") > 100
-                or finite_number(metrics.get("max_ms"), name + " maximum") > 250):
-            raise ValueError(f"{name} runtime round-trip bound failed")
+    for name in ("input", "message", "status"):
+        latency_bound(value["roundtrips"][name], "native " + name, value["baseline"][name])
+    latency_bound(value["cancel_roundtrips"], "native cancel")
     native = value["native"]
     if (native.get("process_exit") != 0
             or native.get("held_worker_entire_interval") is not True
@@ -3064,12 +3071,9 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
             or value.get("actual_reap") is not True or value.get("source_unchanged") is not True
             or value.get("foreground_pause_established") is not False):
         raise ValueError("missing actual isolated source-read hold/owner settlement witness")
-    for name in ("input", "message", "status", "cancel"):
-        times = value["cancel_roundtrips"] if name == "cancel" else value["roundtrips"][name]
-        if (times.get("samples") != 200
-                or finite_number(times.get("p99_ms"), "source-hold " + name + " p99") > 100
-                or finite_number(times.get("max_ms"), "source-hold " + name + " maximum") > 250):
-            raise ValueError("actual held-source control latency exceeds100/250ms")
+    for name in ("input", "message", "status"):
+        latency_bound(value["roundtrips"][name], "source-hold " + name, value["baseline"][name])
+    latency_bound(value["cancel_roundtrips"], "source-hold cancel")
     metrics = value["host_metrics"]
     if (metrics.get("rest_skips") != 0 or metrics.get("rest_violations") != 0
             or finite_number(metrics.get("max_unit_cpu_ns"), "held-source compute unit") > 1_000_000):
@@ -3139,7 +3143,7 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
             or metrics.get("rest_skips") != 0 or metrics.get("rest_violations") != 0):
         raise ValueError("actual production CPU/progress workload lacks bounded overlap/reap")
     for lane in ("input", "message", "status"):
-        latency_bound(value["controls"][lane], "production " + lane)
+        latency_bound(value["controls"][lane], "production " + lane, value["baseline"][lane])
     established.add("production_cpu_progress_controls")
     records.append({"path": str(path), "sha256": sha(path), "measurements": value})
 
@@ -3157,7 +3161,7 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
             or finite_number(value.get("fault_process_cpu_during_controls_ns"), "fake process CPU overlap") <= 0):
         raise ValueError("separately labelled protocol stress lacks actual bounded traffic/control/reap")
     for lane in ("input", "message", "status"):
-        latency_bound(value["controls"][lane], "protocol stress " + lane)
+        latency_bound(value["controls"][lane], "protocol stress " + lane, value["baseline"][lane])
     latency_bound(value["cancel_controls"], "protocol stress cancel")
     established.update(("protocol_fake_progress_flood_controls", "cpu_heavy_progress_flood"))
     records.append({"path": str(path), "sha256": sha(path), "measurements": value})

@@ -3383,8 +3383,10 @@ impl Worker {
     fn dream_authority(&self,id:Ulid,generation:u64)->std::result::Result<crate::registry::dream_c1::Authority,bbt_proto::dream::Code> {
         use bbt_proto::dream::Code;
         let view=self.views.get(&id).filter(|v|v.generation==generation).ok_or(Code::StaleContext)?;
-        let (cached_generation,epoch,binding)=self.provenance_bindings.get(&id).ok_or(Code::StaleContext)?;
-        if *cached_generation!=generation || *epoch!=self.registry.routing_epoch() {return Err(Code::StaleContext);}
+        let (cached_generation,_,binding)=self.provenance_bindings.get(&id).ok_or(Code::StaleContext)?;
+        // This is a routing hint. The C1 owner checks the exact public seat,
+        // generation, swarm revision, grant and provider before using the port.
+        if *cached_generation!=generation {return Err(Code::StaleContext);}
         let port=self.workspaces.port(binding.clone()).map_err(|_|Code::StaleContext)?;
         Ok(crate::registry::dream_c1::Authority {fence:self.identity.dream_fence(),#[cfg(debug_assertions)] private_fixture:self.dream_private_fixture(),port,seat:id,generation,
             activity_latch:view.dream_activity_latch.clone(),foreground:view.dream_foreground.clone(),activity_revision:view.dream_activity_revision.clone()})
@@ -15295,6 +15297,9 @@ pub(super) mod dream_public_api_tests {
             Err(w::Code::Busy)
         );
         drop(held_provider);
+        let old_epoch = f.registry.routing_epoch();
+        f.registry.update_swarm_workdir(Ulid::new(), None).unwrap();
+        assert!(f.registry.routing_epoch() > old_epoch);
         f.dream_runtime.with_borrowed_run_session(record, &f.authority, || {
             for status in [f.mcp(f.own.id, f.status(None)), f.gui(f.own.id, f.status(None))] {
                 assert_eq!(status["ok"], true, "{status}");

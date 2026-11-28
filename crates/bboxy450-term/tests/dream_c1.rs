@@ -182,7 +182,8 @@ def protocol_flood(job):
   max_pending=len(pending)
   cancellation=False
   eof=False
-  until=time.monotonic()+8
+  lifetime=30
+  until=time.monotonic()+lifetime
   os.set_blocking(0,False)
   os.set_blocking(1,False)
   while time.monotonic()<until:
@@ -236,7 +237,7 @@ def protocol_flood(job):
         eof=True
         break
     if cancellation and not pending: break
-  receipt={'protocol_fake':True,'generated_progress_frames':generated,'fully_written_progress_frames':completed_progress,'sent_framed_bytes':sent,'max_pending_bytes':max_pending,'cancel_received':cancellation,'eof_received':eof,'bounded_lifetime_seconds':8}
+  receipt={'protocol_fake':True,'generated_progress_frames':generated,'fully_written_progress_frames':completed_progress,'sent_framed_bytes':sent,'max_pending_bytes':max_pending,'cancel_received':cancellation,'eof_received':eof,'bounded_lifetime_seconds':lifetime}
   fd=os.open(os.path.join(job,'protocol-flood.json'),os.O_WRONLY|os.O_CREAT|os.O_EXCL|os.O_NOFOLLOW,0o600)
   os.write(fd,json.dumps(receipt,sort_keys=True,separators=(',',':')).encode())
   os.close(fd)
@@ -1060,7 +1061,18 @@ fn summary(times: Vec<f64>) -> Value {
 }
 
 fn assert_control_latency(result: &Value) {
-    assert!(result["p99_ms"].as_f64().unwrap() <= 100., "C1 p99 exceeds 100 ms: {result}");
+    assert_paired_control_latency(result, None);
+}
+
+fn assert_paired_control_latency(result: &Value, idle: Option<&Value>) {
+    let limit = idle
+        .map(|samples| samples["p99_ms"].as_f64().unwrap())
+        .filter(|p99| *p99 > 100.)
+        .map_or(100., |p99| p99 + 25.);
+    assert!(
+        result["p99_ms"].as_f64().unwrap() <= limit,
+        "C1 p99 exceeds {limit} ms: live={result} idle={idle:?}"
+    );
     assert!(result["max_ms"].as_f64().unwrap() <= 250., "C1 maximum exceeds 250 ms: {result}");
 }
 
@@ -1141,6 +1153,7 @@ struct ClosedSource {
     bytes: usize,
     mcp: Option<bbt_mux::mcp::bridge::Bridge>,
     close_requested_at: Instant,
+    exiting_source: Option<(u32, String)>,
 }
 
 /// Read-only kernel accounting for an exact fixture child, not heap or thread CPU.
@@ -1265,12 +1278,11 @@ fn prepare_source_at(
     // No new actor or generation is substituted after closure.
     let peer = mcp(f, &own);
     for turn in 1..=turns {
-        client.input(
-            own_id,
-            source_generation,
-            b"Create the bounded post-session witness".to_vec(),
-        ).unwrap();
-        client.input(own_id, source_generation, b"\r".to_vec()).unwrap();
+        native_source_op(f, &source_session, &source_path, json!({
+            "type":"user_turn",
+            "blocks":[{"type":"text","text":"Create the bounded post-session witness"}],
+            "mode":"queue",
+        }));
         wait("real scripted turn completion", || {
             let source = fs::read_to_string(&source_path).ok()?;
             (source
@@ -1308,9 +1320,16 @@ fn close_prepared_mode(f: &Fixture, prepared: OpenSource, retained: bool) -> Clo
         path: source_path,
         mcp: peer,
     } = prepared;
+    let exiting_source = (!retained).then(|| {
+        let pid = row(f, &own)["state"]["process"]["pid"]
+            .as_u64()
+            .and_then(|pid| u32::try_from(pid).ok())
+            .expect("private managed source PID before good close");
+        (pid, bbt_mux::adapters::dream_c1::process_stamp(pid).unwrap())
+    });
     let close_requested_at = Instant::now();
     if retained {
-        native_close(f, &source_session, &source_path);
+        native_source_op(f, &source_session, &source_path, json!({"type":"close"}));
     } else {
         let endpoint = bboxy450_term::ctl::Endpoint::read(&f.root.join("run/gui.endpoint")).unwrap();
         let mut client = bboxy450_term::ctl::Client::connect(&endpoint).unwrap();
@@ -1336,6 +1355,7 @@ fn close_prepared_mode(f: &Fixture, prepared: OpenSource, retained: bool) -> Clo
         bytes: closed.len(),
         mcp: Some(peer),
         close_requested_at,
+        exiting_source,
     }
 }
 fn inspect_closed(f: &Fixture, source: &ClosedSource, op: &str) -> Value {
@@ -1343,6 +1363,13 @@ fn inspect_closed(f: &Fixture, source: &ClosedSource, op: &str) -> Value {
     let request = inspect_request(&source.session, source.generation, op.parse().unwrap());
     let mut dream = DreamPeer::connect(&f.root);
     wait("post-close automatic/manual coalesced admission", || {
+        // The ordinary source's final record precedes its exact process exit.
+        // Keep the automatic close owner alone until that exit is observable.
+        if source.exiting_source.as_ref().is_some_and(|(pid, stamp)| {
+            bbt_mux::adapters::dream_c1::process_stamp(*pid).is_ok_and(|current| current == *stamp)
+        }) {
+            return None;
+        }
         let value = dream.ask(seat, request.clone());
         if value["ok"] == true {
             return Some(value);
@@ -1401,8 +1428,8 @@ fn running_worker_proof(f: &Fixture, seat: &str, run: &str) -> Value {
 }
 
 /// Ordinary producer Unix gateway, confined to this actual managed source.
-/// Subscribe from the durable head so replay cannot block delivery of Close.
-fn native_close(f: &Fixture, session: &str, source: &Path) {
+/// Subscribe from the durable head so historical replay cannot delay admission.
+fn native_source_op(f: &Fixture, session: &str, source: &Path, request: Value) {
     use std::io::{BufRead, Read, Write};
     let path = f
         .root
@@ -1415,9 +1442,7 @@ fn native_close(f: &Fixture, session: &str, source: &Path) {
         .set_write_timeout(Some(Duration::from_millis(250)))
         .unwrap();
     let mut reader = std::io::BufReader::new(socket.try_clone().unwrap());
-    let bytes = fs::read(source).unwrap();
-    let last = bytes.rsplit(|b| *b == b'\n').nth(1).unwrap();
-    let head: Value = serde_json::from_slice(last).unwrap();
+    let head = source_head(source);
     let mut subscribe = serde_json::to_vec(&json!({
         "v":{"major":1,"minor":3},
         "subscribe":{"session":session,"after":[head["epoch"],head["seq"]],"ephemeral":false},
@@ -1433,44 +1458,77 @@ fn native_close(f: &Fixture, session: &str, source: &Path) {
     let hello: Value = serde_json::from_slice(&line).unwrap();
     assert_eq!(
         hello["meta"]["session"], session,
-        "native source identity changed before Close"
+        "native source identity changed before request"
     );
+    let close = request["type"] == "close";
     let op = bbt_mux::Ulid::new();
-    let mut close = serde_json::to_vec(
-        &json!({"v":{"major":1,"minor":3},"op_id":op,"session":session,"op":{"type":"close"}}),
+    let mut frame = serde_json::to_vec(
+        &json!({"v":{"major":1,"minor":3},"op_id":op,"session":session,"op":request}),
     )
     .unwrap();
-    close.push(b'\n');
-    socket.write_all(&close).unwrap();
+    frame.push(b'\n');
+    socket.write_all(&frame).unwrap();
     loop {
         line.clear();
         let count = Read::by_ref(&mut reader).take(256 * 1024 + 1).read_until(b'\n', &mut line).unwrap();
-        assert!(count > 0 && count <= 256 * 1024, "missing native Close acknowledgement");
+        assert!(count > 0 && count <= 256 * 1024, "missing native source acknowledgement");
         let reply: Value = serde_json::from_slice(&line).unwrap();
         if reply["op_id"] == json!(op) {
-            assert!(reply.get("ack").is_some(), "native Close refused: {reply}");
+            assert!(reply.get("ack").is_some(), "native source request refused: {reply}");
             break;
         }
-        if reply["event"]["type"] == "session_closed" {
+        if close && reply["event"]["type"] == "session_closed" {
             assert!(reply["seq"].is_u64(), "Close was not durable: {reply}");
             break;
         }
     }
 }
 
-fn measured_controls(f: &Fixture, probe: &str, own: &str, run: &str) -> Value {
-    measured_controls_with_gap(f, probe, own, run, Duration::ZERO)
+fn source_head(source: &Path) -> Value {
+    let bytes = fs::read(source).unwrap();
+    let last = bytes.rsplit(|b| *b == b'\n').nth(1).unwrap();
+    serde_json::from_slice(last).unwrap()
 }
-fn measured_controls_with_gap(
+
+fn idle_controls(f: &Fixture, probe: &str, source: &OpenSource, gap: Duration) -> Value {
+    let seq = source_head(&source.path)["seq"].as_u64().unwrap();
+    let catalogue = runtime_path(f).join(format!("dream-c1/journals/{}.sqlite", source.seat));
+    wait("idle source catalogue reaches the durable head", || {
+        let output = Command::new("/usr/bin/python3")
+            .args(["-I", "-c", concat!(
+                "import sqlite3,sys\n",
+                "c=sqlite3.connect('file:'+sys.argv[1]+'?mode=ro',uri=True,timeout=0)\n",
+                "r=c.execute(\"SELECT json_extract(bookmark,'$.observed_seq') FROM sources ",
+                "WHERE session=? AND generation=?\",(sys.argv[2],int(sys.argv[3]))).fetchone()\n",
+                "if r: print(r[0])",
+            )])
+            .arg(&catalogue)
+            .arg(&source.session)
+            .arg(source.generation.to_string())
+            .env_clear()
+            .output()
+            .ok()?;
+        let observed = std::str::from_utf8(&output.stdout).ok()?.trim().parse::<u64>().ok()?;
+        (output.status.success() && observed >= seq).then_some(())
+    });
+    let run = bbt_mux::Ulid::new().to_string();
+    let baseline = sample_controls(f, probe, &source.seat, &run, gap, false);
+    eprintln!("C1 idle controls: {baseline}");
+    baseline
+}
+
+fn measured_controls(
     f: &Fixture,
     probe: &str,
     own: &str,
     run: &str,
     gap: Duration,
+    baseline: &Value,
 ) -> Value {
     let controls = sample_controls(f, probe, own, run, gap, true);
-    for result in controls.as_object().unwrap().values() {
-        assert_control_latency(result);
+    eprintln!("C1 active controls: {controls}");
+    for (lane, result) in controls.as_object().unwrap() {
+        assert_paired_control_latency(result, Some(&baseline[lane]));
     }
     controls
 }
@@ -1539,6 +1597,8 @@ fn sample_controls(
         });
         let statuses = scope.spawn(|| {
             let mut peer = DreamPeer::connect(&f.root);
+            // Record an outlier beyond the assertion bound before rejecting it.
+            peer.reader.get_ref().set_read_timeout(Some(Duration::from_secs(1))).unwrap();
             latency_samples(
                 (0..200)
                     .map(|_| {
@@ -1619,7 +1679,10 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
         let value = f.ctl(&["dream", "inspect", &probe, "00000000000000000000000003:1"]);
         (value["error"]["code"] == "source_unavailable").then_some(())
     });
-    let mut source = close_source(&f, "DreamClosed", 16);
+    let prepared = prepare_source(&f, "DreamClosed", 16);
+    let gap = Duration::ZERO;
+    let baseline = idle_controls(&f, &probe, &prepared, gap);
+    let mut source = close_prepared(&f, prepared);
     let own = source.seat.clone();
     let source_session = source.session.clone();
     let source_generation = source.generation;
@@ -1734,7 +1797,7 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
         &json!({
         "run_id":run,"worker_pid":pid,"worker_start":held.start,"source_sha256":original_hash}),
     );
-    let roundtrips = measured_controls(&f, &probe, &own, &run);
+    let roundtrips = measured_controls(&f, &probe, &own, &run, gap, &baseline);
     wait(
         "240 actual same-owner GPU completions during the held C1 job",
         || {
@@ -1876,7 +1939,7 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
             "runner_sha256":digest(&fs::read(std::env::var_os("DREAM_C1_RUNNER").unwrap()).unwrap()),
             "established":["closed_only_real_ctl_admission","source_key_manual_dedup","own_seat_real_mcp_status_cancel","held_real_worker_control_latency","native_frame_overlap","same_app_native_frame_pipeline","independent_root_progress","cancel_actual_exit"],
             "not_established":["held_source_read","cpu_heavy_progress_flood","reactor_cpu_units","attributed_parent_child_heap","hot_owner_busy_wait_controls",],
-            "run":run,"source_sha256":original_hash,"source_bytes":source_bytes,"worker_pid":pid,"roundtrips":roundtrips,"cancel_roundtrips":cancels,
+            "run":run,"source_sha256":original_hash,"source_bytes":source_bytes,"worker_pid":pid,"baseline":baseline,"roundtrips":roundtrips,"cancel_roundtrips":cancels,
             "owned_hello_receipt":started,"public_running_before_hold":started["public_running_after_validated_progress"],
             "native":{"process_exit":native_exit.code(),"frames":frames["metrics"]["frames"],"cpu_p99_ms":frames["metrics"]["cpu_p99_ms"],"input_to_gpu_ms":frames["metrics"]["input_to_gpu_complete_ms"],"fixture_report_sha256":digest(&fs::read(frame_report).unwrap()),"held_worker_entire_interval":true,"same_app_pipeline":true,"overlap":overlap},
             "settled_state":terminal["run"]["state"],"source_unchanged":true,"actual_original_process_absent":true,
@@ -2392,10 +2455,7 @@ fn dream_c1_actual_source_read_hold_keeps_controls_and_cancel_owner_until_releas
         .unwrap()
         .to_owned();
     let prepared = prepare_source(&f, "DreamHeldSource", 1);
-    let baseline = sample_controls(
-        &f, &probe, &prepared.seat, "00000000000000000000000060", Duration::ZERO, false,
-    );
-    eprintln!("C1 source-read idle baseline: {baseline}");
+    let baseline = idle_controls(&f, &probe, &prepared, Duration::ZERO);
     let source = close_prepared(&f, prepared);
     let admitted = inspect_closed(&f, &source, "00000000000000000000000060");
     let run = admitted["run"]["run_id"].as_str().unwrap().to_owned();
@@ -2412,11 +2472,7 @@ fn dream_c1_actual_source_read_hold_keeps_controls_and_cancel_owner_until_releas
     assert_eq!(witness["source_fd_validated"], true);
     assert_eq!(witness["fifo_read"], true);
     let (pid, stamp) = journal_worker(&f, &source.seat, &run).unwrap();
-    let roundtrips = sample_controls(&f, &probe, &source.seat, &run, Duration::ZERO, true);
-    eprintln!("C1 source-read held controls: {roundtrips}");
-    for result in roundtrips.as_object().unwrap().values() {
-        assert_control_latency(result);
-    }
+    let roundtrips = measured_controls(&f, &probe, &source.seat, &run, Duration::ZERO, &baseline);
     let mut peer = DreamPeer::connect(&f.root);
     let seat = source.seat.parse().unwrap();
     let cancel = bbt_proto::dream::Control::Cancel(bbt_proto::dream::Cancel {
@@ -2534,7 +2590,10 @@ fn dream_c1_production_cpu_and_progress_keep_actual_controls_responsive() {
         .as_str()
         .unwrap()
         .to_owned();
-    let source = close_source(&f, "DreamProductionCpu", 16);
+    let prepared = prepare_source(&f, "DreamProductionCpu", 16);
+    let gap = Duration::from_millis(1);
+    let baseline = idle_controls(&f, &probe, &prepared, gap);
+    let source = close_prepared(&f, prepared);
     assert!(source.bytes >= 2 * 1024 * 1024);
     let admitted = inspect_closed(&f, &source, "00000000000000000000000067");
     let run = admitted["run"]["run_id"].as_str().unwrap().to_owned();
@@ -2548,7 +2607,7 @@ fn dream_c1_production_cpu_and_progress_keep_actual_controls_responsive() {
     // This explicit sampling gap increases the observed load interval; each
     // round-trip timer still encloses only the actual input/message/Status call.
     let controls =
-        measured_controls_with_gap(&f, &probe, &source.seat, &run, Duration::from_millis(1));
+        measured_controls(&f, &probe, &source.seat, &run, gap, &baseline);
     let controls_wall_ns = controls_at.elapsed().as_nanos() as u64;
     let after = live_process_usage(pid, &stamp);
     assert_eq!(
@@ -2592,7 +2651,7 @@ fn dream_c1_production_cpu_and_progress_keep_actual_controls_responsive() {
             "established":["production_cpu_progress_controls"],"protocol_fake":false,"run":run,
             "worker_pid":pid,"worker_start":stamp,"owned_hello_receipt":started,"source_bytes":source.bytes,
             "public_running_before_controls":started["public_running_after_validated_progress"],
-            "controls":controls,"control_sample_gap_ns":1_000_000,"controls_wall_ns":controls_wall_ns,
+            "baseline":baseline,"controls":controls,"control_sample_gap_ns":1_000_000,"controls_wall_ns":controls_wall_ns,
             "process_usage_before":before,"process_usage_after":after,"child_cpu_during_controls_ns":observed_cpu_ns,
             "actual_reap":true,"source_unchanged":true,"host_metrics":metrics,
             "claim":"genuine production process CPU overlap and bounded progress, not an unbounded flood or thread CPU measurement",
@@ -2619,7 +2678,10 @@ fn dream_c1_protocol_fake_progress_flood_keeps_controls_and_cancel_independent()
         .as_str()
         .unwrap()
         .to_owned();
-    let source = close_source(&f, "DreamFaultFlood", 1);
+    let prepared = prepare_source(&f, "DreamFaultFlood", 1);
+    let gap = Duration::from_millis(1);
+    let baseline = idle_controls(&f, &probe, &prepared, gap);
+    let source = close_prepared(&f, prepared);
     let admitted = inspect_closed(&f, &source, "00000000000000000000000068");
     let run = admitted["run"]["run_id"].as_str().unwrap().to_owned();
     let job = runtime_path(&f).join(format!("dream-c1/{run}"));
@@ -2629,7 +2691,7 @@ fn dream_c1_protocol_fake_progress_flood_keeps_controls_and_cancel_independent()
     assert_eq!(started["worker_start"], stamp);
     let before = live_process_usage(pid, &stamp);
     let controls =
-        measured_controls_with_gap(&f, &probe, &source.seat, &run, Duration::from_millis(1));
+        measured_controls(&f, &probe, &source.seat, &run, gap, &baseline);
     let after = live_process_usage(pid, &stamp);
     let cpu = |value: &Value| {
         value["user_cpu_ns"].as_u64().unwrap() + value["system_cpu_ns"].as_u64().unwrap()
@@ -2680,7 +2742,7 @@ fn dream_c1_protocol_fake_progress_flood_keeps_controls_and_cancel_independent()
             "fault_sha256":fault_sha256,"fault_path":f.root.join("bin/bboxy450-harness"),"fault_receipt":fault,
             "run":run,"worker_pid":pid,"worker_start":stamp,"owned_hello_receipt":started,
             "public_running_before_controls":started["public_running_after_validated_progress"],
-            "controls":controls,"cancel_controls":cancel_controls,"process_usage_before":before,"process_usage_after":after,
+            "baseline":baseline,"controls":controls,"cancel_controls":cancel_controls,"process_usage_before":before,"process_usage_after":after,
             "fault_process_cpu_during_controls_ns":fault_cpu_ns,"actual_reap":true,"source_unchanged":true,
             "claim":"bounded protocol-fake valid-progress traffic control witness; no production worker conformance/CPU/heap claim",
         }),

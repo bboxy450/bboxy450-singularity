@@ -9,10 +9,12 @@ use bboxy450_tlc::Expr::Int;
 use bboxy450_tlc::build::{action, all, eq, implies, model, ne, safe};
 use bboxy450_tlc::{Model, Response};
 
-pub(super) fn cases() -> [(Model, &'static str); 2] {
+pub(super) fn cases() -> [(Model, &'static str); 4] {
     [
         (closed_exit_follower(false), "pass"),
         (closed_exit_follower(true), "liveness"),
+        (source_observation(false), "pass"),
+        (source_observation(true), "liveness"),
     ]
 }
 
@@ -89,6 +91,43 @@ fn closed_exit_follower(broken: bool) -> Model {
     m
 }
 
+fn source_observation(broken: bool) -> Model {
+    const CURSOR: usize = 0;
+    const CATALOGUE: usize = 1;
+    let mut m = model(
+        "TermDreamC1SourceObservation",
+        broken,
+        &[
+            ("cursor", 3, 0), // reading, pending close, durable close, lost close
+            ("catalogueHeld", 1, 1),
+        ],
+    );
+    action(&mut m, "ParseClose", eq(CURSOR, 0), &[(CURSOR, Int(1))]);
+    action(&mut m, "ReleaseCatalogue", eq(CATALOGUE, 1), &[(CATALOGUE, Int(0))]);
+    if broken {
+        action(
+            &mut m,
+            "DropOnBusy",
+            all([eq(CURSOR, 1), eq(CATALOGUE, 1)]),
+            &[(CURSOR, Int(3))],
+        );
+    }
+    let publish = m.actions.len();
+    action(
+        &mut m,
+        "CommitExactClose",
+        all([eq(CURSOR, 1), eq(CATALOGUE, 0)]),
+        &[(CURSOR, Int(2))],
+    );
+    m.weak_fair.push(vec![publish]);
+    m.responses.push(Response {
+        name: "RetainedCloseEventuallyCommits".into(),
+        request: all([ne(CURSOR, 0), eq(CATALOGUE, 0)]),
+        response: eq(CURSOR, 2),
+    });
+    m
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -102,7 +141,7 @@ mod tests {
                     report
                         .violations
                         .iter()
-                        .all(|v| v.property == "ClosedExitEventuallySeals")
+                        .all(|v| model.responses.iter().any(|response| v.property == response.name))
                 );
             }
             for (name, content) in bboxy450_tlc::build::artifacts(&model).unwrap() {

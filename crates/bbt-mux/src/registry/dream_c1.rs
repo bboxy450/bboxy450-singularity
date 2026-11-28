@@ -783,7 +783,7 @@ impl Journal {
                 |r| bounded_blob(r, 0),
             )
             .optional()
-            .map_err(|_| Code::StorageUnavailable)
+            .map_err(Self::sqlite_error)
         })?;
         if let Some(old) = old {
             let prior: Bookmark = Self::step(&quantum, || {
@@ -803,12 +803,12 @@ impl Journal {
                     "UPDATE sources SET bookmark=?3 WHERE session=?1 AND generation=?2",
                     params![source.session.0, source.generation as i64, bytes],
                 )
-                .map_err(|_| Code::StorageUnavailable)
+                .map_err(Self::sqlite_error)
             })?;
         } else {
             let count: i64 = Self::step(&quantum, || {
                 tx.query_row("SELECT count(*) FROM sources", [], |r| r.get(0))
-                    .map_err(|_| Code::StorageUnavailable)
+                    .map_err(Self::sqlite_error)
             })?;
             if count >= 32 {
                 return Err(Code::Busy);
@@ -818,13 +818,13 @@ impl Journal {
                     "INSERT INTO sources(session,generation,bookmark) VALUES(?1,?2,?3)",
                     params![source.session.0, source.generation as i64, bytes],
                 )
-                .map_err(|_| Code::StorageUnavailable)
+                .map_err(Self::sqlite_error)
             })?;
         }
         Self::step(&quantum, || {
             tx.take_value()
                 .commit()
-                .map_err(|_| Code::StorageUnavailable)
+                .map_err(Self::sqlite_error)
         })
     }
     pub fn retained_sources(&self, context: &w::Context) -> Result<Vec<Bookmark>, Code> {
@@ -2852,6 +2852,7 @@ mod registry_tests {
         let record = fixture.record(440);
         let mut bookmark = record.sources[0].clone();
         bookmark.closed_seq = 0;
+        bookmark.observed_seq -= 1;
         let selection = w::Selection {
             session: bookmark.session.clone(),
             source_generation: w::Number(bookmark.generation),
@@ -2860,12 +2861,20 @@ mod registry_tests {
         writer.observe_source(&record.context, &bookmark).unwrap();
         let reader = Journal::open_readonly_existing(&fixture.runtime, &record.context.seat).unwrap();
 
+        let mut follower = fixture.journal();
+        let exact_close = &record.sources[0];
         writer.db.execute_batch("BEGIN EXCLUSIVE").unwrap();
         assert_eq!(reader.schema_version(), Err(Code::Busy));
         assert!(matches!(reader.source(&record.context, &selection), Err(Code::Busy)));
+        assert_eq!(follower.observe_source(&record.context, exact_close), Err(Code::Busy));
         writer.db.execute_batch("ROLLBACK").unwrap();
 
         assert!(matches!(reader.source(&record.context, &selection), Err(Code::SourceOpen)));
+        follower.observe_source(&record.context, exact_close).unwrap();
+        let durable = reader.source(&record.context, &selection).unwrap();
+        assert_eq!(durable.closed_seq, exact_close.closed_seq);
+        assert_eq!(durable.closed_line_sha256, exact_close.closed_line_sha256);
+        assert_eq!(count(&writer, "sources"), 1);
         assert_eq!(count(&writer, "runs"), 0);
     }
 

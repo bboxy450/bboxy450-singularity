@@ -1552,13 +1552,25 @@ checks = ["make test-formal", "make test"]
 focused_checks = ["make test-dream-c1"]
 
 [[contract]]
+name = "TermDreamC1SourceObservation"
+title = "Dream C1 retains a parsed close while its catalogue is busy"
+models = ["TermDreamC1SourceObservation", "BrokenTermDreamC1SourceObservation"]
+controls = [{name = "BrokenTermDreamC1SourceObservation", expected = "liveness"}]
+sources = ["crates/bbt-mux/src/logic/harness_status.rs", "crates/bbt-mux/src/registry/dream_c1.rs", "crates/bbt-mux/src/models/closed_exit_follower.rs"]
+implementation_tests = ["crates/bbt-mux/src/registry/dream_c1.rs", "crates/bboxy450-term/tests/dream_c1.rs"]
+assumptions = "One current source, one parsed close, one temporary catalogue owner, and weak fairness of the eventual commit after the catalogue becomes writable. Source replacement, permanent refusal and daemon shutdown remain outside this model."
+property = "Once the journal is available again, the retained close eventually commits. The broken control drops the sole parsed close on transient catalogue contention."
+checks = ["make test-formal", "make test"]
+focused_checks = ["make test-dream-c1"]
+
+[[contract]]
 name = "TermDreamC1Scheduling"
 title = "Dream C1 scheduling — Scheduling"
 models = ["TermDreamC1Scheduling", "BrokenTermDreamC1Scheduling"]
 sources = ["crates/bbt-mux/src/logic/dream_c1.rs", "crates/bboxy450-harness-wake-up/src/dream_c1.rs", "crates/bboxy450-term/tests/formal_contracts/dream_c1.rs"]
 implementation_tests = ["crates/bbt-mux/tests/dream_c1.rs", "crates/bboxy450-harness-wake-up/tests/dream_c1.rs", "crates/bboxy450-term/tests/dream_c1.rs", "crates/bboxy450-term/tests/formal_contracts/dream_c1.rs"]
 assumptions = "Two roots/jobs plus one peer claim at root A. Initially sources open, no job/claim/child, foreground=true, units=0, cooldown=0. Root/account caps are scaled from production 2/4 to finite 1/2; at most two unit admissions per modeled job. Close/Propose/Activity/Admit/WorkUnit/RestElapsed/Cancel/ObserveExit/Settle/Quarantine are separate atomic owner actions. Unit CPU and the required >=9 ms rest are symbolic admissions, not elapsed-time/CPU proofs. B has one observed stable quiescent revision for conditional independent-root progress; A may change foreground. Weak fairness applies only to internal Admit, deadline and settle/quarantine actions; IO success and actual OS process exit are not assumed fair. Quarantined live children retain their slot. Reactor <=1 ms, worker <=1 ms, p99 latency/native frames and real heap/RSS/CPU remain required unproven process measurements."
-property = "Foreground/unknown state cannot admit expensive work; each unit has its mandatory cooldown and an isolated owner; root/account caps bound claims, live child ownership survives cancellation, stopped terminal status requires actual exit, and a ready independent root progresses while A remains paused/stalled/quarantined. Under the stated weak fairness an admitted job reaches stopped or explicit quarantine even without IO success. The listed broken control must fail causally. Required private actual-process witnesses include held-read/full-output/CPU-heavy workers, independent B within 2 s, 200 input/message/status/cancel round trips, >=240 native frames, foreground acknowledgement and measured CPU/heap/RSS/disk/frame limits. All runtime bounds remain unproven until the canonical gate produces source-bound evidence. Control: Admit a historical WorkUnit while its owning seat is foreground/paused."
+property = "Foreground/unknown state cannot admit expensive work; each unit has its mandatory cooldown and an isolated owner; root/account caps bound claims, live child ownership survives cancellation, stopped terminal status requires actual exit, and a ready independent root progresses while A remains paused/stalled/quarantined. Under the stated weak fairness an admitted job reaches stopped or explicit quarantine even without IO success. The listed broken control must fail causally. Required private actual-process witnesses include held-read/full-output/CPU-heavy workers, independent B within 2 s, 200 input/message/status/cancel round trips, >=240 native frames, foreground acknowledgement and measured CPU/heap/RSS/disk/frame limits. The held-source witness pairs input, messaging and Status with 200 idle round trips in the same fixture. On the shared macOS host, idle p99 was 203/203/224 ms with no admitted Dream job. When an idle lane exceeds 100 ms p99, allow up to 25 ms incremental p99 for the held lane while retaining the hard 250 ms ceiling on each sample. The margin allows one small scheduling delay beyond idle without masking a stalled control. All runtime bounds remain unproven until the canonical gate produces source-bound evidence. Control: Admit a historical WorkUnit while its owning seat is foreground/paused."
 checks = ["make test-formal", "make test"]
 focused_checks = ["make test-dream-c1", "make test-formal-contracts"]
 
