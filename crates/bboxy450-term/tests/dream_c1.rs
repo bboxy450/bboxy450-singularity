@@ -68,9 +68,6 @@ impl Fixture {
         }
     }
     fn scripted() -> Self {
-        Self::scripted_with_deltas(16)
-    }
-    fn scripted_with_deltas(deltas: usize) -> Self {
         let f = Self::new();
         let runner = PathBuf::from(
             std::env::var_os("DREAM_C1_RUNNER")
@@ -98,7 +95,7 @@ impl Fixture {
         // durable source, leaving a measured opportunity to hold its real worker.
         let delta = "private C1 data ".repeat(512);
         let mut response = String::new();
-        for _ in 0..deltas {
+        for _ in 0..16 {
             response.push_str(&format!(
                 "data: {}\n\n",
                 json!({"choices":[{"index":0,"delta":{"content":delta},"finish_reason":null}]})
@@ -1701,11 +1698,11 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
         );
         f.root.join("run/gui.endpoint").is_file().then_some(())
     });
-    // The second root has its own small inspection. Prepare its real turn
-    // before A starts, then close it while A's exact child is held.
-    let mut independent_fixture = Fixture::scripted_with_deltas(1);
+    // The second root inspects a small real source. A's multi-MiB source
+    // exercises the work budget, so B needs only its ordinary open/close log.
+    let mut independent_fixture = Fixture::scripted();
     independent_fixture.start();
-    let independent_prepared = prepare_source(&independent_fixture, "DreamIndependentRoot", 1);
+    let independent_prepared = prepare_source(&independent_fixture, "DreamIndependentRoot", 0);
     // The joined stall process publishes the backend door without a ctl UI owner.
     let probe = f.ctl(&["seat", "spawn", "zsh", "--name", "DreamInput"])["seat"]
         .as_str()
@@ -1744,7 +1741,7 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
     native.c1_worker = Some((pid, start.clone()));
     let held = HeldWorker::stop(pid, start);
     let independent_source = close_prepared(&independent_fixture, independent_prepared);
-    assert!(independent_source.bytes < 64 * 1024, "independent inspection is a small real source");
+    assert!(independent_source.bytes < 16 * 1024, "independent inspection is a small real source");
     let independent_run = automatically_admitted_run(&independent_fixture, &independent_source);
     let mut independent_peer = DreamPeer::connect(&independent_fixture.root);
     let independent_seat = independent_source.seat.parse().unwrap();
@@ -1798,7 +1795,7 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
         independent_source.sha256
     );
     let independent = json!({"run_id":independent_run,"ready_ms":independent_ready_ms,
-        "latency_start":"durable_close_observed","source_bytes":independent_source.bytes,
+        "latency_start":"durable_close_observed","source_bytes":independent_source.bytes,"source_turns":0,
         "root":other_record["context"]["root"],"held_root":main_record["context"]["root"],
         "completed":true,"actual_reap":true,"held_worker_unchanged":true,"source_unchanged":true});
     drop(independent_fixture);

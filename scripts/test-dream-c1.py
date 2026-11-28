@@ -2974,7 +2974,8 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
     independent = value["independent_root"]
     if (finite_number(independent.get("ready_ms"), "independent root ready") > 2000
             or independent.get("latency_start") != "durable_close_observed"
-            or not 0 < finite_number(independent.get("source_bytes"), "independent source bytes") < 65_536
+            or not 0 < finite_number(independent.get("source_bytes"), "independent source bytes") < 16_384
+            or independent.get("source_turns") != 0
             or independent.get("root") == independent.get("held_root")
             or any(independent.get(flag) is not True for flag in (
                 "completed", "actual_reap", "held_worker_unchanged", "source_unchanged"))):
