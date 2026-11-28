@@ -1473,12 +1473,22 @@ fn native_source_op(f: &Fixture, session: &str, source: &Path, request: Value) {
         .unwrap();
     let mut reader = std::io::BufReader::new(socket.try_clone().unwrap());
     let head = source_head(source);
-    let mut subscribe = serde_json::to_vec(&json!({
+    let after = head["seq"].as_u64().unwrap().saturating_sub(1);
+    let mut request_bytes = serde_json::to_vec(&json!({
         "v":{"major":1,"minor":3},
-        "subscribe":{"session":session,"after":[head["epoch"],head["seq"]],"ephemeral":false},
+        "subscribe":{"session":session,"after":[head["epoch"],after],"ephemeral":false},
     })).unwrap();
-    subscribe.push(b'\n');
-    socket.write_all(&subscribe).unwrap();
+    let close = request["type"] == "close";
+    let op = bbt_mux::Ulid::new();
+    // Durable append can precede publication to native subscribers. Replay
+    // from just before that edge and send the exact-session request with it.
+    request_bytes.push(b'\n');
+    serde_json::to_writer(
+        &mut request_bytes,
+        &json!({"v":{"major":1,"minor":3},"op_id":op,"session":session,"op":request}),
+    ).unwrap();
+    request_bytes.push(b'\n');
+    socket.write_all(&request_bytes).unwrap();
     let mut line = Vec::new();
     Read::by_ref(&mut reader)
         .take(256 * 1024 + 1)
@@ -1488,16 +1498,8 @@ fn native_source_op(f: &Fixture, session: &str, source: &Path, request: Value) {
     let hello: Value = serde_json::from_slice(&line).unwrap();
     assert_eq!(
         hello["meta"]["session"], session,
-        "native source identity changed before request"
+        "native source identity changed during request"
     );
-    let close = request["type"] == "close";
-    let op = bbt_mux::Ulid::new();
-    let mut frame = serde_json::to_vec(
-        &json!({"v":{"major":1,"minor":3},"op_id":op,"session":session,"op":request}),
-    )
-    .unwrap();
-    frame.push(b'\n');
-    socket.write_all(&frame).unwrap();
     loop {
         line.clear();
         let count = Read::by_ref(&mut reader).take(256 * 1024 + 1).read_until(b'\n', &mut line).unwrap();
