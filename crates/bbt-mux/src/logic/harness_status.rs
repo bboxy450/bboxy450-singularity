@@ -364,9 +364,13 @@ fn follow_sources(
                     Some(deadline) => source.reader.poll_before(deadline),
                     None => source.reader.poll(),
                 };
-                result.and_then(|(_, activity)| {
+                result.and_then(|(closed, activity)| {
+                    let bookmark = match closed {
+                        Some(closed) => closed,
+                        None => source.reader.bookmark()?,
+                    };
                     Ok(SourceObservation {
-                        bookmark: proof(source.reader.bookmark()?, &source.proof),
+                        bookmark: proof(bookmark, &source.proof),
                         activity,
                         captured_activity: captured,
                         at_head: source.reader.at_head(),

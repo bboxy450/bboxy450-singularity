@@ -1649,6 +1649,16 @@ expected = "liveness"
 frontend = "project"
 
 [[model]]
+name = "TermDreamC1OpenSourceStamp"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenTermDreamC1OpenSourceStamp"
+expected = "safety"
+frontend = "project"
+
+[[model]]
 name = "TermDreamC1Scheduling"
 expected = "pass"
 frontend = "project"

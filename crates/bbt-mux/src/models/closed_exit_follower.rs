@@ -9,12 +9,14 @@ use bboxy450_tlc::Expr::Int;
 use bboxy450_tlc::build::{action, all, eq, implies, model, ne, safe};
 use bboxy450_tlc::{Model, Response};
 
-pub(super) fn cases() -> [(Model, &'static str); 4] {
+pub(super) fn cases() -> [(Model, &'static str); 6] {
     [
         (closed_exit_follower(false), "pass"),
         (closed_exit_follower(true), "liveness"),
         (source_observation(false), "pass"),
         (source_observation(true), "liveness"),
+        (open_source_stamp(false), "pass"),
+        (open_source_stamp(true), "safety"),
     ]
 }
 
@@ -125,6 +127,33 @@ fn source_observation(broken: bool) -> Model {
         request: all([ne(CURSOR, 0), eq(CATALOGUE, 0)]),
         response: eq(CURSOR, 2),
     });
+    m
+}
+
+fn open_source_stamp(broken: bool) -> Model {
+    const CHANGE: usize = 0;
+    const CLOSED: usize = 1;
+    const REPLY: usize = 2;
+    let mut m = model(
+        "TermDreamC1OpenSourceStamp",
+        broken,
+        &[
+            ("metadataChange", 2, 0), // stable, same-inode growth, new inode
+            ("closed", 1, 0),
+            ("reply", 2, 0), // pending, read, refuse
+        ],
+    );
+    let pending = eq(REPLY, 0);
+    action(&mut m, "CaptureClosed", all([pending.clone(), eq(CLOSED, 0)]), &[(CLOSED, Int(1))]);
+    action(&mut m, "Append", all([pending.clone(), eq(CHANGE, 0)]), &[(CHANGE, Int(1))]);
+    action(&mut m, "Replace", all([pending.clone(), eq(CHANGE, 0)]), &[(CHANGE, Int(2))]);
+    action(&mut m, "KeepStable", all([pending.clone(), eq(CHANGE, 0)]), &[(REPLY, Int(1))]);
+    let open_append = all([eq(CHANGE, 1), eq(CLOSED, 0)]);
+    action(&mut m, "ReadAppendedOpen", pending.clone().and(open_append.clone()), &[(REPLY, Int(if broken { 2 } else { 1 }))]);
+    let must_refuse = eq(CHANGE, 2).or(all([eq(CHANGE, 1), eq(CLOSED, 1)]));
+    action(&mut m, "RefuseChanged", pending.and(must_refuse.clone()), &[(REPLY, Int(2))]);
+    safe(&mut m, "OwnedOpenAppendRemainsReadable", implies(open_append, ne(REPLY, 2)));
+    safe(&mut m, "ClosedOrReplacedSourceIsFenced", implies(must_refuse, ne(REPLY, 1)));
     m
 }
 

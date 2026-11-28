@@ -1234,7 +1234,7 @@ impl Authority {
             .port
             .host
             .dream_metadata()
-            .map_err(|_| Code::StaleContext)?;
+            .map_err(|error| self.check_error(error))?;
         let quantum = engine::JournalQuantum::default();
         // The complete public-proof verification and the fresh typed actor
         // context each have their own ordinary <=1ms verdict/rest boundary.
@@ -1262,12 +1262,8 @@ impl Authority {
         // the independently owned catalogue/job context takes over.
         quantum.pay()?;
         #[cfg(test)] trace.mark("retire_and_pay");
-        if !self
-            .port
-            .host
-            .dream_metadata()
-            .is_ok_and(|after| after == before)
-        {
+        let after = self.port.host.dream_metadata().map_err(|error| self.check_error(error))?;
+        if after != before {
             return Err(Code::StaleContext);
         }
         Ok((context, fence))
@@ -1316,12 +1312,12 @@ impl Authority {
             };
             if revision!=self.port.binding.revision {return Err(crate::store::invalid("stale C1 workspace"));}
             Ok((record,grant,revision))
-        }).map_err(|_|Code::StaleContext)?;
+        }).map_err(|error| self.check_error(error))?;
         let (provider_epoch, provider, _) = self
             .port
             .host
             .dream_metadata()
-            .map_err(|_| Code::StaleContext)?;
+            .map_err(|error| self.check_error(error))?;
         let text = |s: String| w::Id::try_from(s).map_err(|_| Code::StaleContext);
         Ok(w::Context {
             account: text(fence.account.clone())?,

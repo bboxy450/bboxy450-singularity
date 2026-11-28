@@ -1223,6 +1223,12 @@ fn prepare_source_at(
         "missing managed seat launcher {}",
         launcher.display()
     );
+    let mut args = vec!["seat".into()];
+    if turns > 1 {
+        // The large corpus exercises durable IR. Raw JSON keeps the source
+        // process out of the seat frontend's Markdown renderer.
+        args.push("--json".into());
+    }
     let own = client
         .spawn(SpawnSpec {
             swarm: SwarmId::from_u128(swarm.0),
@@ -1236,7 +1242,7 @@ fn prepare_source_at(
             placement: Some(Placement::NewTab {
                 tab: TabId::from_u128(bbt_mux::Ulid::new().0),
             }),
-            args: vec!["seat".into()],
+            args,
             command: Some(launcher.to_str().unwrap().into()),
             env: Vec::new(),
         })
@@ -1580,7 +1586,9 @@ fn sample_controls(
                                 swarm,
                                 bbt_proto::messaging::Request::Send {
                                     message: bbt_proto::messaging::SendRequest::text(
-                                        format!("seats/{probe_id}/inbox"),
+                                        // This private inbox stores each send without
+                                        // queuing PTY wakes for the shell input probe.
+                                        "operator/inbox",
                                         format!("private C1 sample{index}"),
                                     ),
                                 },

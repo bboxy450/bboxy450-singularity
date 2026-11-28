@@ -1149,7 +1149,15 @@ fn owned(m: &Metadata) -> bool {
     // SAFETY: geteuid has no pointer arguments or side effects.
     m.is_file() && m.uid() == unsafe { libc::geteuid() }
 }
-fn open_source(path: &Path) -> Result<File, Code> {
+fn same_source_metadata(previous: &Metadata, current: &Metadata, allow_append: bool) -> bool {
+    owned(previous)
+        && owned(current)
+        && previous.dev() == current.dev()
+        && previous.ino() == current.ino()
+        && (stamp(previous) == stamp(current) || (allow_append && current.len() > previous.len()))
+}
+
+fn open_source(path: &Path, allow_append: bool) -> Result<File, Code> {
     let m = std::fs::symlink_metadata(path).map_err(|_| Code::SourceUnavailable)?;
     let file = OpenOptions::new()
         .read(true)
@@ -1157,7 +1165,7 @@ fn open_source(path: &Path) -> Result<File, Code> {
         .open(path)
         .map_err(|_| Code::SourceUnavailable)?;
     let actual = file.metadata().map_err(|_| Code::SourceUnavailable)?;
-    if !owned(&actual) || !m.is_file() || stamp(&m) != stamp(&actual) {
+    if !same_source_metadata(&m, &actual, allow_append) {
         return Err(Code::SourceChanged);
     }
     Ok(file)
@@ -1170,7 +1178,7 @@ pub(crate) fn guarded_source_open(control: &Control, path: &Path) -> Result<File
         control.owner_refusals.fetch_add(1, Ordering::Relaxed);
         return Err(Code::ResourceLimit);
     }
-    open_source(path)
+    open_source(path, false)
 }
 
 struct OwnerClock<'a> {
@@ -1408,7 +1416,7 @@ impl Reader {
             return Err(Code::SourceMismatch);
         }
         let path = root.join("sessions").join(format!("{}.jsonl", session.0));
-        let file = open_source(&path)?;
+        let file = open_source(&path, true)?;
         let m = file.metadata().map_err(|_| Code::SourceUnavailable)?;
         if m.len() > INPUT {
             return Err(Code::ResourceLimit);
@@ -1445,7 +1453,7 @@ impl Reader {
         {
             return Err(Code::SourceMismatch);
         }
-        let mut file = open_source(&bookmark.path)?;
+        let mut file = open_source(&bookmark.path, bookmark.closed_seq == 0)?;
         let m = file.metadata().map_err(|_| Code::SourceUnavailable)?;
         if (m.dev(), m.ino()) != (bookmark.device, bookmark.inode)
             || m.len() < bookmark.cursor
@@ -1515,8 +1523,7 @@ impl Reader {
     pub fn bookmark(&self) -> Result<Bookmark, Code> {
         let m = self.file.metadata().map_err(|_| Code::SourceUnavailable)?;
         let path = std::fs::symlink_metadata(&self.path).map_err(|_| Code::SourceChanged)?;
-        if !owned(&m)
-            || stamp(&m) != stamp(&path)
+        if !same_source_metadata(&m, &path, self.closed.is_none())
             || (m.dev(), m.ino()) != self.identity
             || m.len() < self.cursor
             || self.closed.is_some() && (self.cursor != m.len() || !self.pending.is_empty())
@@ -8308,6 +8315,29 @@ mod tests {
             let debt = &mutant.cleanup.debt.rest;
             assert!(debt.paid_ns.load(Ordering::Acquire) < 9 * debt.cpu_ns.load(Ordering::Acquire));
         }
+    }
+
+    #[test]
+    fn dream_c1_open_source_accepts_append_between_metadata_reads() {
+        let directory = private_job();
+        let path = directory.path().join("source.jsonl");
+        std::fs::write(&path, b"first\n").unwrap();
+        let mut file = OpenOptions::new().append(true).open(&path).unwrap();
+        let before = file.metadata().unwrap();
+        file.write_all(b"second\n").unwrap();
+        let appended = std::fs::symlink_metadata(&path).unwrap();
+        assert!(same_source_metadata(&before, &appended, true));
+        assert!(!same_source_metadata(&before, &appended, false));
+        assert!(!same_source_metadata(&appended, &before, true));
+
+        let replacement = directory.path().join("replacement.jsonl");
+        std::fs::write(&replacement, b"new inode with more bytes\n").unwrap();
+        std::fs::rename(&replacement, &path).unwrap();
+        assert!(!same_source_metadata(
+            &appended,
+            &std::fs::symlink_metadata(&path).unwrap(),
+            true,
+        ));
     }
 
     #[test]
