@@ -269,9 +269,12 @@ pub(super) async fn join_c1(
             .env_clear().env("HOME",&home).env("PATH","/usr/bin:/bin").output().map_err(|e|e.to_string())?;
         if !git.status.success() { return Err("c1-native-private-source-repository-init".into()); }
         let write_new = |path: &std::path::Path, value: &serde_json::Value| -> Result<(),String> {
-            let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path).map_err(|e|e.to_string())?;
+            let pending = path.with_extension("new");
+            let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&pending).map_err(|e|e.to_string())?;
             file.write_all(&serde_json::to_vec(value).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
-            file.sync_all().map_err(|e|e.to_string())
+            file.sync_all().map_err(|e|e.to_string())?;
+            fs::hard_link(&pending, path).map_err(|e|e.to_string())?;
+            fs::remove_file(pending).map_err(|e|e.to_string())
         };
         let hex = endpoint.capability.iter().map(|v|format!("{v:02x}")).collect::<String>();
         write_new(&directory.join("gui.endpoint"), &serde_json::json!({"path":endpoint.path,"capability":hex}))?;

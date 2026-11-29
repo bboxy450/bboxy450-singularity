@@ -1669,6 +1669,46 @@ expected = "safety"
 frontend = "project"
 
 [[model]]
+name = "TermDreamC1NativePtyDrain"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenTermDreamC1NativePtyDrain"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "TermDreamC1NativeExit"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenTermDreamC1NativeExit"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "TermDreamC1AutomaticCloseAdmission"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenTermDreamC1AutomaticCloseAdmission"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "TermDreamC1CheckpointTransaction"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenTermDreamC1CheckpointTransaction"
+expected = "safety"
+frontend = "project"
+
+[[model]]
 name = "TermDreamC1Scheduling"
 expected = "pass"
 frontend = "project"

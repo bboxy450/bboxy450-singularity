@@ -761,7 +761,10 @@ fn private_bytes(path: &Path, bytes: &[u8]) {
 fn private_json(path: &Path, value: &Value) {
     let mut bytes = serde_json::to_vec(value).unwrap();
     bytes.push(b'\n');
-    private_bytes(path, &bytes);
+    let pending = path.with_extension("new");
+    private_bytes(&pending, &bytes);
+    fs::hard_link(&pending, path).unwrap();
+    fs::remove_file(pending).unwrap();
 }
 fn journal_worker(f: &Fixture, seat: &str, run: &str) -> Option<(u32, String)> {
     // This is the private fixture's exact retained run, not an account/source scan.
