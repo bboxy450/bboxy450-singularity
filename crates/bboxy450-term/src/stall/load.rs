@@ -2102,6 +2102,7 @@ mod tests {
             PaneState {
                 ready: true,
                 paused: true,
+                ..PaneState::default()
             },
             snapshot,
         );
@@ -2199,6 +2200,7 @@ mod tests {
             PaneState {
                 ready: true,
                 paused: false,
+                ..PaneState::default()
             },
             &gui,
         )
