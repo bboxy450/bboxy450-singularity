@@ -148,6 +148,10 @@ pub(super) fn wake_c1_probe_frame() {
     }
 }
 
+pub(super) fn c1_held_join() -> bool {
+    C1_OVERLAP.get().is_some()
+}
+
 pub(super) fn c1_overlap_finished() -> bool {
     C1_OVERLAP
         .get()

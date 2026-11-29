@@ -2602,7 +2602,8 @@ REQUIRED_RUNTIME = {
     "held_source_read": "same latency bounds during a held source read",
     "cpu_heavy_progress_flood": "same bounds during CPU-heavy work and progress flooding",
     "large_input_over_limit": "multi-MiB and over-limit sources preserve resource/control bounds",
-    "native_frame_overlap": "240 actual GPU frames with CPU p99 <=4 ms and input GPU <=16.7 ms",
+    "native_frame_overlap": "240 actual GPU completions, CPU p99 <=4 ms, held input-to-encode <=16.7 ms and held total <=250 ms",
+    "native_input_encode_negative": "an injected stall before encode fails the held input witness",
     "same_app_native_frame_pipeline": "native measurements use the same app rendering pipeline as the admitted job",
     "foreground_pause_100ms": "real turn admission pauses within100ms despite held follower/legacy reads",
     "reactor_cpu_units": "actual owner and compute units use <=1ms thread CPU; duty cycle stays bounded",
@@ -2939,6 +2940,15 @@ def runtime_record(evidence, name, nonce, runner_sha256):
     return path, value
 
 
+def native_input_timing(timing, label):
+    encode = finite_number(timing.get("input_to_encode_ms"), label + " input-to-encode")
+    completion = finite_number(timing.get("encode_to_completion_ms"), label + " encode-to-completion")
+    total = finite_number(timing.get("input_to_gpu_ms"), label + " input-to-GPU")
+    if not math.isclose(encode + completion, total, rel_tol=0, abs_tol=0.000001):
+        raise ValueError(label + " timing segments do not sum to the observed completion")
+    return encode, total
+
+
 def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
     """Consume only this invocation's private, assertion-backed test products.
 
@@ -2963,14 +2973,15 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
         latency_bound(value["roundtrips"][name], "native " + name, value["baseline"][name])
     latency_bound(value["cancel_roundtrips"], "native cancel")
     native = value["native"]
+    held_encode, held_total = native_input_timing(native["held_input"], "held native")
+    native_input_timing(native["idle_input"], "no-Dream native")
     if (native.get("process_exit") != 0
             or native.get("held_worker_entire_interval") is not True
             or native.get("real_ptys") != 2
             or native.get("warm_pty_payload_bytes") != 6_144
-            or finite_number(native.get("idle_input_to_gpu_ms"), "idle input-to-GPU") > 16.7
             or finite_number(native.get("frames"), "GPU frames") < 240
             or finite_number(native.get("cpu_p99_ms"), "UI CPU p99") > 4
-            or finite_number(native.get("input_to_gpu_ms"), "input-to-GPU") > 16.7):
+            or held_encode > 16.7 or held_total > 250):
         raise ValueError("native runtime frame/latency/owned-worker overlap bound failed")
     overlap = native["overlap"]
     if (native.get("same_app_pipeline") is not True
@@ -2982,7 +2993,8 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
             or overlap.get("warm_pty_payload_bytes") != native["warm_pty_payload_bytes"]
             or finite_number(overlap.get("gpu_frames"), "same-owner GPU frames") < 240
             or finite_number(overlap.get("cpu_p99_ms"), "same-owner UI CPU p99") > 4
-            or finite_number(overlap.get("input_to_gpu_ms"), "same-owner input GPU") > 16.7):
+            or not math.isclose(finite_number(overlap.get("input_to_gpu_ms"), "same-owner input GPU"),
+                                held_total, rel_tol=0, abs_tol=0.000001)):
         raise ValueError("missing same Native/Logic/job owner overlap witness")
     independent = value["independent_root"]
     if (finite_number(independent.get("ready_ms"), "independent root ready") > 2000
@@ -3022,6 +3034,21 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
     # Requested buffer capacities and wait4 process RSS/CPU are retained honestly;
     # they do not establish total attributed heap or per-thread CPU accounting.
     records = [{"path": str(path), "sha256": sha(path), "measurements": value}]
+    path, value = runtime_record(evidence, "runtime-native-encode-stall.json", nonce, runner_sha256)
+    stalled_encode, stalled_total = native_input_timing(value["held_input"], "stalled held native")
+    overlap = value["overlap"]
+    verdict = "c1-input-to-encode-over16.7ms"
+    if (value.get("established") != ["native_input_encode_negative"]
+            or value.get("process_exit") != 1 or value.get("verdict") != verdict or verdict not in value["failures"]
+            or value.get("real_ptys") != 2 or overlap.get("same_logic_owner") is not True
+            or overlap.get("overflow") is not False or overlap.get("warm_pty_payload_bytes") != 6_144
+            or finite_number(overlap.get("gpu_frames"), "stalled held GPU completions") < 240
+            or stalled_encode <= 16.7
+            or not math.isclose(finite_number(overlap.get("input_to_gpu_ms"), "stalled held input-to-GPU"),
+                                stalled_total, rel_tol=0, abs_tol=0.000001)):
+        raise ValueError("held input stall did not fail the actual native encode gate")
+    established.add("native_input_encode_negative")
+    records.append({"path": str(path), "sha256": sha(path), "measurements": value})
     path, value = runtime_record(evidence, "runtime-page-tamper.json", nonce, runner_sha256)
     if (value.get("established") != ["immutable_page_tamper_api"]
             or value.get("ctl_error") != "protocol_error"

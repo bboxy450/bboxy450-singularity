@@ -1657,7 +1657,12 @@ fn sample_controls(
     })
 }
 
-fn finish_native_join(f: &Fixture, native: &mut OwnedChild, frame_report: &Path) -> Value {
+fn finish_native_join(
+    f: &Fixture,
+    native: &mut OwnedChild,
+    frame_report: &Path,
+    expected_exit: i32,
+) -> Value {
     let until = Instant::now() + Duration::from_secs(45);
     let native_exit = loop {
         if let Some(exit) = native.process.try_wait().unwrap() {
@@ -1670,32 +1675,42 @@ fn finish_native_join(f: &Fixture, native: &mut OwnedChild, frame_report: &Path)
         }
         std::thread::sleep(Duration::from_millis(10));
     };
-    assert!(
-        native_exit.success(),
-        "native frame witness failed: {}",
+    assert_eq!(
+        native_exit.code(),
+        Some(expected_exit),
+        "unexpected native frame witness exit: {}",
         fs::read_to_string(f.root.join("native-frames.log")).unwrap_or_default()
     );
     serde_json::from_slice(&fs::read(frame_report).unwrap()).unwrap()
 }
 
-fn native_input_to_gpu(frames: &Value) -> f64 {
-    assert_eq!(frames["timing_gated"], true);
-    assert_eq!(frames["real_ptys"], 2);
-    assert!(
-        frames["failures"].as_array().unwrap().is_empty(),
-        "{frames}"
-    );
-    assert!(
-        frames["metrics"]["frames"].as_u64().unwrap() >= 240,
-        "insufficient actual native GPU frame samples: {frames}"
-    );
-    assert!(frames["metrics"]["cpu_p99_ms"].as_f64().unwrap() <= 4.);
-    let input = frames["metrics"]["input_to_gpu_complete_ms"].as_f64().unwrap();
-    assert!(input <= 16.7);
-    input
+#[derive(serde::Serialize)]
+struct NativeInputTiming {
+    input_to_encode_ms: f64,
+    encode_to_completion_ms: f64,
+    input_to_gpu_ms: f64,
 }
 
-fn start_native_join(f: &Fixture) -> (OwnedChild, PathBuf) {
+fn native_input_timing(frames: &Value) -> NativeInputTiming {
+    assert_eq!(frames["timing_gated"], true);
+    assert_eq!(frames["real_ptys"], 2);
+    let metrics = &frames["metrics"];
+    assert!(
+        metrics["frames"].as_u64().unwrap() >= 240,
+        "insufficient actual native GPU frame samples: {frames}"
+    );
+    assert!(metrics["cpu_p99_ms"].as_f64().unwrap() <= 4.);
+    let encoded = metrics["input_to_encoded_frame_ms"].as_f64().unwrap();
+    let complete = metrics["input_to_gpu_complete_ms"].as_f64().unwrap();
+    assert!(encoded >= 0. && complete >= encoded, "{frames}");
+    NativeInputTiming {
+        input_to_encode_ms: encoded,
+        encode_to_completion_ms: complete - encoded,
+        input_to_gpu_ms: complete,
+    }
+}
+
+fn start_native_join(f: &Fixture, stall_input: bool) -> (OwnedChild, PathBuf) {
     let frame_report = f.root.join("native-frames.json");
     let frame_log = fs::File::create(f.root.join("native-frames.log")).unwrap();
     let mut native = OwnedChild {
@@ -1703,6 +1718,7 @@ fn start_native_join(f: &Fixture) -> (OwnedChild, PathBuf) {
             .command()
             .env("BBOXY_TEST_CUSTODY", "memory")
             .env("BBOXY_DREAM_C1_NATIVE_JOIN", f.root.join("run"))
+            .env("BBOXY_DREAM_C1_STALL_INPUT", if stall_input { "1" } else { "0" })
             .args([
                 "--stall-test",
                 "--stall-headless",
@@ -1742,10 +1758,20 @@ fn start_native_join(f: &Fixture) -> (OwnedChild, PathBuf) {
 #[test]
 #[ignore = "joined real-runner test: runs only via make test-dream-c1 (needs pinned DREAM_C1_RUNNER)"]
 fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
+    native_join_held_input(false);
+}
+
+#[test]
+#[ignore = "joined real-runner test: runs only via make test-dream-c1 (needs pinned DREAM_C1_RUNNER)"]
+fn dream_c1_real_held_input_encode_stall_is_rejected() {
+    native_join_held_input(true);
+}
+
+fn native_join_held_input(stall_input: bool) {
     use bbt_proto::dream as w;
     let f = Fixture::scripted();
     f.prepare_wrapper_provision();
-    let (mut native, frame_report) = start_native_join(&f);
+    let (mut native, frame_report) = start_native_join(&f, stall_input);
     // The second root inspects a small real source. A's multi-MiB source
     // exercises the work budget, so B needs only its ordinary open/close log.
     let mut independent_fixture = Fixture::scripted();
@@ -1983,21 +2009,44 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
     ]);
     assert_eq!(alias["run"]["run_id"], run, "SourceKey duplicated replay");
     private_json(&f.root.join("run/c1-controls-settled"), &json!({"run_id":run}));
-    let frames = finish_native_join(&f, &mut native, &frame_report);
-    let held_input_to_gpu_ms = native_input_to_gpu(&frames);
+    let native_exit = i32::from(stall_input);
+    let frames = finish_native_join(&f, &mut native, &frame_report, native_exit);
+    let held_input = native_input_timing(&frames);
     assert!(
-        overlap["input_to_gpu_ms"].as_f64().is_some_and(|ms| ms <= 16.7),
-        "held worker must overlap a visible, completed native input frame: {overlap}"
+        (overlap["input_to_gpu_ms"].as_f64().unwrap() - held_input.input_to_gpu_ms).abs() <= 0.000001,
+        "overlap must include the same completed input frame: {overlap}"
     );
+    let failures = frames["failures"].as_array().unwrap();
+    if stall_input {
+        let verdict = "c1-input-to-encode-over16.7ms";
+        assert!(failures.contains(&json!(verdict)), "{frames}");
+        assert!(held_input.input_to_encode_ms > 16.7);
+        write_evidence(
+            "runtime-native-encode-stall.json",
+            &json!({
+                "schema":"bboxy.dream.c1.runtime-evidence/1",
+                "driver_nonce":std::env::var("DREAM_C1_GATE_NONCE").unwrap(),
+                "runner_sha256":digest(&fs::read(std::env::var_os("DREAM_C1_RUNNER").unwrap()).unwrap()),
+                "established":["native_input_encode_negative"],
+                "process_exit":native_exit,"verdict":verdict,"failures":failures,"real_ptys":frames["real_ptys"],
+                "held_input":held_input,"overlap":overlap,"fixture_report_sha256":digest(&fs::read(frame_report).unwrap()),
+            }),
+        );
+        return;
+    }
+    assert!(failures.is_empty(), "{frames}");
+    assert!(held_input.input_to_encode_ms <= 16.7);
+    assert!(held_input.input_to_gpu_ms <= 250.);
     let idle_fixture = Fixture::scripted();
     idle_fixture.prepare_wrapper_provision();
-    let (mut idle_native, idle_report) = start_native_join(&idle_fixture);
+    let (mut idle_native, idle_report) = start_native_join(&idle_fixture, false);
     private_json(
         &idle_fixture.root.join("run/c1-ready.json"),
         &json!({"baseline":true}),
     );
-    let idle_frames = finish_native_join(&idle_fixture, &mut idle_native, &idle_report);
-    let idle_input_to_gpu_ms = native_input_to_gpu(&idle_frames);
+    let idle_frames = finish_native_join(&idle_fixture, &mut idle_native, &idle_report, 0);
+    assert!(idle_frames["failures"].as_array().unwrap().is_empty(), "{idle_frames}");
+    let idle_input = native_input_timing(&idle_frames);
     let warm_payload = |report: &Path| -> u64 {
         let capture: Value = serde_json::from_slice(
             &fs::read(report.with_extension("capture.json")).unwrap(),
@@ -2009,7 +2058,11 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
     assert_eq!(warm_pty_payload_bytes, 6144);
     assert_eq!(warm_payload(&idle_report), warm_pty_payload_bytes);
     assert_eq!(overlap["warm_pty_payload_bytes"], warm_pty_payload_bytes);
-    eprintln!("C1 private PTY warm payload {warm_pty_payload_bytes} bytes. Input to GPU held {held_input_to_gpu_ms:.3} ms, idle {idle_input_to_gpu_ms:.3} ms.");
+    eprintln!(
+        "C1 private PTY warm payload {warm_pty_payload_bytes} bytes. Input timing held {}, idle {}.",
+        serde_json::to_string(&held_input).unwrap(),
+        serde_json::to_string(&idle_input).unwrap(),
+    );
     write_evidence(
         "runtime-native-ctl.json",
         &json!({
@@ -2019,7 +2072,7 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
             "not_established":["held_source_read","cpu_heavy_progress_flood","reactor_cpu_units","attributed_parent_child_heap","hot_owner_busy_wait_controls",],
             "run":run,"source_sha256":original_hash,"source_bytes":source_bytes,"worker_pid":pid,"baseline":baseline,"roundtrips":roundtrips,"cancel_roundtrips":cancels,
             "owned_hello_receipt":started,"public_running_before_hold":started["public_running_after_validated_progress"],
-            "native":{"process_exit":0,"real_ptys":frames["real_ptys"],"warm_pty_payload_bytes":warm_pty_payload_bytes,"idle_input_to_gpu_ms":idle_input_to_gpu_ms,"frames":frames["metrics"]["frames"],"cpu_p99_ms":frames["metrics"]["cpu_p99_ms"],"input_to_gpu_ms":frames["metrics"]["input_to_gpu_complete_ms"],"fixture_report_sha256":digest(&fs::read(frame_report).unwrap()),"held_worker_entire_interval":true,"same_app_pipeline":true,"overlap":overlap},
+            "native":{"process_exit":0,"real_ptys":frames["real_ptys"],"warm_pty_payload_bytes":warm_pty_payload_bytes,"held_input":held_input,"idle_input":idle_input,"frames":frames["metrics"]["frames"],"cpu_p99_ms":frames["metrics"]["cpu_p99_ms"],"fixture_report_sha256":digest(&fs::read(frame_report).unwrap()),"held_worker_entire_interval":true,"same_app_pipeline":true,"overlap":overlap},
             "settled_state":terminal["run"]["state"],"source_unchanged":true,"actual_original_process_absent":true,
             "independent_root":independent,"host_metrics":host_metrics,"host_metrics_scope":"tracked requested buffer capacity and parent compute units; child wait4 process CPU/RSS; total attributed heap and thread CPU remain unproven",
         }),

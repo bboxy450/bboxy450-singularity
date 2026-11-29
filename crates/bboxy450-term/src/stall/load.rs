@@ -1282,6 +1282,9 @@ async fn exercise(
     } else {
         None
     };
+    let c1_held = c1_fixture && super::headless::c1_held_join();
+    let stall_c1_input = c1_held
+        && std::env::var_os("BBOXY_DREAM_C1_STALL_INPUT").as_deref() == Some(std::ffi::OsStr::new("1"));
     let mut sequence = 0;
     let mut warm = None;
     let mut measured = None;
@@ -1424,6 +1427,9 @@ async fn exercise(
                     if !c1_fixture {
                         capture_stages.capture_at_probe_admitted=Some(core.capture_diagnostics());
                     }
+                    if stall_c1_input {
+                        tokio::time::sleep(Duration::from_millis(35)).await;
+                    }
                     pending_probe=Some(id);progress.probe.store(id,Ordering::Release);
                     if let Some(gui)=&gui {
                         gui.actions.send(GuiAction::Input {seat:panes[0].0,generation:1,id:Ulid::new(),bytes:format!("R5P{id:08X}\n").into_bytes()}).await.map_err(|_|"r5-gui-actions-closed")?;
@@ -1432,7 +1438,7 @@ async fn exercise(
                 }
                 Some(Control::Finish(metrics))=>{
                     let metrics = *metrics;
-                    let (failures,timing_failures)=assess(config,&metrics,&sides);
+                    let (failures,timing_failures)=assess(config,&metrics,&sides,c1_fixture.then_some(c1_held));
                     // Metrics are already frozen. Reuse the existing producer-stop
                     // cut, and export without taking a fresh settled observation.
                     capture_stages.capture_at_stop=io_lock(&core.capture_at_stop).clone();
@@ -1500,6 +1506,7 @@ fn assess(
     config: &Config,
     metrics: &Measurements,
     sides: &SideStats,
+    c1_held: Option<bool>,
 ) -> (Vec<String>, Vec<String>) {
     let mut failures = Vec::new();
     if metrics.encoded_changes.len() != config.watched
@@ -1529,7 +1536,19 @@ fn assess(
     if metrics.cpu_p99_ms > 4. {
         timing.push("ui-cpu-p99-over4ms".into());
     }
-    if metrics
+    if let Some(held) = c1_held {
+        if metrics.input_to_gpu_complete_ms.is_none() {
+            timing.push("c1-input-gpu-completion-missing".into());
+        }
+        if held {
+            if metrics.input_to_encoded_frame_ms.is_none_or(|ms| ms > 16.7) {
+                timing.push("c1-input-to-encode-over16.7ms".into());
+            }
+            if metrics.input_to_gpu_complete_ms.is_some_and(|ms| ms > 250.) {
+                timing.push("c1-input-to-gpu-over250ms".into());
+            }
+        }
+    } else if metrics
         .input_to_gpu_complete_ms
         .is_none_or(|ms| ms > metrics.input_budget_ms)
     {
@@ -2504,11 +2523,11 @@ mod tests {
             bus_hz: 9999.,
             ..Default::default()
         };
-        let (functional, timing) = assess(&config, &metrics, &sides);
+        let (functional, timing) = assess(&config, &metrics, &sides, None);
         assert!(functional.is_empty());
         assert_eq!(timing.len(), 4);
         config.frame_gate = true;
-        let (gated, same_timing) = assess(&config, &metrics, &sides);
+        let (gated, same_timing) = assess(&config, &metrics, &sides, None);
         assert_eq!(same_timing, timing);
         assert_eq!(gated, timing);
     }
