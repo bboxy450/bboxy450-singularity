@@ -18,20 +18,14 @@ fn bootstrap() -> Result<VerificationFrame, String> {
 
 pub fn run(config: Config) -> Result<(), String> {
     let mut gpu = bootstrap()?;
-    struct Wake(Option<std::thread::Thread>);
+    struct Wake;
     impl bbt_rt::Waker for Wake {
-        fn wake(&self) {
-            if let Some(display) = &self.0 {
-                display.unpark();
-            }
-        }
+        fn wake(&self) {}
     }
-    // The private join consumes actual model publication wakes. Standalone
-    // R5 still samples on its original display deadlines.
-    let display = (cfg!(debug_assertions)
-        && std::env::var_os("BBOXY_DREAM_C1_NATIVE_JOIN").is_some())
-        .then(std::thread::current);
-    let inbox = bbt_rt::init_ui(Wake(display.clone()));
+    if cfg!(debug_assertions) && std::env::var_os("BBOXY_DREAM_C1_NATIVE_JOIN").is_some() {
+        let _ = C1_DISPLAY.set(std::thread::current());
+    }
+    let inbox = bbt_rt::init_ui(Wake);
     let updates = Arc::new(Latest::new(inbox.dirty.source(5)));
     let (context, rendering) = oneshot::channel();
     context
@@ -47,11 +41,7 @@ pub fn run(config: Config) -> Result<(), String> {
         updates.clone(),
         rendering,
         inbox.sender.clone(),
-        move || {
-            if let Some(display) = &display {
-                display.unpark();
-            }
-        },
+        || {},
     );
     let (completed, completions) = std::sync::mpsc::sync_channel(256);
     let mut scene = Scene::live();
@@ -150,6 +140,13 @@ struct C1Overlap {
     overflow: AtomicBool,
 }
 static C1_OVERLAP: std::sync::OnceLock<Arc<C1Overlap>> = std::sync::OnceLock::new();
+static C1_DISPLAY: std::sync::OnceLock<std::thread::Thread> = std::sync::OnceLock::new();
+
+pub(super) fn wake_c1_probe_frame() {
+    if let Some(display) = C1_DISPLAY.get() {
+        display.unpark();
+    }
+}
 pub(super) struct C1JoinGuard(Option<Arc<C1Overlap>>);
 impl Drop for C1JoinGuard {
     fn drop(&mut self) {

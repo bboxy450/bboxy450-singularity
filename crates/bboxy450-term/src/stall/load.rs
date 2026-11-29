@@ -1218,6 +1218,7 @@ async fn exercise(
         let updates = updates.clone();
         let progress = progress.clone();
         let watched = config.watched;
+        let mut c1_probe_woken = false;
         Some(GuiTask::start(
             wire,
             watches.into(),
@@ -1228,12 +1229,13 @@ async fn exercise(
                     .apply(seat, update)
                     .map_err(|e| e.to_string())?
                     .is_some();
-                if let Some((id, target, _)) = bbt_rt::diagnostics::probe_info()
-                    && seat.0.0 == target
-                    && work.grids.screen(seat).is_some_and(|screen| {
-                        super::probe_acknowledged(&screen, &format!("R5P{id:08X}"))
-                    })
-                {
+                let acknowledged = bbt_rt::diagnostics::probe_info().is_some_and(|(id, target, _)| {
+                    seat.0.0 == target
+                        && work.grids.screen(seat).is_some_and(|screen| {
+                            super::probe_acknowledged(&screen, &format!("R5P{id:08X}"))
+                        })
+                });
+                if acknowledged {
                     bbt_rt::diagnostics::probe_mark_at(
                         bbt_rt::diagnostics::ProbeStage::GuiReceived,
                         received_at,
@@ -1252,6 +1254,12 @@ async fn exercise(
                         &mut work.preparer,
                         &updates,
                     )?;
+                    // Wake once for the published real input acknowledgement.
+                    // Side traffic and ordinary PTY revisions keep display cadence.
+                    if c1_fixture && acknowledged && !c1_probe_woken {
+                        c1_probe_woken = true;
+                        super::headless::wake_c1_probe_frame();
+                    }
                 }
                 progress.updates.fetch_add(1, Ordering::Relaxed);
                 state.send_replace(PaneState::from_model(&work.previous, watched, c1_fixture));
