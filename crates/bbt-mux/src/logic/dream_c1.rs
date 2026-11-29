@@ -5356,8 +5356,17 @@ fn write_checkpoint(journal: &Journal, record: &Record, budget: &mut Budget<'_>)
         checkpoint_stage(budget, control, maximum, || journal.prepare_save())?,
         control,
     );
+    // Preserve one atomic row update while measuring transaction acquisition,
+    // the statement effect, and durable commit as distinct paced units.
+    let mut transaction = Paced::new(
+        checkpoint_stage(budget, control, maximum, || journal.begin_checkpoint_write())?,
+        control,
+    );
     checkpoint_stage(budget, control, maximum, || {
         Journal::save_prepared(&mut statement, &record.view.run_id, &bytes)
+    })?;
+    checkpoint_stage(budget, control, maximum, || {
+        Journal::commit_checkpoint_write(transaction.take_value())
     })
 }
 
@@ -7398,8 +7407,17 @@ mod tests {
         row.worker_pid = Some(42);
         row.worker_start = Some("checked process identity".into());
         let control = Control::default();
+        {
+            let mut statement = journal.prepare_save().unwrap();
+            let transaction = journal.begin_checkpoint_write().unwrap();
+            Journal::save_prepared(&mut statement, &row.view.run_id, &record_bytes(&row).unwrap()).unwrap();
+            let reader = Journal::open_readonly_existing(&runtime, &row.context.seat).unwrap();
+            assert_eq!(reader.run(&row.view.run_id).unwrap().unwrap().worker_pid, None);
+            drop(transaction);
+        }
+        assert_eq!(journal.run(&row.view.run_id).unwrap().unwrap().worker_pid, None);
         save_checkpoint(&journal, &row, &control, Instant::now() + JOB_TIMEOUT).unwrap();
-        assert_eq!(control.work_unit_count.load(Ordering::Acquire), 3);
+        assert_eq!(control.work_unit_count.load(Ordering::Acquire), 5);
         let persisted = journal.run(&row.view.run_id).unwrap().unwrap();
         assert_eq!(persisted.worker_pid, row.worker_pid);
         assert_eq!(persisted.worker_start, row.worker_start);

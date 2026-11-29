@@ -1576,6 +1576,30 @@ checks = ["make test-formal", "make test"]
 focused_checks = ["make test-dream-c1"]
 
 [[contract]]
+name = "TermDreamC1AutomaticCloseAdmission"
+title = "An observed closed source claims its own root's metadata capacity"
+models = ["TermDreamC1AutomaticCloseAdmission", "BrokenTermDreamC1AutomaticCloseAdmission"]
+controls = [{name = "BrokenTermDreamC1AutomaticCloseAdmission", expected = "safety"}]
+sources = ["crates/bbt-mux/src/logic.rs", "crates/bbt-mux/src/registry/dream_c1.rs", "crates/bbt-mux/src/models.rs"]
+implementation_tests = ["crates/bbt-mux/src/registry/dream_c1.rs", "crates/bboxy450-term/tests/dream_c1.rs"]
+assumptions = "Two independent authenticated roots each hold one exact closed source. Ordinary metadata capacity starts full. Commit, capacity release, and refusal are atomic abstractions. Actual shared actor checks, same-root exhaustion, two active claims per root and four per account remain implementation checks."
+property = "An automatic closure on a free root is admitted independently of ordinary metadata capacity. The broken control routes exact closes through the public admission lane and loses a durable close."
+checks = ["make test-formal", "make test"]
+focused_checks = ["make test-dream-c1"]
+
+[[contract]]
+name = "TermDreamC1CheckpointTransaction"
+title = "The bounded checkpoint publishes the entire updated record at commit"
+models = ["TermDreamC1CheckpointTransaction", "BrokenTermDreamC1CheckpointTransaction"]
+controls = [{name = "BrokenTermDreamC1CheckpointTransaction", expected = "safety"}]
+sources = ["crates/bbt-mux/src/logic/dream_c1.rs", "crates/bbt-mux/src/registry/dream_c1.rs", "crates/bbt-mux/src/models.rs"]
+implementation_tests = ["crates/bbt-mux/src/logic/dream_c1.rs", "crates/bboxy450-term/tests/dream_c1.rs"]
+assumptions = "One checkpoint writer, one independent reader. Begin, update, rollback, commit and reader observation are distinct. Source-bound approval, SQLite locking and thread CPU are measured by the implementation."
+property = "A reader can observe the new exact checkpoint only after commit. The broken control exposes the pending write."
+checks = ["make test-formal", "make test"]
+focused_checks = ["make test-dream-c1"]
+
+[[contract]]
 name = "TermDreamC1PermitMonitor"
 title = "One-shot Permit retains its prepared proof until paid Hello"
 models = ["TermDreamC1PermitMonitor", "BrokenTermDreamC1PermitMonitor"]

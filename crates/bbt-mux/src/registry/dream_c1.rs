@@ -1123,6 +1123,13 @@ impl Journal {
             Self::save_prepared(&mut statement, &record.view.run_id, &bytes)
         })
     }
+    pub(crate) fn begin_checkpoint_write(&self) -> Result<rusqlite::Transaction<'_>, Code> {
+        rusqlite::Transaction::new_unchecked(&self.db, rusqlite::TransactionBehavior::Immediate)
+            .map_err(Self::sqlite_error)
+    }
+    pub(crate) fn commit_checkpoint_write(tx: rusqlite::Transaction<'_>) -> Result<(), Code> {
+        tx.commit().map_err(Self::sqlite_error)
+    }
     pub(crate) fn prepare_save(&self) -> Result<rusqlite::Statement<'_>, Code> {
         self.db
             .prepare("UPDATE runs SET record=?2 WHERE id=?1")
@@ -1653,6 +1660,12 @@ impl Run {
 #[derive(Default)]
 struct RootState {
     runs: Mutex<BTreeMap<String, Arc<Run>>>,
+    closed_requests: Arc<AtomicUsize>,
+}
+impl RootState {
+    fn admit_closed_request(&self) -> Result<Permit, Code> {
+        Permit::claim(&self.closed_requests, 2)
+    }
 }
 impl RootState {
     /// The isolated owner keeps its permits until its exact cache entry is
@@ -1880,11 +1893,16 @@ impl Runtime {
                                 })
                                 .collect(),
                         });
+                        let close = if proposal.trigger {
+                            proposal.sources.into_iter().next()
+                        } else {
+                            None
+                        };
                         runtime.request(
                             &runtime_handle,
                             authority.clone(),
                             move || Ok(request),
-                            None,
+                            close,
                             false,
                             |_| {},
                         );
@@ -1950,6 +1968,16 @@ impl Runtime {
         quantum.pay()?;
         Ok(Some((context, fence, run)))
     }
+    fn request_admission(&self, automatic: bool, control_lane: bool) -> Result<Option<Permit>, Code> {
+        if automatic {
+            // An observed closed source gets its own root's permit after
+            // authority capture, independent of public readers and other roots.
+            return Ok(None);
+        }
+        let lane = if control_lane { &self.controls } else { &self.requests };
+        Permit::claim(lane, 2).map(Some)
+    }
+
     pub fn request(
         &self,
         handle: &tokio::runtime::Handle,
@@ -1959,12 +1987,8 @@ impl Runtime {
         control_lane: bool,
         done: impl FnOnce(w::ControlReply) + Send + 'static,
     ) {
-        let lane = if control_lane {
-            &self.controls
-        } else {
-            &self.requests
-        };
-        let permit = match Permit::claim(lane, 2) {
+        let automatic = close.is_some();
+        let permit = match self.request_admission(automatic, control_lane) {
             Ok(p) => p,
             Err(c) => {
                 done(failure(c));
@@ -2014,6 +2038,7 @@ impl Runtime {
                         if roots.len()>=1024 && !roots.contains_key(&root_key) {return Err(Code::StorageUnavailable);}
                         roots.entry(root_key.clone()).or_default().clone()
                     };
+                    let permit = if automatic { Some(root.admit_closed_request()?) } else { permit };
                     if let w::Control::Status(status)=&request {
                         let cached=root.runs.try_lock().map_err(|_|Code::Busy)?.get(&status.run_id.0).cloned();
                         if let Some(run)=cached {
@@ -2041,7 +2066,6 @@ impl Runtime {
                             let request=w::canonical(&serde_json::json!({"v":1,"context":context,"sources":inspect.sources,"algorithm":"d0-c1/1"})).map_err(|_|Code::BadRequest)?;
                             let actor=crate::store::digest(&w::canonical(&serde_json::json!([context,identity_fence])).map_err(|_|Code::BadRequest)?);
                             let retained=journal.operation(&actor,&inspect.op_id,&request)?;
-                            let automatic=close.is_some();
                             let sources=if retained.is_some() {
                                 Vec::new()
                             } else if runtime.owner().is_none() {
@@ -3128,6 +3152,29 @@ mod registry_tests {
             assert_eq!(schema_table_count(&reopened), 5);
             reopened.finish().unwrap();
         }
+    }
+
+    #[tokio::test]
+    async fn dream_c1_automatic_closes_claim_their_own_roots_when_public_admission_is_full() {
+        let fixture = Fixture::new();
+        let runtime = Runtime::new(
+            fixture.runtime.clone(),
+            fixture.directory.path().join("absent-worker"),
+            false,
+            &tokio::runtime::Handle::current(),
+        );
+        let _public_a = runtime.request_admission(false, false).unwrap().unwrap();
+        let _public_b = runtime.request_admission(false, false).unwrap().unwrap();
+        assert!(matches!(runtime.request_admission(false, false), Err(Code::Busy)));
+        let roots: Vec<_> = (0..4).map(|_| RootState::default()).collect();
+        let mut permits = Vec::new();
+        for root in &roots {
+            assert!(runtime.request_admission(true, false).unwrap().is_none());
+            permits.push(root.admit_closed_request().unwrap());
+        }
+        assert_eq!(permits.len(), 4);
+        let _second = roots[0].admit_closed_request().unwrap();
+        assert!(matches!(roots[0].admit_closed_request(), Err(Code::Busy)));
     }
 
     #[test]

@@ -24,7 +24,7 @@ mod transport_launch;
 mod workspace_ready;
 mod workspace_retention;
 
-pub fn families() -> [fn(bool) -> Model; 27] {
+pub fn families() -> [fn(bool) -> Model; 29] {
     [
         plugin_activation,
         plugin_connection,
@@ -53,6 +53,8 @@ pub fn families() -> [fn(bool) -> Model; 27] {
         dream_permit_monitor,
         dream_native_pty_drain,
         dream_native_exit,
+        dream_automatic_close_admission,
+        dream_checkpoint_transaction,
     ]
 }
 
@@ -127,6 +129,51 @@ fn dream_native_exit(broken: bool) -> Model {
         "ExitRequiresControlsAndFrameReport",
         implies(eq(CLOSED, 1), all([eq(GPU, 1), eq(CONTROLS, 1)])),
     );
+    m
+}
+
+fn dream_automatic_close_admission(broken: bool) -> Model {
+    const PUBLIC: usize = 2;
+    let mut m = model(
+        "TermDreamC1AutomaticCloseAdmission",
+        broken,
+        &[("rootA", 2, 0), ("rootB", 2, 0), ("publicFull", 1, 1)],
+    );
+    for (root, register, reject) in [(0, "RegisterA", "RejectA"), (1, "RegisterB", "RejectB")] {
+        action(
+            &mut m,
+            register,
+            if broken { all([eq(root, 0), eq(PUBLIC, 0)]) } else { eq(root, 0) },
+            &[(root, Int(1))],
+        );
+        if broken {
+            action(&mut m, reject, all([eq(root, 0), eq(PUBLIC, 1)]), &[(root, Int(2))]);
+        }
+    }
+    action(&mut m, "ReleasePublic", eq(PUBLIC, 1), &[(PUBLIC, Int(0))]);
+    safe(&mut m, "NoAutomaticCloseLostToPublicCapacity", all([ne(0, 2), ne(1, 2)]));
+    m
+}
+
+fn dream_checkpoint_transaction(broken: bool) -> Model {
+    const TX: usize = 0;
+    const VISIBLE: usize = 1;
+    let mut m = model(
+        "TermDreamC1CheckpointTransaction",
+        broken,
+        &[("transaction", 3, 0), ("newRecordVisible", 1, 0)],
+    );
+    action(&mut m, "Begin", eq(TX, 0), &[(TX, Int(1))]);
+    action(&mut m, "Write", eq(TX, 1), &[(TX, Int(2))]);
+    action(&mut m, "Commit", eq(TX, 2), &[(TX, Int(3))]);
+    action(&mut m, "RollBack", eq(TX, 1).or(eq(TX, 2)), &[(TX, Int(0))]);
+    action(
+        &mut m,
+        "Observe",
+        all([eq(VISIBLE, 0), eq(TX, if broken { 2 } else { 3 })]),
+        &[(VISIBLE, Int(1))],
+    );
+    safe(&mut m, "NewRecordRequiresCommit", implies(eq(VISIBLE, 1), eq(TX, 3)));
     m
 }
 
