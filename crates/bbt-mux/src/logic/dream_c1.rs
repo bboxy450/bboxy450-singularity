@@ -1075,7 +1075,7 @@ impl Control {
         // connection. It still performs the fresh authority check itself.
         self.bootstrap_hello_observed
             .load(Ordering::Acquire)
-            .then(|| guard())
+            .then(guard)
     }
 
     pub fn installed_authority_guard(&self) -> Option<Arc<AuthorityGuard>> {
