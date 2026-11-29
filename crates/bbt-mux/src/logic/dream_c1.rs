@@ -8,6 +8,7 @@
 //! No function in this module runs on the mux/reactor/UI owner.
 use crate::registry::dream_c1::{
     Bookmark, ExistingJournal, Journal, JournalConfig, LaunchBookmark, Record, private_dir,
+    record_bytes,
 };
 use bboxy450_harness_wake_up::{
     dream_bootstrap as bootstrap,
@@ -5337,15 +5338,30 @@ fn save_checkpoint(
     control: &Control,
     deadline: Instant,
 ) -> Result<(), Code> {
-    let mut budget = Budget::for_control(control, deadline);
-    checkpoint_stage(
-        &mut budget,
-        control,
-        &control.checkpoint_save_max_cpu_ns,
-        || journal.save(record),
+    write_checkpoint(
+        journal,
+        record,
+        &mut Budget::for_control(control, deadline),
     )
 }
 
+fn write_checkpoint(journal: &Journal, record: &Record, budget: &mut Budget<'_>) -> Result<(), Code> {
+    let control = budget.control;
+    let maximum = &control.checkpoint_save_max_cpu_ns;
+    let bytes = Paced::new(
+        checkpoint_stage(budget, control, maximum, || record_bytes(record))?,
+        control,
+    );
+    let mut statement = Paced::new(
+        checkpoint_stage(budget, control, maximum, || journal.prepare_save())?,
+        control,
+    );
+    checkpoint_stage(budget, control, maximum, || {
+        Journal::save_prepared(&mut statement, &record.view.run_id, &bytes)
+    })
+}
+
+#[track_caller]
 fn checkpoint_stage<T: Drain>(
     budget: &mut Budget<'_>,
     control: &Control,
@@ -6790,22 +6806,16 @@ fn execute_inner(
         drop(unused_command.take());
         preparation.pay_work_debt()?;
         // Bind the checked process identity in the existing journal before
-        // granting the permit. This single measured unit owes one rest.
-        checkpoint_stage(
-            &mut preparation,
-            control,
-            &control.checkpoint_save_max_cpu_ns,
-            || {
-                record.worker_start =
-                    Some(transport::process_stamp(worker.pid()).map_err(wire_error)?);
-                // The explicit private protocol-fault wrapper cannot certify
-                // the pinned production image.
-                if !control.private_protocol_transport() {
-                    proof.child_image_matches(worker.pid())?;
-                }
-                birth_journal.save(record)
-            },
-        )?;
+        // granting the permit. Kernel identity proof and SQLite save owe
+        // independent measured spans under the original readiness deadline.
+        preparation.unit(|| {
+            record.worker_start = Some(transport::process_stamp(worker.pid()).map_err(wire_error)?);
+            Ok(())
+        })?;
+        if !control.private_protocol_transport() {
+            preparation.unit(|| proof.child_image_matches(worker.pid()))?;
+        }
+        write_checkpoint(&birth_journal, record, &mut preparation)?;
         preparation.pay_work_debt()?;
         bootstrap_handshake(&mut worker, control, ready, false)
     })();
@@ -7373,6 +7383,26 @@ mod tests {
                 error: None,
             },
         }
+    }
+
+    #[test]
+    fn dream_c1_checkpoint_paces_record_encoding_prepare_and_atomic_save() {
+        let source = source(&events(true), false);
+        let runtime = source.root.path();
+        let mut row = record(vec![close(&source)]);
+        let journal = Journal::open(runtime, &row.context.seat).unwrap();
+        journal.register("actor", "source", &row).unwrap();
+        drop(journal);
+        let journal = Journal::open_existing(runtime, &row.context.seat).unwrap();
+        row.worker_pid = Some(42);
+        row.worker_start = Some("checked process identity".into());
+        let control = Control::default();
+        save_checkpoint(&journal, &row, &control, Instant::now() + JOB_TIMEOUT).unwrap();
+        assert_eq!(control.work_unit_count.load(Ordering::Acquire), 3);
+        let persisted = journal.run(&row.view.run_id).unwrap().unwrap();
+        assert_eq!(persisted.worker_pid, row.worker_pid);
+        assert_eq!(persisted.worker_start, row.worker_start);
+        assert_eq!(persisted.op_id, row.op_id);
     }
 
     #[test]

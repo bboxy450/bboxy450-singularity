@@ -2965,6 +2965,8 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
     native = value["native"]
     if (native.get("process_exit") != 0
             or native.get("held_worker_entire_interval") is not True
+            or native.get("warm_pty_payload_bytes") != 6_144
+            or finite_number(native.get("idle_input_to_gpu_ms"), "idle input-to-GPU") > 16.7
             or finite_number(native.get("frames"), "GPU frames") < 240
             or finite_number(native.get("cpu_p99_ms"), "UI CPU p99") > 4
             or finite_number(native.get("input_to_gpu_ms"), "input-to-GPU") > 16.7):
@@ -2976,6 +2978,7 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
             or overlap.get("worker_pid") != value["worker_pid"]
             or overlap.get("source_sha256") != value["source_sha256"]
             or overlap.get("overflow") is not False
+            or overlap.get("warm_pty_payload_bytes") != native["warm_pty_payload_bytes"]
             or finite_number(overlap.get("gpu_frames"), "same-owner GPU frames") < 240
             or finite_number(overlap.get("cpu_p99_ms"), "same-owner UI CPU p99") > 4
             or finite_number(overlap.get("input_to_gpu_ms"), "same-owner input GPU") > 16.7):

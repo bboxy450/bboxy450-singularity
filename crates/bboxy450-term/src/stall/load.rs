@@ -466,13 +466,13 @@ pub async fn run(
         let core=Core::open(&config).await?;
         let identity=core.logic.client.identity_status().await.map_err(|e|e.to_string())?;
         if identity.custody!=Some(bbt_mux::identity::Custody::Memory) {core.close().await?;return Err("r5-custody-witness-not-memory".into());}
-        let _c1_fixture = match super::headless::join_c1(&config, core.logic.client.clone()).await {
+        let c1_fixture = match super::headless::join_c1(&config, core.logic.client.clone()).await {
             Ok(fixture) => fixture,
             Err(error) => { core.close().await?; return Err(error); }
         };
         eprintln!("R5 identity witness: custody={:?} label={:?}",identity.custody,identity.custody_label);
         let outcome=tokio::select! {
-            result=exercise(&config,&core,updates,rendering,messages,progress.clone(),commands)=>result,
+            result=exercise(&config,&core,updates,rendering,messages,progress.clone(),commands,c1_fixture.is_some())=>result,
             _=&mut stopped=>Err("r5-cancelled".into()),
         };
         let mut background_reaped=true;
@@ -827,9 +827,11 @@ struct PaneWork {
 struct PaneState {
     ready: bool,
     paused: bool,
+    #[serde(skip)]
+    c1_drained: bool,
 }
 impl PaneState {
-    fn from_model(model: &Model, watched: usize) -> Self {
+    fn from_model(model: &Model, watched: usize, c1_fixture: bool) -> Self {
         Self {
             ready: model.frames.len() == watched,
             paused: model.screens.len() == watched
@@ -837,6 +839,9 @@ impl PaneState {
                     .screens
                     .values()
                     .all(|screen| contains(screen, "R5PAUSED")),
+            c1_drained: c1_fixture
+                && model.screens.len() == watched
+                && model.screens.values().all(|screen| contains(screen, "C1DRAIN")),
         }
     }
 }
@@ -1090,6 +1095,7 @@ fn fixture_grid(seats: &[SeatId]) -> bbt_ui_model::model::SplitNode {
     join(&rows, Axis::Column)
 }
 
+#[allow(clippy::too_many_arguments)] // Preserve the existing owners and private fixture admission.
 async fn exercise(
     config: &Config,
     core: &Core,
@@ -1098,6 +1104,7 @@ async fn exercise(
     messages: UiSender,
     progress: Arc<Progress>,
     mut commands: mpsc::Receiver<Control>,
+    c1_fixture: bool,
 ) -> Result<Report, String> {
     let rendering = rendering.await.map_err(|_| "r5-renderer-stopped")?;
     let mut options = bbt_render::cells::terminal::Options::default();
@@ -1116,6 +1123,9 @@ async fn exercise(
             "--r5-producer".into(),
             config.run_dir.to_string_lossy().into_owned(),
         ];
+        if c1_fixture {
+            spec.args.push("--c1-bounded".into());
+        }
         spec.size.cols = 24;
         spec.size.rows = 8;
         let id = if config.real {
@@ -1244,7 +1254,7 @@ async fn exercise(
                     )?;
                 }
                 progress.updates.fetch_add(1, Ordering::Relaxed);
-                state.send_replace(PaneState::from_model(&work.previous, watched));
+                state.send_replace(PaneState::from_model(&work.previous, watched, c1_fixture));
                 Ok(work
                     .grids
                     .screen(seat)
@@ -1271,7 +1281,7 @@ async fn exercise(
         if start.elapsed() > Duration::from_secs(240) {
             let panes = work.as_ref().map_or_else(
                 || *latest_state.borrow(),
-                |work| PaneState::from_model(&work.previous, config.watched),
+                |work| PaneState::from_model(&work.previous, config.watched, c1_fixture),
             );
             return Err(settle_timeout(
                 "r5-setup-or-settle-timeout",
@@ -1289,7 +1299,7 @@ async fn exercise(
         {
             let panes = work.as_ref().map_or_else(
                 || *latest_state.borrow(),
-                |work| PaneState::from_model(&work.previous, config.watched),
+                |work| PaneState::from_model(&work.previous, config.watched, c1_fixture),
             );
             return Err(settle_timeout(
                 "r5-unsettled-after-producers-stopped",
@@ -1313,7 +1323,7 @@ async fn exercise(
         }
         let pane_state = work.as_ref().map_or_else(
             || *latest_state.borrow(),
-            |work| PaneState::from_model(&work.previous, config.watched),
+            |work| PaneState::from_model(&work.previous, config.watched, c1_fixture),
         );
         if pane_state.ready && warm.is_none() {
             tokio::fs::write(config.run_dir.join("go"), b"run")
@@ -1322,7 +1332,15 @@ async fn exercise(
             progress.set_phase(WARM);
             warm = Some(Instant::now());
         }
-        if warm.is_some_and(|t| t.elapsed() >= Duration::from_secs(2)) && measured.is_none() {
+        if warm.is_some_and(|t| t.elapsed() >= Duration::from_secs(2))
+            && measured.is_none()
+            && (!c1_fixture || pane_state.c1_drained)
+        {
+            if c1_fixture {
+                tokio::fs::write(config.run_dir.join("c1-measure"), b"run")
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
             progress.set_phase(MEASURE);
             measured = Some(Instant::now());
             capture_stages.capture_at_measure = Some(core.capture_diagnostics());
@@ -1377,7 +1395,11 @@ async fn exercise(
                     // Metrics are already frozen. Reuse the existing producer-stop
                     // cut, and export without taking a fresh settled observation.
                     capture_stages.capture_at_stop=io_lock(&core.capture_at_stop).clone();
-                    let bytes=serde_json::to_vec_pretty(&capture_stages.export()).expect("capture fields serialize");
+                    let mut capture = capture_stages.export();
+                    if c1_fixture {
+                        capture["c1_warm_pty_payload_bytes"] = serde_json::json!(C1_WARM_BYTES);
+                    }
+                    let bytes=serde_json::to_vec_pretty(&capture).expect("capture fields serialize");
                     tokio::fs::write(config.report.with_extension("capture.json"),bytes).await
                         .map_err(|e|format!("r5-capture-export: {e}"))?;
                     return Ok(Report {
@@ -1620,6 +1642,9 @@ pub fn private_entry(args: &[String]) -> Option<Result<(), String>> {
     }
     Some((|| {
         let root = PathBuf::from(args.get(1).ok_or("r5-producer-root-required")?);
+        if cfg!(debug_assertions) && args.get(2).is_some_and(|arg| arg == "--c1-bounded") {
+            return c1_producer(&root);
+        }
         let probe = Arc::new(AtomicU64::new(0));
         let input = probe.clone();
         std::thread::spawn(move || {
@@ -1683,6 +1708,67 @@ pub fn private_entry(args: &[String]) -> Option<Result<(), String>> {
             }
         }
     })())
+}
+
+// The warm payload must pass through the real PTY and into the published Screen
+// before MEASURE. During measurement only small, bounded screen updates and
+// the response to the actual admitted PTY input can follow the drain marker.
+const C1_WARM_ROWS: usize = 2048;
+pub(super) const C1_WARM_BYTES: usize = C1_WARM_ROWS * 3;
+
+#[allow(
+    clippy::disallowed_methods,
+    reason = "private debug-only PTY producer owns its stdin, stdout and run directory"
+)]
+fn c1_producer(root: &Path) -> Result<(), String> {
+    use std::io::{BufRead, Write};
+    let (input, probe) = std::sync::mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+            if let Some(id) = line
+                .strip_prefix("R5P")
+                .and_then(|value| u64::from_str_radix(value.trim(), 16).ok())
+            {
+                let _ = input.try_send(id);
+            }
+        }
+    });
+    let mut stdout = std::io::stdout().lock();
+    let mut emit = |bytes: &[u8]| {
+        stdout
+            .write_all(bytes)
+            .and_then(|_| stdout.flush())
+            .map_err(|e| e.to_string())
+    };
+    let go = root.join("go");
+    let measure = root.join("c1-measure");
+    emit(b"\x1b[H\x1b[2J\x1b[2;rR5READY\r\n")?;
+    while !go.exists() {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    emit("y\r\n".repeat(C1_WARM_ROWS).as_bytes())?;
+    emit(b"\x1b7\x1b[1;1HC1DRAIN\x1b[K\x1b8")?;
+    while !measure.exists() {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // 1280 bounded revisions at 4 ms cover the five-second joined measure.
+    for sequence in 0..1280 {
+        if !go.exists() {
+            break;
+        }
+        match probe.recv_timeout(Duration::from_millis(4)) {
+            Ok(id) => emit(format!("\x1b7\x1b[1;1HR5P{id:08X}|\x1b[K\x1b8").as_bytes())?,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                return Err("c1-pty-input-closed".into());
+            }
+        }
+        emit(format!("\x1b7\x1b[2;1HC1 {sequence:04X}\x1b[K\x1b8").as_bytes())?;
+    }
+    emit(b"\x1b7\x1b[1;1HR5PAUSED\x1b[K\x1b8")?;
+    // Keep the watched PTY alive and quiet until the private supervisor stops it.
+    while probe.recv().is_ok() {}
+    Ok(())
 }
 
 #[cfg(test)]

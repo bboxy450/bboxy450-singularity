@@ -82,7 +82,7 @@ mod request_bytes {
         Ok(String::deserialize(deserializer)?.into_bytes())
     }
 }
-fn record_bytes(record: &Record) -> Result<Vec<u8>, Code> {
+pub(crate) fn record_bytes(record: &Record) -> Result<Vec<u8>, Code> {
     let bytes = serde_json::to_vec(record).map_err(|_| Code::StorageUnavailable)?;
     // The complete retained per-run metadata, including all selected bookmarks,
     // fits this limit. Normalizing rows must not evade the per-run allocation.
@@ -1118,18 +1118,25 @@ impl Journal {
     pub fn save(&self, record: &Record) -> Result<(), Code> {
         let quantum = self.quantum.clone();
         let bytes = Self::step(&quantum, || record_bytes(record))?;
-        if bytes.len() > 16 * 1024 {
-            return Err(Code::ResourceLimit);
-        }
+        let mut statement = Self::retain(&quantum, Self::step(&quantum, || self.prepare_save())?);
         Self::step(&quantum, || {
-            self.db
-                .execute(
-                    "UPDATE runs SET record=?2 WHERE id=?1",
-                    params![record.view.run_id.0, bytes],
-                )
-                .map_err(Self::sqlite_error)
-        })?;
-        Ok(())
+            Self::save_prepared(&mut statement, &record.view.run_id, &bytes)
+        })
+    }
+    pub(crate) fn prepare_save(&self) -> Result<rusqlite::Statement<'_>, Code> {
+        self.db
+            .prepare("UPDATE runs SET record=?2 WHERE id=?1")
+            .map_err(Self::sqlite_error)
+    }
+    pub(crate) fn save_prepared(
+        statement: &mut rusqlite::Statement<'_>,
+        run: &w::Ulid,
+        bytes: &[u8],
+    ) -> Result<(), Code> {
+        statement
+            .execute(params![run.0, bytes])
+            .map(|_| ())
+            .map_err(Self::sqlite_error)
     }
 }
 

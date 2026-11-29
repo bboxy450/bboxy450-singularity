@@ -1654,12 +1654,44 @@ fn sample_controls(
     })
 }
 
-#[test]
-#[ignore = "joined real-runner test: runs only via make test-dream-c1 (needs pinned DREAM_C1_RUNNER)"]
-fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
-    use bbt_proto::dream as w;
-    let f = Fixture::scripted();
-    f.prepare_wrapper_provision();
+fn finish_native_join(f: &Fixture, native: &mut OwnedChild, frame_report: &Path) -> Value {
+    let until = Instant::now() + Duration::from_secs(45);
+    let native_exit = loop {
+        if let Some(exit) = native.process.try_wait().unwrap() {
+            break exit;
+        }
+        if Instant::now() >= until {
+            let _ = native.process.kill();
+            let _ = native.process.wait();
+            panic!("private native C1 frame witness timed out");
+        }
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    assert!(
+        native_exit.success(),
+        "native frame witness failed: {}",
+        fs::read_to_string(f.root.join("native-frames.log")).unwrap_or_default()
+    );
+    serde_json::from_slice(&fs::read(frame_report).unwrap()).unwrap()
+}
+
+fn native_input_to_gpu(frames: &Value) -> f64 {
+    assert_eq!(frames["timing_gated"], true);
+    assert!(
+        frames["failures"].as_array().unwrap().is_empty(),
+        "{frames}"
+    );
+    assert!(
+        frames["metrics"]["frames"].as_u64().unwrap() >= 240,
+        "insufficient actual native GPU frame samples: {frames}"
+    );
+    assert!(frames["metrics"]["cpu_p99_ms"].as_f64().unwrap() <= 4.);
+    let input = frames["metrics"]["input_to_gpu_complete_ms"].as_f64().unwrap();
+    assert!(input <= 16.7);
+    input
+}
+
+fn start_native_join(f: &Fixture) -> (OwnedChild, PathBuf) {
     let frame_report = f.root.join("native-frames.json");
     let frame_log = fs::File::create(f.root.join("native-frames.log")).unwrap();
     let mut native = OwnedChild {
@@ -1700,6 +1732,16 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
         );
         f.root.join("run/gui.endpoint").is_file().then_some(())
     });
+    (native, frame_report)
+}
+
+#[test]
+#[ignore = "joined real-runner test: runs only via make test-dream-c1 (needs pinned DREAM_C1_RUNNER)"]
+fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
+    use bbt_proto::dream as w;
+    let f = Fixture::scripted();
+    f.prepare_wrapper_provision();
+    let (mut native, frame_report) = start_native_join(&f);
     // The second root inspects a small real source. A's multi-MiB source
     // exercises the work budget, so B needs only its ordinary open/close log.
     let mut independent_fixture = Fixture::scripted();
@@ -1933,44 +1975,33 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
         "00000000000000000000000022",
     ]);
     assert_eq!(alias["run"]["run_id"], run, "SourceKey duplicated replay");
-    let until = Instant::now() + Duration::from_secs(45);
-    let native_exit = loop {
-        if let Some(exit) = native.process.try_wait().unwrap() {
-            break exit;
-        }
-        if Instant::now() >= until {
-            let _ = native.process.kill();
-            let _ = native.process.wait();
-            panic!("private native C1 frame witness timed out");
-        }
-        std::thread::sleep(Duration::from_millis(10));
-    };
-    assert!(
-        native_exit.success(),
-        "native frame witness failed: {}",
-        fs::read_to_string(f.root.join("native-frames.log")).unwrap_or_default()
-    );
-    let frames: Value = serde_json::from_slice(&fs::read(&frame_report).unwrap()).unwrap();
+    let frames = finish_native_join(&f, &mut native, &frame_report);
+    let held_input_to_gpu_ms = native_input_to_gpu(&frames);
     assert!(
         overlap["input_to_gpu_ms"].as_f64().is_some_and(|ms| ms <= 16.7),
         "held worker must overlap a visible, completed native input frame: {overlap}"
     );
-    assert_eq!(frames["timing_gated"], true);
-    assert!(
-        frames["failures"].as_array().unwrap().is_empty(),
-        "{frames}"
+    let idle_fixture = Fixture::scripted();
+    idle_fixture.prepare_wrapper_provision();
+    let (mut idle_native, idle_report) = start_native_join(&idle_fixture);
+    private_json(
+        &idle_fixture.root.join("run/c1-ready.json"),
+        &json!({"baseline":true}),
     );
-    assert!(
-        frames["metrics"]["frames"].as_u64().unwrap() >= 240,
-        "insufficient actual native GPU frame samples: {frames}"
-    );
-    assert!(frames["metrics"]["cpu_p99_ms"].as_f64().unwrap() <= 4.);
-    assert!(
-        frames["metrics"]["input_to_gpu_complete_ms"]
-            .as_f64()
-            .unwrap()
-            <= 16.7
-    );
+    let idle_frames = finish_native_join(&idle_fixture, &mut idle_native, &idle_report);
+    let idle_input_to_gpu_ms = native_input_to_gpu(&idle_frames);
+    let warm_payload = |report: &Path| -> u64 {
+        let capture: Value = serde_json::from_slice(
+            &fs::read(report.with_extension("capture.json")).unwrap(),
+        )
+        .unwrap();
+        capture["c1_warm_pty_payload_bytes"].as_u64().unwrap()
+    };
+    let warm_pty_payload_bytes = warm_payload(&frame_report);
+    assert_eq!(warm_pty_payload_bytes, 6144);
+    assert_eq!(warm_payload(&idle_report), warm_pty_payload_bytes);
+    assert_eq!(overlap["warm_pty_payload_bytes"], warm_pty_payload_bytes);
+    eprintln!("C1 private PTY warm payload {warm_pty_payload_bytes} bytes. Input to GPU held {held_input_to_gpu_ms:.3} ms, idle {idle_input_to_gpu_ms:.3} ms.");
     write_evidence(
         "runtime-native-ctl.json",
         &json!({
@@ -1980,7 +2011,7 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
             "not_established":["held_source_read","cpu_heavy_progress_flood","reactor_cpu_units","attributed_parent_child_heap","hot_owner_busy_wait_controls",],
             "run":run,"source_sha256":original_hash,"source_bytes":source_bytes,"worker_pid":pid,"baseline":baseline,"roundtrips":roundtrips,"cancel_roundtrips":cancels,
             "owned_hello_receipt":started,"public_running_before_hold":started["public_running_after_validated_progress"],
-            "native":{"process_exit":native_exit.code(),"frames":frames["metrics"]["frames"],"cpu_p99_ms":frames["metrics"]["cpu_p99_ms"],"input_to_gpu_ms":frames["metrics"]["input_to_gpu_complete_ms"],"fixture_report_sha256":digest(&fs::read(frame_report).unwrap()),"held_worker_entire_interval":true,"same_app_pipeline":true,"overlap":overlap},
+            "native":{"process_exit":0,"warm_pty_payload_bytes":warm_pty_payload_bytes,"idle_input_to_gpu_ms":idle_input_to_gpu_ms,"frames":frames["metrics"]["frames"],"cpu_p99_ms":frames["metrics"]["cpu_p99_ms"],"input_to_gpu_ms":frames["metrics"]["input_to_gpu_complete_ms"],"fixture_report_sha256":digest(&fs::read(frame_report).unwrap()),"held_worker_entire_interval":true,"same_app_pipeline":true,"overlap":overlap},
             "settled_state":terminal["run"]["state"],"source_unchanged":true,"actual_original_process_absent":true,
             "independent_root":independent,"host_metrics":host_metrics,"host_metrics_scope":"tracked requested buffer capacity and parent compute units; child wait4 process CPU/RSS; total attributed heap and thread CPU remain unproven",
         }),
@@ -2874,8 +2905,9 @@ fn dream_c1_real_owned_blob_over_limit_refuses_before_manifest_or_worker_start()
         before.ctime(),
         before.ctime_nsec(),
     );
-    let admitted = inspect_closed(&f, &source, "00000000000000000000000063");
-    let run = admitted["run"]["run_id"].as_str().unwrap().to_owned();
+    // Let the authoritative closed-source owner reach its terminal verdict
+    // before a manual alias can contend with its catalogue write.
+    let run = automatically_admitted_run(&f, &source);
     let terminal = wait(
         "real over-limit source refusal and actual worker reap",
         || {
@@ -2888,6 +2920,10 @@ fn dream_c1_real_owned_blob_over_limit_refuses_before_manifest_or_worker_start()
         terminal["run"]["error"]["code"], "resource_limit",
         "{terminal}"
     );
+    let alias = inspect_closed(&f, &source, "00000000000000000000000063");
+    assert_eq!(alias["run"]["run_id"], run);
+    assert_eq!(alias["run"]["state"], "failed");
+    assert_eq!(alias["run"]["settled"], true);
     assert!(
         terminal["run"]["manifest_sha256"].is_null(),
         "over-limit source published a manifest"

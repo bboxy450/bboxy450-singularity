@@ -18,14 +18,20 @@ fn bootstrap() -> Result<VerificationFrame, String> {
 
 pub fn run(config: Config) -> Result<(), String> {
     let mut gpu = bootstrap()?;
-    struct Wake(Arc<AtomicBool>);
+    struct Wake(Option<std::thread::Thread>);
     impl bbt_rt::Waker for Wake {
         fn wake(&self) {
-            self.0.store(true, Ordering::Release);
+            if let Some(display) = &self.0 {
+                display.unpark();
+            }
         }
     }
-    let wake = Arc::new(AtomicBool::new(false));
-    let inbox = bbt_rt::init_ui(Wake(wake.clone()));
+    // The private join consumes actual model publication wakes. Standalone
+    // R5 still samples on its original display deadlines.
+    let display = (cfg!(debug_assertions)
+        && std::env::var_os("BBOXY_DREAM_C1_NATIVE_JOIN").is_some())
+        .then(std::thread::current);
+    let inbox = bbt_rt::init_ui(Wake(display.clone()));
     let updates = Arc::new(Latest::new(inbox.dirty.source(5)));
     let (context, rendering) = oneshot::channel();
     context
@@ -36,14 +42,15 @@ pub fn run(config: Config) -> Result<(), String> {
         })
         .ok()
         .ok_or("r5-headless-render-context")?;
-    let poll = wake.clone();
     let mut controller = Native::start(
         config.clone(),
         updates.clone(),
         rendering,
         inbox.sender.clone(),
         move || {
-            poll.store(true, Ordering::Release);
+            if let Some(display) = &display {
+                display.unpark();
+            }
         },
     );
     let (completed, completions) = std::sync::mpsc::sync_channel(256);
@@ -86,7 +93,6 @@ pub fn run(config: Config) -> Result<(), String> {
             .drain()
             .iter()
             .any(|source| !matches!(*source, 0 | 1));
-        wake.store(false, Ordering::Release);
         controller.drain();
         while drain.elapsed() < Duration::from_millis(1) {
             let a = inbox.messages.try_recv();
@@ -144,11 +150,13 @@ struct C1Overlap {
     overflow: AtomicBool,
 }
 static C1_OVERLAP: std::sync::OnceLock<Arc<C1Overlap>> = std::sync::OnceLock::new();
-pub(super) struct C1JoinGuard(Arc<C1Overlap>);
+pub(super) struct C1JoinGuard(Option<Arc<C1Overlap>>);
 impl Drop for C1JoinGuard {
     fn drop(&mut self) {
-        self.0.active.store(false, Ordering::Release);
-        self.0.stopped.store(true, Ordering::Release);
+        if let Some(shared) = &self.0 {
+            shared.active.store(false, Ordering::Release);
+            shared.stopped.store(true, Ordering::Release);
+        }
     }
 }
 fn c1_encoded(frame: u64, cpu: Option<Duration>, phase: u8) {
@@ -269,6 +277,9 @@ pub(super) async fn join_c1(
                 Err(e) => return Err(e.to_string()),
             }
         };
+        if ready == serde_json::json!({"baseline":true}) {
+            return Ok(C1JoinGuard(None));
+        }
         let pid = ready["worker_pid"].as_u64().and_then(|v|u32::try_from(v).ok()).ok_or("c1-native-private-worker-pid-required")?;
         let stamp=ready["worker_start"].as_str().ok_or("c1-native-private-worker-start-required")?.to_owned();
         if bbt_mux::adapters::dream_c1::process_stamp(pid).map_err(|e|format!("{e:?}"))? != stamp {
@@ -335,6 +346,7 @@ pub(super) async fn join_c1(
                                 "source_sha256":ready["source_sha256"],"gpu_frames":count,
                                 "cpu_p99_ms":p99,"cpu_samples_ms":cpu,
                                 "input_to_gpu_ms":(input>0).then_some(input as f64/1_000_000.),
+                                "warm_pty_payload_bytes":super::load::C1_WARM_BYTES,
                                 "overflow":monitor.overflow.load(Ordering::Acquire)});
                             write_new(&directory.join("c1-overlap.json"), &value)?;
                             published = true;
@@ -349,7 +361,7 @@ pub(super) async fn join_c1(
                 }
             })
             .map_err(|e|e.to_string())?;
-        Ok(C1JoinGuard(shared))
+        Ok(C1JoinGuard(Some(shared)))
     }).await.map_err(|e|e.to_string())??;
     Ok(Some(state))
 }

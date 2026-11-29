@@ -24,7 +24,7 @@ mod transport_launch;
 mod workspace_ready;
 mod workspace_retention;
 
-pub fn families() -> [fn(bool) -> Model; 25] {
+pub fn families() -> [fn(bool) -> Model; 26] {
     [
         plugin_activation,
         plugin_connection,
@@ -51,6 +51,7 @@ pub fn families() -> [fn(bool) -> Model; 25] {
         dream_read_prepare,
         dream_live_status,
         dream_permit_monitor,
+        dream_native_pty_drain,
     ]
 }
 
@@ -67,6 +68,34 @@ pub fn cases() -> Vec<(Model, &'static str)> {
         .chain(measured_work_debt::cases())
         .chain(closed_exit_follower::cases())
         .collect()
+}
+
+fn dream_native_pty_drain(broken: bool) -> Model {
+    const PTY: usize = 0;
+    const MEASURE: usize = 1;
+    let mut m = model(
+        "TermDreamC1NativePtyDrain",
+        broken,
+        &[("pty", 2, 0), ("measuring", 1, 0)],
+    );
+    action(&mut m, "QueueWarmMarker", eq(PTY, 0), &[(PTY, Int(1))]);
+    action(&mut m, "ApplyWarmMarker", eq(PTY, 1), &[(PTY, Int(2))]);
+    action(
+        &mut m,
+        "EnterMeasurement",
+        if broken {
+            eq(MEASURE, 0)
+        } else {
+            all([eq(MEASURE, 0), eq(PTY, 2)])
+        },
+        &[(MEASURE, Int(1))],
+    );
+    safe(
+        &mut m,
+        "MeasurementRequiresAppliedWarmMarker",
+        implies(eq(MEASURE, 1), eq(PTY, 2)),
+    );
+    m
 }
 
 // The one-shot Permit is the only prepared proof reader until paid Hello.
