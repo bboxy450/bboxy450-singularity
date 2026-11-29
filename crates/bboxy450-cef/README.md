@@ -38,7 +38,7 @@ the browser and exits the host.
 
 | MCP tool | Arguments | Result |
 | --- | --- | --- |
-| `browser_pane` | `url` with HTTP(S), `data:`, or `about:blank`, optional `split` (`right` or `bottom`) | Reveal a window tab for the same seat browser and return its `pane` and `seat` IDs with the navigation result. |
+| `browser_pane` | `url` with HTTP(S), `data:`, or `about:blank`, optional `split` (`right` or `bottom`) | Reveal a tab or split for the same seat browser and return its `pane` and `seat` IDs with the navigation result. |
 | `browser_open` | `url`, optional `pane` | Final `url`, `title` and `http_status` after the main frame loads. Status is null when no HTTP status is available. |
 | `browser_cdp` | `method`, optional object `params`, optional `timeout_ms` in 1–8000, optional `pane` | CDP `result` or `error`, with `events` and `events_dropped` accumulated since the previous CDP call. |
 | `browser_screenshot` | Optional `full_page`, default false, optional `pane` | Stored PNG artifact receipt with its `id`, revision and embeddable `reference`. Full-page capture fits within 8192 pixels per side and 4,000,000 pixels total. |
@@ -56,8 +56,8 @@ ordinary window input path. Copy and paste use the focused Chromium frame. The a
 test windows use the window's clipboard provider.
 
 Closing the window detaches its frame subscription and keeps the browser and
-pane with the backend. Reopening attaches to the same page. A visible crash
-clears the old frame and leaves the tab available for Reload. A replacement
+pane with the backend. Reopening attaches to the same page. When the host retires after a crash, the visible pane clears the old frame and
+remains available for Reload. A replacement
 host uses a new incarnation and new frame ticket.
 
 CEF produces accelerated IOSurfaces at up to 30 frames per second. The host
@@ -87,7 +87,9 @@ was admitted and the capture can be retried. Without browser support, the
 advertised tools return `browser_unavailable` with the build flag.
 
 `make test-browser` runs a throwaway signed bundle with two local seats and
-offline data pages, exercises the tools through seat MCP, checks artifact
-pixels and process/profile retirement, and tests a killed host and a late CDP
-reply. Its owner model and broken reply-matching control are in
-`verification/contracts.toml`.
+offline data pages. It checks the retained pane with a headless `--capture`,
+clicks through the native window control, compares the next capture's pixels,
+and reads the changed DOM with `browser_cdp` for that pane. It also checks CDP
+screenshot artifacts, seat isolation, keyboard and scroll input, and cleanup
+after a crash or close. The owner model and controls for stale replies and
+frames are listed in `verification/contracts.toml`.

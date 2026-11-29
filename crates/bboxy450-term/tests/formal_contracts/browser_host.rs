@@ -4,7 +4,7 @@
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
-//! One process owner, with reused wire IDs separated by monotonically issued pipes.
+//! One seat-owned browser, with separate pipe incarnations and window frame tickets.
 use super::*;
 
 const PHASE: usize = 0;
@@ -136,6 +136,9 @@ pub(super) fn cases() -> impl Iterator<Item = (Model, &'static str)> {
             Int(0).lt(Var(TICKET)),
             &[(TICKET, Int(0)), (FRAME, Int(0))],
         );
+        // Until retirement is published, a crashed host's queued surfaces
+        // can still arrive on the current window ticket.
+        let paintable = live.or(eq(PHASE, CRASHED));
         for epoch in 1..=3 {
             for ticket in 1..=2 {
                 let admitted = eq(EPOCH, epoch).and(eq(TICKET, ticket));
@@ -143,7 +146,7 @@ pub(super) fn cases() -> impl Iterator<Item = (Model, &'static str)> {
                     &mut model,
                     &format!("Frame{epoch}To{ticket}"),
                     all([
-                        live.clone(),
+                        paintable.clone(),
                         eq(PANE, 1),
                         Int(0).lt(Var(TICKET)),
                         Int(epoch - 1).lt(Var(EPOCH)),
@@ -168,7 +171,7 @@ pub(super) fn cases() -> impl Iterator<Item = (Model, &'static str)> {
             &mut model,
             "Crash",
             all([Int(ABSENT).lt(Var(PHASE)), Var(PHASE).lt(Int(CRASHED))]),
-            &[(PHASE, Int(CRASHED)), (TICKET, Int(0)), (FRAME, Int(0))],
+            &[(PHASE, Int(CRASHED))],
         );
         action(
             &mut model,
@@ -216,7 +219,12 @@ pub(super) fn cases() -> impl Iterator<Item = (Model, &'static str)> {
             &mut model,
             "ReapAndRemoveProfile",
             retiring.clone(),
-            &[(PHASE, Int(ABSENT)), (OWNS_HOST, Int(0))],
+            &[
+                (PHASE, Int(ABSENT)),
+                (OWNS_HOST, Int(0)),
+                (TICKET, Int(0)),
+                (FRAME, Int(0)),
+            ],
         );
         safe(
             &mut model,
@@ -243,7 +251,7 @@ pub(super) fn cases() -> impl Iterator<Item = (Model, &'static str)> {
             "VisibleFrameHasPaneAndHost",
             implies(
                 eq(FRAME, 1),
-                all([eq(PANE, 1), Int(0).lt(Var(TICKET)), live]),
+                all([eq(PANE, 1), Int(0).lt(Var(TICKET)), paintable]),
             ),
         );
         safe(

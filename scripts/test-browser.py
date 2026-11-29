@@ -302,19 +302,20 @@ def verify_pane(app, first_id, first, pid):
     app.reattach(before)
     x, y, w, h = pane_frame(app, pane)
     point = (round(x + w * .55), round(y + h * .52))
-    until(before.is_file, "headless --capture did not produce the retained browser pane")
+    until(lambda: before.is_file() and before.read_bytes().endswith(b"IEND\xaeB`\x82"),
+          "headless --capture did not finish writing the retained browser pane")
     initial = read_png(before, *point)
     assert initial[1] == (27, 92, 181), (initial, point, (x, y, w, h))
     assert app.host(first_id)[0] == pid
     assert app.evaluate(first, "document.title", pane=pane) == "Shared browser"
 
     app.ctl("ui", "click", *map(str, point))
-    until(lambda: app.evaluate(first, "document.title", pane=pane) == "Clicked in pane",
-          "scripted window click did not reach the same Chromium DOM")
+    until(lambda: app.evaluate(first, "[document.title, document.body.className]", pane=pane)
+          == ["Clicked in pane", "changed"],
+          "scripted window click did not change the pane's Chromium DOM")
     after = app.root / "window-after.png"
     until(lambda: pane_pixel(app, after, point) == (195, 73, 42),
           "next window capture did not show the click's new Chromium pixels")
-    assert app.evaluate(first, "document.body.className") == "changed"
     app.ctl("ui", "input", json.dumps([
         {"kind": "click", "x": round(x + 25), "y": round(y + 18)},
         {"kind": "key", "logical": "a", "physical": "KeyA", "unmodified": "a",
@@ -332,7 +333,8 @@ def verify_pane(app, first_id, first, pid):
         received = app.evaluate(first, f"JSON.stringify([{value}, document.activeElement.id])")
         raise AssertionError(f"{error}: {received}") from error
     until(lambda: app.evaluate(first, "scrollY > 0"), "native wheel did not scroll Chromium")
-    print("headless --capture showed the reattached IOSurface; a native pane click changed both capture pixels and the seat's DOM")
+    print("retained pane capture RGB (27, 92, 181) → (195, 73, 42) after native click,"
+          " with the changed title and class read through the same pane's CDP")
     return pane, point
 
 
