@@ -147,10 +147,21 @@ pub(super) fn wake_c1_probe_frame() {
         display.unpark();
     }
 }
-pub(super) struct C1JoinGuard(Option<Arc<C1Overlap>>);
+pub(super) struct C1JoinGuard {
+    shared: Option<Arc<C1Overlap>>,
+    controls: Option<oneshot::Receiver<()>>,
+}
+impl C1JoinGuard {
+    pub(super) async fn controls_settled(&mut self) -> Result<(), String> {
+        if let Some(done) = self.controls.take() {
+            done.await.map_err(|_| "c1-native-control-witness-ended")?;
+        }
+        Ok(())
+    }
+}
 impl Drop for C1JoinGuard {
     fn drop(&mut self) {
-        if let Some(shared) = &self.0 {
+        if let Some(shared) = &self.shared {
             shared.active.store(false, Ordering::Release);
             shared.stopped.store(true, Ordering::Release);
         }
@@ -277,7 +288,7 @@ pub(super) async fn join_c1(
             }
         };
         if ready == serde_json::json!({"baseline":true}) {
-            return Ok(C1JoinGuard(None));
+            return Ok(C1JoinGuard { shared: None, controls: None });
         }
         let pid = ready["worker_pid"].as_u64().and_then(|v|u32::try_from(v).ok()).ok_or("c1-native-private-worker-pid-required")?;
         let stamp=ready["worker_start"].as_str().ok_or("c1-native-private-worker-start-required")?.to_owned();
@@ -293,11 +304,13 @@ pub(super) async fn join_c1(
         });
         C1_OVERLAP.set(shared.clone()).map_err(|_|"c1-native-only-one-private-render-owner")?;
         let monitor=shared.clone();
+        let (controls_settled, controls)=oneshot::channel();
         std::thread::Builder::new()
             .name("c1-native-evidence".into())
             .spawn(move || {
                 let result = (|| -> Result<(), String> {
                     let finish = directory.join("c1-finish-overlap");
+                    let settled = directory.join("c1-controls-settled");
                     let deadline = Instant::now() + Duration::from_secs(60);
                     let mut published = false;
                     while !monitor.stopped.load(Ordering::Acquire) {
@@ -350,6 +363,10 @@ pub(super) async fn join_c1(
                             write_new(&directory.join("c1-overlap.json"), &value)?;
                             published = true;
                         }
+                        if published && settled.is_file() {
+                            let _ = controls_settled.send(());
+                            return Ok(());
+                        }
                         std::thread::sleep(Duration::from_millis(10));
                     }
                     if published { Ok(()) } else { Err("c1-native-owner-ended-before-overlap-settlement".into()) }
@@ -360,7 +377,7 @@ pub(super) async fn join_c1(
                 }
             })
             .map_err(|e|e.to_string())?;
-        Ok(C1JoinGuard(Some(shared)))
+        Ok(C1JoinGuard { shared: Some(shared), controls: Some(controls) })
     }).await.map_err(|e|e.to_string())??;
     Ok(Some(state))
 }

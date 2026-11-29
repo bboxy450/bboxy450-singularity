@@ -24,7 +24,7 @@ mod transport_launch;
 mod workspace_ready;
 mod workspace_retention;
 
-pub fn families() -> [fn(bool) -> Model; 26] {
+pub fn families() -> [fn(bool) -> Model; 27] {
     [
         plugin_activation,
         plugin_connection,
@@ -52,6 +52,7 @@ pub fn families() -> [fn(bool) -> Model; 26] {
         dream_live_status,
         dream_permit_monitor,
         dream_native_pty_drain,
+        dream_native_exit,
     ]
 }
 
@@ -96,6 +97,35 @@ fn dream_native_pty_drain(broken: bool) -> Model {
         &mut m,
         "MeasurementRequiresAppliedWarmMarker",
         implies(eq(MEASURE, 1), all([eq(PTY, 2), eq(SIDE, 1)])),
+    );
+    m
+}
+
+fn dream_native_exit(broken: bool) -> Model {
+    const GPU: usize = 0;
+    const CONTROLS: usize = 1;
+    const CLOSED: usize = 2;
+    let mut m = model(
+        "TermDreamC1NativeExit",
+        broken,
+        &[("frameReport", 1, 0), ("controlsSettled", 1, 0), ("closed", 1, 0)],
+    );
+    action(&mut m, "FrameReport", eq(GPU, 0), &[(GPU, Int(1))]);
+    action(&mut m, "ControlWitness", eq(CONTROLS, 0), &[(CONTROLS, Int(1))]);
+    action(
+        &mut m,
+        "ClosePrivateLogic",
+        if broken {
+            all([eq(CLOSED, 0), eq(GPU, 1)])
+        } else {
+            all([eq(CLOSED, 0), eq(GPU, 1), eq(CONTROLS, 1)])
+        },
+        &[(CLOSED, Int(1))],
+    );
+    safe(
+        &mut m,
+        "ExitRequiresControlsAndFrameReport",
+        implies(eq(CLOSED, 1), all([eq(GPU, 1), eq(CONTROLS, 1)])),
     );
     m
 }

@@ -1976,6 +1976,7 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
         "00000000000000000000000022",
     ]);
     assert_eq!(alias["run"]["run_id"], run, "SourceKey duplicated replay");
+    private_json(&f.root.join("run/c1-controls-settled"), &json!({"run_id":run}));
     let frames = finish_native_join(&f, &mut native, &frame_report);
     let held_input_to_gpu_ms = native_input_to_gpu(&frames);
     assert!(
@@ -2358,12 +2359,10 @@ fn dream_c1_four_live_real_jobs_keep_independent_controls_and_exact_settlement()
         .into_iter()
         .map(|source| close_prepared(&f, source))
         .collect::<Vec<_>>();
-    let mut runs = Vec::new();
-    for (index, source) in sources.iter().enumerate() {
-        let op = bbt_mux::Ulid::from(40u128 + index as u128).to_string();
-        let admitted = inspect_closed(&f, source, &op);
-        runs.push(admitted["run"]["run_id"].as_str().unwrap().to_owned());
-    }
+    let runs = sources
+        .iter()
+        .map(|source| automatically_admitted_run(&f, source))
+        .collect::<Vec<_>>();
     let mut held = Vec::new();
     let mut contexts = Vec::new();
     let mut work_proofs = Vec::new();
@@ -2411,13 +2410,11 @@ fn dream_c1_four_live_real_jobs_keep_independent_controls_and_exact_settlement()
         held.iter().all(HeldWorker::current),
         "first worker expired before all four were live"
     );
-    let mut rows = Vec::new();
-    for index in 0..4 {
-        let source = &sources[index];
-        let run = &runs[index];
+    let mut statuses = Vec::new();
+    for (source, run) in sources.iter().zip(&runs) {
         let seat = source.seat.parse().unwrap();
         let mut peer = DreamPeer::connect(&f.root);
-        let statuses = summary(
+        statuses.push(summary(
             (0..200)
                 .map(|_| {
                     let at = Instant::now();
@@ -2427,25 +2424,40 @@ fn dream_c1_four_live_real_jobs_keep_independent_controls_and_exact_settlement()
                     at.elapsed().as_secs_f64() * 1000.
                 })
                 .collect(),
-        );
-        assert!(
-            held.iter().skip(index).all(HeldWorker::current),
-            "one active owner was released by another root's status"
-        );
+        ));
+    }
+    assert!(held.iter().all(HeldWorker::current), "Status released a held owner");
+    // Admit all four independent cancellations before the replay sampling can
+    // use another owner's remaining wall budget.
+    let mut pending_cancels = Vec::new();
+    for (index, (source, run)) in sources.iter().zip(&runs).enumerate() {
+        let seat = source.seat.parse().unwrap();
+        let mut peer = DreamPeer::connect(&f.root);
+        assert!(held.iter().skip(index).all(HeldWorker::current));
         let op = bbt_mux::Ulid::from(50u128 + index as u128).to_string();
         let request = bbt_proto::dream::Control::Cancel(bbt_proto::dream::Cancel {
             v: bbt_proto::dream::Version,
             op_id: bbt_proto::dream::Ulid(op),
             run_id: bbt_proto::dream::Ulid(run.clone()),
         });
+        let at = Instant::now();
+        let reply = peer.ask(seat, request.clone());
+        assert_eq!(reply["ok"], true, "{reply}");
+        pending_cancels.push((peer, request, at.elapsed().as_secs_f64() * 1000.));
+    }
+    let mut rows = Vec::new();
+    for (index, (mut peer, request, first_ms)) in pending_cancels.into_iter().enumerate() {
+        let source = &sources[index];
+        let run = &runs[index];
+        let seat = source.seat.parse().unwrap();
         let cancels = summary(
-            (0..200)
-                .map(|_| {
+            std::iter::once(first_ms)
+                .chain((1..200).map(|_| {
                     let at = Instant::now();
                     let reply = peer.ask(seat, request.clone());
                     assert_eq!(reply["ok"], true, "{reply}");
                     at.elapsed().as_secs_f64() * 1000.
-                })
+                }))
                 .collect(),
         );
         let terminal = wait(
@@ -2468,7 +2480,14 @@ fn dream_c1_four_live_real_jobs_keep_independent_controls_and_exact_settlement()
         rows.push(json!({"run_id":run,"worker_pid":held[index].pid,"worker_start":held[index].start,
             "root":contexts[index]["root"],"account":contexts[index]["account"],
             "owned_hello_receipt":work_proofs[index],"public_running_before_hold":work_proofs[index]["public_running_after_validated_progress"],
-            "status_roundtrips":statuses,"cancel_roundtrips":cancels,"actual_reap":true,"source_unchanged":true,"host_metrics":metrics}));
+            "status_roundtrips":statuses[index],"cancel_roundtrips":cancels,"actual_reap":true,"source_unchanged":true,"host_metrics":metrics}));
+    }
+    for (index, (source, run)) in sources.iter().zip(&runs).enumerate() {
+        let op = bbt_mux::Ulid::from(40u128 + index as u128).to_string();
+        let alias = inspect_closed(&f, source, &op);
+        assert_eq!(alias["run"]["run_id"], run.as_str());
+        assert_eq!(alias["run"]["state"], "cancelled");
+        assert_eq!(alias["run"]["settled"], true);
     }
     write_evidence(
         "runtime-four-jobs.json",

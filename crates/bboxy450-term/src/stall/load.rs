@@ -466,15 +466,23 @@ pub async fn run(
         let core=Core::open(&config).await?;
         let identity=core.logic.client.identity_status().await.map_err(|e|e.to_string())?;
         if identity.custody!=Some(bbt_mux::identity::Custody::Memory) {core.close().await?;return Err("r5-custody-witness-not-memory".into());}
-        let c1_fixture = match super::headless::join_c1(&config, core.logic.client.clone()).await {
+        let mut c1_fixture = match super::headless::join_c1(&config, core.logic.client.clone()).await {
             Ok(fixture) => fixture,
             Err(error) => { core.close().await?; return Err(error); }
         };
         eprintln!("R5 identity witness: custody={:?} label={:?}",identity.custody,identity.custody_label);
-        let outcome=tokio::select! {
+        let mut outcome=tokio::select! {
             result=exercise(&config,&core,updates,rendering,messages,progress.clone(),commands,c1_fixture.is_some())=>result,
             _=&mut stopped=>Err("r5-cancelled".into()),
         };
+        if outcome.is_ok() && let Some(join) = &mut c1_fixture {
+            // Frame measurement may finish before Cancel and replay evidence.
+            // The private Logic owner stays available until that test cut.
+            outcome = tokio::select! {
+                settled = join.controls_settled() => settled.and(outcome),
+                _ = &mut stopped => Err("r5-cancelled".into()),
+            };
+        }
         let mut background_reaped=true;
         if let Some(task)=progress.background.get() {
             bbt_rt::cancel(task);
