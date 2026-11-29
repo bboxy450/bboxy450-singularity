@@ -1390,7 +1390,12 @@ async fn exercise(
                 side = Some(start_side_loads());
             }
         }
-        if measured.is_some_and(|t| t.elapsed().as_secs_f64() >= config.seconds) && !stop_sent {
+        if !stop_sent
+            && measured.is_some_and(|t| {
+                t.elapsed().as_secs_f64() >= config.seconds
+                    || (c1_fixture && super::headless::c1_overlap_finished())
+            })
+        {
             stop_sent = true;
             stopped_at = Some(Instant::now());
             tokio::fs::remove_file(config.run_dir.join("go"))

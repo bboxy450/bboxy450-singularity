@@ -6838,7 +6838,12 @@ fn execute_inner(
         if !control.private_protocol_transport() {
             preparation.unit(|| proof.child_image_matches(worker.pid()))?;
         }
-        write_checkpoint(&birth_journal, record, &mut preparation)?;
+        write_checkpoint(&birth_journal, record, &mut preparation).inspect_err(|_code| {
+            #[cfg(debug_assertions)]
+            if control.private_fixture {
+                eprintln!("C1 private pre-Grant birth checkpoint failed: {_code:?}");
+            }
+        })?;
         preparation.pay_work_debt()?;
         bootstrap_handshake(&mut worker, control, ready, false)
     })();

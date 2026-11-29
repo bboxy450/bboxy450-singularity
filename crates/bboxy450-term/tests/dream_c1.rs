@@ -1881,17 +1881,20 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
         let value: Value =
             serde_json::from_slice(&fs::read(f.root.join("run/c1-overlap-progress.json")).ok()?)
                 .ok()?;
-        value["gpu_frames"].as_u64()
+        Some((
+            value["gpu_frames"].as_u64()?,
+            value["input_to_gpu_complete"] == true,
+        ))
     };
-    // The native launcher creates its PTY producer and starts R5 only after
-    // the C1 join. Sample controls during the measured renderer phase.
-    let frames_before = wait("first measured GPU completion", || {
-        measured_frames().filter(|&count| count > 0)
+    // The first input-to-GPU probe belongs to this same held job. Start all
+    // three control streams after its frame, while the measured frames continue.
+    let (frames_before, _) = wait("first visible input GPU completion", || {
+        measured_frames().filter(|&(count, input_complete)| count > 0 && input_complete)
     });
     let roundtrips = measured_controls(&f, &probe, &own, &run, gap, &baseline);
     wait(
         "240 actual same-owner GPU completions during the held C1 job",
-        || measured_frames().filter(|&count| count >= 240 && count > frames_before),
+        || measured_frames().filter(|&(count, _)| count >= 240 && count > frames_before),
     );
     assert!(
         held.current(),
@@ -3013,7 +3016,13 @@ fn dream_c1_real_multimib_store_blob_completes_and_retains_exact_private_input()
         "producer Store blob digest differs from actual bytes"
     );
     let run = automatically_admitted_run(&f, &source);
+    let job = runtime_path(&f).join(format!("dream-c1/{run}"));
+    // The exact owner produces metrics after the worker exits. Avoid opening
+    // its catalogue through an observer while it is binding the newborn PID.
     let terminal = wait("actual multi-MiB source and framed worker complete", || {
+        if !job.join("metrics.json").is_file() {
+            return None;
+        }
         let value = f.ctl(&["dream", "status", &source.seat, &run]);
         (value["run"]["settled"] == true).then_some(value)
     });
@@ -3026,7 +3035,6 @@ fn dream_c1_real_multimib_store_blob_completes_and_retains_exact_private_input()
     assert!(!bbt_mux::adapters::dream_c1::process_stamp(pid).is_ok_and(|value| value == stamp));
     assert_eq!(digest(&fs::read(&source.path).unwrap()), source.sha256);
     assert_eq!(digest(&fs::read(&blob).unwrap()), hash);
-    let job = runtime_path(&f).join(format!("dream-c1/{run}"));
     let metrics: Value =
         serde_json::from_slice(&fs::read(job.join("metrics.json")).unwrap()).unwrap();
     assert_eq!(

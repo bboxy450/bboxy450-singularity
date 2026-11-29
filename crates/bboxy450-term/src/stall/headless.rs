@@ -147,6 +147,12 @@ pub(super) fn wake_c1_probe_frame() {
         display.unpark();
     }
 }
+
+pub(super) fn c1_overlap_finished() -> bool {
+    C1_OVERLAP
+        .get()
+        .is_some_and(|shared| !shared.active.load(Ordering::Acquire))
+}
 pub(super) struct C1JoinGuard {
     shared: Option<Arc<C1Overlap>>,
     controls: Option<oneshot::Receiver<()>>,
@@ -329,7 +335,12 @@ pub(super) async fn join_c1(
                                 return Err("c1-native-worker-exited-during-measured-overlap".into());
                             }
                             let count = monitor.completed.load(Ordering::Acquire);
-                            let progress = serde_json::json!({"gpu_frames":count,"worker_pid":pid,"same_logic_owner":true});
+                            let progress = serde_json::json!({
+                                "gpu_frames": count,
+                                "input_to_gpu_complete": monitor.input_ns.load(Ordering::Acquire) > 0,
+                                "worker_pid": pid,
+                                "same_logic_owner": true,
+                            });
                             let temporary = directory.join("c1-overlap-progress.tmp");
                             {
                                 let mut file = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&temporary).map_err(|e|e.to_string())?;

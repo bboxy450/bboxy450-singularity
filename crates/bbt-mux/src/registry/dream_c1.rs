@@ -2381,6 +2381,10 @@ impl Runtime {
                     }
                 })();
                 #[cfg(test)] trace.mark("domain_and_retire");
+                #[cfg(debug_assertions)]
+                if automatic && authority.private_fixture && let Err(code)=&result {
+                    eprintln!("C1 private automatic close admission failed: {code:?}");
+                }
                 let result=match journal_quantum.as_ref().map(|quantum|quantum.check()) {Some(Err(code))=>Err(code),_=>result};
                 if let Some(done)=done {
                     let response=match result {

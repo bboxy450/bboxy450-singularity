@@ -1570,7 +1570,7 @@ models = ["TermDreamC1NativeExit", "BrokenTermDreamC1NativeExit"]
 controls = [{name = "BrokenTermDreamC1NativeExit", expected = "safety"}]
 sources = ["crates/bboxy450-term/src/stall/load.rs", "crates/bboxy450-term/src/stall/headless.rs", "crates/bbt-mux/src/models.rs"]
 implementation_tests = ["crates/bboxy450-term/tests/dream_c1.rs"]
-assumptions = "One private C1 join with an actual GPU report and a separate owned-Logic Cancel, reap, and replay witness. Either monotonic result can arrive first. Normal backend release is atomic. Abort, the existing timeout, actual GPU delivery and OS teardown remain implementation checks."
+assumptions = "One private C1 join with an actual GPU report and a separate owned-Logic Cancel, reap, and replay witness. Either monotonic result can arrive first. The implementation starts overlapping control samples after the first real input frame and stops the private PTY when its exact overlap cut is observed. Normal backend release is atomic. Abort, the original time bounds, frame counts, actual GPU delivery and OS teardown remain implementation checks."
 property = "Successful teardown waits for both the measured frame report and the exact control witness. The broken control closes the backend after the frame report alone and loses the admitted control reader."
 checks = ["make test-formal", "make test"]
 focused_checks = ["make test-dream-c1"]
