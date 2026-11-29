@@ -7390,7 +7390,7 @@ mod tests {
         let source = source(&events(true), false);
         let runtime = source.root.path();
         let mut row = record(vec![close(&source)]);
-        let journal = Journal::open(runtime, &row.context.seat).unwrap();
+        let mut journal = Journal::open(runtime, &row.context.seat).unwrap();
         journal.register("actor", "source", &row).unwrap();
         drop(journal);
         let journal = Journal::open_existing(runtime, &row.context.seat).unwrap();
