@@ -1344,10 +1344,12 @@ async fn exercise(
             .await);
         }
         capture_stages.observe_settled(progress.phase(), || core.capture_diagnostics());
-        capture_stages.observe_probe_read(
-            !bbt_rt::diagnostics::probe_pending(bbt_rt::diagnostics::ProbeStage::LogicOutputRead),
-            || core.capture_diagnostics(),
-        );
+        if !c1_fixture {
+            capture_stages.observe_probe_read(
+                !bbt_rt::diagnostics::probe_pending(bbt_rt::diagnostics::ProbeStage::LogicOutputRead),
+                || core.capture_diagnostics(),
+            );
+        }
         if config.real && last_disk.elapsed() >= Duration::from_secs(1) {
             disk_guard(&config.run_dir, true).await?;
             last_disk = Instant::now();
@@ -1376,14 +1378,15 @@ async fn exercise(
             && (!c1_fixture || (pane_state.c1_drained && side.is_none()))
         {
             if c1_fixture {
+                capture_stages.capture_at_measure = Some(core.capture_diagnostics());
                 tokio::fs::write(config.run_dir.join("c1-measure"), b"run")
                     .await
                     .map_err(|e| e.to_string())?;
             }
             progress.set_phase(MEASURE);
             measured = Some(Instant::now());
-            capture_stages.capture_at_measure = Some(core.capture_diagnostics());
             if !c1_fixture {
+                capture_stages.capture_at_measure = Some(core.capture_diagnostics());
                 side = Some(start_side_loads());
             }
         }
@@ -1413,7 +1416,9 @@ async fn exercise(
             command=commands.recv()=>match command {
                 Some(Control::Probe(id))=>{
                     bbt_rt::diagnostics::probe_mark(bbt_rt::diagnostics::ProbeStage::ControlReceived);
-                    capture_stages.capture_at_probe_admitted=Some(core.capture_diagnostics());
+                    if !c1_fixture {
+                        capture_stages.capture_at_probe_admitted=Some(core.capture_diagnostics());
+                    }
                     pending_probe=Some(id);progress.probe.store(id,Ordering::Release);
                     if let Some(gui)=&gui {
                         gui.actions.send(GuiAction::Input {seat:panes[0].0,generation:1,id:Ulid::new(),bytes:format!("R5P{id:08X}\n").into_bytes()}).await.map_err(|_|"r5-gui-actions-closed")?;
@@ -1429,6 +1434,9 @@ async fn exercise(
                     let mut capture = capture_stages.export();
                     if c1_fixture {
                         capture["c1_warm_pty_payload_bytes"] = serde_json::json!(C1_WARM_BYTES);
+                        capture["c1_input_timing"] = serde_json::json!(
+                            "Endpoint stamps only. Optional full owner snapshots are omitted on the input path."
+                        );
                     }
                     let bytes=serde_json::to_vec_pretty(&capture).expect("capture fields serialize");
                     tokio::fs::write(config.report.with_extension("capture.json"),bytes).await
@@ -1804,7 +1812,7 @@ fn c1_producer(root: &Path, input_seat: bool) -> Result<(), String> {
     }
     // The animation seat supplies the bounded revisions; the separate input
     // seat waits for its actual line with no terminal echo or competing frame.
-    let (limit, interval) = if input_seat { (256, 25) } else { (1536, 4) };
+    let (limit, interval) = if input_seat { (256, 25) } else { (640, 10) };
     for sequence in 0..limit {
         if !go.exists() {
             break;

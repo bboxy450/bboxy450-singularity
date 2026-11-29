@@ -2450,16 +2450,6 @@ fn dream_c1_four_live_real_jobs_keep_independent_controls_and_exact_settlement()
         let source = &sources[index];
         let run = &runs[index];
         let seat = source.seat.parse().unwrap();
-        let cancels = summary(
-            std::iter::once(first_ms)
-                .chain((1..200).map(|_| {
-                    let at = Instant::now();
-                    let reply = peer.ask(seat, request.clone());
-                    assert_eq!(reply["ok"], true, "{reply}");
-                    at.elapsed().as_secs_f64() * 1000.
-                }))
-                .collect(),
-        );
         let terminal = wait(
             "independent four-job cancellation settles after exit",
             || {
@@ -2471,6 +2461,17 @@ fn dream_c1_four_live_real_jobs_keep_independent_controls_and_exact_settlement()
         assert!(
             !held[index].current(),
             "four-job Cancelled preceded actual process exit"
+        );
+        // Replay the durable cancellation after its own transaction has settled.
+        let cancels = summary(
+            std::iter::once(first_ms)
+                .chain((1..200).map(|_| {
+                    let at = Instant::now();
+                    let reply = peer.ask(seat, request.clone());
+                    assert_eq!(reply["ok"], true, "{reply}");
+                    at.elapsed().as_secs_f64() * 1000.
+                }))
+                .collect(),
         );
         assert_eq!(digest(&fs::read(&source.path).unwrap()), source.sha256);
         let metrics: Value = serde_json::from_slice(
