@@ -1961,11 +1961,13 @@ impl Runtime {
             return Err(Code::StaleContext);
         };
         let context = run.initial.context.clone();
-        let quantum = engine::JournalQuantum::default();
-        // The worker's prepared connection belongs to compute and settlement.
-        // A control validates the same public rows on its own bounded read.
-        quantum.unit(|| authority.matches_with_session(&context, &Some(fence.clone()), None))?;
-        quantum.pay()?;
+        // The read-only live summary has one fresh check at presentation.
+        // Other controls still need a proof before reading a page or mutating.
+        if !matches!(request, w::Control::Status(w::Status { page: None, .. })) {
+            let quantum = engine::JournalQuantum::default();
+            quantum.unit(|| authority.matches_with_session(&context, &Some(fence.clone()), None))?;
+            quantum.pay()?;
+        }
         Ok(Some((context, fence, run)))
     }
     fn request_admission(&self, automatic: bool, control_lane: bool) -> Result<Option<Permit>, Code> {

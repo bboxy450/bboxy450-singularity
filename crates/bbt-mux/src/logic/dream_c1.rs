@@ -3344,6 +3344,16 @@ impl<'a> Budget<'a> {
             elapsed.as_nanos().min(u64::MAX as u128) as u64,
             Ordering::Relaxed,
         );
+        #[cfg(debug_assertions)]
+        if self.control.private_fixture && elapsed > Duration::from_millis(1) {
+            let origin = std::panic::Location::caller();
+            eprintln!(
+                "C1 measured parent unit cpu_ns={} file={} line={}",
+                elapsed.as_nanos(),
+                origin.file(),
+                origin.line()
+            );
+        }
         if elapsed > OVERRUN {
             self.control.unit_overruns.fetch_add(1, Ordering::Relaxed);
             self.control.unit_overrun_line.store(
@@ -5961,6 +5971,10 @@ fn checked_poll(worker: &mut Worker, control: &Control) -> Result<Option<w::Work
         used.as_nanos().min(u64::MAX as u128) as u64,
         Ordering::Relaxed,
     );
+    #[cfg(debug_assertions)]
+    if control.private_fixture && used > Duration::from_millis(1) {
+        eprintln!("C1 measured parent bootstrap receive cpu_ns={}", used.as_nanos());
+    }
     if used > OVERRUN {
         control.unit_overruns.fetch_add(1, Ordering::Relaxed);
         return Err(Code::ResourceLimit);
