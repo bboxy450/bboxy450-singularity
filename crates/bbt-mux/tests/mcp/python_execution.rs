@@ -385,6 +385,73 @@ impl HarnessFixture {
         String::from_utf8(stdout).unwrap().lines().map(|line|serde_json::from_str::<Value>(line).unwrap())
             .find(|reply|reply["id"]==2).expect("Python bridge response")["result"].clone()
     }
+    fn start_background(&self, source: &str, inputs: Value) -> Ulid {
+        let result = data(self.call(
+            "python_execute",
+            json!({
+                "source":source, "inputs":inputs, "wait_ms":0
+            }),
+        ));
+        assert_eq!(result["completion_wake"], "pending", "{result}");
+        assert_eq!(result["hints"][0]["kind"], "completion_wake", "{result}");
+        serde_json::from_value(result["execution_id"].clone()).unwrap()
+    }
+
+    fn wake_results(&self) -> Vec<Value> {
+        let text = std::fs::read_to_string(self.run.join("completion-wakes")).unwrap_or_default();
+        text.lines()
+            .filter(|line| line.ends_with('}'))
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect()
+    }
+
+    fn wait_for_wakes(&self, count: usize) -> Vec<Value> {
+        let end = Instant::now() + Duration::from_secs(10);
+        loop {
+            let wakes = self.wake_results();
+            if wakes.len() >= count {
+                assert_eq!(wakes.len(), count);
+                return wakes;
+            }
+            assert!(
+                Instant::now() < end,
+                "expected {count} completion wakes, observed {wakes:?}"
+            );
+            std::thread::sleep(Duration::from_millis(15));
+        }
+    }
+
+    fn wait_for_record(&self, id: Ulid, ready: impl Fn(&Value) -> bool) {
+        let end = Instant::now() + Duration::from_secs(10);
+        loop {
+            let record = std::fs::read_dir(self.run.join("sessions"))
+                .unwrap()
+                .filter_map(Result::ok)
+                .find_map(|session| {
+                    std::fs::read(session.path().join("python").join(format!("{id}.json"))).ok()
+                })
+                .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok());
+            if record.as_ref().is_some_and(&ready) {
+                return;
+            }
+            assert!(
+                Instant::now() < end,
+                "record for {id} did not reach expected state: {record:?}"
+            );
+            std::thread::sleep(Duration::from_millis(15));
+        }
+    }
+
+    fn wait_for_completion_clear(&self, id: Ulid) {
+        self.wait_for_record(id, |record| {
+            record["wake_pending"] != true
+                && !matches!(
+                    record["status"].as_str(),
+                    Some("starting" | "running" | "cancelling")
+                )
+        });
+    }
+
     fn execute(&self, source: &str, inputs: Value) -> Value {
         let start = self.call(
             "python_execute",
@@ -1016,4 +1083,177 @@ fn sudo_swarm_archive_preserves_history_and_rejects_open_or_undoable_members() {
         })
         .unwrap();
     assert!(!f.registry().swarm(swarm).unwrap().unwrap().archived);
+}
+
+fn completion_fixture() -> (Fixture, HarnessFixture) {
+    let fixture = Fixture::real();
+    let harness = HarnessFixture::start(&fixture, fixture.own.id, &fixture.config.repository);
+    (fixture, harness)
+}
+
+const WAIT_FOR_RELEASE: &str = "from pathlib import Path\nimport time\nwhile not Path(inputs.release).exists(): time.sleep(0.01)\n";
+
+#[test]
+#[ignore = "Make builds the private native bridge/Host example first"]
+fn python_run_completion_wakes_idle_seat_once() {
+    let (_fixture, harness) = completion_fixture();
+    let release = harness.run.join("release");
+    let id = harness.start_background(
+        &format!("{WAIT_FOR_RELEASE}print('completion marker')"),
+        json!({"release":release}),
+    );
+    std::fs::write(release, b"").unwrap();
+    let wakes = harness.wait_for_wakes(1);
+    assert_eq!(wakes[0]["execution_id"], json!(id));
+    assert_eq!(wakes[0]["exit_code"], 0);
+    assert_eq!(wakes[0]["output_tail"], "completion marker\n");
+    harness.wait_for_completion_clear(id);
+    assert_eq!(harness.wake_results(), wakes);
+}
+
+#[test]
+#[ignore = "Make builds the private native bridge/Host example first"]
+fn python_run_completion_wakes_with_failure_status_and_real_command_tail() {
+    let (_fixture, harness) = completion_fixture();
+    let release = harness.run.join("release");
+    let id = harness.start_background(
+        &format!(r#"{WAIT_FOR_RELEASE}import sys
+await commands.run([sys.executable, '-c', 'print("PREFIX" + "x" * 1200000 + "END OF OUTPUT"); raise SystemExit(17)'])
+raise SystemExit(23)"#),
+        json!({"release":release}),
+    );
+    std::fs::write(release, b"").unwrap();
+    let wakes = harness.wait_for_wakes(1);
+    let wake = &wakes[0];
+    assert_eq!(wake["execution_id"], json!(id));
+    assert_eq!(wake["status"], "failed");
+    assert_eq!(wake["exit_code"], 23);
+    assert_eq!(wake["last_command"]["exit_code"], 17);
+    assert!(
+        wake["last_command"]["stdout_tail"]
+            .as_str()
+            .unwrap()
+            .ends_with("END OF OUTPUT\n")
+    );
+    harness.wait_for_completion_clear(id);
+}
+
+#[test]
+#[ignore = "Make builds the private native bridge/Host example first"]
+fn python_run_completion_wakes_after_logic_restart_mid_run() {
+    let (mut fixture, harness) = completion_fixture();
+    let release = harness.run.join("release");
+    let id = harness.start_background(
+        &format!("{WAIT_FOR_RELEASE}print('survived logic restart')"),
+        json!({"release":release}),
+    );
+    // The same runtime reaches a terminal outcome while only logic is down.
+    harness.wait_for_record(id, |record| record["status"] == "running");
+    fixture.logic.take().unwrap().shutdown().unwrap();
+    std::fs::write(release, b"").unwrap();
+    harness.wait_for_record(id, |record| record["status"] == "completed");
+    assert!(harness.wake_results().is_empty());
+    fixture.start_logic();
+    let wakes = harness.wait_for_wakes(1);
+    assert_eq!(wakes[0]["execution_id"], json!(id));
+    assert_eq!(wakes[0]["exit_code"], 0);
+    assert_eq!(wakes[0]["output_tail"], "survived logic restart\n");
+    harness.wait_for_completion_clear(id);
+    assert_eq!(harness.wake_results(), wakes);
+}
+
+#[test]
+#[ignore = "Make builds the private native bridge/Host example first"]
+fn python_run_completion_wakes_suppressed_after_seat_closes_mid_run() {
+    let (fixture, harness) = completion_fixture();
+    let release = harness.run.join("release");
+    let id = harness.start_background(
+        &format!("{WAIT_FOR_RELEASE}print('closed seat must not get this')"),
+        json!({"release":release}),
+    );
+    fixture
+        .runtime
+        .block_on(fixture.client().close(
+            fixture.own.id,
+            fixture.own.generation,
+            Ulid::new(),
+            bbt_mux::registry::Position {
+                swarm: fixture.own.swarm,
+                tab: Ulid::new(),
+                split_path: vec![],
+                ratios: vec![],
+                layout_revision: 0,
+            },
+            15_000,
+        ))
+        .unwrap();
+    std::fs::write(release, b"").unwrap();
+    harness.wait_for_completion_clear(id);
+    assert!(harness.wake_results().is_empty());
+}
+
+#[test]
+#[ignore = "Make builds the private native bridge/Host example first"]
+fn python_run_completion_wakes_two_runs_finish_together() {
+    let (_fixture, harness) = completion_fixture();
+    let release = harness.run.join("release");
+    let source = format!("{WAIT_FOR_RELEASE}print(inputs.marker)");
+    let first = harness.start_background(&source, json!({"release":release,"marker":"first run"}));
+    let second =
+        harness.start_background(&source, json!({"release":release,"marker":"second run"}));
+    for id in [first, second] {
+        harness.wait_for_record(id, |record| record["status"] == "running");
+    }
+    std::fs::write(release, b"").unwrap();
+    let wakes = harness.wait_for_wakes(2);
+    for (id, marker) in [(first, "first run\n"), (second, "second run\n")] {
+        let wake = wakes
+            .iter()
+            .find(|result| result["execution_id"] == json!(id))
+            .unwrap();
+        assert_eq!(wake["output_tail"], marker);
+        harness.wait_for_completion_clear(id);
+    }
+    assert_eq!(harness.wake_results(), wakes);
+}
+
+#[test]
+fn python_run_completion_wakes_use_stable_native_binding_across_logic_restarts() {
+    let mut fixture = Fixture::real();
+    let original = context(&fixture, fixture.own.id);
+    fixture.restart();
+    assert_eq!(context(&fixture, fixture.own.id), original);
+}
+
+#[test]
+fn python_run_completion_wakes_native_admission_refuses_closed_seat() {
+    let fixture = Fixture::real();
+    let seat = fixture.own.id;
+    let original = context(&fixture, seat);
+    fixture
+        .registry()
+        .update(seat, |record| {
+            record.lifecycle = Lifecycle::ClosedGrace;
+            record.lifecycle_revision += 1;
+            Ok(())
+        })
+        .unwrap();
+    let closed = fixture.call(seat, Ulid::new(), "python_execution_context", json!({}));
+    assert_eq!(
+        closed["structuredContent"]["error"]["code"], "execution_seat_closed",
+        "{closed}"
+    );
+    fixture
+        .registry()
+        .update(seat, |record| {
+            record.lifecycle = Lifecycle::Open;
+            record.lifecycle_revision += 1;
+            Ok(())
+        })
+        .unwrap();
+    let reopened = context(&fixture, seat);
+    assert_ne!(
+        reopened["lifecycle_revision"],
+        original["lifecycle_revision"]
+    );
 }

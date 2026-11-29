@@ -42,7 +42,7 @@ impl Worker {
         // revision so close -> undo cannot revive an old execution context.
         if record.lifecycle != Lifecycle::Open {
             return Err(invalid(
-                "execution_context_changed: closed seat admits no new Python work",
+                "execution_seat_closed: closed seat admits no new Python work",
             ));
         }
         let revision = port.host.revision()?;

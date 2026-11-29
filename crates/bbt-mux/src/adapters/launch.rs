@@ -204,6 +204,16 @@ pub(super) fn plan_neutral(
 ) -> Result<LaunchPlan> {
     super::validate_role(&record.kind, &context.seat.role)?;
     let skill = workflow_skill(&context.seat.role)?;
+    let executor_prompt;
+    let role_prompt = if record.kind == "bboxy450-harness" && context.seat.role.name == "executor" {
+        executor_prompt = format!(
+            "{}\nKeep the task open while your make land runs until you have its result or its completion wake is pending. When the wake is pending, end the turn and let it resume work.",
+            context.role_prompt
+        );
+        &executor_prompt
+    } else {
+        context.role_prompt
+    };
     let plan = bboxy450_harness_wake_up::launch::plan(
         record,
         &bboxy450_harness_wake_up::LaunchContext {
@@ -214,7 +224,7 @@ pub(super) fn plan_neutral(
             harness_session_id: context.seat.harness_session_id.as_deref(),
             skill: &skill,
             cwd: context.cwd,
-            role_prompt: context.role_prompt,
+            role_prompt,
             executable: context.executable,
             overlay_parent: context.overlay_parent,
             user_home: context.user_home,

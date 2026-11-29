@@ -51,15 +51,13 @@ fn next(call: &Call, result: &Value) -> Vec<Value> {
             return hints.clone();
         }
         if let Some(execution) = data["execution_id"].as_str()
-            && (matches!(
+            && !matches!(
                 data["status"].as_str(),
                 Some("starting" | "running" | "cancelling")
-            ) || data["next_cursor"].is_string())
+            )
+            && data["next_cursor"].is_string()
         {
-            let mut args = json!({"execution_id":execution});
-            if data["next_cursor"].is_string() {
-                args["cursor"] = data["next_cursor"].clone();
-            }
+            let args = json!({"execution_id":execution, "cursor":data["next_cursor"]});
             return vec![tool(
                 "python_execution_get",
                 args,
@@ -650,5 +648,40 @@ mod tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn python_run_completion_wakes_replace_live_polling_hints() {
+    let id = crate::Ulid::new();
+    for name in ["python_execute", "python_execution_get"] {
+        let call = Call {
+            op_id: crate::Ulid::new(),
+            tool: name.into(),
+            args: json!({}),
+        };
+        let wait = json!({"kind":"completion_wake","reason":"End this turn and wait for the completion wake."});
+        let live = json!({"execution_id":id,"status":"running","completion_wake":"pending",
+            "next_cursor":"1","hints":[wait]});
+        let result = attach(
+            &call,
+            json!({"structuredContent":live,"content":[{"type":"text","text":live.to_string()}]}),
+        );
+        assert_eq!(result["structuredContent"]["hints"], json!([wait]));
+        assert_eq!(
+            serde_json::from_str::<Value>(result["content"][0]["text"].as_str().unwrap()).unwrap(),
+            result["structuredContent"]
+        );
+
+        let old_runtime =
+            json!({"structuredContent":{"execution_id":id, "status":"running", "next_cursor":"1"}});
+        assert!(next(&call, &old_runtime).is_empty());
+
+        let finished = json!({"structuredContent":{"execution_id":id, "status":"completed", "next_cursor":"1"}});
+        assert_eq!(
+            next(&call, &finished)[0]["params"]["name"],
+            "python_execution_get"
+        );
     }
 }

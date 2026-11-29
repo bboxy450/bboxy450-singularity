@@ -11,7 +11,7 @@
 )]
 use bboxy450_harness::{
     engine::{Config, LaunchOptions},
-    gateway::Host,
+    gateway::{Gateway, Host, Subscribe},
     mcp::ServerConfig,
     policy::Policy,
     protocol::*,
@@ -77,7 +77,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let input: Input = serde_json::from_slice(&std::fs::read(&path)?)?;
     if mode == "bridge" {
         if let Some(socket) = std::env::var_os("BBOXY_PYTHON_SOCKET") {
-            let marker = input.run_dir.join(format!("runtime-socket.{}", std::process::id()));
+            let marker = input
+                .run_dir
+                .join(format!("runtime-socket.{}", std::process::id()));
             std::fs::write(&marker, socket.as_encoded_bytes())?;
             std::fs::rename(marker, input.run_dir.join("runtime-socket"))?;
         }
@@ -140,7 +142,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     mcp_servers,
                     ..LaunchOptions::default()
                 });
-                let _gateway = host
+                let (gateway, _) = host
                     .create(OpEnvelope {
                         v: PROTOCOL,
                         session,
@@ -153,12 +155,45 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                     })
                     .await
                     .map_err(|e| std::io::Error::other(format!("{e:?}")))?;
+                let mut events = gateway
+                    .subscribe(Subscribe {
+                        session,
+                        after: None,
+                        ephemeral: false,
+                    })
+                    .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
+                let wake_path = input.run_dir.join("completion-wakes");
+                let observe = tokio::spawn(async move {
+                    use tokio::io::AsyncWriteExt;
+                    while let Some(event) = events.recv().await {
+                        if let Event::ItemCompleted {
+                            body: Item::UserMessage { blocks },
+                            ..
+                        } = event.event
+                            && let Some(InputBlock::Text { text }) = blocks.first()
+                            && text.starts_with("Python execution completion.")
+                            && let Some((_, details)) = text.split_once('\n')
+                        {
+                            let mut output = tokio::fs::OpenOptions::new()
+                                .create(true)
+                                .append(true)
+                                .open(&wake_path)
+                                .await
+                                .unwrap();
+                            output
+                                .write_all(format!("{details}\n").as_bytes())
+                                .await
+                                .unwrap();
+                        }
+                    }
+                });
                 // This owned stop file gives the fixture a graceful close even when
                 // its parent test unwinds; no model or cloud request ever runs.
                 while !input.run_dir.join("stop").exists() {
                     tokio::time::sleep(Duration::from_millis(10)).await;
                 }
                 host.close_all().await;
+                observe.await?;
                 std::fs::write(input.run_dir.join("stopped"), b"closed")?;
                 Ok::<_, Box<dyn std::error::Error>>(())
             })?;

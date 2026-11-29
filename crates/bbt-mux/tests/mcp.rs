@@ -325,6 +325,9 @@ impl Fixture {
     }
     fn restart(&mut self) {
         self.logic.take().unwrap().shutdown().unwrap();
+        self.start_logic();
+    }
+    fn start_logic(&mut self) {
         self.logic = Some(
             Logic::start(
                 LostInputReceipt {

@@ -4169,7 +4169,7 @@ impl Worker {
                     let code = text
                         .split_once(':')
                         .map(|(code, _)| code)
-                        .filter(|code| code.starts_with("workspace_"))
+                        .filter(|code| code.starts_with("workspace_") || *code == "execution_seat_closed")
                         .unwrap_or(&typed.code);
                     crate::mcp::error(call.op_id, code, &text)
                 }

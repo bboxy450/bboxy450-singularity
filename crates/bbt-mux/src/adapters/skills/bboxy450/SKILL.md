@@ -66,6 +66,8 @@ decision, and wait.
    Plugin skills (`skill_list`, `skill_read`) are guidance, never permission.
    **Write a program, not a chain of calls: Python is your superpower.**
    Call `python_execute_orient` once, then do your work in `python_execute`.
+   For a long run with a pending completion wake, end the turn and let the wake resume work.
+   Keep the task open while your make land runs until you have its result or its completion wake is pending.
    Every MCP tool is a function inside it (`bboxy.task_list(status="open")`,
    `tools.search("close seat")`), with loops, filtering,
    `sh("git status --porcelain").out`, `fs.replace(path, old, new)` and
