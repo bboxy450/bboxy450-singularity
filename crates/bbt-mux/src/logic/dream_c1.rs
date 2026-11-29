@@ -7388,12 +7388,13 @@ mod tests {
     #[test]
     fn dream_c1_checkpoint_paces_record_encoding_prepare_and_atomic_save() {
         let source = source(&events(true), false);
-        let runtime = source.root.path();
+        let runtime = source.root.path().join("runtime");
+        private_dir(&runtime).unwrap();
         let mut row = record(vec![close(&source)]);
-        let mut journal = Journal::open(runtime, &row.context.seat).unwrap();
+        let mut journal = Journal::open(&runtime, &row.context.seat).unwrap();
         journal.register("actor", "source", &row).unwrap();
         drop(journal);
-        let journal = Journal::open_existing(runtime, &row.context.seat).unwrap();
+        let journal = Journal::open_existing(&runtime, &row.context.seat).unwrap();
         row.worker_pid = Some(42);
         row.worker_start = Some("checked process identity".into());
         let control = Control::default();
