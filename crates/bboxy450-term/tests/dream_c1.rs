@@ -1677,6 +1677,7 @@ fn finish_native_join(f: &Fixture, native: &mut OwnedChild, frame_report: &Path)
 
 fn native_input_to_gpu(frames: &Value) -> f64 {
     assert_eq!(frames["timing_gated"], true);
+    assert_eq!(frames["real_ptys"], 2);
     assert!(
         frames["failures"].as_array().unwrap().is_empty(),
         "{frames}"
@@ -1705,11 +1706,11 @@ fn start_native_join(f: &Fixture) -> (OwnedChild, PathBuf) {
                 "--stall-real",
                 "--stall-frame-gate",
                 "--stall-seats",
-                "1",
+                "2",
                 "--stall-watched",
-                "1",
+                "2",
                 "--stall-seconds",
-                "5",
+                "6",
                 "--stall-idle",
                 "1",
                 "--stall-report",
@@ -2011,7 +2012,7 @@ fn dream_c1_real_closed_job_owns_controls_dedup_and_native_frame_overlap() {
             "not_established":["held_source_read","cpu_heavy_progress_flood","reactor_cpu_units","attributed_parent_child_heap","hot_owner_busy_wait_controls",],
             "run":run,"source_sha256":original_hash,"source_bytes":source_bytes,"worker_pid":pid,"baseline":baseline,"roundtrips":roundtrips,"cancel_roundtrips":cancels,
             "owned_hello_receipt":started,"public_running_before_hold":started["public_running_after_validated_progress"],
-            "native":{"process_exit":0,"warm_pty_payload_bytes":warm_pty_payload_bytes,"idle_input_to_gpu_ms":idle_input_to_gpu_ms,"frames":frames["metrics"]["frames"],"cpu_p99_ms":frames["metrics"]["cpu_p99_ms"],"input_to_gpu_ms":frames["metrics"]["input_to_gpu_complete_ms"],"fixture_report_sha256":digest(&fs::read(frame_report).unwrap()),"held_worker_entire_interval":true,"same_app_pipeline":true,"overlap":overlap},
+            "native":{"process_exit":0,"real_ptys":frames["real_ptys"],"warm_pty_payload_bytes":warm_pty_payload_bytes,"idle_input_to_gpu_ms":idle_input_to_gpu_ms,"frames":frames["metrics"]["frames"],"cpu_p99_ms":frames["metrics"]["cpu_p99_ms"],"input_to_gpu_ms":frames["metrics"]["input_to_gpu_complete_ms"],"fixture_report_sha256":digest(&fs::read(frame_report).unwrap()),"held_worker_entire_interval":true,"same_app_pipeline":true,"overlap":overlap},
             "settled_state":terminal["run"]["state"],"source_unchanged":true,"actual_original_process_absent":true,
             "independent_root":independent,"host_metrics":host_metrics,"host_metrics_scope":"tracked requested buffer capacity and parent compute units; child wait4 process CPU/RSS; total attributed heap and thread CPU remain unproven",
         }),
@@ -2991,13 +2992,16 @@ fn dream_c1_real_multimib_store_blob_completes_and_retains_exact_private_input()
         hash,
         "producer Store blob digest differs from actual bytes"
     );
-    let admitted = inspect_closed(&f, &source, "00000000000000000000000064");
-    let run = admitted["run"]["run_id"].as_str().unwrap().to_owned();
+    let run = automatically_admitted_run(&f, &source);
     let terminal = wait("actual multi-MiB source and framed worker complete", || {
         let value = f.ctl(&["dream", "status", &source.seat, &run]);
         (value["run"]["settled"] == true).then_some(value)
     });
     assert_eq!(terminal["run"]["state"], "completed", "{terminal}");
+    let alias = inspect_closed(&f, &source, "00000000000000000000000064");
+    assert_eq!(alias["run"]["run_id"], run);
+    assert_eq!(alias["run"]["state"], "completed");
+    assert_eq!(alias["run"]["settled"], true);
     let (pid, stamp) = journal_worker(&f, &source.seat, &run).unwrap();
     assert!(!bbt_mux::adapters::dream_c1::process_stamp(pid).is_ok_and(|value| value == stamp));
     assert_eq!(digest(&fs::read(&source.path).unwrap()), source.sha256);

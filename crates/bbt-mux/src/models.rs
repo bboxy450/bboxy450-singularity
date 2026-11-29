@@ -73,27 +73,29 @@ pub fn cases() -> Vec<(Model, &'static str)> {
 fn dream_native_pty_drain(broken: bool) -> Model {
     const PTY: usize = 0;
     const MEASURE: usize = 1;
+    const SIDE: usize = 2;
     let mut m = model(
         "TermDreamC1NativePtyDrain",
         broken,
-        &[("pty", 2, 0), ("measuring", 1, 0)],
+        &[("pty", 2, 0), ("measuring", 1, 0), ("sideComplete", 1, 0)],
     );
     action(&mut m, "QueueWarmMarker", eq(PTY, 0), &[(PTY, Int(1))]);
     action(&mut m, "ApplyWarmMarker", eq(PTY, 1), &[(PTY, Int(2))]);
+    action(&mut m, "JoinSideLoads", eq(SIDE, 0), &[(SIDE, Int(1))]);
     action(
         &mut m,
         "EnterMeasurement",
         if broken {
             eq(MEASURE, 0)
         } else {
-            all([eq(MEASURE, 0), eq(PTY, 2)])
+            all([eq(MEASURE, 0), eq(PTY, 2), eq(SIDE, 1)])
         },
         &[(MEASURE, Int(1))],
     );
     safe(
         &mut m,
         "MeasurementRequiresAppliedWarmMarker",
-        implies(eq(MEASURE, 1), eq(PTY, 2)),
+        implies(eq(MEASURE, 1), all([eq(PTY, 2), eq(SIDE, 1)])),
     );
     m
 }

@@ -2965,6 +2965,7 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
     native = value["native"]
     if (native.get("process_exit") != 0
             or native.get("held_worker_entire_interval") is not True
+            or native.get("real_ptys") != 2
             or native.get("warm_pty_payload_bytes") != 6_144
             or finite_number(native.get("idle_input_to_gpu_ms"), "idle input-to-GPU") > 16.7
             or finite_number(native.get("frames"), "GPU frames") < 240

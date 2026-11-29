@@ -221,6 +221,8 @@ pub(super) async fn join_c1(
         || !config.real
         || !config.headless
         || !config.frame_gate
+        || config.seats != 2
+        || config.watched != 2
         || std::env::var("BBOXY_TEST_CUSTODY").as_deref() != Ok("memory")
     {
         return Err("c1-native-private-headless-memory-admission-required".into());

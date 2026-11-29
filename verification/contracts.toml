@@ -1558,8 +1558,8 @@ models = ["TermDreamC1NativePtyDrain", "BrokenTermDreamC1NativePtyDrain"]
 controls = [{name = "BrokenTermDreamC1NativePtyDrain", expected = "safety"}]
 sources = ["crates/bboxy450-term/src/stall/load.rs", "crates/bboxy450-term/src/stall/headless.rs", "crates/bbt-mux/src/models.rs"]
 implementation_tests = ["crates/bboxy450-term/tests/dream_c1.rs", "scripts/test-dream-c1.py"]
-assumptions = "One private real PTY. The producer queues its finite warm payload before the final warm marker. The published Screen observes applied output in order. Warm marker enqueue, application, and entry to measurement are separate actions. The existing real GPU gates, byte counts, clocks, and default R5 phases are outside this finite projection."
-property = "The private fixture enters measurement only after the Screen has applied the warm marker. The broken control omits the drain guard. Both actual runs retain warm payload size and hardware input-to-GPU latency."
+assumptions = "Two private real PTYs with an independent quiet input seat. One animation producer queues its finite warm payload before the final warm marker. The PTY state abstracts both published Screens applying their respective markers in order. Warm marker enqueue, application, auxiliary load completion, and entry to measurement are separate actions. Actual GPU gates, byte counts, clocks, and default R5 phases are outside this finite projection."
+property = "The private fixture enters measurement after the Screen has applied the warm marker and the auxiliary load has finished. The broken control omits the warm-phase completion guard. Both actual runs retain warm payload size and hardware input-to-GPU latency."
 checks = ["make test-formal", "make test"]
 focused_checks = ["make test-dream-c1"]
 

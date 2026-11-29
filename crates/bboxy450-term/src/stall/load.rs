@@ -1124,7 +1124,9 @@ async fn exercise(
             config.run_dir.to_string_lossy().into_owned(),
         ];
         if c1_fixture {
-            spec.args.push("--c1-bounded".into());
+            // The observed input seat stays quiet so its own fast GUI check
+            // cannot be satisfied by an unrelated animation update.
+            spec.args.push(if i == 0 { "--c1-input" } else { "--c1-bounded" }.into());
         }
         spec.size.cols = 24;
         spec.size.rows = 8;
@@ -1285,6 +1287,19 @@ async fn exercise(
     let start = Instant::now();
     let mut tick = tokio::time::interval(Duration::from_millis(5));
     let mut sides = SideStats::default();
+    let start_side_loads = || {
+        let client = core.logic.client.clone();
+        let progress = progress.clone();
+        let sender = messages.clone();
+        let executable = executable.clone();
+        let seconds = config.seconds;
+        // The synthetic functional contract checks completion, not throughput.
+        let stdout_timeout =
+            (config.real || config.frame_gate).then_some(Duration::from_secs(10));
+        AbortTask(tokio::spawn(async move {
+            side_loads(client, progress, sender, executable, seconds, stdout_timeout).await
+        }))
+    };
     loop {
         if start.elapsed() > Duration::from_secs(240) {
             let panes = work.as_ref().map_or_else(
@@ -1339,10 +1354,18 @@ async fn exercise(
                 .map_err(|e| e.to_string())?;
             progress.set_phase(WARM);
             warm = Some(Instant::now());
+            if c1_fixture {
+                // Finish R5's auxiliary load before sampling the private C1
+                // real PTY, input/GPU path and concurrent Dream controls.
+                side = Some(start_side_loads());
+            }
+        }
+        if c1_fixture && side.as_ref().is_some_and(|task| task.0.is_finished()) {
+            sides = side.take().unwrap().finish().await?;
         }
         if warm.is_some_and(|t| t.elapsed() >= Duration::from_secs(2))
             && measured.is_none()
-            && (!c1_fixture || pane_state.c1_drained)
+            && (!c1_fixture || (pane_state.c1_drained && side.is_none()))
         {
             if c1_fixture {
                 tokio::fs::write(config.run_dir.join("c1-measure"), b"run")
@@ -1352,17 +1375,9 @@ async fn exercise(
             progress.set_phase(MEASURE);
             measured = Some(Instant::now());
             capture_stages.capture_at_measure = Some(core.capture_diagnostics());
-            let client = core.logic.client.clone();
-            let p = progress.clone();
-            let sender = messages.clone();
-            let exe = executable.clone();
-            let secs = config.seconds;
-            // The synthetic functional contract checks completion, not throughput.
-            let stdout_timeout =
-                (config.real || config.frame_gate).then_some(Duration::from_secs(10));
-            side = Some(AbortTask(tokio::spawn(async move {
-                side_loads(client, p, sender, exe, secs, stdout_timeout).await
-            })));
+            if !c1_fixture {
+                side = Some(start_side_loads());
+            }
         }
         if measured.is_some_and(|t| t.elapsed().as_secs_f64() >= config.seconds) && !stop_sent {
             stop_sent = true;
@@ -1650,8 +1665,12 @@ pub fn private_entry(args: &[String]) -> Option<Result<(), String>> {
     }
     Some((|| {
         let root = PathBuf::from(args.get(1).ok_or("r5-producer-root-required")?);
-        if cfg!(debug_assertions) && args.get(2).is_some_and(|arg| arg == "--c1-bounded") {
-            return c1_producer(&root);
+        if cfg!(debug_assertions) {
+            match args.get(2).map(String::as_str) {
+                Some("--c1-input") => return c1_producer(&root, true),
+                Some("--c1-bounded") => return c1_producer(&root, false),
+                _ => {}
+            }
         }
         let probe = Arc::new(AtomicU64::new(0));
         let input = probe.clone();
@@ -1728,8 +1747,22 @@ pub(super) const C1_WARM_BYTES: usize = C1_WARM_ROWS * 3;
     clippy::disallowed_methods,
     reason = "private debug-only PTY producer owns its stdin, stdout and run directory"
 )]
-fn c1_producer(root: &Path) -> Result<(), String> {
+fn c1_producer(root: &Path, input_seat: bool) -> Result<(), String> {
     use std::io::{BufRead, Write};
+    if input_seat {
+        let mut attrs = std::mem::MaybeUninit::<libc::termios>::uninit();
+        // SAFETY: this private producer owns its PTY stdin and the termios buffer.
+        if unsafe { libc::tcgetattr(libc::STDIN_FILENO, attrs.as_mut_ptr()) } != 0 {
+            return Err(std::io::Error::last_os_error().to_string());
+        }
+        // SAFETY: successful tcgetattr initialized all fields.
+        let mut attrs = unsafe { attrs.assume_init() };
+        attrs.c_lflag &= !(libc::ECHO | libc::ECHONL);
+        // SAFETY: the attributes came from the same private PTY.
+        if unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &attrs) } != 0 {
+            return Err(std::io::Error::last_os_error().to_string());
+        }
+    }
     let (input, probe) = std::sync::mpsc::sync_channel(1);
     std::thread::spawn(move || {
         for line in std::io::stdin().lock().lines().map_while(Result::ok) {
@@ -1754,24 +1787,30 @@ fn c1_producer(root: &Path) -> Result<(), String> {
     while !go.exists() {
         std::thread::sleep(Duration::from_millis(20));
     }
-    emit("y\r\n".repeat(C1_WARM_ROWS).as_bytes())?;
+    if !input_seat {
+        emit("y\r\n".repeat(C1_WARM_ROWS).as_bytes())?;
+    }
     emit(b"\x1b7\x1b[1;1HC1DRAIN\x1b[K\x1b8")?;
     while !measure.exists() {
         std::thread::sleep(Duration::from_millis(5));
     }
-    // 1280 bounded revisions at 4 ms cover the five-second joined measure.
-    for sequence in 0..1280 {
+    // The animation seat supplies the bounded revisions; the separate input
+    // seat waits for its actual line with no terminal echo or competing frame.
+    let (limit, interval) = if input_seat { (256, 25) } else { (1536, 4) };
+    for sequence in 0..limit {
         if !go.exists() {
             break;
         }
-        match probe.recv_timeout(Duration::from_millis(4)) {
+        match probe.recv_timeout(Duration::from_millis(interval)) {
             Ok(id) => emit(format!("\x1b7\x1b[1;1HR5P{id:08X}|\x1b[K\x1b8").as_bytes())?,
             Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
             Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
                 return Err("c1-pty-input-closed".into());
             }
         }
-        emit(format!("\x1b7\x1b[2;1HC1 {sequence:04X}\x1b[K\x1b8").as_bytes())?;
+        if !input_seat {
+            emit(format!("\x1b7\x1b[2;1HC1 {sequence:04X}\x1b[K\x1b8").as_bytes())?;
+        }
     }
     emit(b"\x1b7\x1b[1;1HR5PAUSED\x1b[K\x1b8")?;
     // Keep the watched PTY alive and quiet until the private supervisor stops it.
