@@ -3132,11 +3132,13 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
             or finite_number(metrics.get("max_unit_cpu_ns"), "multi-MiB host unit") > 1_000_000
             or metrics.get("producer_overruns") != 0):
         raise ValueError("actual completed multi-MiB Store workload/resource receipt failed")
-    source = Path(value["source_path"])
-    blob = Path(value["blob_path"])
+    source = Path(value["source_path"]).resolve(strict=True)
+    blob = Path(value["blob_path"]).resolve(strict=True)
     root = Path(value["fixture_root"])
+    # macOS may retain the fixture under /tmp while the Store emits /private/tmp.
+    canonical_root = root.resolve(strict=True)
     if (not root.is_dir() or root.is_symlink() or root.stat().st_mode & 0o077
-            or not source.is_relative_to(root) or not blob.is_relative_to(root)
+            or not source.is_relative_to(canonical_root) or not blob.is_relative_to(canonical_root)
             or sha(source) != value["source_sha256"] or sha(blob) != value["blob_sha256"]):
         raise ValueError("exact retained multi-MiB private producer source/hash chain is unavailable")
     established.add("real_multimib_blob_workload")
@@ -3605,9 +3607,9 @@ def main():
         tests("bboxy450-term", ["--test", "it", "-E", "test(/^dream_c1::/)", "--run-ignored", "all", "--", "--nocapture"])
         # Reuse current compiled private native routing fixture. Its passing exit
         # is not renamed a 240-frame/heap/CPU performance measurement.
-        tests("bboxy450-term", ["--test", "it", "--test-threads=1", "--", "--ignored", "--exact",
-                               "swarm_workdir::rich_detach::rich_app_routes_composer_approval_scroll_and_focus",
-                               "--nocapture"])
+        tests("bboxy450-term", ["--test", "it", "--run-ignored", "only", "-E",
+                               "test(=swarm_workdir::rich_detach::rich_app_routes_composer_approval_scroll_and_focus)",
+                               "--", "--nocapture"])
         if receipt["source_hashes"] != {name: sha(ROOT / name) for name in source_names}:
             raise ValueError("C1 source changed while gate ran; receipt cannot bind current source")
         if (first_launch_image(runner) != receipt["first_launch_admission"]["image"]
