@@ -1594,7 +1594,7 @@ models = ["TermDreamC1CheckpointTransaction", "BrokenTermDreamC1CheckpointTransa
 controls = [{name = "BrokenTermDreamC1CheckpointTransaction", expected = "safety"}]
 sources = ["crates/bbt-mux/src/logic/dream_c1.rs", "crates/bbt-mux/src/registry/dream_c1.rs", "crates/bbt-mux/src/models.rs"]
 implementation_tests = ["crates/bbt-mux/src/logic/dream_c1.rs", "crates/bboxy450-term/tests/dream_c1.rs"]
-assumptions = "One checkpoint writer, one independent reader. Begin, update, rollback, commit and reader observation are distinct. Source-bound approval, SQLite locking and thread CPU are measured by the implementation."
+assumptions = "One checkpoint writer, one independent reader. The exact writer connection follows the process birth checkpoint to the snapshot owner after qualified Hello. Begin, update, rollback, commit and reader observation are distinct. Source-bound approval, SQLite locking and thread CPU are measured by the implementation."
 property = "A reader can observe the new exact checkpoint only after commit. The broken control exposes the pending write."
 checks = ["make test-formal", "make test"]
 focused_checks = ["make test-dream-c1"]

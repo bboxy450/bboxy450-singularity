@@ -1391,6 +1391,22 @@ fn automatically_admitted_run(f: &Fixture, source: &ClosedSource) -> String {
     })
 }
 
+fn automatic_snapshot_run(f: &Fixture, source: &ClosedSource) -> String {
+    let jobs = runtime_path(f).join("dream-c1");
+    let name = source.path.file_name().unwrap();
+    // The qualified Hello receipt follows the durable checkpoint and snapshot.
+    // Discover the exact run without opening its SQLite journal during birth.
+    wait("automatic snapshot and owned Hello for this exact close", || {
+        fs::read_dir(&jobs).ok()?.flatten().find_map(|entry| {
+            let run = entry.file_name().into_string().ok()?;
+            run.parse::<bbt_mux::Ulid>().ok()?;
+            let job = entry.path();
+            (job.join("worker-started.json").is_file() && job.join("input").join(name).is_file())
+                .then_some(run)
+        })
+    })
+}
+
 fn inspect_closed(f: &Fixture, source: &ClosedSource, op: &str) -> Value {
     let seat = source.seat.parse().unwrap();
     let request = inspect_request(&source.session, source.generation, op.parse().unwrap());
@@ -1804,19 +1820,16 @@ fn native_join_held_input(stall_input: bool) {
     let inspect_op = "00000000000000000000000020";
     // The real automatic owner establishes custody before the manual Inspect
     // aliases its durable source key below.
-    let run = automatically_admitted_run(&f, &source);
+    let run = automatic_snapshot_run(&f, &source);
     let started = running_worker_proof(&f, &own, &run);
     assert_eq!(started["run_id"], run);
-    let (pid, start) = wait("owned real worker identity before replay", || {
-        journal_worker(&f, &own, &run)
-    });
-    assert_eq!(started["worker_pid"], pid);
-    assert_eq!(started["worker_start"], start);
+    let pid = u32::try_from(started["worker_pid"].as_u64().unwrap()).unwrap();
+    let start = started["worker_start"].as_str().unwrap().to_owned();
     native.c1_worker = Some((pid, start.clone()));
     let held = HeldWorker::stop(pid, start);
     let independent_source = close_prepared(&independent_fixture, independent_prepared);
     assert!(independent_source.bytes < 16 * 1024, "independent inspection is a small real source");
-    let independent_run = automatically_admitted_run(&independent_fixture, &independent_source);
+    let independent_run = automatic_snapshot_run(&independent_fixture, &independent_source);
     let mut independent_peer = DreamPeer::connect(&independent_fixture.root);
     let independent_seat = independent_source.seat.parse().unwrap();
     let independent_terminal = wait(
@@ -1850,6 +1863,12 @@ fn native_join_held_input(stall_input: bool) {
         &independent_source.seat,
         &independent_run,
     );
+    for (record, source) in [(&main_record, &source), (&other_record, &independent_source)] {
+        assert_eq!(record["trigger"], true);
+        assert_eq!(record["sources"].as_array().unwrap().len(), 1);
+        assert_eq!(record["sources"][0]["session"], source.session);
+        assert_eq!(record["sources"][0]["generation"], source.generation);
+    }
     assert_ne!(
         main_record["context"]["root"], other_record["context"]["root"],
         "independent fixture reused one root"
@@ -2418,25 +2437,26 @@ fn dream_c1_four_live_real_jobs_keep_independent_controls_and_exact_settlement()
         .into_iter()
         .map(|source| close_prepared(&f, source))
         .collect::<Vec<_>>();
-    let runs = sources
-        .iter()
-        .map(|source| automatically_admitted_run(&f, source))
-        .collect::<Vec<_>>();
+    let mut runs = Vec::new();
     let mut held = Vec::new();
     let mut contexts = Vec::new();
     let mut work_proofs = Vec::new();
-    for (source, run) in sources.iter().zip(&runs) {
-        let (pid, stamp) = wait("four actual independent worker owners", || {
-            journal_worker(&f, &source.seat, run)
-        });
-        let acknowledged = running_worker_proof(&f, &source.seat, run);
-        assert_eq!(acknowledged["worker_pid"], pid);
-        assert_eq!(acknowledged["worker_start"], stamp);
-        assert_eq!(acknowledged["run_id"], run.as_str());
-        work_proofs.push(acknowledged);
-        held.push(HeldWorker::stop(pid, stamp));
-        let (record, count) = journal_record(&f, &source.seat, run);
+    for source in &sources {
+        let run = automatic_snapshot_run(&f, source);
+        let acknowledged = running_worker_proof(&f, &source.seat, &run);
+        let (record, count) = journal_record(&f, &source.seat, &run);
         assert_eq!(count, 1);
+        assert_eq!(record["trigger"], true);
+        assert_eq!(record["sources"].as_array().unwrap().len(), 1);
+        assert_eq!(record["sources"][0]["session"], source.session);
+        assert_eq!(record["sources"][0]["generation"], source.generation);
+        assert_eq!(acknowledged["worker_pid"], record["worker_pid"]);
+        assert_eq!(acknowledged["worker_start"], record["worker_start"]);
+        let pid = u32::try_from(acknowledged["worker_pid"].as_u64().unwrap()).unwrap();
+        let stamp = acknowledged["worker_start"].as_str().unwrap().to_owned();
+        held.push(HeldWorker::stop(pid, stamp));
+        runs.push(run);
+        work_proofs.push(acknowledged);
         contexts.push(record["context"].clone());
     }
     assert_eq!(held.len(), 4);

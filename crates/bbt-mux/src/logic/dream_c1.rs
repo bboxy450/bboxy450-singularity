@@ -6861,7 +6861,6 @@ fn execute_inner(
         .debt
         .step_floor
         .store(restore_step_floor, Ordering::Relaxed);
-    drop(birth_journal);
     if worker.protected_capacity_bytes() != transport::PROTECTED_BYTES {
         settle_probe(&mut worker, control);
         return Err(Code::ResourceLimit);
@@ -6946,26 +6945,15 @@ fn execute_inner(
                     return;
                 }
             };
-            let journal = open_checkpoint(job, &source_record, control, deadline);
-            let value = journal
-                .as_ref()
-                .map_err(|code| *code)
-                .and_then(|journal| save_checkpoint(journal, &source_record, control, deadline))
-                .and_then(|()| snapshot(job, &source_record, control, deadline))
-                .and_then(|snapshot| {
-                    source_record.view.manifest_sha256 = Some(public::Hex(snapshot.hash.clone()));
-                    save_checkpoint(
-                        journal.as_ref().map_err(|code| *code)?,
-                        &source_record,
-                        control,
-                        deadline,
-                    )?;
-                    // Native publication occurs before any child computation.
-                    // This seq0 receipt proves process+Hello, never Progress.
-                    write_start_receipt(job, &source_record, control, deadline)?;
-                    Ok(snapshot)
-                });
-            drop(journal);
+            let value = snapshot(job, &source_record, control, deadline).and_then(|snapshot| {
+                source_record.view.manifest_sha256 = Some(public::Hex(snapshot.hash.clone()));
+                save_checkpoint(&birth_journal, &source_record, control, deadline)?;
+                // Native publication occurs before any child computation.
+                // This seq0 receipt proves process+Hello, never Progress.
+                write_start_receipt(job, &source_record, control, deadline)?;
+                Ok(snapshot)
+            });
+            drop(birth_journal);
             let value = value.and_then(|snapshot| {
                 Budget::new(control, deadline).pay_work_debt()?;
                 Ok(snapshot)
