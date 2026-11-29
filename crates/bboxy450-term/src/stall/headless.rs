@@ -319,6 +319,7 @@ pub(super) async fn join_c1(
                     let settled = directory.join("c1-controls-settled");
                     let deadline = Instant::now() + Duration::from_secs(60);
                     let mut published = false;
+                    let mut reported = (false, false);
                     while !monitor.stopped.load(Ordering::Acquire) {
                         if directory.join("c1-abort").is_file() {
                             monitor.active.store(false, Ordering::Release);
@@ -335,18 +336,25 @@ pub(super) async fn join_c1(
                                 return Err("c1-native-worker-exited-during-measured-overlap".into());
                             }
                             let count = monitor.completed.load(Ordering::Acquire);
-                            let progress = serde_json::json!({
-                                "gpu_frames": count,
-                                "input_to_gpu_complete": monitor.input_ns.load(Ordering::Acquire) > 0,
-                                "worker_pid": pid,
-                                "same_logic_owner": true,
-                            });
-                            let temporary = directory.join("c1-overlap-progress.tmp");
-                            {
-                                let mut file = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&temporary).map_err(|e|e.to_string())?;
-                                file.write_all(&serde_json::to_vec(&progress).unwrap()).map_err(|e|e.to_string())?;
+                            let milestones = (
+                                monitor.input_ns.load(Ordering::Acquire) > 0,
+                                count >= 240,
+                            );
+                            if milestones != reported {
+                                let progress = serde_json::json!({
+                                    "gpu_frames": count,
+                                    "input_to_gpu_complete": milestones.0,
+                                    "worker_pid": pid,
+                                    "same_logic_owner": true,
+                                });
+                                let temporary = directory.join("c1-overlap-progress.tmp");
+                                {
+                                    let mut file = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&temporary).map_err(|e|e.to_string())?;
+                                    file.write_all(&serde_json::to_vec(&progress).unwrap()).map_err(|e|e.to_string())?;
+                                }
+                                fs::rename(temporary, directory.join("c1-overlap-progress.json")).map_err(|e|e.to_string())?;
+                                reported = milestones;
                             }
-                            fs::rename(temporary, directory.join("c1-overlap-progress.json")).map_err(|e|e.to_string())?;
                         }
                         if !published && finish.is_file() {
                             monitor.active.store(false, Ordering::Release);
