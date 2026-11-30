@@ -19,6 +19,40 @@ task TermOracleHandoff {
     5. Report: task_report with a report record, the full make test exit and its log path, and the final state of all six tasks.
 
     Already done by sudo: the outgoing Oracle seat 01M8764DX3P3XKP4DF8R2DANYR is closed.
+
+    ## Report from seat:01M89ZRSC32VXKQKRMXZ87PFCT
+
+    [[Done]] make test exited 0 on 7ba0b41e5, the final code commit on origin/main (ci-local: all gates passed; 847/847 main run; formal 1,033 models, receipt 41fe31b8…). The only later commit, 425a5c4b4, is KB-only. Dream C1 store-pacing and command 18 tasks are both done: verified, accepted, closed, their seats closed and their workspaces released. make test-dream-c1 passed 19/19 commands and 14/14 cases, with source hashes matching 7ba0b41e5. One new open task carries the native timing findings: R5 PTY backlog 16 s and Metal completion 43–115 ms, both without Dream. Disk is 35 GB free; it fell to 5.7 GB during the full gate.
+
+    ```json
+    {
+      "op_id": "01M8MDQKWP2PE10KJJDGWHKR4M",
+      "commit": "7ba0b41e567374e91a28f97205cbdc9c27f52019",
+      "report": "[[reports/2026-11-29-term-oracle-handoff.den]]",
+      "verify_result": {
+        "command": "make test",
+        "exit_code": 0,
+        "evidence": [
+          {
+            "criterion": "Full make test on final origin/main code",
+            "reference": "/Users/feral/mydev/bboxy450-term-oracle-ci.ci-local-7ba0b41e5.log"
+          },
+          {
+            "criterion": "make test exit line",
+            "reference": "/Users/feral/mydev/bboxy450-term-oracle-ci.make-test-7ba0b41e5.out"
+          },
+          {
+            "criterion": "Dream C1 gate green on exact source",
+            "reference": "/private/var/folders/zd/mv_mr2d92p5_1r8yghzbs5vw0000gn/T/bboxy-dream-c1-gate-gokli3a5/receipt.json"
+          },
+          {
+            "criterion": "Formal receipt",
+            "reference": "/Users/feral/mydev/bboxy450-term/.git/bboxy-formal-evidence/41fe31b81dcdc82319a39708a2883a35832dcfcec594d0b4b53b68804159d45a/evidence.json"
+          }
+        ]
+      }
+    }
+    ```
     """
 
   managed {
@@ -29,11 +63,15 @@ task TermOracleHandoff {
     delegated_by = json"\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\""
     id = json"\"01M89ZRGFGQNDVYW4JMZAH6HYJ\""
     number = json"1794292861627940"
+    reconciliation = json"[{\"by\":\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\",\"disposition\":\"implemented\",\"evidence\":[\"/Users/feral/mydev/bboxy450-term-oracle-ci.ci-local-7ba0b41e5.log:3207 — ci-local: result 7ba0b41e567374e91a28f97205cbdc9c27f52019 normal 0\",\"git merge-base --is-ancestor 7ba0b41e5 origin/main — exit 0; git log -1 --format=%G? origin/main — G\",\"task_list — the six 2026-11-24 handoff tasks are done\",\"reports/2026-11-29-term-oracle-handoff.den\"],\"fresh_accepted\":false,\"kind\":\"historical\",\"op_id\":\"01M8MDTNFJRGRMHBHQ9XJR5B8J\",\"previous_status\":\"reported\",\"reason\":\"Verified by the sudo seat from the Oracle's logs; the report's verify command (make test) is stronger than the task's recorded one, so task_accept refused the mismatch.\"}]"
+    report = json"{\"commit\":\"7ba0b41e567374e91a28f97205cbdc9c27f52019\",\"op_id\":\"01M8MDQKWP2PE10KJJDGWHKR4M\",\"report\":\"[[reports/2026-11-29-term-oracle-handoff.den]]\",\"reported_by\":\"seat:01M89ZRSC32VXKQKRMXZ87PFCT\",\"summary\":\"[[Done]] make test exited 0 on 7ba0b41e5, the final code commit on origin/main (ci-local: all gates passed; 847/847 main run; formal 1,033 models, receipt 41fe31b8…). The only later commit, 425a5c4b4, is KB-only. Dream C1 store-pacing and command 18 tasks are both done: verified, accepted, closed, their seats closed and their workspaces released. make test-dream-c1 passed 19/19 commands and 14/14 cases, with source hashes matching 7ba0b41e5. One new open task carries the native timing findings: R5 PTY backlog 16 s and Metal completion 43–115 ms, both without Dream. Disk is 35 GB free; it fell to 5.7 GB during the full gate.\",\"verify_revision\":0}"
     role = json"\"oracle\""
-    status = Claimed
+    status = Done
     swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
-    updated = json"\"2026-11-25T18:34:07.897Z\""
+    updated = json"\"2026-11-29T19:52:04.820Z\""
     updated_by = json"\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\""
-    provenance = json"{\"digest\":\"sha256:75794eba96448e74238957eab17fa2f30a409f9febf0b32bbfac91fbf16ec488\",\"frontmatter_digest\":\"sha256:cc8fc00320306e8a31fbc5a48459efd863a07fef7bff930a94dfe97df5e71358\",\"signer\":\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\",\"sig\":\"V3+PX1p4R3XOHwe3WWzw+/0Z21Pz5p/DGshUQX5k6uFUk2O2XceH1i6hhgt2FGwdeAdgXL5956mZWRLntd0dDQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/2017\",\"event\":{\"id\":\"01M89ZS3A2WEBWXV7GM5EY4FNV\",\"sequence\":2017,\"hash\":\"c1cdb42a85133f9e96c9eb8c419eecdd98124b53df2e144682f845818744055d\"}}"
+    verify_result = json"{\"command\":\"make test\",\"evidence\":[{\"criterion\":\"Full make test on final origin/main code\",\"reference\":\"/Users/feral/mydev/bboxy450-term-oracle-ci.ci-local-7ba0b41e5.log\"},{\"criterion\":\"make test exit line\",\"reference\":\"/Users/feral/mydev/bboxy450-term-oracle-ci.make-test-7ba0b41e5.out\"},{\"criterion\":\"Dream C1 gate green on exact source\",\"reference\":\"/private/var/folders/zd/mv_mr2d92p5_1r8yghzbs5vw0000gn/T/bboxy-dream-c1-gate-gokli3a5/receipt.json\"},{\"criterion\":\"Formal receipt\",\"reference\":\"/Users/feral/mydev/bboxy450-term/.git/bboxy-formal-evidence/41fe31b81dcdc82319a39708a2883a35832dcfcec594d0b4b53b68804159d45a/evidence.json\"}],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:fe877b5bd7c7c03cd1a17fc3f6be65da81fa924e0fa126ed220cdbad00399d29\",\"frontmatter_digest\":\"sha256:bff78792a5491c178ba66bf9b97ef63a2a8adab7c2460cca18f160f20d65cb09\",\"signer\":\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\",\"sig\":\"V6lvFPPYKbOw+CAEmkZ+7gMi3soAmCiVqMawy2pe3vYu5RLetlOYh1+1FHnCG6jG4zGSBhwSSdI8iy9Mgr6CBg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/2641\",\"event\":{\"id\":\"01M8MDTPJAPKBWZWKFB7TWTNXW\",\"sequence\":2641,\"hash\":\"20d5c858b9cf622fa259ec7de3262b5ee260e1121217c0868c1f8358bbb2c911\"}}"
+    body_tail = json"\"\\n\""
   }
 }

@@ -1,0 +1,41 @@
+module tasks.`2026-11-30-harness-executor-seats-exit-mid-task`
+
+task HarnessExecutorSeatsExitMidTask {
+  title "bboxy harness executor seats exit with status 0 in the middle of a task and nothing restarts or reports them"
+  verify $ make -C crates/bboxy450-harness test-gui
+  paths "crates/bboxy450-harness/**", "crates/bbt-mux/**", "crates/bboxy450-term/**", "verification/**"
+  brief """
+    # Executor seats exit 0 mid-task
+
+    ROLE: EXECUTOR. This blocks using bboxy450-harness on the codex profile as the default executor (operator, 2026-11-27). Create a goal (Codex create_goal) from the outcome and hold it until the verify command exits 0 and the change is on the harness and term origin/main.
+
+    ## Evidence
+    - run/app.log line 84535: "seat 01M8ME1AT06WFH33BHSDS9CVM9 activity=Idle process=Exited { status: 0 }" directly after "activity=Active process=Running { pid: 61114 }"; line 83774 the same for seat 01M8MDZ69Q82E70BECFETARY4C. Both were bboxy450-harness seats on the codex profile with a claimed task; one had just sent a Blocked message and was waiting for its Oracle, the other was waiting on make land. Around 2026-11-29 14:01.
+    - The same happened to seats 01M8FRHS57AES4PNPB4H8M9SWT and 01M8GK10BFFGQSXMV5QEQW2QPQ on 2026-11-28, and the 2026-11-24 handoff records two more.
+    - Afterwards: seat_get says idle, "exit 0"; a peer message is stored and never wakes anything; seat_input_text answers "not ready: harness socket unavailable; no PTY fallback"; seat_close times out. The task stays claimed, so the swarm waits forever.
+
+    ## Outcome
+    - Find why the harness seat process exits 0 while it holds a claimed task (agent exit, end of turn, socket close, a window action, an idle rule) and stop it, or make the exit an explicit, named state.
+    - A managed seat whose process is gone is never shown as idle: seat_get, the sidebar and the task show exited with the status; the delegating Oracle is woken once.
+    - A peer message, a completion wake or seat_input_text to an exited managed seat restarts it on its last session (resume) inside its workspace, or is refused with a named error that says how to restart.
+
+    ## Proof
+    A process test: a fixture agent that exits 0 mid-turn with a claimed task; the seat is reported exited, the Oracle is woken, the next message resumes the session. Model: seat process lifecycle with a broken control that maps exited to idle.
+
+    Land harness, bump, land term. Report with reports/2026-11-30-harness-executor-seats-exit-mid-task.den.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"XLMAqZTUlsEIvVxlAso8YDW5Ud3ShPEW3Kz+hD0wm1c=\",\"signer\":\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\"}"
+    created = json"\"2026-11-30T17:56:13.302Z\""
+    created_by = json"\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\""
+    delegated_by = json"\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\""
+    id = json"\"01M8PSK7Z8MFX7VZNH73GXH85R\""
+    number = json"1794292861628108"
+    status = Open
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-11-30T17:56:13.302Z\""
+    updated_by = json"\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\""
+    provenance = json"{\"digest\":\"sha256:7c6c72691f506e1a3f14df9f25d98bdca18f2dd35c570b8a5a1db96dba7043f5\",\"frontmatter_digest\":\"sha256:60c5e17f9371bca543cb041ed02cf1269674ebb3ad4a2dacaa01e13997fd8fdd\",\"signer\":\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\",\"sig\":\"eYLRBfc3H8Sqm9HLzdkf1xJ1eT0MI9luUoD0AdZIRg9i3EyX5nf1Zunhzypk+9XECzZw4MVX8qIldfhlyBArDA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/2684\",\"event\":{\"id\":\"01M8PSK9284JNFBNPZKDJMKF5G\",\"sequence\":2684,\"hash\":\"bcfcbe35df35067aa642418e919d1bd97c9cc58d62f7ca967c0b982a46593f39\"}}"
+  }
+}

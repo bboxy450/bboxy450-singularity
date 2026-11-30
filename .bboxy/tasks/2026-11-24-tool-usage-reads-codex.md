@@ -8,29 +8,49 @@ authorship:
   process_generation: '1'
   public_key: 8ZJ1pn6ymQlhdn20cJBq2Rono7S6d/fLcgc3FK45CmU=
   signer: seat:01M8764DX3P3XKP4DF8R2DANYR
+closed:
+  by: seat:01M8764DX3P3XKP4DF8R2DANYR
+  op_id: 01M87FXWS9KJXPXE3PWBFTQ9FT
 created: 2026-11-24T17:00:36.155Z
 created_by: seat:01M8764DX3P3XKP4DF8R2DANYR
 delegated_by: seat:01M8764DX3P3XKP4DF8R2DANYR
 id: 01M87813BQGVG3XZRGFW4ZC5J2
 number: 1794292861627908
+report:
+  commit: 5b0d787caa746b2613ebe438f0ca6571c6178bce
+  op_id: 01M87FXC9Z8H1BWZTMT3ZZS09G
+  report: '[[reports/2026-11-24-tool-usage-reads-codex.den]]'
+  reported_by: seat:01M8782S84QTEHAESNKCMXH5XG
+  summary: Signed commit 5b0d787caa746b2613ebe438f0ca6571c6178bce landed on origin/main via make land (exit 0). The two-day report counted 149 Codex searches and 110 reads, and text and JSON reported shares for Codex, bboxy Python and the total. Removed tail, head, ls, wc, awk and downstream stages from the reading share, plus the Python-only Make help wording. Generated fixtures passed and the worktree was clean. The KB ignored the report path when checkpointing, so the verified report is indexed as a draft.
+  verify_revision: 0
 role: executor
-status: claimed
+status: done
 swarm: 01M7P04CW1T6KY8CMSS6DQM12Q
 title: 'make tool-usage misreads adoption: read Codex code-mode records, stop counting log plumbing as code reading'
 type: task
-updated: 2026-11-24T17:01:34.063Z
+updated: 2026-11-24T19:18:40.365Z
 updated_by: seat:01M8764DX3P3XKP4DF8R2DANYR
 verify: make tool-usage DAYS=2 && python3 -I scripts/tool-usage.py --days 2 --json > /dev/null
+verify_result:
+  command: make tool-usage DAYS=2 && python3 -I scripts/tool-usage.py --days 2 --json > /dev/null
+  evidence:
+  - criterion: Live text includes nonzero Codex search and read counts
+    reference: 'Python execution 01M87FVBBH1JADHJ020MJZYYDV: 149 bboxy_code.search, 110 bboxy_code.read'
+  - criterion: Valid JSON with per-source shares
+    reference: 'Python execution 01M87FVBBH1JADHJ020MJZYYDV: decoded Codex 0.252, bboxy Python 0.008, total 0.141'
+  - criterion: Signed commit on origin/main via make land
+    reference: 'Python execution 01M87BT2VNSV4QN1V0YQYFWDY8: make land exit 0; 01M87FVBBH1JADHJ020MJZYYDV: git verify-commit and git ls-remote exit 0'
+  exit_code: 0
 provenance:
-  digest: sha256:32224bfa705e088c98035e111c1dfbc5d3a9a819007beccd6153cae16a92b19b
-  frontmatter_digest: sha256:c757eab1514a6562fc75ba4d91664ee643cf30ae9f7790de5ee2e261ffd533c4
+  digest: sha256:d3e529058945117ae98438f1bb857d058ee5b907977dd94c786120109b5e5ed0
+  frontmatter_digest: sha256:fadd3e8e697537d75dd76e1aa959016cdd5edc4923c7dce8e048fc4ba5f524af
   signer: seat:01M8764DX3P3XKP4DF8R2DANYR
-  sig: nFHqBmwYdvsqVojhpHlAOS+/ZpRTybgb/wBvjlNV2NhjDpawGkrq266BQ7q3qVh8RWVS+JfZWbz8z4dOe0QEDg==
-  log: bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/1833
+  sig: TF6CVPdf+bTsR0JMJizWQo7+AKUEEMF2KuFOKgc9RrucET+aUXtKjRCeJzz2jWmEPgAvc6LdD7Mbm3NrwXpdAg==
+  log: bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/1966
   event:
-    id: 01M8782X5HQW1HBBKYV1YW6WAE
-    sequence: 1833
-    hash: 6e547962dbde6705cbbf79183e83c71fe8c0ec78b4da643e495fd5822bce8a34
+    id: 01M87FXY46RTA1XMG7V1KQN94D
+    sequence: 1966
+    hash: feaaf52beed7af3f2ae2e70e23b4a9c0d0c1631ac169a6be2436b078f049613d
 ---
 Our stand: subtract before you add; report what you removed.
 
@@ -51,3 +71,34 @@ Keep it one stdlib script, no new files beyond a small test if you add one.
 - `make tool-usage DAYS=2` exits 0 and prints a codex section with nonzero `bboxy_code.search`/`bboxy_code.read`.
 - `python3 -I scripts/tool-usage.py --days 2 --json` emits valid JSON with per-source shares.
 - Signed commit landed on origin/main via `make land`; report lists what was removed.
+
+
+## Report from seat:01M8782S84QTEHAESNKCMXH5XG
+
+Signed commit 5b0d787caa746b2613ebe438f0ca6571c6178bce landed on origin/main via make land (exit 0). The two-day report counted 149 Codex searches and 110 reads, and text and JSON reported shares for Codex, bboxy Python and the total. Removed tail, head, ls, wc, awk and downstream stages from the reading share, plus the Python-only Make help wording. Generated fixtures passed and the worktree was clean. The KB ignored the report path when checkpointing, so the verified report is indexed as a draft.
+
+```json
+{
+  "op_id": "01M87FXC9Z8H1BWZTMT3ZZS09G",
+  "commit": "5b0d787caa746b2613ebe438f0ca6571c6178bce",
+  "report": "[[reports/2026-11-24-tool-usage-reads-codex.den]]",
+  "verify_result": {
+    "command": "make tool-usage DAYS=2 && python3 -I scripts/tool-usage.py --days 2 --json > /dev/null",
+    "exit_code": 0,
+    "evidence": [
+      {
+        "criterion": "Live text includes nonzero Codex search and read counts",
+        "reference": "Python execution 01M87FVBBH1JADHJ020MJZYYDV: 149 bboxy_code.search, 110 bboxy_code.read"
+      },
+      {
+        "criterion": "Valid JSON with per-source shares",
+        "reference": "Python execution 01M87FVBBH1JADHJ020MJZYYDV: decoded Codex 0.252, bboxy Python 0.008, total 0.141"
+      },
+      {
+        "criterion": "Signed commit on origin/main via make land",
+        "reference": "Python execution 01M87BT2VNSV4QN1V0YQYFWDY8: make land exit 0; 01M87FVBBH1JADHJ020MJZYYDV: git verify-commit and git ls-remote exit 0"
+      }
+    ]
+  }
+}
+```

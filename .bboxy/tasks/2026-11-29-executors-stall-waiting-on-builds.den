@@ -1,0 +1,46 @@
+module tasks.`2026-11-29-executors-stall-waiting-on-builds`
+
+task ExecutorsStallWaitingOnBuilds {
+  title "Executors stop mid-landing: a long build is polled every 23 s until the turn ends; wake the seat when the run finishes"
+  verify $ cargo nextest run -p bboxy450-term-mux -E 'test(python_run_completion_wakes)'
+  paths "crates/bbt-mux/**", "crates/bboxy450-harness/**", "crates/bboxy450-term/**", "verification/**"
+  brief """
+    # Executors stall while waiting on a build
+
+    ROLE: EXECUTOR. Operator, 2026-11-27: bboxy harness on Codex is the default executor, so this is the first reliability gap to close.
+
+    ## Evidence (2026-11-27 to 2026-11-29, swarm term)
+    - Spawn Defaults Executor (seat 01M8FRHS57AES4PNPB4H8M9SWT) committed 2a6271aaa, started make land through python_execute, then called python_execution_get every 23 s with no output ("Continue Python 01M8FWDAK3M3W7EBRHXZA5K9KQ"), and its turn ended (adapter idle, exit 0) with the landing unfinished and no task_report. A direct message did not restart it.
+    - Browser Pane Executor (seat 01M8GK10BFFGQSXMV5QEQW2QPQ) committed 9ba693361, did the same while make test compiled (last screen 02:31 on 2026-11-28), and ended the same way.
+    - The earlier handoff (bboxy450-term-oracle-handoff.md, Lessons) records the same pattern for two Codex executors on 2026-11-24.
+    - python_execution_get waits at most 25 s, so a 50-minute gate costs a model round trip every 23 s, about 130 of them, each carrying the whole context.
+
+    ## Outcome
+    - A seat starts a long run and ends its turn; when the run finishes (any exit), the seat is woken once with the execution id, exit status and the tail of the output. No polling is needed and none is suggested by the tool text.
+    - python_execute and python_execution_get say so in their descriptions and hints: for a run longer than the wait, stop and wait for the completion wake.
+    - A run survives a logic restart or is reported as lost exactly once; a wake is never duplicated; a closed seat gets none.
+    - The executor role prompt and the seat skill say: never end a task while your own make land is running without having either its result or the wake pending.
+
+    ## Proof
+    Tests named python_run_completion_wakes_*: completion wakes the idle seat once; failure exit wakes with the status; logic restart mid-run; seat closed mid-run; two runs finishing together. Formal: add the wake to the run lifecycle model with a broken control that drops or duplicates it.
+
+    Land with make land. Report with reports/2026-11-29-executors-stall-waiting-on-builds.den.
+    """
+
+  managed {
+    assignee = json"\"seat:01M8MDZ69Q82E70BECFETARY4C\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"XLMAqZTUlsEIvVxlAso8YDW5Ud3ShPEW3Kz+hD0wm1c=\",\"signer\":\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\"}"
+    created = json"\"2026-11-29T19:51:49.531Z\""
+    created_by = json"\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\""
+    delegated_by = json"\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\""
+    id = json"\"01M8MDT7754Q5DQEAXH501F576\""
+    number = json"1794292861628096"
+    reconciliation = json"[{\"by\":\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\",\"disposition\":\"implemented\",\"evidence\":[\"git push origin HEAD:main — 425a5c4b4..7ed2968ea, signed (G)\",\"cargo nextest run -p bboxy450-term-mux -E 'test(python_run_completion_wakes) | test(python_execution)' — 10 passed, exit 0 (/tmp/vg-stallwake-test.log)\",\"harness: fba76784 'Wake managed seats when background Python runs finish' is an ancestor of bboxy450-harness origin/main; target/harness-land-receipt.json in workspace 01M8MDYM\",\"not run: make land full plan (full term, mux, proto suites) — skipped on the operator's instruction of 2026-11-30\"],\"fresh_accepted\":false,\"kind\":\"historical\",\"op_id\":\"01M8PSTD2KRX2TBQGYKB7WCACE\",\"previous_status\":\"claimed\",\"reason\":\"Landed by the sudo seat after the executor's seat exited: 7ed2968ea on bboxy450-term origin/main with harness fba76784 on harness origin/main. The executor's seat is closed, so no task_report could be sent.\"}]"
+    role = json"\"executor\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-11-30T18:00:08.089Z\""
+    updated_by = json"\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\""
+    provenance = json"{\"digest\":\"sha256:82e5e2db13ad774988ea889a9d841710921c348ce4604791151ea49bb542a59d\",\"frontmatter_digest\":\"sha256:de81b4b5a003010c8154a31064572844254b80a9e1ad16beab811bfe71653230\",\"signer\":\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\",\"sig\":\"VlKVKcIhb7w+kgoP/WMF/Nhu0XsfLxM6aFI9rGmi+WS737eQsxgIvRB3SoTe11ZGfzkXhcUwNAMNO9DOowTtDw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/2688\",\"event\":{\"id\":\"01M8PSTECQCDFXT3W76JYDM406\",\"sequence\":2688,\"hash\":\"8132264f6b5d3e9d55e519e5bd2a1e223bb846f60ee3341ee03d2181b816dd6e\"}}"
+  }
+}
