@@ -1589,8 +1589,8 @@ fn mcp_skills_and_resources_share_exact_root_bound_instructions_and_recheck_admi
     let skills = list["skills"].as_array().unwrap();
     assert_eq!(
         skills.len(),
-        2,
-        "only the two host guides exist in this private root"
+        3,
+        "only the bundled skills exist in this private root"
     );
     let wire_list = rpc(
         &mut bridge,
@@ -1634,6 +1634,7 @@ fn mcp_skills_and_resources_share_exact_root_bound_instructions_and_recheck_admi
             "knowledge-base" => {
                 include_str!("../src/knowledge/skills/knowledge-base/SKILL.md").into()
             }
+            "conflict-of-thought" => include_str!("../src/adapters/skills/conflict-of-thought/SKILL.md").into(),
             name => panic!("unexpected host guide {name}"),
         };
         assert_eq!(metadata["size"], expected.len());
@@ -9841,6 +9842,20 @@ fn mcp_feedback_socket_reaches_structured_only_clients_without_a_new_bridge() {
     assert_eq!(result["structuredContent"]["hints"][0]["params"]["name"], "knowledge_orient");
     let text: Value = serde_json::from_str(result["content"][0]["text"].as_str().unwrap()).unwrap();
     assert_eq!(text, result["structuredContent"]);
+}
+
+#[test]
+fn builtin_conflict_of_thought_loads_on_request_in_a_fresh_workspace() {
+    let f = Fixture::new();
+    let found = data(f.call(f.oracle.id, Ulid::new(), "skill_search", json!({"query":"conflict-of-thought"})));
+    let skill = &found["skills"][0];
+    assert_eq!(skill["origin"], "bboxy450-term/conflict-of-thought");
+    for seat in [f.oracle.id, f.own.id] {
+        let read = data(f.call(seat, Ulid::new(), "skill_read", json!({"uri":skill["uri"]})));
+        assert_eq!(read["skill"]["content"], include_str!("../src/adapters/skills/conflict-of-thought/SKILL.md"));
+        let orient = data(f.call(seat, Ulid::new(), "knowledge_orient", json!({})));
+        assert!(orient["skills"].as_array().unwrap().iter().all(|s| s["uri"] != skill["uri"]));
+    }
 }
 
 // keeps: KB skills — skills/<name>/SKILL.md documents are listed, searched and read

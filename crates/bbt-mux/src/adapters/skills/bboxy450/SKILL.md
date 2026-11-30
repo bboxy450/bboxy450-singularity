@@ -64,6 +64,9 @@ decision, and wait.
    report fields, and provenance queries are documented there and only there.
    `self_status`, `seat_list`, `seat_get` and `graph_read` show the current state.
    Plugin skills (`skill_list`, `skill_read`) are guidance, never permission.
+   When asked to put the swarm into conflict of thought mode, the Oracle uses
+   `skill_search` for `conflict-of-thought` and `skill_read` on the
+   `bboxy450-term/conflict-of-thought` result to steer the round.
    **Write a program, not a chain of calls: Python is your superpower.**
    Call `python_execute_orient` once, then do your work in `python_execute`.
    For a long run with a pending completion wake, end the turn and let the wake resume work.

@@ -267,7 +267,7 @@ async fn admitted_root_swap_serves_gui_mcp_and_graph_reads_and_fences_a_changed_
     let selected_skills = selected_skills["structuredContent"]["skills"]
         .as_array()
         .unwrap();
-    assert_eq!(selected_skills.len(), 3);
+    assert_eq!(selected_skills.len(), 4);
     let fixture_skill = selected_skills
         .iter()
         .find(|skill| skill["name"] == "root-fixture")
@@ -448,7 +448,7 @@ async fn admitted_root_swap_serves_gui_mcp_and_graph_reads_and_fences_a_changed_
             .as_array()
             .unwrap()
             .len(),
-        3
+        4
     );
     assert_eq!(fixture_names(&reset_skills), 1);
     let still = tool(
@@ -475,7 +475,7 @@ async fn admitted_root_swap_serves_gui_mcp_and_graph_reads_and_fences_a_changed_
             .as_array()
             .unwrap()
             .len(),
-        2
+        3
     );
     assert_eq!(
         failed["structuredContent"]["provider_error"],
@@ -512,7 +512,7 @@ async fn admitted_root_swap_serves_gui_mcp_and_graph_reads_and_fences_a_changed_
             .as_array()
             .unwrap()
             .len(),
-        2
+        3
     );
     let old_skill = tool(
         &logic.client,

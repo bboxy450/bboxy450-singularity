@@ -119,6 +119,12 @@ fn resolve(host: &Host, actor: &SeatActor) -> d::Result<(Vec<Resolved>, Option<V
             None,
             builtin(KB_SKILL.into())?,
         ),
+        resolved(
+            host.root_id(),
+            "bboxy450-term/conflict-of-thought",
+            None,
+            builtin(include_str!("../adapters/skills/conflict-of-thought/SKILL.md").into())?,
+        ),
     ];
     // One entry per failed plugin or KB skill; null when every source resolved.
     let mut errors = Vec::new();
@@ -247,6 +253,8 @@ fn knowledge_orient(host: &Host, actor: &SeatActor) -> d::Result<Value> {
     let mut skills = Vec::new();
     for entry in entries {
         let origin = entry.metadata["origin"].as_str().unwrap_or_default();
+        // An Oracle loads the challenge prompt only on request.
+        if origin == "bboxy450-term/conflict-of-thought" { continue; }
         let selected = origin == provider && entry.metadata["plugin_sha256"] == json!(pin);
         if !origin.starts_with("bboxy450-term/") && !selected { continue; }
         let mut value = entry.metadata;
