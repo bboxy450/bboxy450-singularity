@@ -5640,7 +5640,12 @@ impl Worker {
                         bbt_proto::SpawnSpec {
                             swarm: bbt_proto::SwarmId::from_u128(args.swarm_id.0),
                             harness_kind: args.approved_profile,
-                            name: args.name,
+                            // A seat spawned into a task's workspace is named for the task.
+                            name: args.name.or_else(|| {
+                                managed
+                                    .as_ref()
+                                    .map(|r| seats::task_seat_name(&r.task_ref.slug))
+                            }),
                             role: args.role,
                             cwd: args.cwd.to_string_lossy().into_owned(),
                             location: bbt_proto::Where::Local,
@@ -6331,8 +6336,22 @@ impl Worker {
         }
         Ok(None)
     }
+    /// `process` is the supervisor's own word on the seat's process, beside the adapter's
+    /// activity label: an exited process is never only "idle".
     fn control_seat(&self, record: &SeatRecord) -> serde_json::Value {
-        serde_json::json!({"record":record,"adapter":self.views.get(&record.id).filter(|v|v.generation==record.generation).map(|v|&v.adapter.status)})
+        let view = self
+            .views
+            .get(&record.id)
+            .filter(|v| v.generation == record.generation);
+        let process = view.map(|v| {
+            crate::mcp::seats::process_view(
+                v.info
+                    .exited
+                    .as_ref()
+                    .map(|exit| (exit.code, exit.signal.as_deref())),
+            )
+        });
+        serde_json::json!({"record":record,"adapter":view.map(|v|&v.adapter.status),"process":process})
     }
     fn control_read(
         &mut self,

@@ -1870,6 +1870,49 @@ def release_slot(path, root):
     (path / "owner.json").unlink(missing_ok=True)
 
 
+def disk_budget(need_gib, label):
+    """A build starts only with its allocation of disk free; a refusal, never a queue.
+
+    The lean land is allocated 10 GiB and the full gate 30 GiB (2026-11-27: three
+    builds took the volume from 35 GiB to 4). Fixtures do not measure the machine;
+    BBOXY_DISK_FREE_GIB injects the reading and BBOXY_DISK_BUDGET=off skips the check.
+    """
+    if os.environ.get("BBOXY_DISK_BUDGET") == "off":
+        return
+    reading = os.environ.get("BBOXY_DISK_FREE_GIB")
+    if reading is None and os.environ.get("BBOXY_LANDING_STATE_DIR"):
+        return
+    try:
+        free = float(reading) if reading is not None else shutil.disk_usage(Path.cwd()).free / 1024 ** 3
+    except ValueError:
+        raise Refusal("BBOXY_DISK_FREE_GIB must be a number")
+    if free < need_gib:
+        raise Refusal(f"disk_budget: {label} is allocated {need_gib} GiB of free disk and the volume has {free:.1f}; "
+                      "release finished workspaces or delete idle target directories, then run it again")
+
+
+TRACE_TRAILER = re.compile(r"^(Task: \S+|Asked: \S.*)$", re.M)
+
+
+def untraced_commits(revision_range, cwd=None):
+    """Commits that change code and name neither their task nor who asked.
+
+    Every change traces upward: `Task: tasks/<record>` for delegated work, or
+    `Asked: <who> <date>` for a direct request. Commits that touch only `.bboxy/`
+    are records and need none. BBOXY_TRACE_TRAILER=off skips the check.
+    """
+    if os.environ.get("BBOXY_TRACE_TRAILER") == "off":
+        return []
+    missing = []
+    for sha in git("rev-list", "--no-merges", revision_range, cwd=cwd).split():
+        paths = git("diff-tree", "--no-commit-id", "--name-only", "-r", sha, cwd=cwd).splitlines()
+        if not any(path and not path.startswith(".bboxy/") for path in paths):
+            continue
+        if not TRACE_TRAILER.search(git("log", "-1", "--format=%B", sha, cwd=cwd)):
+            missing.append(sha[:9] + " " + git("log", "-1", "--format=%s", sha, cwd=cwd))
+    return missing
+
+
 def slot_limit():
     """One gate at a time by default: a queued gate at full width beats three thrashing."""
     try:
@@ -1923,6 +1966,7 @@ class Slot:
                 time.sleep(5)
 
     def acquire(self):
+        disk_budget(30, self.label)
         directory = slot_directory()
         directory.mkdir(parents=True, exist_ok=True)
         limit = slot_limit()
@@ -2269,6 +2313,21 @@ def main():
         return cost_command(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "ci-local":
         return ci_local(sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] == "trace":
+        missing = untraced_commits(sys.argv[2] if len(sys.argv) > 2 else "origin/main..HEAD")
+        for line in missing:
+            print(f"land: no Task: or Asked: trailer: {line}", file=sys.stderr)
+        if missing:
+            print("land: every code commit names its task (Task: tasks/<record>) or who asked (Asked: operator 2026-11-30); "
+                  "amend the message and run make land again", file=sys.stderr)
+        return 2 if missing else 0
+    if len(sys.argv) > 1 and sys.argv[1] == "disk-budget":
+        try:
+            disk_budget(float(sys.argv[2]), sys.argv[3])
+        except Refusal as refusal:
+            print(f"{sys.argv[3]}: {refusal}", file=sys.stderr)
+            return refusal.code
+        return 0
     if len(sys.argv) > 1 and sys.argv[1] in DELEGATES:
         module_name, function = DELEGATES[sys.argv[1]]
         spec = importlib.util.spec_from_file_location(module_name, Path(__file__).with_name(module_name + ".py"))

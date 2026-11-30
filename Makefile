@@ -166,10 +166,16 @@ export CARGO_PROFILE_TEST_OPT_LEVEL ?= 1
 tool-usage:
 	@python3 -I scripts/tool-usage.py --days '$(or $(DAYS),0)'
 
+# What each role on each harness produced, from the task records' produced_by stamp.
+.PHONY: role-outcomes
+role-outcomes:
+	@python3 -I scripts/role-outcomes.py $(if $(SINCE),--since '$(SINCE)') .bboxy/tasks
+
 help:
 	@printf '%s\n' \
 	  'make svg-loop                   Pinned SVG corpus and native renderer verification' \
 	  'make tool-usage [DAYS=n]        Shell programs and MCP tools from bboxy Python and Codex' \
+	  'make role-outcomes [SINCE=date] Tasks accepted, finished by another, rejected and live per role and harness' \
 	  'make test-python-execute         Real CPython/MCP/command, cancellation and recovery checks' \
 	  'make test-chart-artifacts        Private installed chart runtime, artifact pins and native painting' \
 	  'make build / build-release       Build the app (debug / optimized)' \

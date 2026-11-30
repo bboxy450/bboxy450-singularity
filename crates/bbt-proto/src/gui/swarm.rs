@@ -6,7 +6,10 @@
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 //! Authoritative swarm metadata through the admitted operator GUI/ctl door.
 /// Independently versions the Swarm* verbs, without changing window layout data.
-pub const SWARM_METADATA_VERSION: u16 = 1;
+/// 2: `SwarmArchive`, and `SwarmList` returning archived records. A window that sent
+/// the new verb to a version-1 backend had its frame refused and reconnected in a loop
+/// (2026-11-30), so the handshake must see the difference.
+pub const SWARM_METADATA_VERSION: u16 = 2;
 /// Scoped workspace calls require a root-aware control owner.
 pub const SWARM_WORKSPACE_VERSION: u16 = 2;
 

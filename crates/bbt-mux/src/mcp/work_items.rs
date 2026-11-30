@@ -583,7 +583,7 @@ pub(crate) fn catalogue(actor: &Actor) -> Vec<Value> {
     let mut definitions = vec![
         (
             "task_report",
-            "Report your assigned task with a summary and optional report locator for the committed full report. Stores the link and wakes its delegator; acceptance checks that the report exists and names this task.",
+            "Report your assigned task with a summary and optional report locator for the committed full report. verify_result.command must be the task's own verify command: a different command is refused here, not later at acceptance. Stores the link, stamps the role and harness that produced the result, and wakes its delegator; acceptance checks that the report exists and names this task.",
             json!({"task_path":path,"summary":text,"commit":{"type":"string","maxLength":128},"report":path,"verify_result":verification}),
             vec!["task_path", "summary"],
         ),
@@ -681,6 +681,9 @@ pub(crate) struct Report {
     commit: Option<String>,
     report: Option<String>,
     verify_result: Option<Verification>,
+    /// The reporting seat's harness, read from the registry; never a caller argument.
+    #[serde(skip)]
+    harness: Option<String>,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -1068,6 +1071,9 @@ pub(crate) fn prepare(
             }
             if let Some(result) = &args.verify_result {
                 result.validate()?;
+            }
+            if let Actor::Seat(seat) = actor {
+                args.harness = registry.get(seat.seat_id).ok().map(|r| r.harness_kind);
             }
             Effect::Task {
                 document: task(&args.task_path)?,
@@ -1584,8 +1590,22 @@ fn transition(mut doc: Document, action: Action, actor: &Actor, call: &Call) -> 
             if matches!(current, "accepted" | "done") {
                 return Err("closed task cannot be reported".into());
             }
+            // A different command is refused here, while the reporter can still run the
+            // right one, not later at acceptance.
+            if let Some(result) = &report.verify_result
+                && let Some(verify) = doc.metadata["verify"].as_str().filter(|s| !s.trim().is_empty())
+                && result.command != verify
+            {
+                return Err(format!(
+                    "verify_result command does not match task verify; run `{verify}` and report its exit, or ask the delegator to amend verify"
+                ));
+            }
             doc.metadata["status"] = json!("reported");
             doc.metadata["report"] = json!({"summary":report.summary,"commit":report.commit,"reported_by":actor.reference(),"op_id":call.op_id,"verify_revision":verify_revision(&doc.metadata)?});
+            // Every change traces upward: which role on which harness produced this result.
+            if let Actor::Seat(seat) = actor {
+                doc.metadata["report"]["produced_by"] = json!({"role":seat.role.name,"class":seat.role.class,"harness":report.harness});
+            }
             if let Some(link) = &report.report {
                 doc.metadata["report"]["report"] = json!(link);
             }

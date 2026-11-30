@@ -20,6 +20,54 @@ use crate::{
 };
 
 pub(crate) const DEFAULT_APPROVED_PROFILE: &str = "bboxy450-harness";
+/// The default name of a seat spawned into a task's workspace: the task's slug without
+/// its date, as words. `2026-11-27-browser-pane` is `browser pane`.
+pub(crate) fn task_seat_name(slug: &str) -> String {
+    let dated = slug.len() > 11
+        && slug.as_bytes()[..10]
+            .iter()
+            .enumerate()
+            .all(|(i, b)| if matches!(i, 4 | 7) { *b == b'-' } else { b.is_ascii_digit() })
+        && slug.as_bytes()[10] == b'-';
+    let words = if dated { &slug[11..] } else { slug }.replace('-', " ");
+    let name: String = words.trim().chars().take(64).collect();
+    if name.is_empty() { "task".into() } else { name }
+}
+/// A seat's process as the supervisor reports it. It travels beside the adapter's
+/// activity label, so `idle` never stands in for a process that has exited.
+pub(crate) fn process_view(exited: Option<(u32, Option<&str>)>) -> serde_json::Value {
+    match exited {
+        Some((code, signal)) => json!({"state":"exited","code":code,"signal":signal}),
+        None => json!({"state":"running"}),
+    }
+}
+#[cfg(test)]
+mod process_view_tests {
+    use serde_json::json;
+    #[test]
+    fn process_label_reports_an_exit_and_never_calls_it_running() {
+        assert_eq!(super::process_view(None), json!({"state":"running"}));
+        assert_eq!(
+            super::process_view(Some((0, None))),
+            json!({"state":"exited","code":0,"signal":null})
+        );
+        assert_eq!(
+            super::process_view(Some((137, Some("SIGKILL")))),
+            json!({"state":"exited","code":137,"signal":"SIGKILL"})
+        );
+    }
+}
+#[cfg(test)]
+mod task_seat_name_tests {
+    #[test]
+    fn a_task_seat_is_named_for_its_task() {
+        assert_eq!(super::task_seat_name("2026-11-27-browser-pane"), "browser pane");
+        assert_eq!(super::task_seat_name("harmony-plugin-host"), "harmony plugin host");
+        assert_eq!(super::task_seat_name("2026-11-27-"), "2026 11 27");
+        assert_eq!(super::task_seat_name(""), "task");
+        assert_eq!(super::task_seat_name(&"x".repeat(200)).chars().count(), 64);
+    }
+}
 const APPROVED_PROFILES: [&str; 6] = [
     DEFAULT_APPROVED_PROFILE,
     "claude",

@@ -2298,19 +2298,32 @@ async fn ctl_task_transitions_preserve_verification_and_operation_identity() {
     ] {
         assert_eq!(status(locator), initial);
     }
-    for (command, exit, reason) in [
-        (
-            "different command",
-            0,
-            "verify_result command does not match task verify",
-        ),
-        (
-            "true",
-            9,
-            "verify_result exit_code is 9; acceptance requires 0",
-        ),
-    ] {
-        let verification = json!({"command":command,"exit_code":exit,"evidence":[]}).to_string();
+    // A report whose command is not the task's verify is refused at report time.
+    let mismatch = json!({"command":"different command","exit_code":0,"evidence":[]}).to_string();
+    let refused = call(
+        &[
+            "task",
+            "report",
+            &handle,
+            "--summary",
+            "invalid proof",
+            "--verify-result",
+            &mismatch,
+        ],
+        1,
+    );
+    assert_eq!(refused["error"]["kind"], "refused");
+    assert!(
+        refused["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("verify_result command does not match task verify; run `true`"),
+        "{refused}"
+    );
+    assert_eq!(status(&handle), initial, "a refused report changed the task");
+    {
+        let reason = "verify_result exit_code is 9; acceptance requires 0";
+        let verification = json!({"command":"true","exit_code":9,"evidence":[]}).to_string();
         let reported = call(
             &[
                 "task",

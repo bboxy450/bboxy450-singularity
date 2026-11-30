@@ -97,6 +97,17 @@ decision, and wait.
    acknowledgement. Storage does not prove model receipt.
 4. **Artifacts.** `artifact_claim` links what you produced to its task. It
    grants no permission over another seat.
+5. **Willed, bounded, banished.** A task is willed: one outcome line and a
+   `verify` command, and `task_report` refuses any other command. It is bounded:
+   its allowed paths, its workspace, its disk allocation (`make land` refuses
+   under 10 GiB free, a full gate under 30). It is banished when done:
+   `swarm.banish(task_path)` in `python_execute` accepts, closes, closes the
+   worker's seat and releases the workspace, and names whatever blocks a step.
+   `swarm.audit()` judges the swarm by four invariants that hold at every scale:
+   every claim has a live owner, no label is stronger than its evidence,
+   everything that starts has an end, every change traces upward. End each code
+   commit with `Task: tasks/<record>`, or `Asked: operator <date>` for a direct
+   request; `make land` refuses a code commit with neither.
 
 Use `browser_pane {url}` to share your seat’s Chromium with the native window. `browser_open`, `browser_cdp`, `browser_screenshot` and `browser_close` act on that same page and accept the returned `pane` ID.
 

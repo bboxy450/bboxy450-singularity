@@ -3894,8 +3894,18 @@ fn mcp_task_accept_requires_matching_zero_verification_and_declared_criteria_onl
     assert_eq!(accept()["isError"], true);
     data(f.report(verification("true", 9, json!([]))));
     assert!(accept().to_string().contains("exit_code"));
-    data(f.report(verification("different command", 0, json!([]))));
-    assert!(accept().to_string().contains("does not match"));
+    // A different command is refused at report time, with the right one named; the
+    // earlier report stays as it was.
+    let before = f.task_document().metadata["report"].clone();
+    refused(
+        f.report(verification("different command", 0, json!([]))),
+        "does not match task verify; run `true`",
+    );
+    assert_eq!(f.task_document().metadata["report"], before);
+    // Every result names what produced it: the reporter's role, class and harness.
+    assert_eq!(before["produced_by"]["role"], f.own.role.name.as_str(), "{before}");
+    assert_eq!(before["produced_by"]["class"], json!(f.own.role.class), "{before}");
+    assert_eq!(before["produced_by"]["harness"], f.own.harness_kind.as_str(), "{before}");
     data(f.report(verification(
         "true",
         0,
@@ -5573,6 +5583,8 @@ os.execv(BINARY, [BINARY, *args])
         let until = Instant::now() + Duration::from_secs(2);
         loop {
             let status = read(&f);
+            // The supervisor's word on the process sits beside the adapter's label.
+            assert_eq!(status["process"]["state"], "running", "{status}");
             // The log reader shows a command head (it has whitespace) as its
             // item kind; OSC 7501 keeps the command text.
             let detail = status["adapter"]["detail"].as_str().unwrap_or_default();

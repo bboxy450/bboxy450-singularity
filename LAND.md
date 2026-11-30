@@ -273,6 +273,15 @@ tests the affected crates in parallel. A red `main` is fixed forward by whoever 
 - **Exit 75:** `main` kept moving; run `make land` again.
 - `make land-full` keeps its logs in `target/land-attempt-<n>.log`.
 
+## Budgets and origin
+
+`make land` starts only with 10 GiB free on the worktree's volume, and a full gate
+slot only with 30: a refusal that names both numbers, never a queue
+(`scripts/landing.py disk-budget`; `BBOXY_DISK_BUDGET=off` for a deliberate
+exception). It also refuses a code commit whose message has neither a
+`Task: tasks/<record>` nor an `Asked: <who> <date>` trailer
+(`scripts/landing.py trace`); commits that touch only `.bboxy/` need none.
+
 ## Formal evidence retention
 
 After a successful `make land` or `land.sh`, evidence larger than 5 GiB schedules

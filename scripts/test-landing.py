@@ -154,7 +154,9 @@ class Repository:
                                 CARGO_TARGET_DIR=str(self.state / "target"),
                                 RUSTC_WRAPPER="", RUSTC_WORKSPACE_WRAPPER="",
                                 BBOXY_TEST_RUNNER="cargo",  # fixtures fake libtest output
-                                BBOXY_GATE_SLOTS="3", BBOXY_GATE_WAIT="0")
+                                BBOXY_GATE_SLOTS="3", BBOXY_GATE_WAIT="0",
+                                # Fixture commits carry no origin; TraceTrailerTests cover the rule.
+                                BBOXY_TRACE_TRAILER="off")
         for name in CALLER_BUILD_CONTEXT:
             self.environment.pop(name, None)
         for name in FIXTURE_SCRIPTS:
@@ -4258,6 +4260,85 @@ mod ordinary {
                 self.assert_role(snapshots[1], "background")
                 trace = [json.loads(line)["background"] for line in Path(environment["QOS_TRACE"]).read_text().splitlines()]
                 self.assertEqual(trace, [1] if arguments == "build" else [1, 0])
+
+
+class TraceTrailerTests(unittest.TestCase):
+    """Every code commit names its task or who asked (invariant every-change-traces-upward)."""
+    def repository(self, directory):
+        root = Path(directory)
+        def run(*argv):
+            return subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=f@example.invalid",
+                                   "-c", "commit.gpgsign=false", *argv], cwd=root, check=True,
+                                  capture_output=True, text=True).stdout
+        run("init", "-q", "-b", "main")
+        (root / "README").write_text("base\n")
+        run("add", "README"); run("commit", "-q", "-m", "base")
+        run("branch", "base")
+        return root, run
+
+    def commit(self, root, run, path, message):
+        target = root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(message)
+        run("add", "-f", path); run("commit", "-q", "-m", message)
+
+    def test_code_commits_need_a_task_or_asked_trailer_and_records_need_none(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ):
+            os.environ.pop("BBOXY_TRACE_TRAILER", None)
+            root, run = self.repository(directory)
+            self.commit(root, run, "src/a.rs", "Change a\n\nTask: tasks/2026-11-30-example.den")
+            self.commit(root, run, "src/b.rs", "Change b\n\nAsked: operator 2026-11-30")
+            self.commit(root, run, ".bboxy/tasks/x.den", "Record only")
+            self.assertEqual(landing.untraced_commits("base..HEAD", cwd=root), [])
+            self.commit(root, run, "src/c.rs", "Change c with no origin")
+            self.commit(root, run, "src/d.rs", "Change d\n\nThe word Task: inside a sentence is not a trailer")
+            missing = landing.untraced_commits("base..HEAD", cwd=root)
+            self.assertEqual([line.split(" ", 1)[1] for line in missing], ["Change d", "Change c with no origin"])
+            # Broken control: with the rule off the same untraced commits pass.
+            os.environ["BBOXY_TRACE_TRAILER"] = "off"
+            self.assertEqual(landing.untraced_commits("base..HEAD", cwd=root), [])
+
+    def test_the_lean_land_asks(self):
+        self.assertIn("landing.py trace origin/main..HEAD", Path(__file__).with_name("land-fast.sh").read_text())
+
+
+class DiskBudgetTests(unittest.TestCase):
+    """A build starts only with its disk allocation free (invariant budgets-are-checked)."""
+    def budget(self, need, **environment):
+        clean = {k: v for k, v in os.environ.items()
+                 if k not in ("BBOXY_DISK_FREE_GIB", "BBOXY_DISK_BUDGET", "BBOXY_LANDING_STATE_DIR")}
+        with patch.dict(os.environ, {**clean, **environment}, clear=True):
+            landing.disk_budget(need, "land")
+
+    def test_refuses_below_the_allocation_and_names_both_numbers(self):
+        with self.assertRaises(landing.Refusal) as refusal:
+            self.budget(10, BBOXY_DISK_FREE_GIB="4")
+        self.assertEqual(refusal.exception.code, 2)
+        self.assertIn("allocated 10 GiB", str(refusal.exception))
+        self.assertIn("has 4.0", str(refusal.exception))
+
+    def test_admits_at_the_allocation_and_measures_the_real_volume(self):
+        self.budget(10, BBOXY_DISK_FREE_GIB="10")
+        self.budget(0)
+
+    def test_broken_control_a_missing_floor_would_admit_an_empty_volume(self):
+        # The guard is the comparison: off admits what on refuses.
+        self.budget(30, BBOXY_DISK_FREE_GIB="0", BBOXY_DISK_BUDGET="off")
+        with self.assertRaises(landing.Refusal):
+            self.budget(30, BBOXY_DISK_FREE_GIB="0")
+
+    def test_fixtures_do_not_measure_the_machine(self):
+        self.budget(10 ** 6, BBOXY_LANDING_STATE_DIR="/nonexistent")
+        with self.assertRaises(landing.Refusal):
+            self.budget(10, BBOXY_LANDING_STATE_DIR="/nonexistent", BBOXY_DISK_FREE_GIB="1")
+        with self.assertRaises(landing.Refusal):
+            self.budget(10, BBOXY_DISK_FREE_GIB="plenty")
+
+    def test_lean_land_and_the_gate_slot_both_ask(self):
+        script = (Path(__file__).with_name("land-fast.sh")).read_text()
+        self.assertIn("landing.py disk-budget 10 land", script)
+        source = Path(landing.__file__).read_text()
+        self.assertIn("disk_budget(30, self.label)", source)
 
 
 if __name__ == "__main__":

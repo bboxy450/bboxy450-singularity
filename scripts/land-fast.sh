@@ -24,12 +24,14 @@ run() {
 }
 
 test -z "$(git status --porcelain --untracked-files=no)" || { echo "land: commit or stash your changes first" >&2; exit 2; }
+python3 -I scripts/landing.py disk-budget 10 land || exit 2
 git fetch -q origin main
 git rebase -q origin/main || { git rebase --abort; echo "land: rebase conflict; resolve it and run make land again" >&2; exit 78; }
 test -n "$(git rev-list origin/main..HEAD)" || { echo "land: nothing to land"; exit 0; }
 for revision in $(git rev-list origin/main..HEAD); do
     git verify-commit "$revision" 2>/dev/null || { echo "land: unsigned commit $revision" >&2; exit 2; }
 done
+python3 -I scripts/landing.py trace origin/main..HEAD || exit 2
 run make init-submodules || { echo "land: pinned submodule initialization failed" >&2; exit 77; }
 
 changed=$(git diff --name-only origin/main...HEAD)
