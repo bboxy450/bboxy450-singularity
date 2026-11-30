@@ -210,8 +210,13 @@ action	{"kind":"SwarmRename","body":{"id":"00000000000000000000000001","swarm":"
 action	{"kind":"SwarmWorkdir","body":{"id":"00000000000000000000000001","swarm":"00000000000000000000000001","path":"/private/project"}}
 action	{"kind":"SwarmWorkdir","body":{"id":"00000000000000000000000001","swarm":"00000000000000000000000001","path":null}}
 action	{"kind":"SwarmArchive","body":{"id":"00000000000000000000000001","swarm":"00000000000000000000000001"}}
+action	{"kind":"BrowserWindow","body":{"id":"00000000000000000000000001","request":{"kind":"open","seat":"00000000000000000000000001","generation":1,"url":"about:blank"}}}
+action	{"kind":"BrowserWindow","body":{"id":"00000000000000000000000001","request":{"kind":"close","pane":"00000000000000000000000001"}}}
+action	{"kind":"BrowserWindow","body":{"id":"00000000000000000000000001","request":{"kind":"send","pane":"00000000000000000000000001","host":"00000000000000000000000001","input":{"kind":"navigate","url":"https://example.com/"}}}}
 reply	{"kind":"Swarms","body":{"op":"00000000000000000000000001","records":[{"id":"00000000000000000000000001","name":"Ship terminal","workdir":"/private/project","revision":2}]}}
 reply	{"kind":"Swarm","body":{"op":"00000000000000000000000001","record":{"id":"00000000000000000000000001","name":null,"workdir":null,"revision":0}}}
+reply	{"kind":"BrowserPanes","body":[{"id":"00000000000000000000000001","seat":"00000000000000000000000001","generation":1,"swarm":"00000000000000000000000001","url":"about:blank","reveal":"00000000000000000000000001","split":null,"host":null}]}
+reply	{"kind":"BrowserWindow","body":{"op":"00000000000000000000000001","error":null}}
 reply	{"kind":"Swarm","body":{"op":"00000000000000000000000001","record":null}}
 action	{"kind":"Knowledge","body":{"id":"01M5SQSKQK628DK5YRWHB1B8WC","scope":{"swarm":"00000000000000000000000007","revision":0},"method":"list","args":{}}}
 action	{"kind":"Task","body":{"id":"01M5SQM23YD30ZA5E2XDVDJWN1","scope":{"swarm":"00000000000000000000000007","revision":0},"request":{"op":"list","unassigned":true,"swarm_id":null,"status":"open","assignee":null,"after":null,"limit":128}}}
