@@ -40,6 +40,85 @@ pub struct Input<'a> {
     pub modifiers: Modifiers,
 }
 
+/// A browser pane's Command shortcuts, decoded here so the pane reads no key event.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum BrowserShortcut {
+    /// Close, quit and new tab stay with the app's own router.
+    App,
+    Copy,
+    Paste,
+    Address,
+    Reload,
+}
+pub fn browser_shortcut(input: &Input<'_>) -> Option<BrowserShortcut> {
+    if !input.modifiers.state.super_key() {
+        return None;
+    }
+    match shortcut_key(input)? {
+        'w' | 'q' | 't' => Some(BrowserShortcut::App),
+        'c' => Some(BrowserShortcut::Copy),
+        'v' => Some(BrowserShortcut::Paste),
+        'l' => Some(BrowserShortcut::Address),
+        'r' => Some(BrowserShortcut::Reload),
+        _ => None,
+    }
+}
+/// What one key means to a browser pane's address field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AddressKey {
+    Submit,
+    Leave,
+    Edit,
+}
+pub fn address_key(input: &Input<'_>) -> AddressKey {
+    match input.logical_key {
+        Key::Named(NamedKey::Enter) if !input.repeat => AddressKey::Submit,
+        Key::Named(NamedKey::Escape | NamedKey::Tab) => AddressKey::Leave,
+        _ => AddressKey::Edit,
+    }
+}
+/// One key as the page's Chromium takes it: the platform scan code and the UTF-16
+/// character with and without modifiers (macOS function-key code points for named keys).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BrowserKey {
+    pub native: u32,
+    pub character: u16,
+    pub unmodified: u16,
+}
+pub fn browser_key(input: &Input<'_>) -> BrowserKey {
+    use winit::platform::scancode::PhysicalKeyExtScancode;
+    fn character(key: &Key, text: Option<&str>) -> u16 {
+        let named = match key {
+            Key::Named(NamedKey::Enter) => 0x0d,
+            Key::Named(NamedKey::Tab) => 0x09,
+            Key::Named(NamedKey::Backspace) => 0x7f,
+            Key::Named(NamedKey::Escape) => 0x1b,
+            Key::Named(NamedKey::ArrowUp) => 0xf700,
+            Key::Named(NamedKey::ArrowDown) => 0xf701,
+            Key::Named(NamedKey::ArrowLeft) => 0xf702,
+            Key::Named(NamedKey::ArrowRight) => 0xf703,
+            Key::Named(NamedKey::Delete) => 0xf728,
+            Key::Named(NamedKey::Home) => 0xf729,
+            Key::Named(NamedKey::End) => 0xf72b,
+            Key::Named(NamedKey::PageUp) => 0xf72c,
+            Key::Named(NamedKey::PageDown) => 0xf72d,
+            _ => 0,
+        };
+        match text {
+            Some(text) if text.encode_utf16().count() == 1 => {
+                text.encode_utf16().next().unwrap_or(named)
+            }
+            Some(_) => 0,
+            None => named,
+        }
+    }
+    BrowserKey {
+        native: input.physical_key.to_scancode().unwrap_or(0),
+        character: character(&input.logical_key, input.text_all_modifiers.or(input.text)),
+        unmodified: character(&input.unmodified_key, input.unmodified_key.to_text()),
+    }
+}
+
 /// Character bindings follow the active layout, ignoring Shift/Option/Caps Lock.
 /// Physical keys are reserved for press/release ownership and protocol metadata.
 pub fn shortcut_key(input: &Input<'_>) -> Option<char> {
@@ -806,6 +885,62 @@ fn fullscreen_mermaid_modal_key_classifier_preserves_neutral_intents() {
     }
 }
 
+#[test]
+fn browser_pane_keys_are_decoded_by_the_adapter() {
+    let input = |key: Key, text: Option<&'static str>, modifiers, repeat| Input {
+        logical_key: key.clone(),
+        unmodified_key: key,
+        physical_key: PhysicalKey::Code(KeyCode::KeyS),
+        text,
+        text_all_modifiers: None,
+        location: KeyLocation::Standard,
+        state: ElementState::Pressed,
+        repeat,
+        modifiers: Modifiers {
+            state: modifiers,
+            locks: Locks::default(),
+        },
+    };
+    let none = ModifiersState::empty();
+    let named = |key| browser_key(&input(Key::Named(key), None, none, false));
+    assert_eq!(named(NamedKey::Enter).character, 0x0d);
+    assert_eq!(named(NamedKey::ArrowLeft).character, 0xf702);
+    assert_eq!(named(NamedKey::PageDown).unmodified, 0xf72d);
+    assert_eq!(named(NamedKey::F1).character, 0);
+    let a = browser_key(&input(Key::Character("a".into()), Some("a"), none, false));
+    assert_eq!((a.character, a.unmodified), (0x61, 0x61));
+    // Text longer than one UTF-16 unit is sent as text, never as a key character.
+    let long = browser_key(&input(Key::Character("ab".into()), Some("ab"), none, false));
+    assert_eq!(long.character, 0);
+    // The physical key's scan code travels with it: S is 1 on macOS (A is 0).
+    #[cfg(target_os = "macos")]
+    assert_eq!(a.native, 1);
+
+    let address = |key, repeat| address_key(&input(Key::Named(key), None, none, repeat));
+    assert_eq!(address(NamedKey::Enter, false), AddressKey::Submit);
+    assert_eq!(address(NamedKey::Enter, true), AddressKey::Edit);
+    assert_eq!(address(NamedKey::Escape, false), AddressKey::Leave);
+    assert_eq!(address(NamedKey::Tab, false), AddressKey::Leave);
+    assert_eq!(address(NamedKey::ArrowLeft, false), AddressKey::Edit);
+
+    let command = |c: &str, modifiers| {
+        browser_shortcut(&input(Key::Character(c.into()), Some("x"), modifiers, false))
+    };
+    assert_eq!(command("c", none), None, "no Command, no shortcut");
+    for (c, expected) in [
+        ("w", BrowserShortcut::App),
+        ("q", BrowserShortcut::App),
+        ("t", BrowserShortcut::App),
+        ("c", BrowserShortcut::Copy),
+        ("v", BrowserShortcut::Paste),
+        ("l", BrowserShortcut::Address),
+        ("r", BrowserShortcut::Reload),
+    ] {
+        assert_eq!(command(c, ModifiersState::SUPER), Some(expected), "{c}");
+    }
+    assert_eq!(command("z", ModifiersState::SUPER), None);
+}
+
 #[cfg(test)]
 #[allow(
     clippy::disallowed_methods,
@@ -831,6 +966,9 @@ pub(crate) fn source_guard() {
                 continue;
             }
             let source = std::fs::read_to_string(&path).unwrap();
+            // browser_host.rs fills CEF's own `KeyEvent` from wire fields this adapter
+            // already decoded; it reads no window key event.
+            let cef_host = path.file_name().unwrap() == "browser_host.rs";
             for token in [
                 "KeyEvent",
                 "NamedKey",
@@ -838,7 +976,10 @@ pub(crate) fn source_guard() {
                 "logical_key",
                 "KeyboardInput",
                 "shortcut_key(",
-            ] {
+            ]
+            .into_iter()
+            .skip(usize::from(cef_host))
+            {
                 assert!(
                     !source.contains(token),
                     "second key interpretation: {}: {token}",

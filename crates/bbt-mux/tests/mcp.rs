@@ -3668,8 +3668,11 @@ fn task_migration_reconciliation_preserves_acceptance_and_refuses_workers() {
     let mut metadata = f.task_metadata();
     metadata["acceptance"] = json!(["actual evidence"]);
     f.task_file(metadata);
+    refused(
+        f.report(verification("wrong", 0, json!([]))),
+        "does not match task verify",
+    );
     for result in [
-        verification("wrong", 0, json!([])),
         verification("true", 1, json!([])),
         verification("true", 0, json!([])),
     ] {
@@ -7402,9 +7405,18 @@ fn mcp_knowledge266_worker_task_results_use_report_notice_and_acceptance_guards(
     f.task_file(f.task_metadata());
     let initial = data(knowledge_fetch(&f, f.own.id, "#1"));
     let original_body = initial["body"].as_str().unwrap().to_owned();
+    // A report whose command is not the task's verify is refused at the write.
+    let mismatch = json!({"ref":initial["path"],"etag":initial["etag"],"body":initial["body"],
+        "frontmatter":{"type":"task","report":{"summary":"wrong command","commit":"abc123"},
+            "verify_result":verification("false", 0, json!([]))}});
+    refused(
+        f.mutate(f.own.id, Ulid::new(), "knowledge_write", mismatch),
+        "does not match task verify; run `true`",
+    );
+    assert_eq!(f.task_document().metadata["status"], "running");
     let args = json!({"ref":initial["path"],"etag":initial["etag"],"body":initial["body"],
         "frontmatter":{"type":"task","report":{"summary":"knowledge Report via canonical transition","commit":"abc123"},
-            "verify_result":verification("false", 0, json!([]))}});
+            "verify_result":verification("true", 9, json!([]))}});
     let op = Ulid::new();
     let first = f.mutate(f.own.id, op, "knowledge_write", args.clone());
     let record = data(first.clone())["record"].clone();
@@ -7441,7 +7453,7 @@ fn mcp_knowledge266_worker_task_results_use_report_notice_and_acceptance_guards(
             "task_accept",
             json!({"task_path":f.task_path()}),
         ),
-        "does not match",
+        "exit_code is 9",
     );
     for (field, value) in [
         ("status", json!("accepted")),

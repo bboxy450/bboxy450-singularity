@@ -14,7 +14,7 @@ use bbt_mux::Ulid;
 use bbt_proto::gui::{BrowserInput, BrowserWindow, browser_url};
 use bbt_rt::DirtySource;
 use bbt_ui_model::draw::{Color, DrawList, TextStyle};
-use winit::{event::MouseScrollDelta, platform::scancode::PhysicalKeyExtScancode};
+use winit::event::MouseScrollDelta;
 
 #[derive(Default)]
 pub(super) struct Browser {
@@ -142,32 +142,6 @@ fn modifiers(m: ModifiersState) -> u32 {
         | u32::from(m.control_key()) << 2
         | u32::from(m.alt_key()) << 3
         | u32::from(m.super_key()) << 7
-}
-
-fn character(key: &Key, text: Option<&str>) -> u16 {
-    let named = match key {
-        Key::Named(NamedKey::Enter) => 0x0d,
-        Key::Named(NamedKey::Tab) => 0x09,
-        Key::Named(NamedKey::Backspace) => 0x7f,
-        Key::Named(NamedKey::Escape) => 0x1b,
-        Key::Named(NamedKey::ArrowUp) => 0xf700,
-        Key::Named(NamedKey::ArrowDown) => 0xf701,
-        Key::Named(NamedKey::ArrowLeft) => 0xf702,
-        Key::Named(NamedKey::ArrowRight) => 0xf703,
-        Key::Named(NamedKey::Delete) => 0xf728,
-        Key::Named(NamedKey::Home) => 0xf729,
-        Key::Named(NamedKey::End) => 0xf72b,
-        Key::Named(NamedKey::PageUp) => 0xf72c,
-        Key::Named(NamedKey::PageDown) => 0xf72d,
-        _ => 0,
-    };
-    match text {
-        Some(text) if text.encode_utf16().count() == 1 => {
-            text.encode_utf16().next().unwrap_or(named)
-        }
-        Some(_) => 0,
-        None => named,
-    }
 }
 
 impl App {
@@ -650,32 +624,30 @@ impl App {
         let Some(seat) = self.browser_target() else {
             return false;
         };
-        if input.modifiers.state.super_key() {
-            let shortcut = keyboard::shortcut_key(input);
-            if matches!(shortcut, Some('w' | 'q' | 't')) {
-                return false;
-            }
-            if matches!(shortcut, Some('c' | 'v' | 'l' | 'r')) {
+        match keyboard::browser_shortcut(input) {
+            Some(keyboard::BrowserShortcut::App) => return false,
+            Some(shortcut) => {
                 if input.state.is_pressed() && !input.repeat {
                     match shortcut {
-                        Some('c') => {
+                        keyboard::BrowserShortcut::Copy => {
                             self.browser_copy();
                         }
-                        Some('v') => {
+                        keyboard::BrowserShortcut::Paste => {
                             self.browser_paste();
                         }
-                        Some('l') => self.browser_address_focus(seat),
-                        Some('r') => self.browser_reload(seat),
-                        _ => {}
+                        keyboard::BrowserShortcut::Address => self.browser_address_focus(seat),
+                        keyboard::BrowserShortcut::Reload => self.browser_reload(seat),
+                        keyboard::BrowserShortcut::App => {}
                     }
                 }
                 return true;
             }
+            None => {}
         }
         if self.browser.address_focus == Some(seat) {
             if input.state.is_pressed() {
-                match input.logical_key {
-                    Key::Named(NamedKey::Enter) if !input.repeat => {
+                match keyboard::address_key(input) {
+                    keyboard::AddressKey::Submit => {
                         let view = &mut self
                             .browser
                             .views
@@ -703,11 +675,11 @@ impl App {
                         }
                         self.request_redraw();
                     }
-                    Key::Named(NamedKey::Escape | NamedKey::Tab) => {
+                    keyboard::AddressKey::Leave => {
                         self.browser.address_focus = None;
                         self.request_redraw();
                     }
-                    _ => {
+                    keyboard::AddressKey::Edit => {
                         if let RoutedKey::Composer(ComposeCommand::Edit(edit)) =
                             route_composer(input, 0, ComposeField::Address)
                         {
@@ -718,16 +690,15 @@ impl App {
             }
             return true;
         }
-        let key = character(&input.logical_key, input.text_all_modifiers.or(input.text));
-        let unmodified = character(&input.unmodified_key, input.unmodified_key.to_text());
+        let key = keyboard::browser_key(input);
         self.browser_send(
             seat,
             BrowserInput::Key {
                 down: input.state.is_pressed(),
                 modifiers: modifiers(input.modifiers.state) | u32::from(input.repeat) << 13,
-                native: input.physical_key.to_scancode().unwrap_or(0),
-                character: key,
-                unmodified,
+                native: key.native,
+                character: key.character,
+                unmodified: key.unmodified,
             },
         );
         if input.state.is_pressed()
