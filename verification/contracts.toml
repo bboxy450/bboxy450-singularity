@@ -2266,6 +2266,7 @@ checks = ["make test-formal", "make test"]
 name = "BrowserHost"
 title = "Seat-owned Chromium panes and pipes across detach, crash, cancel and close"
 models = ["BrowserHost", "BrokenBrowserHost", "BrokenBrowserPaneFrame"]
+controls = [{ name = "BrokenBrowserHost", expected = "safety" }, { name = "BrokenBrowserPaneFrame", expected = "safety" }]
 sources = ["crates/bbt-mux/src/logic/browser.rs", "crates/bbt-mux/src/logic/browser/session.rs", "crates/bbt-mux/src/seat_socket.rs", "crates/bboxy450-term/src/app_browser.rs", "crates/bboxy450-term/src/browser_host.rs", "crates/bboxy450-term/src/browser_surface.rs", "crates/bboxy450-cef/src/cdp.rs", "crates/bboxy450-term/tests/formal_contracts/browser_host.rs"]
 implementation_tests = ["scripts/test-browser.py", "crates/bboxy450-cef/src/cdp.rs", "crates/bbt-mux/tests/mcp.rs"]
 assumptions = "One seat, one pane present or absent, three host pipes, two request IDs per pipe and two monotonically issued window tickets. An attach observes a live host. Detach clears the ticket and frame independently of host ownership. A crash can leave current-ticket frames queued until the owner publishes retirement after reaping. Retirement clears the ticket and frame and leaves the pane available for reopening. Old replies and frames can be delayed or duplicated across reattachment and A to B to A restarts. Reap is weakly fair while retiring. CEF, scheduling and frame delivery are not assumed fair. The native fixture checks bounds, navigation, GPU pixels and isolated process groups."
