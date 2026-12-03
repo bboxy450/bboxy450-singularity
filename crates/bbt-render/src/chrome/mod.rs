@@ -81,6 +81,7 @@ impl ChromeRenderer {
         self.text.counters()
     }
     pub fn begin_frame(&mut self) {
+        self.icons.begin_frame();
         self.compositor.begin_frame();
     }
     /// Upload this frame's per-draw slices: call right before submitting the commands that use
@@ -663,11 +664,16 @@ impl ChromeRenderer {
                         continue;
                     }
                     let mut item = make(*rect, *color, 3.0, clip);
-                    item.uv = self.icons.raster(
+                    item.uv = match self.icons.raster(
                         icon.as_ref(),
                         [rect.w * scale, rect.h * scale],
                         scale,
-                    )?;
+                    ) {
+                        Ok(uv) => uv,
+                        // No room until the next repack: skip the icon, keep the frame.
+                        Err(_) if self.icons.is_full() => continue,
+                        Err(error) => return Err(error),
+                    };
                     if self.icons.is_svg(icon.as_ref()) {
                         // The Chrome 1x/2x device-origin probe snaps SVG origins
                         // in CSS pixels, before the device transform. Place the
