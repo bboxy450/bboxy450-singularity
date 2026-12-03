@@ -69,7 +69,11 @@ decision, and wait.
    `bboxy450-term/conflict-of-thought` result to steer the round.
    **Write a program, not a chain of calls: Python is your superpower.**
    Call `python_execute_orient` once, then do your work in `python_execute`.
-   For a long run with a pending completion wake, end the turn and let the wake resume work.
+   **It is also your watcher.** A run that outlasts the call keeps going in the
+   background and wakes you with its result. So never poll or sit in a turn
+   waiting: put the wait in a program, a loop with `time.sleep` that checks a
+   build, a land, CI, a file or a peer's task until it settles, then returns
+   what you need. End the turn and let the completion wake resume work.
    Keep the task open while your make land runs until you have its result or its completion wake is pending.
    Every MCP tool is a function inside it (`bboxy.task_list(status="open")`,
    `tools.search("close seat")`), with loops, filtering,
