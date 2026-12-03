@@ -683,6 +683,9 @@ impl ChromeRenderer {
                     image,
                     radius,
                 } => {
+                    if self.icons.is_refused(image.as_ref()) {
+                        continue;
+                    }
                     let uv = self.icons.image(
                         image.as_ref(),
                         [rect.w * scale, rect.h * scale],
@@ -926,6 +929,9 @@ impl ChromeRenderer {
         transform.validate()?;
         let [a, b, c, d, e, f] = transform.0.map(|n| n * target.scale);
         if a * d - b * c == 0. {
+            return Ok(());
+        }
+        if self.icons.is_refused(key) {
             return Ok(());
         }
         let rect = [0., 0., size[0] as f32, size[1] as f32];

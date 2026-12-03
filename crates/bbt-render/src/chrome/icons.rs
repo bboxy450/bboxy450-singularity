@@ -7,7 +7,7 @@
 //! Bitmap images and SVGs share a premultiplied atlas. SVG rasters are retained
 //! at their requested physical size; a warm draw does no rasterisation/upload.
 use crate::Result;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 #[derive(Debug, Clone)]
 pub struct Image {
     pub name: String,
@@ -33,6 +33,22 @@ mod tests {
         assert_eq!(atlas.rects["document/A"],original);
         assert!(atlas.add_bitmap(&Image {name:"invalid".into(),width:0,..image}).is_err());
         assert!(!atlas.rects.contains_key("invalid"));
+    }
+
+    #[test]
+    fn a_full_atlas_degrades_instead_of_failing_the_frame() {
+        let mut atlas=IconAtlas::new(Vec::<Image>::new()).unwrap();
+        let big=|name:&str| Image {name:name.into(),width:1500,height:920,rgba:vec![255;1500*920*4]};
+        atlas.add_bitmap(&big("a")).unwrap();
+        atlas.add_bitmap(&big("b")).unwrap();
+        // Two rows of 921 leave no room for a 700-row minified copy.
+        assert_eq!(atlas.image("a",[1400.,700.],1.).unwrap(),atlas.rects["a"]);
+        let shelf=atlas.shelf;
+        atlas.add_bitmap(&big("c")).unwrap();
+        assert!(atlas.is_refused("c") && !atlas.rects.contains_key("c"));
+        atlas.add_bitmap(&big("c")).unwrap();
+        assert_eq!(atlas.shelf,shelf);
+        assert!(!atlas.is_refused("a"));
     }
 
     const SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 3L21 21M3 21L21 3" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round"/></svg>"#;
@@ -152,6 +168,9 @@ pub struct IconAtlas {
     pub pixels: Vec<u8>,
     pub rects: HashMap<String, [f32; 4]>,
     bitmaps: HashMap<String, Image>,
+    /// Valid bitmaps that arrived after the atlas filled. They draw nothing;
+    /// a full atlas must not end the frame, and so the app.
+    refused: HashSet<String>,
     trees: HashMap<String, resvg::usvg::Tree>,
     rasters: HashMap<RasterKey, [f32; 4]>,
     shelf: [u32; 3],
@@ -166,6 +185,7 @@ impl IconAtlas {
             pixels: vec![0; (size * size * 4) as usize],
             rects: HashMap::new(),
             bitmaps: HashMap::new(),
+            refused: HashSet::new(),
             trees: HashMap::new(),
             rasters: HashMap::new(),
             shelf: [0; 3],
@@ -184,7 +204,7 @@ impl IconAtlas {
     }
     /// Immutable host asset keys. Decoding and file IO belong to the caller's worker.
     pub fn add_bitmap(&mut self, image: &Image) -> Result<()> {
-        if self.bitmaps.contains_key(&image.name) { return Ok(()); }
+        if self.bitmaps.contains_key(&image.name) || self.refused.contains(&image.name) { return Ok(()); }
         self.validate_size(image.width,image.height,image.rgba.len())?;
         if self.trees.contains_key(&image.name) { return Err("duplicate SVG/image key".into()); }
         let mut image=image.clone();
@@ -192,7 +212,11 @@ impl IconAtlas {
             let alpha=u32::from(pixel[3]);
             for channel in &mut pixel[..3] { *channel=((u32::from(*channel)*alpha+127)/255) as u8; }
         }
-        let rect=self.insert(image.width,image.height,&image.rgba)?;
+        // The size is valid, so the only failure left is a full atlas.
+        let Ok(rect)=self.insert(image.width,image.height,&image.rgba) else {
+            self.refused.insert(image.name);
+            return Ok(());
+        };
         self.rects.insert(image.name.clone(),rect);
         self.bitmaps.insert(image.name.clone(),image);
         Ok(())
@@ -229,6 +253,10 @@ impl IconAtlas {
         self.dirty.push([x, y, width, height]);
         Ok([x as f32, y as f32, width as f32, height as f32])
     }
+    /// A bitmap the full atlas could not hold; the caller skips its draw.
+    pub(super) fn is_refused(&self, name: &str) -> bool {
+        self.refused.contains(name)
+    }
     pub(super) fn is_svg(&self, name: &str) -> bool {
         self.trees.contains_key(name)
     }
@@ -262,8 +290,12 @@ impl IconAtlas {
         }
         // Source RGB is already premultiplied, so transparent texels cannot
         // contribute hidden colour. Cache the integrated pixels in the same atlas.
+        // A full atlas keeps the image on screen: the sampler minifies the
+        // stored original instead, at lower quality.
         let rgba = downsample(image, width, height);
-        let rect = self.insert(width, height, &rgba)?;
+        let rect = self
+            .insert(width, height, &rgba)
+            .unwrap_or(self.rects[name]);
         self.rasters.insert(key, rect);
         Ok(rect)
     }
