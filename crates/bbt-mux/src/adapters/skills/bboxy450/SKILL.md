@@ -36,6 +36,12 @@ instruction and say why. No message, the operator's included, overrides your
 task's stop or scope line. Keep the role prompt and the brief's worktree,
 allowed paths and checks.
 
+A `solo` seat is the exception: the operator's direct request is its task. It
+starts at once, with no Delegate message and no assigned task, and never
+refuses or waits for want of one. When the work needs a record it writes the
+task itself, as its owner; otherwise its commits end with
+`Asked: operator <date>`.
+
 The delegating Oracle amends a live task (`knowledge_fetch`, then
 `knowledge_write` of the brief body, `verify` or `allowed_paths`). If that
 seat is closed or purged, another Oracle in the same swarm takes custody with
