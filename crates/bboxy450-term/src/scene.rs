@@ -615,12 +615,12 @@ impl Scene {
 
     pub fn usage_tooltip(&self, size: [f32; 2]) -> Vec<c::Paint> {
         let mut style = ui::Style::new(ui::Preset::Modal);
-        style.overrides.padding = Some([ui::Length::Px(16.); 4]);
+        style.overrides.padding = Some([ui::Length::Px(14.); 4]);
         // Tachyon-style breakdown: rings, per-window progress bars, resets and pace.
-        let width = (size[0] - 24.).clamp(1., 360.);
+        let width = (size[0] - 24.).clamp(1., 320.);
         let element = c::Element::Box(c::Box::new(
             style,
-            vec![bbt_ui::modules::title_bar::usage_breakdown(&self.usage, width - 32.).into()],
+            vec![bbt_ui::modules::title_bar::usage_breakdown(&self.usage, width - 28.).into()],
         ));
         element
             .layout(

@@ -378,30 +378,40 @@ pub fn ring(metric: &UsageMetric, size: f32) -> c::Element {
         });
     }
     let glyph = size * 0.5;
-    let icon = match metric.label.as_str() {
-        "claude" | "codex" => c::Element::Icon {
-            name: metric.label.clone(),
-            paint: ui::Paint::solid(ui::Color::Foreground),
-            size: ui::Length::Px(glyph),
-        },
+    let (icon, left, bottom) = match metric.label.as_str() {
+        "claude" | "codex" => (
+            c::Element::Icon {
+                name: metric.label.clone(),
+                paint: ui::Paint::solid(ui::Color::Foreground),
+                size: ui::Length::Px(glyph),
+            },
+            (size - glyph) / 2.,
+            (size - glyph) / 2.,
+        ),
         other => {
+            // A capital at this size is about 0.65 em wide in a 1.2 em line box.
             let mut letter = c::Text::new(
                 other.get(..1).unwrap_or("?").to_ascii_uppercase(),
                 ui::Text {
                     weight: 700,
-                    step: ui::TypeStep::Caption,
+                    size: Some(glyph),
+                    line_height: 1.2,
                     paint: ui::Paint::solid(ui::Color::Foreground),
                     ..Default::default()
                 },
             );
             letter.wrap = false;
-            c::Element::Text(letter)
+            (
+                c::Element::Text(letter),
+                (size - glyph * 0.65) / 2.,
+                (size - glyph * 1.2) / 2.,
+            )
         }
     };
     overlays.push(c::Placed {
         content: icon,
-        left: (size - glyph) / 2.,
-        bottom: (size - glyph) / 2.,
+        left,
+        bottom,
     });
     c::Element::Layers {
         base: std::boxed::Box::new(track),
@@ -409,36 +419,36 @@ pub fn ring(metric: &UsageMetric, size: f32) -> c::Element {
     }
 }
 
-/// Tachyon progress bar: rounded track with a band-colored fill.
+/// Tachyon progress bar: a thin rounded track, a band-colored fill with a soft
+/// halo of the same band, and the pace as a ghost out to where the window lands.
 pub fn progress_bar(metric: &UsageMetric, width: f32) -> c::Element {
-    let height = 6.;
-    let line = |to: f32| {
-        vec![
-            PathCommand::Move([height / 2., height / 2.]),
-            PathCommand::Line([to.max(height / 2. + 0.01), height / 2.]),
-        ]
-    };
+    // The element is taller than the bar so the halo has room; the bar sits mid-height.
+    let (height, thick) = (8., 4.);
+    let mid = height / 2.;
+    let line = |from: f32, to: f32| vec![PathCommand::Move([from, mid]), PathCommand::Line([to.max(from + 0.01), mid])];
     let size = [width, height];
-    let track = stroked(size, line(width - height / 2.), height, ui::Paint::solid(ui::Color::Muted), 0.25);
+    let at = |p: f32| thick / 2. + (width - thick) * p.min(100.) / 100.;
+    let track = stroked(size, line(thick / 2., width - thick / 2.), thick, ui::Paint::solid(ui::Color::Muted), 0.22);
     let mut overlays = Vec::new();
-    let at = |p: f32| height / 2. + (width - height) * p.min(100.) / 100.;
-    // Pace as a ghost of the same band out to where this window lands by reset,
-    // so the bar itself answers "will I make it".
-    if let (Some(p), Some(projected), Some(color)) = (metric.percent, metric.projected, band_color(metric))
-        && projected > u16::from(p)
-    {
+    let mut layer = |points, stroke, color, opacity| {
         overlays.push(c::Placed {
-            content: stroked(size, line(at(f32::from(projected))), height, ui::Paint::solid(color), 0.28),
+            content: stroked(size, points, stroke, ui::Paint::solid(color), opacity),
             left: 0.,
             bottom: 0.,
         });
-    }
-    if let (Some(p), Some(color)) = (metric.percent.filter(|p| *p > 0), band_color(metric)) {
-        overlays.push(c::Placed {
-            content: stroked(size, line(at(f32::from(p))), height, ui::Paint::solid(color), 1.),
-            left: 0.,
-            bottom: 0.,
-        });
+    };
+    if let (Some(p), Some(color)) = (metric.percent, band_color(metric)) {
+        // Pace as a ghost of the same band, so the bar itself answers "will I make it".
+        if let Some(projected) = metric.projected.filter(|projected| *projected > u16::from(p)) {
+            layer(line(thick / 2., at(f32::from(projected))), thick, color, 0.3);
+        }
+        if p > 0 {
+            let end = at(f32::from(p));
+            if end > mid {
+                layer(line(mid, end), height, color, 0.2);
+            }
+            layer(line(thick / 2., end), thick, color, 1.);
+        }
     }
     c::Element::Layers {
         base: std::boxed::Box::new(track),
@@ -446,14 +456,18 @@ pub fn progress_bar(metric: &UsageMetric, width: f32) -> c::Element {
     }
 }
 
-fn caption(value: impl Into<String>, weight: u16, color: ui::Color, step: ui::TypeStep) -> c::Element {
+/// Popover text at Tachyon's point sizes; `alpha` dims the foreground like its `fg(0.5)`.
+fn caption(value: impl Into<String>, size: f32, weight: u16, color: ui::Color, alpha: f32) -> c::Element {
     let mut text = c::Text::new(
         value.into(),
         ui::Text {
             weight,
-            step,
-            paint: ui::Paint::solid(color),
-            line_height: 1.35,
+            size: Some(size),
+            paint: ui::Paint {
+                color,
+                alpha: ui::Alpha::Value(alpha),
+            },
+            line_height: 1.3,
             ..Default::default()
         },
     );
@@ -487,14 +501,26 @@ fn column(gap: f32, children: Vec<c::Item>) -> c::Element {
     })
 }
 
-/// The hover breakdown, laid out like Tachyon's popover: per account a header,
-/// then each window with its reset, a progress bar, percent used and pace.
+/// A hairline between the popover's sections.
+fn rule(width: f32) -> c::Element {
+    stroked(
+        [width, 1.],
+        vec![PathCommand::Move([0., 0.5]), PathCommand::Line([width, 0.5])],
+        1.,
+        ui::Paint::solid(ui::Color::Line),
+        1.,
+    )
+}
+
+/// The hover breakdown, laid out like Tachyon's popover: the machine meters, then
+/// per account a header with its headline percent, and each window with its reset,
+/// a progress bar, percent used and pace. Hairlines separate the sections.
 pub fn usage_breakdown(usage: &UsageStrip, width: f32) -> c::Element {
-    let muted = ui::Color::Muted;
+    let fg = ui::Color::Foreground;
     let mut sections: Vec<c::Item> = Vec::new();
     if !usage.machine.is_empty() {
         // CPU, memory and disk as three small meters on one row, in the same bands.
-        let gap = 14.;
+        let gap = 12.;
         let n = usage.machine.len() as f32;
         let each = ((width - gap * (n - 1.)) / n).max(24.);
         let meters = usage
@@ -502,14 +528,14 @@ pub fn usage_breakdown(usage: &UsageStrip, width: f32) -> c::Element {
             .iter()
             .map(|m| {
                 let value = m.percent.map_or("—".to_string(), |p| format!("{p}%"));
-                let tone = band_color(m).unwrap_or(ui::Color::Foreground);
+                let tone = band_color(m).unwrap_or(fg);
                 c::Item {
                     element: column(
-                        3.,
+                        0.,
                         vec![
                             spread(
-                                caption(m.label.clone(), 500, muted, ui::TypeStep::Micro),
-                                Some(caption(value, 650, tone, ui::TypeStep::Micro)),
+                                caption(m.label.clone(), 10., 500, fg, 0.55),
+                                Some(caption(value, 10., 650, tone, 1.)),
                             )
                             .into(),
                             progress_bar(m, each).into(),
@@ -534,16 +560,28 @@ pub fn usage_breakdown(usage: &UsageStrip, width: f32) -> c::Element {
         if let Some(first) = name.get_mut(..1) {
             first.make_ascii_uppercase();
         }
-        let header = c::Element::Stack(c::Stack {
-            direction: Axis::Row,
-            gap: ui::Length::Px(8.),
-            align: c::Alignment::Center,
-            children: vec![
-                ring(provider, 20.).into(),
-                caption(name, 700, ui::Color::Foreground, ui::TypeStep::Body).into(),
-            ],
-        });
-        let mut rows: Vec<c::Item> = vec![header.into()];
+        let mut header: Vec<c::Item> = vec![
+            ring(provider, 18.).into(),
+            caption(name, 13., 650, fg, 1.).into(),
+            c::Item {
+                element: c::Element::Spacer,
+                extent: c::Extent::Fill,
+            },
+        ];
+        // The headline, in its band: the one number to read without opening the rows.
+        if let Some(p) = provider.percent {
+            let tone = band_color(provider).unwrap_or(fg);
+            header.push(caption(format!("{p}%"), 13., 700, tone, 1.).into());
+        }
+        let mut rows: Vec<c::Item> = vec![
+            c::Element::Stack(c::Stack {
+                direction: Axis::Row,
+                gap: ui::Length::Px(7.),
+                align: c::Alignment::Center,
+                children: header,
+            })
+            .into(),
+        ];
         let windows: Vec<(String, Option<String>, UsageMetric)> = if provider.windows.is_empty() {
             vec![("Usage".into(), None, provider.clone())]
         } else {
@@ -554,24 +592,25 @@ pub fn usage_breakdown(usage: &UsageStrip, width: f32) -> c::Element {
                 .collect()
         };
         for (title, resets, window) in windows {
-            let resets = resets.map(|r| caption(r, 400, muted, ui::TypeStep::Caption));
+            let resets = resets.map(|r| caption(r, 11., 400, fg, 0.5));
             let used = window
                 .percent
                 .map_or("—".to_string(), |p| format!("{p}% Used"));
-            let tone = band_color(&window).unwrap_or(ui::Color::Foreground);
+            let tone = band_color(&window).unwrap_or(fg);
+            let hot = window.pace_hot();
             let pace = window.pace_caption().map(|mut c| {
                 if let Some(first) = c.get_mut(..1) {
                     first.make_ascii_uppercase();
                 }
-                caption(c, 400, muted, ui::TypeStep::Caption)
+                caption(c, 10., 400, if hot { tone } else { fg }, if hot { 1. } else { 0.5 })
             });
             rows.push(
                 column(
-                    4.,
+                    1.,
                     vec![
-                        spread(caption(title, 500, ui::Color::Foreground, ui::TypeStep::Caption), resets).into(),
+                        spread(caption(title, 11., 500, fg, 0.9), resets).into(),
                         progress_bar(&window, width).into(),
-                        spread(caption(used, 650, tone, ui::TypeStep::Caption), pace).into(),
+                        spread(caption(used, 10., 600, tone, 1.), pace).into(),
                     ],
                 )
                 .into(),
@@ -579,10 +618,16 @@ pub fn usage_breakdown(usage: &UsageStrip, width: f32) -> c::Element {
         }
         // Routine refresh states are not news; a historical or failed reading is.
         if let Some(reason) = provider.reason.as_ref().filter(|r| !r.starts_with("Refresh")) {
-            rows.push(caption(reason.clone(), 400, muted, ui::TypeStep::Caption).into());
+            rows.push(caption(reason.clone(), 10., 400, fg, 0.5).into());
         }
-        sections.push(column(8., rows).into());
+        if !sections.is_empty() {
+            sections.push(rule(width).into());
+        }
+        sections.push(column(6., rows).into());
     }
-    sections.push(caption("Click to refresh accounts", 400, muted, ui::TypeStep::Micro).into());
-    named("usage/breakdown", column(12., sections))
+    if !sections.is_empty() {
+        sections.push(rule(width).into());
+    }
+    sections.push(caption("Click to refresh accounts", 10., 400, fg, 0.4).into());
+    named("usage/breakdown", column(9., sections))
 }
