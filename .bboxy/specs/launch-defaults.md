@@ -1,28 +1,26 @@
 ---
-id: 01M5XPZNF7E38KE7Q5V1GAAPQA
-type: spec
-number: 363
-title: Spawn parameters — ↵ launches as is, → shows them, every row prefilled
-created: 2026-10-27T03:38:09Z
-intent: A spawn launches with prefilled per-swarm defaults for transport, connection, directory and command on Enter, and the right arrow opens every row for editing before launch.
-updated: 2026-11-16T19:44:53.822Z
-created_by: seat:01M79HGAW321GYNK8468FYN4K9
-updated_by: seat:01M79HGAW321GYNK8468FYN4K9
 authorship:
-  signer: seat:01M79HGAW321GYNK8468FYN4K9
   kind: seat
-  public_key: O/GLv3wEDMQc2X2CJwZN8QH5avRWsmx3x4SdZZC6lKU=
   process_generation: '1'
+  public_key: MwykaPRLkmf4XHdfEKnRv5PrB5myF9f5kX9+zdYMqKQ=
+  signer: seat:01M8ZQN5Q56F1M8GV4VJE4DTWK
+created: 2026-10-27T03:38:09Z
+created_by: seat:01M79HGAW321GYNK8468FYN4K9
+id: 01M5XPZNF7E38KE7Q5V1GAAPQA
+number: 363
+type: spec
+updated: 2026-12-04T06:39:30.910Z
+updated_by: seat:01M8ZQN5Q56F1M8GV4VJE4DTWK
 provenance:
-  digest: sha256:e5943b7ab53327a1ee74c8ae045575c0e692d05238ccf878c4c655d066e90da2
-  frontmatter_digest: sha256:8d0f71315775c9c256724c05170767ac5105e9701ee89026732034345f2b07e4
-  signer: seat:01M79HGAW321GYNK8468FYN4K9
-  sig: FEe/9GZjY2pPG80Q6AcxWm+lGg3v1VKqb2a9FEA48FtcMWZSQpyKQ/7s1zKSSvnWvOrvjj3RE9fnuujiaakvAg==
-  log: bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/151732
+  digest: sha256:0bf8851b803f1e89307349e43aa75d0735f96a55793f6873410d0b3fbfaf7d88
+  frontmatter_digest: sha256:db54a74b76d1fc15b6d811bc66fe707fce1b098743238f9ccee9ee1ada1a3b1a
+  signer: seat:01M8ZQN5Q56F1M8GV4VJE4DTWK
+  sig: rNJm0SZKB7Vk7mCMNGhiWiApCwQyIdqJQp4ejsWP2O0r8V6GPTHrEvDZ/9zC4BoO6BYMnshlQ5oKi4jlYEYeDw==
+  log: bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/2837
   event:
-    id: 01M7JY86NJSX1CF03MCGT006JX
-    sequence: 151732
-    hash: d7ca31bd38fe310d3299e705d12a8a463b739b013588987d1a7ca56a04280822
+    id: 01M8ZWF26617NNRWQ9JSCYA977
+    sequence: 2837
+    hash: 44e2f3dc739eb9ee55ed2420a1d80f056e7595f1c0bd9f5f3b3981cd2589b7eb
 ---
 # Spawn parameters — ↵ launches as is, → shows them, every row prefilled
 
@@ -45,7 +43,7 @@ provenance:
 ## 1. A launch is the manual sequence, written down
 
 ```
-via (local | ssh | mosh | et | cloud | a transport plugin) → connect (route, port, key) → cd (directory) → command (harness, role, arguments, environment)
+via (local | ssh | fly | a transport plugin) → connect (route, port, key) → cd (directory) → command (harness, role, arguments, environment)
 ```
 
 Every launch from ⌘T resolves to this chain, and the launcher never hides it: under the parameters it shows **the configured command line** (`ssh -t -i ~/.ssh/id_ed25519 feral@rig.local 'cd ~/src && codex --sandbox workspace-write'`), updated as a parameter changes. What the operator would have typed is what runs. The operator clarified on 2026-10-27: "Show configured command as in web preview". Runs includes the configured executable, user arguments, directory and environment; generated per-seat MCP and hook flags added by the harness adapter are not displayed.
@@ -60,7 +58,7 @@ The launcher keeps its nesting (`Split right ›`, `SSH › rig ›`, `Codex ›
 | Parameter | Prefilled with | → offers |
 |---|---|---|
 | Role | the harness's default **from Settings** (Claude: oracle; Codex and others: executor, fixed, decision #262) | the role list, each with its one-line purpose |
-| Via (remote) | the last choice for the machine | `ssh`, `mosh`, `et`, transport plugins (§4) |
+| Via (remote) | the last choice for the machine | `ssh`, `fly` (a Fly.io app), transport plugins (§4). A machine hosts bboxy450-harness seats only ([[d1794292861628138-remote-seats-ssh-and-fly-over-the-link]]) |
 | Connect (remote) | the last route used for the machine | the machine's routes, one per network (`feral@rig.local`, `feral@rig.tail`); typing a new one takes it |
 | Port, Key (remote) | the last choice for the machine | typed in place |
 | Directory | **the last choice**: the swarm's working folder locally (`set_swarm_workdir`), the machine's last directory remotely | recent directories, most recent first; typing a path takes it |
@@ -76,7 +74,7 @@ There is no save key. A launch remembers what it used, each parameter at its **h
 
 ## 4. Transports are the extension point
 
-A transport turns `(fields, inner command)` into argv. `ssh`, `mosh` and `et` are built in; anything else is a plugin fulfilling a new **`transport` contract** ([[plugins]] §1): its shape declares its fields (name, label, kind, default) and a `wrap` method returning argv. It is named `bboxy450-term-transport-<name>` (decision 362). A transport plugin never sees credentials it did not declare.
+A transport turns `(fields, inner command)` into argv. `ssh` and `fly` are built in (mosh and et were removed 2026-12-03: they carry terminals, never a harness seat); anything else is a plugin fulfilling a new **`transport` contract** ([[plugins]] §1): its shape declares its fields (name, label, kind, default) and a `wrap` method returning argv. It is named `bboxy450-term-transport-<name>` (decision 362). A transport plugin never sees credentials it did not declare.
 
 ## 5. The spawn carries what the form resolved
 
@@ -94,7 +92,7 @@ A transport turns `(fields, inner command)` into argv. `ssh`, `mosh` and `et` ar
 
 ## Remote cut 2 implementation — 2026-10-30
 
-`SpawnSpec.via` carries the resolved ssh/mosh/et transport (absent for old/local
+`SpawnSpec.via` carries the resolved ssh or fly transport (absent for old/local
 spawns). These are local PTY clients owned by the existing local supervisor;
 `cwd` remains the remote directory and the client's local cwd is its private
 launch home. Settings `[machines."ssh:<host>"]` owns Via, Connect, SSH bootstrap
@@ -103,8 +101,7 @@ Settings and the launcher edit the same records; a successful spawn remembers
 the captured values. A remote launch never replaces the swarm's local folder.
 Remote `~` is expanded by the remote shell. Key paths expand on the local host.
 
-The pure composer is shared by Runs and logic. SSH uses `-t`; mosh passes port
-and key through `--ssh`; et uses `--ssh-option` and `--command` long flags.
+The pure composer is shared by Runs and logic. SSH uses `-t`; a Fly app is `fly ssh console -a APP --pty -C`.
 Remote harnesses receive the configured command/arguments/environment, without
 local-only MCP sockets, app-server companions or generated local hook paths.
 Transport plugins (cut 3), remote MCP installation and real-server validation

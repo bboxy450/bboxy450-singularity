@@ -1,0 +1,31 @@
+module bugs.`remote-harness-python-mcp-dead-on-linux`
+
+bug RemoteHarnessPythonMcpDeadOnLinux {
+  title "The remote harness's bboxy_python MCP server is dead on Linux"
+  status Open
+  body """
+    # The remote harness's bboxy_python MCP server is dead on Linux
+
+    **Reproduce:** `make build-remote-linux`, then `make test-remote-machine FLY=<app> PROFILE=claude` on a node:22-bookworm machine.
+
+    **Expected:** the remote harness starts its Python MCP server as it does on macOS.
+
+    **Actual:** `agent-seat.log` on the machine holds `mcp bboxy_python: dead`, and Claude's answer begins with `server "bboxy_python" failed to start`. The turn itself completes (`end_turn`).
+
+    **Evidence:** observed 2026-12-03 on Fly app bboxy-remote-dummy-vg2, state `~/.bboxy450-remote/witness-474fff6f/agent-seat.log`. Not investigated: whether the headless Linux build lacks the embedded Python runtime or a system dependency.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"MwykaPRLkmf4XHdfEKnRv5PrB5myF9f5kX9+zdYMqKQ=\",\"signer\":\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\"}"
+    created = json"\"2026-12-04T06:39:05.940Z\""
+    created_by = json"\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\""
+    delegated_by = json"\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\""
+    id = json"\"01M8ZWE95EJ0EDDVGN2QVHA932\""
+    number = json"1794292861628139"
+    swarm = json"\"01M649102FBS60QWNPZS5VAGF9\""
+    updated = json"\"2026-12-04T06:39:05.940Z\""
+    updated_by = json"\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\""
+    provenance = json"{\"digest\":\"sha256:8ce3e897759a8ade1fe06f2fab27c8ff8caeb524eead8ad242964b96ae29b063\",\"frontmatter_digest\":\"sha256:c5544707c8d24d834cc699b9fcd284309950a3856bde3ee118a4ed93dc51f607\",\"signer\":\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\",\"sig\":\"L3iGJZGKd5vmRu7PCuy8vpBe4yf60icPXjg1yeubH66/haJZG1o9bxXlDo4APh7no7KpB7NQQHBfMM0PcMLEBw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/2831\",\"event\":{\"id\":\"01M8ZWE9T2RH78Q4BVVQ70GR4V\",\"sequence\":2831,\"hash\":\"8afaa7315bb576af384d614f2b6f37295b502f9cd37d3ced225616030b73b098\"}}"
+    body_tail = json"\"\\n\""
+  }
+}
