@@ -10,7 +10,7 @@
 exactly as a local bboxy450-harness seat does, so it covers the carrier, the
 self-install, the remote harness and the profile's agent signed in there.
 
-  test-remote-machine.py LINK --via CARRIER --profile NAME [--cwd DIR]
+  test-remote-machine.py LINK (--via CARRIER | --fly APP) --profile NAME [--cwd DIR]
 
 Exit 0: the agent answered the prompt with the expected word. Needs the
 network and an agent signed in on the machine, so no unattended gate runs it.
@@ -19,7 +19,8 @@ import argparse, json, subprocess, sys, threading, time, uuid
 
 p = argparse.ArgumentParser()
 p.add_argument("link")
-p.add_argument("--via", required=True)
+p.add_argument("--via")
+p.add_argument("--fly")
 p.add_argument("--profile", required=True)
 p.add_argument("--cwd", default="~")
 p.add_argument("--timeout", type=float, default=300)
@@ -28,7 +29,7 @@ a = p.parse_args()
 word = "PONG-" + uuid.uuid4().hex[:6]
 swarm = "witness-" + uuid.uuid4().hex[:8]
 child = subprocess.Popen(
-    [a.link, "attach", "--via", a.via, "--state", f"~/.bboxy450-remote/{swarm}",
+    [a.link, "attach", *(["--fly", a.fly] if a.fly else ["--via", a.via]), "--state", f"~/.bboxy450-remote/{swarm}",
      "--swarm", swarm, "--session", "seat", "--profile", a.profile, "--cwd", a.cwd],
     stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, bufsize=1)
 threading.Timer(a.timeout, child.kill).start()

@@ -221,7 +221,7 @@ help:
 	  'make test-yarn-model            Native checker, exporter and strict Rust lint' \
 	  'make build-remote               Build the remote supervisor CLI' \
 	  'make build-remote-linux         Linux payloads a machine seat installs (container build; the bundle carries them)' \
-	  'make test-remote-machine VIA=.. PROFILE=..  One real agent turn on a real machine (network, signed-in agent)' \
+	  'make test-remote-machine VIA=..|FLY=app PROFILE=..  One real agent turn on a real machine (network, signed-in agent)' \
 	  'make test-remote-live           Remote supervisor link with the real harness ACP server' \
 	  'make test-yarn-concurrency      Bounded Loom primitives/controls + seeded Shuttle reactors' \
 	  'make test-yarn-kani             Pinned repo-local Kani proofs of generated protocol reducers' \
@@ -2032,7 +2032,7 @@ build-remote-linux: init-submodules
 # "fly ssh console -q -a APP -C"), PROFILE the agent signed in there.
 test-remote-machine: build-remote
 	@BBOXY450_REMOTE_PAYLOADS='$(abspath $(TARGET_DIR))/remote' python3 -I scripts/test-remote-machine.py \
-	  '$(abspath $(TARGET_DIR))/debug/bboxy450-term-remote' --via '$(VIA)' --profile '$(PROFILE)'
+	  '$(abspath $(TARGET_DIR))/debug/bboxy450-term-remote' $(if $(FLY),--fly '$(FLY)',--via '$(VIA)') --profile '$(PROFILE)'
 
 .PHONY: build-remote-linux test-remote-machine
 

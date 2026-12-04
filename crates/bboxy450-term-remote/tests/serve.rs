@@ -488,7 +488,7 @@ fn a_fly_app_is_brought_up_only_as_far_as_it_needs() {
     std::fs::write(
         &fake,
         format!(
-            "#!/bin/sh\nd='{}'\necho \"$*\" >> $d/calls\ncase \"$1 $2\" in\n\"machine list\") test -f $d/state || {{ echo 'app not found' >&2; exit 1; }}; cat $d/state;;\n\"apps create\") echo '[]' > $d/state;;\n\"machine run\"|\"machine start\") echo '[{{\"id\":\"m1\",\"state\":\"started\"}}]' > $d/state;;\nesac\n",
+            "#!/bin/sh\nd='{}'\necho \"$*\" >> $d/calls\ncase \"$1 $2\" in\n\"machine list\") test -f $d/state || {{ echo 'app not found' >&2; exit 1; }}; cat $d/state;;\n\"apps create\") echo '[]' > $d/state;;\n\"machine run\"|\"machine start\") echo '[{{\"id\":\"m1\",\"state\":\"started\",\"region\":\"sjc\"}}]' > $d/state;;\nesac\n",
             dir.display()
         ),
     )
@@ -497,7 +497,14 @@ fn a_fly_app_is_brought_up_only_as_far_as_it_needs() {
     unsafe { std::env::set_var("BBOXY450_FLY", &fake) };
     let calls = || std::fs::read_to_string(dir.join("calls")).unwrap_or_default();
     assert_eq!(bboxy450_term_remote::fly::up("app").unwrap(), "created");
-    assert!(calls().contains("apps create app") && calls().contains("machine run node:"));
+    let made = calls();
+    assert!(made.contains("apps create app") && made.contains("machine run node:"));
+    assert!(
+        made.contains("volumes create home -a app --region sjc")
+            && made.contains("machine destroy m1")
+            && made.contains("--region sjc --volume home:/root"),
+        "the kept machine mounts a home volume in the scout's region: {made}"
+    );
     std::fs::write(dir.join("state"), r#"[{"id":"m1","state":"stopped"}]"#).unwrap();
     assert_eq!(bboxy450_term_remote::fly::up("app").unwrap(), "woken");
     assert!(calls().contains("machine start m1 -a app"));

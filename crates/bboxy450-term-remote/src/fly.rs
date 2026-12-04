@@ -9,9 +9,9 @@
 //! sign-in; this crate holds no token and calls no API.
 //!
 //! `up` is the cloud half of "works out of the box": an app that does not
-//! exist is created, an app with no machine gets one, a stopped machine is
-//! started. A machine costs money while it runs, so each of those is said on
-//! stderr before it happens.
+//! exist is created, an app with no machine gets one with a volume for its
+//! home, a stopped machine is started. A machine costs money while it
+//! exists, so each of those is said on stderr before it happens.
 use std::io;
 use std::process::{Command, Stdio};
 
@@ -42,7 +42,8 @@ fn run(args: &[&str]) -> io::Result<String> {
     Ok(String::from_utf8_lossy(&out.stdout).into_owned())
 }
 
-fn machines(app: &str) -> io::Result<Vec<(String, String)>> {
+/// (id, state, region) of each machine of `app`.
+fn machines(app: &str) -> io::Result<Vec<(String, String, String)>> {
     let list: serde_json::Value =
         serde_json::from_str(&run(&["machine", "list", "-a", app, "--json"])?)
             .map_err(io::Error::other)?;
@@ -54,6 +55,7 @@ fn machines(app: &str) -> io::Result<Vec<(String, String)>> {
             Some((
                 m["id"].as_str()?.to_owned(),
                 m["state"].as_str()?.to_owned(),
+                m["region"].as_str().unwrap_or("").to_owned(),
             ))
         })
         .collect())
@@ -65,22 +67,28 @@ pub fn up(app: &str) -> io::Result<&'static str> {
         Ok(found) => found,
         Err(_) => {
             eprintln!("bboxy450-term-remote: creating Fly app {app}");
-            run(&["apps", "create", app])?;
+            // fly needs an organization when nobody is at the terminal:
+            // FLY_ORG when set, else the account's own.
+            if std::env::var_os("FLY_ORG").is_some() {
+                run(&["apps", "create", app])?;
+            } else {
+                run(&["apps", "create", app, "--org", "personal"])?;
+            }
             Vec::new()
         }
     };
-    if found.iter().any(|(_, state)| state == "started") {
+    if found.iter().any(|(_, state, _)| state == "started") {
         return Ok("started");
     }
-    let done = if let Some((id, _)) = found.first() {
+    let done = if let Some((id, _, _)) = found.first() {
         eprintln!("bboxy450-term-remote: starting Fly machine {id} of {app}");
         run(&["machine", "start", id, "-a", app])?;
         "woken"
     } else {
         eprintln!(
-            "bboxy450-term-remote: creating a Fly machine in {app} ({IMAGE}); it costs money while it runs"
+            "bboxy450-term-remote: creating a Fly machine in {app} ({IMAGE}, 10 GB home volume); it costs money while it exists"
         );
-        run(&[
+        let machine = [
             "machine",
             "run",
             IMAGE,
@@ -93,11 +101,29 @@ pub fn up(app: &str) -> io::Result<&'static str> {
             "shared-cpu-2x",
             "--vm-memory",
             "2048",
+        ];
+        // A machine's disk is reset by every stop, so its home is a volume.
+        // A volume needs a region and only a machine tells which one is
+        // nearest: a first machine finds it, the kept one mounts /root.
+        run(&machine)?;
+        let scout = machines(app)?;
+        let (id, _, region) = scout
+            .first()
+            .ok_or_else(|| io::Error::other("fly created no machine"))?;
+        run(&[
+            "volumes", "create", "home", "-a", app, "--region", region, "--size", "10", "--yes",
         ])?;
+        run(&["machine", "destroy", id, "-a", app, "--force"])?;
+        let mut kept = machine.to_vec();
+        kept.extend(["--region", region, "--volume", "home:/root"]);
+        run(&kept)?;
         "created"
     };
     for _ in 0..60 {
-        if machines(app)?.iter().any(|(_, state)| state == "started") {
+        if machines(app)?
+            .iter()
+            .any(|(_, state, _)| state == "started")
+        {
             return Ok(done);
         }
         std::thread::sleep(std::time::Duration::from_secs(1));
