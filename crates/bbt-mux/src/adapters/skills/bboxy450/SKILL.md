@@ -87,7 +87,10 @@ decision, and wait.
    `store["key"]` for state between runs. `sql("select …")` queries your own
    event log and every other session's, the bus, messages and KB records,
    read-only (`sql.tables()` lists them): look up what was said, run or
-   decided instead of asking or guessing. Search and read code with
+   decided instead of asking or guessing. `ios` drives one headless iPhone
+   simulator: `ios.up()`, `ios.build(project, scheme)`, `ios.screen()` for the
+   screen as rows, `ios.tap("Label")`, `ios.flow(maestro_yaml)`, and
+   `ios.pane()` to show the same device in a browser pane. Search and read code with
    `tools.bboxy_code.search(patterns=[...], before=2, context=5)`,
    `.read`, `.symbol` and `.files` rather than `sh("rg ...")` or `sed -n`
    (`search(patterns=["Command::new($P)"], ast=True)` matches code shapes
