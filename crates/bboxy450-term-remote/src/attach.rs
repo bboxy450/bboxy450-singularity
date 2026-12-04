@@ -125,10 +125,33 @@ fn open_local(server: &Value, channel: u64, tx: &Sender<Input>) -> io::Result<Lo
 }
 
 /// Bridge stdin/stdout to one remote session until stdin closes.
-pub fn run(transport: Transport, swarm: &str, session: &str, remote_cwd: &str) -> io::Result<i32> {
+pub fn run(
+    transport: Transport,
+    swarm: &str,
+    session: &str,
+    remote_cwd: &str,
+    profile: Option<String>,
+) -> io::Result<i32> {
     let state = transport.state().to_owned();
-    let mut client = Client::new(transport, swarm);
-    client.connect()?;
+    let mut client = Client::new(transport.clone(), swarm);
+    client.profile = profile;
+    if let Err(e) = client.connect() {
+        // No banner: nothing is installed there, or another build is. Put
+        // this build's payload there once and dial again.
+        if e.kind() == io::ErrorKind::PermissionDenied {
+            return Err(e);
+        }
+        // A Fly app whose machine was stopped or missing only needed waking.
+        let woken = match &transport {
+            Transport::Fly { app, .. } => crate::fly::up(app)? != "started",
+            _ => false,
+        };
+        if !woken || client.connect().is_err() {
+            let there = crate::install::bootstrap(&transport, None)?;
+            eprintln!("bboxy450-term-remote attach: installed on {there}");
+            client.connect()?;
+        }
+    }
     client.spawn_live(session, remote_cwd)?;
     let (tx, rx) = mpsc::channel::<Input>();
     let stdin_tx = tx.clone();

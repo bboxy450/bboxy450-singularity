@@ -76,6 +76,30 @@ fn agent() -> (String, Vec<String>) {
     }
 }
 
+/// The ACP adapters a fresh machine lacks, by the harness profile that needs
+/// one: (profile, program on PATH, npm package).
+const ADAPTERS: [(&str, &str, &str); 2] = [
+    (
+        "claude",
+        "claude-agent-acp",
+        "@agentclientprotocol/claude-agent-acp",
+    ),
+    ("codex", "codex-acp", "@agentclientprotocol/codex-acp"),
+];
+
+/// `npm install -g` for the profile's adapter when it is missing from `path`
+/// and npm is there. Without npm the harness says what to install itself.
+pub fn adapter_install(profile: &str, path: &std::ffi::OsStr) -> Option<Command> {
+    let on_path = |name: &str| std::env::split_paths(path).any(|d| d.join(name).is_file());
+    let (_, program, package) = ADAPTERS.iter().find(|(p, _, _)| *p == profile)?;
+    if on_path(program) || !on_path("npm") {
+        return None;
+    }
+    let mut c = Command::new("npm");
+    c.args(["install", "-g", package]);
+    Some(c)
+}
+
 impl Server {
     /// Open the swarm's state directory; each open is a new epoch.
     pub fn open(state: &Path) -> io::Result<Self> {
@@ -113,7 +137,34 @@ impl Server {
         &self.id
     }
 
-    fn spawn(&self, session: &str, cwd: &str, id: u64, out: &Sender<Frame>) -> io::Result<()> {
+    fn spawn(
+        &self,
+        session: &str,
+        profile: Option<&str>,
+        cwd: &str,
+        id: u64,
+        out: &Sender<Frame>,
+    ) -> io::Result<()> {
+        let profile = profile.filter(|p| {
+            !p.is_empty()
+                && p.len() <= 64
+                && p.bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+        });
+        let (program, mut args) = agent();
+        let log = self.agent_log(session);
+        // A fresh machine gets the profile's adapter before its first session;
+        // npm runs outside the lock and its output is the start of the log.
+        let fresh = !self.inner.lock().unwrap().sessions.contains_key(session);
+        if let (true, Some(profile), Err(_)) =
+            (fresh, profile, std::env::var("BBOXY450_REMOTE_AGENT"))
+            && let Some(mut npm) =
+                adapter_install(profile, &std::env::var_os("PATH").unwrap_or_default())
+            && let Ok(err) = std::fs::File::create(self.state.join("adapter.log"))
+            && let Ok(out) = err.try_clone()
+        {
+            let _ = npm.stdin(Stdio::null()).stdout(out).stderr(err).status();
+        }
         let mut inner = self.inner.lock().unwrap();
         if let Some(s) = inner.sessions.get_mut(session) {
             if s.out.as_ref().map(|(owner, _)| *owner) != Some(id) {
@@ -122,10 +173,11 @@ impl Server {
             }
             return Ok(()); // adopt: a reconnecting client re-sends Spawn
         }
-        let (program, args) = agent();
+        if let Some(profile) = profile {
+            args.extend(["--profile".into(), profile.into()]);
+        }
         // Each agent's stderr goes to agent-<session>.log in the state dir, so
         // a missing feature or a crash is diagnosable instead of a silent hang.
-        let log = self.agent_log(session);
         let spawned = std::fs::File::create(&log).and_then(|err| {
             // A `~/` directory is this user's home on this machine.
             let cwd = match (cwd.strip_prefix("~/"), std::env::var("HOME")) {
@@ -362,7 +414,11 @@ impl Server {
 
         while let Some(frame) = frame::read(reader)? {
             match frame {
-                Frame::Spawn { session, cwd, .. } => self.spawn(&session, &cwd, id, tx)?,
+                Frame::Spawn {
+                    session,
+                    profile,
+                    cwd,
+                } => self.spawn(&session, profile.as_deref(), &cwd, id, tx)?,
                 Frame::Op {
                     session,
                     message_id,

@@ -114,12 +114,14 @@ fn transport(args: &[String]) -> Result<Transport, String> {
     let state = value("--state").unwrap_or_else(|| "~/.bboxy450-remote".into());
     if let Some(host) = value("--ssh") {
         Ok(Transport::Ssh { host, state })
+    } else if let Some(app) = value("--fly") {
+        Ok(Transport::Fly { app, state })
     } else if let Some(command) = value("--via") {
         Ok(Transport::Via { command, state })
     } else if let Some(program) = value("--local") {
         Ok(Transport::Local { program, state })
     } else {
-        Err("one of --ssh HOST, --via CMD or --local PROGRAM is required".into())
+        Err("one of --ssh HOST, --fly APP, --via CMD or --local PROGRAM is required".into())
     }
 }
 
@@ -132,10 +134,10 @@ fn flag(args: &[String], name: &str) -> Option<String> {
 
 fn usage() -> ExitCode {
     eprintln!(
-        "usage:\n  bboxy450-term-remote serve|daemon --state DIR\n  \
-         bboxy450-term-remote attach (--ssh HOST|--via CMD|--local PROG) [--state DIR] --swarm ID [--session NAME] --cwd REMOTE_DIR\n  \
-         bboxy450-term-remote profile (--ssh HOST|--via CMD) [--state DIR] --name NAME --swarm ID --cwd REMOTE_DIR\n  \
-         bboxy450-term-remote install (--ssh HOST|--via CMD) [--harness PATH]\n  bboxy450-term-remote stop --state DIR\n  bboxy450-term-remote version"
+        "usage:\n  bboxy450-term-remote serve|daemon --state DIR [--build VERSION]\n  \
+         bboxy450-term-remote attach (--ssh HOST|--fly APP|--via CMD|--local PROG) [--state DIR] --swarm ID [--session NAME] --cwd REMOTE_DIR [--profile NAME]\n  \
+         bboxy450-term-remote profile (--ssh HOST|--fly APP|--via CMD) [--state DIR] --name NAME --swarm ID --cwd REMOTE_DIR\n  \
+         bboxy450-term-remote install (--ssh HOST|--fly APP|--via CMD) [--harness PATH]\n  bboxy450-term-remote stop --state DIR\n  bboxy450-term-remote version"
     );
     ExitCode::from(2)
 }
@@ -195,7 +197,13 @@ fn main() -> ExitCode {
             ) else {
                 return usage();
             };
-            return match bboxy450_term_remote::attach::run(t, &swarm, &session, &cwd) {
+            return match bboxy450_term_remote::attach::run(
+                t,
+                &swarm,
+                &session,
+                &cwd,
+                flag(&args, "--profile"),
+            ) {
                 Ok(code) => ExitCode::from(code as u8),
                 Err(e) => {
                     eprintln!("bboxy450-term-remote attach: {e}");
@@ -220,7 +228,7 @@ fn main() -> ExitCode {
                 .map(|p| p.display().to_string())
                 .unwrap_or_else(|_| "bboxy450-term-remote".into());
             let mut command = vec![me, "attach".into()];
-            for f in ["--ssh", "--via", "--local", "--state"] {
+            for f in ["--ssh", "--fly", "--via", "--local", "--state"] {
                 if let Some(v) = flag(&args, f) {
                     command.push(f.into());
                     command.push(v);
@@ -241,19 +249,8 @@ fn main() -> ExitCode {
             let Ok(t) = transport(&args) else {
                 return usage();
             };
-            let me = match std::env::current_exe() {
-                Ok(p) => p,
-                Err(e) => {
-                    eprintln!("bboxy450-term-remote install: {e}");
-                    return ExitCode::FAILURE;
-                }
-            };
             let harness = flag(&args, "--harness").map(PathBuf::from);
-            let mut files: Vec<(&Path, &str)> = vec![(me.as_path(), "bboxy450-term-remote")];
-            if let Some(h) = harness.as_deref() {
-                files.push((h, "bboxy450-harness"));
-            }
-            return match bboxy450_term_remote::install::install(&t, &files) {
+            return match bboxy450_term_remote::install::bootstrap(&t, harness.as_deref()) {
                 Ok(there) => {
                     println!("installed on {there}");
                     ExitCode::SUCCESS
@@ -269,6 +266,20 @@ fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let (cmd, state) = match args.as_slice() {
         [cmd, flag, dir] if flag == "--state" && (cmd == "serve" || cmd == "daemon") => {
+            (cmd.as_str(), PathBuf::from(dir))
+        }
+        // The client names its build; another one is refused before the
+        // banner, which is what makes the client install its own.
+        [cmd, flag, dir, build, version]
+            if flag == "--state" && cmd == "serve" && build == "--build" =>
+        {
+            if version != bboxy450_term_remote::client::BUILD {
+                eprintln!(
+                    "bboxy450-term-remote serve: this is build {}, the client is {version}",
+                    bboxy450_term_remote::client::BUILD
+                );
+                return ExitCode::from(4);
+            }
             (cmd.as_str(), PathBuf::from(dir))
         }
         _ => return usage(),

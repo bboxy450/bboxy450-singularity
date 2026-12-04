@@ -17,7 +17,7 @@ use std::process::{Command, Stdio};
 use std::time::Duration;
 
 /// Answers every JSON-RPC request with its id and the params it saw.
-const AGENT: &str = "#!/usr/bin/env python3\nimport sys, json\nfor line in sys.stdin:\n    m = json.loads(line)\n    print(json.dumps({'jsonrpc': '2.0', 'id': m.get('id'), 'result': {'saw': m.get('params')}}))\n    sys.stdout.flush()\n";
+const AGENT: &str = "#!/usr/bin/env python3\nimport sys, json\nfor line in sys.stdin:\n    m = json.loads(line)\n    print(json.dumps({'jsonrpc': '2.0', 'id': m.get('id'), 'result': {'saw': m.get('params'), 'argv': sys.argv[1:]}}))\n    sys.stdout.flush()\n";
 
 struct Scratch(PathBuf);
 impl Drop for Scratch {
@@ -115,9 +115,8 @@ fn install_copies_this_build_into_the_remote_local_bin() {
         state: "unused".into(),
     };
     let me = Path::new(env!("CARGO_BIN_EXE_bboxy450-term-remote"));
-    let there =
-        bboxy450_term_remote::install::install(&via, &[(me, "bboxy450-term-remote")]).unwrap();
-    assert!(!there.is_empty());
+    bboxy450_term_remote::install::install(&via, &[(me.to_owned(), "bboxy450-term-remote")])
+        .unwrap();
     let landed = dir.join("home/.local/bin/bboxy450-term-remote");
     assert_eq!(
         std::fs::read(&landed).unwrap(),
@@ -130,6 +129,82 @@ fn install_copies_this_build_into_the_remote_local_bin() {
     );
     let out = Command::new(&landed).arg("version").output().unwrap();
     assert!(String::from_utf8_lossy(&out.stdout).starts_with("bboxy450-term-remote "));
+}
+
+/// A machine with nothing installed, behind a carrier that splits and execs
+/// its command the way `fly ssh console -C` does (no shell, no PATH help):
+/// attach sees no banner, installs this build and the turn still happens.
+#[test]
+fn attach_installs_itself_through_an_exec_style_carrier_when_nothing_answers() {
+    let (_guard, dir) = scratch("x");
+    let carrier = dir.join("exec.sh");
+    std::fs::write(
+        &carrier,
+        format!(
+            "#!/bin/sh\necho 'motd'\nHOME='{}' exec env -S \"$1\"\n",
+            dir.join("home").display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&carrier, std::fs::Permissions::from_mode(0o700)).unwrap();
+    let landed = dir.join("home/.local/bin/bboxy450-term-remote");
+    assert!(!landed.exists());
+    let mut child = Command::new(env!("CARGO_BIN_EXE_bboxy450-term-remote"))
+        .args(["attach", "--via"])
+        .arg(&carrier)
+        .arg("--state")
+        .arg(dir.join("s"))
+        .args(["--swarm", "sw", "--session", "seat1", "--profile", "claude"])
+        .arg("--cwd")
+        .arg(&dir)
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let mut stdin = child.stdin.take().unwrap();
+    let mut lines = BufReader::new(child.stdout.take().unwrap()).lines();
+    writeln!(
+        stdin,
+        r#"{{"jsonrpc":"2.0","id":1,"method":"initialize","params":{{}}}}"#
+    )
+    .unwrap();
+    stdin.flush().unwrap();
+    let first: serde_json::Value = serde_json::from_str(&lines.next().unwrap().unwrap()).unwrap();
+    assert_eq!(first["id"], 1, "the agent answered after the install");
+    assert_eq!(
+        first["result"]["argv"],
+        serde_json::json!(["--profile", "claude"]),
+        "the seat's profile is the remote harness's profile"
+    );
+    drop(stdin);
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success(), "{:?}", out.status);
+    assert!(
+        String::from_utf8_lossy(&out.stderr).contains("attach: installed on"),
+        "the install is said once on stderr"
+    );
+    assert_eq!(
+        std::fs::read(&landed).unwrap(),
+        std::fs::read(env!("CARGO_BIN_EXE_bboxy450-term-remote")).unwrap()
+    );
+}
+
+/// A remote binary of another build says nothing: no banner, exit 4. That
+/// silence is what makes the client install its own build.
+#[test]
+fn serve_refuses_another_build_before_its_banner() {
+    let (_guard, dir) = scratch("b");
+    let out = Command::new(env!("CARGO_BIN_EXE_bboxy450-term-remote"))
+        .args(["serve", "--state"])
+        .arg(dir.join("s"))
+        .args(["--build", "0.0.0-other"])
+        .stdin(Stdio::null())
+        .output()
+        .unwrap();
+    assert_eq!(out.status.code(), Some(4));
+    assert!(out.stdout.is_empty(), "no banner");
+    assert!(!dir.join("s").exists(), "and no daemon");
 }
 
 #[test]

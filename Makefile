@@ -220,6 +220,8 @@ help:
 	  'make test-lean                  Den and Yarn theorems proved for every domain size (pinned Lean 4)' \
 	  'make test-yarn-model            Native checker, exporter and strict Rust lint' \
 	  'make build-remote               Build the remote supervisor CLI' \
+	  'make build-remote-linux         Linux payloads a machine seat installs (container build; the bundle carries them)' \
+	  'make test-remote-machine VIA=.. PROFILE=..  One real agent turn on a real machine (network, signed-in agent)' \
 	  'make test-remote-live           Remote supervisor link with the real harness ACP server' \
 	  'make test-yarn-concurrency      Bounded Loom primitives/controls + seeded Shuttle reactors' \
 	  'make test-yarn-kani             Pinned repo-local Kani proofs of generated protocol reducers' \
@@ -901,6 +903,8 @@ bundle-files: bundle-core compile bundle-svg-fonts
 	  BBOXY_DREAM_BUILD_ENTRY=bundle-files CARGO_BUILD_JOBS=2 python3 -I scripts/test-dream-c1.py --target '$(TARGET_ABS)' --worker-only; \
 	cp '$(TARGET_DIR)/release/bboxy450-harness' '$(BUNDLE)/Contents/MacOS/bboxy450-harness'; \
 	cp '$(TARGET_DIR)/$(PROFILE)/bboxy450-term-remote' '$(BUNDLE)/Contents/MacOS/bboxy450-term-remote'; \
+	rm -rf '$(BUNDLE)/Contents/Resources/remote'; \
+	if test -d '$(TARGET_DIR)/remote'; then cp -R '$(TARGET_DIR)/remote' '$(BUNDLE)/Contents/Resources/remote'; else echo 'bundle: no Linux payloads (make build-remote-linux); Linux machines will be refused' >&2; fi; \
 	rm -f '$(BUNDLE)/Contents/MacOS/bboxy450-harness.dream-c1.json'; \
 	if test -f '$(TARGET_DIR)/release/bboxy450-harness.dream-c1.json'; then cp '$(TARGET_DIR)/release/bboxy450-harness.dream-c1.json' '$(BUNDLE)/Contents/Resources/bboxy450-harness.dream-c1.json'; else rm -f '$(BUNDLE)/Contents/Resources/bboxy450-harness.dream-c1.json'; fi
 
@@ -2018,6 +2022,19 @@ test-wake-circuit-breaker: tools init-submodules
 build-remote:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo build --locked -p bboxy450-term-remote --target-dir '$(TARGET_DIR)'
+
+# What a Linux machine needs to host seats, for both CPUs, into
+# $(TARGET_DIR)/remote/Linux-<cpu>/; bundle-files copies it into the app.
+build-remote-linux: init-submodules
+	@sh scripts/build-remote-linux.sh '$(TARGET_DIR)/remote'
+
+# One real turn on a real machine: VIA is a carrier ("ssh -T host",
+# "fly ssh console -q -a APP -C"), PROFILE the agent signed in there.
+test-remote-machine: build-remote
+	@BBOXY450_REMOTE_PAYLOADS='$(abspath $(TARGET_DIR))/remote' python3 -I scripts/test-remote-machine.py \
+	  '$(abspath $(TARGET_DIR))/debug/bboxy450-term-remote' --via '$(VIA)' --profile '$(PROFILE)'
+
+.PHONY: build-remote-linux test-remote-machine
 
 # Remote supervisor link with the real bboxy450-harness ACP server (scripted
 # provider: no network, no tokens, no operator). Builds the harness with `acp`.

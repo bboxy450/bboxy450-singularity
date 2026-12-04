@@ -449,3 +449,64 @@ fn reconnecting_session_ignores_old_link_ops_and_close() {
     drop(server);
     std::fs::remove_dir_all(dir).unwrap();
 }
+
+/// A fresh machine with npm gets the profile's ACP adapter; one that has it,
+/// one without npm, and a profile with no adapter are left alone.
+#[test]
+fn a_missing_profile_adapter_is_installed_only_when_npm_can() {
+    use bboxy450_term_remote::serve::adapter_install;
+    let dir = scratch("adapter");
+    let bin = dir.join("bin");
+    std::fs::create_dir_all(&bin).unwrap();
+    let path = bin.as_os_str();
+    assert!(adapter_install("codex", path).is_none(), "no npm");
+    std::fs::write(bin.join("npm"), "").unwrap();
+    let npm = adapter_install("codex", path).expect("npm, no adapter");
+    assert_eq!(
+        npm.get_args().collect::<Vec<_>>(),
+        ["install", "-g", "@agentclientprotocol/codex-acp"]
+    );
+    assert!(adapter_install("claude", path).is_some());
+    assert!(
+        adapter_install("pi", path).is_none(),
+        "no adapter to install"
+    );
+    std::fs::write(bin.join("codex-acp"), "").unwrap();
+    assert!(adapter_install("codex", path).is_none(), "already there");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// The cloud half of out-of-the-box, against a scripted `fly`: an unknown app
+/// is created with a machine, a stopped machine is started, a started one is
+/// left alone. No network and no account.
+#[test]
+fn a_fly_app_is_brought_up_only_as_far_as_it_needs() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = scratch("fly");
+    let fake = dir.join("fly");
+    // state file: absent = no app; otherwise the machine list JSON.
+    std::fs::write(
+        &fake,
+        format!(
+            "#!/bin/sh\nd='{}'\necho \"$*\" >> $d/calls\ncase \"$1 $2\" in\n\"machine list\") test -f $d/state || {{ echo 'app not found' >&2; exit 1; }}; cat $d/state;;\n\"apps create\") echo '[]' > $d/state;;\n\"machine run\"|\"machine start\") echo '[{{\"id\":\"m1\",\"state\":\"started\"}}]' > $d/state;;\nesac\n",
+            dir.display()
+        ),
+    )
+    .unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o700)).unwrap();
+    unsafe { std::env::set_var("BBOXY450_FLY", &fake) };
+    let calls = || std::fs::read_to_string(dir.join("calls")).unwrap_or_default();
+    assert_eq!(bboxy450_term_remote::fly::up("app").unwrap(), "created");
+    assert!(calls().contains("apps create app") && calls().contains("machine run node:"));
+    std::fs::write(dir.join("state"), r#"[{"id":"m1","state":"stopped"}]"#).unwrap();
+    assert_eq!(bboxy450_term_remote::fly::up("app").unwrap(), "woken");
+    assert!(calls().contains("machine start m1 -a app"));
+    std::fs::remove_file(dir.join("calls")).unwrap();
+    assert_eq!(bboxy450_term_remote::fly::up("app").unwrap(), "started");
+    assert_eq!(
+        calls().trim(),
+        "machine list -a app --json",
+        "nothing changed"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

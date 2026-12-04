@@ -26,9 +26,12 @@ pub enum Transport {
     /// `ssh -T` with BatchMode, ConnectTimeout and ServerAliveInterval; the
     /// user's SSH config decides host, user, port and key.
     Ssh { host: String, state: String },
-    /// Any carrier (`fly ssh console -C`, `wsl.exe -e sh -c`, a sandbox CLI):
-    /// run as `sh -c 'VIA "exec bboxy450-term-remote serve --state STATE"'`.
+    /// Any carrier (`fly ssh console -C`, `wsl.exe -e`, a sandbox CLI): run
+    /// as `sh -c 'VIA "sh -c \"exec bboxy450-term-remote serve …\""'`.
     Via { command: String, state: String },
+    /// A Fly.io app: `fly ssh console -q -a APP -C`, on the first started
+    /// machine. [`crate::fly::up`] creates or starts one when none answers.
+    Fly { app: String, state: String },
     /// A local program run with `serve --state STATE` (loopback and tests).
     Local { program: String, state: String },
 }
@@ -49,9 +52,20 @@ fn quote_path(path: &str) -> String {
 }
 fn remote_line(state: &str) -> String {
     format!(
-        "{REMOTE_PATH} exec bboxy450-term-remote serve --state {}",
+        "{REMOTE_PATH} exec bboxy450-term-remote serve --state {} --build {BUILD}",
         quote_path(state)
     )
+}
+
+/// The build both ends must be: `serve --build` refuses another one before
+/// its banner, so an upgraded app reinstalls instead of talking to a stale binary.
+pub const BUILD: &str = env!("CARGO_PKG_VERSION");
+
+/// One remote line as one carrier argument, run by sh whatever the login
+/// shell is. ssh hands it to a shell and `fly ssh console -C` splits and
+/// execs it; both end at `sh -c LINE`.
+fn wrapped(line: &str) -> String {
+    format!("sh -c {}", quote(line))
 }
 
 impl Transport {
@@ -60,6 +74,7 @@ impl Transport {
         match self {
             Transport::Ssh { state, .. }
             | Transport::Via { state, .. }
+            | Transport::Fly { state, .. }
             | Transport::Local { state, .. } => state,
         }
     }
@@ -70,14 +85,16 @@ impl Transport {
             Transport::Ssh { host, .. } => {
                 let mut c = Command::new("ssh");
                 c.args(["-T", "-o", "BatchMode=yes", "-o", "ConnectTimeout=10"]);
-                c.arg(host).arg(line);
+                c.arg(host).arg(wrapped(&line));
                 c
             }
             Transport::Via { command, .. } => {
                 let mut c = Command::new("sh");
-                c.arg("-c").arg(format!("{command} {}", quote(&line)));
+                c.arg("-c")
+                    .arg(format!("{command} {}", quote(&wrapped(&line))));
                 c
             }
+            Transport::Fly { app, .. } => crate::fly::carrier(app, &wrapped(&line)),
             Transport::Local { .. } => {
                 let mut c = Command::new("sh");
                 c.arg("-c").arg(line);
@@ -98,18 +115,23 @@ impl Transport {
                     "-o",
                     "ServerAliveInterval=15",
                 ]);
-                c.arg(host).arg(remote_line(state));
+                c.arg(host).arg(wrapped(&remote_line(state)));
                 c
             }
             Transport::Via { command, state } => {
                 let mut c = Command::new("sh");
-                c.arg("-c")
-                    .arg(format!("{command} {}", quote(&remote_line(state))));
+                c.arg("-c").arg(format!(
+                    "{command} {}",
+                    quote(&wrapped(&remote_line(state)))
+                ));
                 c
+            }
+            Transport::Fly { app, state } => {
+                crate::fly::carrier(app, &wrapped(&remote_line(state)))
             }
             Transport::Local { program, state } => {
                 let mut c = Command::new(program);
-                c.args(["serve", "--state", state]);
+                c.args(["serve", "--state", state, "--build", BUILD]);
                 c
             }
         }
@@ -196,6 +218,9 @@ pub struct Client {
     cursors: BTreeMap<String, Cursor>,
     spawns: BTreeMap<String, Frame>,
     supervisor: Option<String>,
+    /// The harness profile new sessions run there (`claude`, `codex`, …);
+    /// none leaves the remote harness on its own default.
+    pub profile: Option<String>,
 }
 
 impl Client {
@@ -208,6 +233,7 @@ impl Client {
             cursors: BTreeMap::new(),
             spawns: BTreeMap::new(),
             supervisor: None,
+            profile: None,
         }
     }
 
@@ -339,7 +365,7 @@ impl Client {
     fn spawn_at(&mut self, session: &str, cwd: &str, after_seq: u64) -> io::Result<()> {
         let f = Frame::Spawn {
             session: session.into(),
-            profile: None,
+            profile: self.profile.clone(),
             cwd: cwd.into(),
         };
         self.spawns.insert(session.into(), f.clone());

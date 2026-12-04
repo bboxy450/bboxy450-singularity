@@ -16,6 +16,7 @@
 pub mod attach;
 pub mod client;
 pub mod delivery;
+pub mod fly;
 pub mod frame;
 pub mod install;
 pub mod link;
