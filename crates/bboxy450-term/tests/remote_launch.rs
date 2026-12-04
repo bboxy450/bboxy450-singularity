@@ -40,7 +40,7 @@ fn fields(machine: &Machine) -> Vec<bbt_ui_model::SpawnField> {
 #[test]
 fn compose_machine_fields_equals_spawned_argv_for_every_transport() {
     let root = tempfile::tempdir().unwrap();
-    for kind in ["ssh", "mosh", "et"] {
+    for kind in ["ssh", "fly"] {
         let executable = root.path().join(kind);
         std::fs::write(
             &executable,

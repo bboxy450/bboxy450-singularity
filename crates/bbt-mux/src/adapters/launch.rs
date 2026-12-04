@@ -240,53 +240,62 @@ pub(super) fn plan_neutral(
 }
 
 /// The agent command of a `bboxy450-harness` seat placed on a machine: this
-/// process's sibling `bboxy450-term-remote attach`, carried by ssh to the
-/// machine's remote supervisor for `swarm`, with the machine's directory as
-/// the session cwd. The harness GUI stays local; only the agent runs there.
+/// process's sibling `bboxy450-term-remote attach`, carried by ssh or to a
+/// Fly.io app, to the machine's remote supervisor for `swarm`, with the
+/// machine's directory as the session cwd and `profile` as the harness
+/// profile the agent runs on there. The harness GUI stays local.
 pub fn remote_agent(
     via: &bbt_proto::TransportSpec,
     swarm: crate::Ulid,
     remote_cwd: &str,
+    profile: Option<&str>,
 ) -> Result<Vec<String>> {
-    if via.kind != "ssh" {
-        return Err(crate::store::invalid(
-            "a machine seat is carried by ssh; mosh and et carry shells only",
-        ));
-    }
     via.validate().map_err(crate::store::invalid)?;
     let link = std::env::current_exe()?
         .parent()
         .ok_or_else(|| crate::store::invalid("missing sibling directory"))?
         .join("bboxy450-term-remote");
-    let mut carrier = vec![
-        "ssh".to_owned(),
-        "-T".into(),
-        "-o".into(),
-        "BatchMode=yes".into(),
-        "-o".into(),
-        "ConnectTimeout=10".into(),
-        "-o".into(),
-        "ServerAliveInterval=15".into(),
-    ];
-    if let Some(port) = via.port {
-        carrier.extend(["-p".into(), port.to_string()]);
+    let mut agent = vec![link.to_string_lossy().into_owned(), "attach".into()];
+    match via.kind.as_str() {
+        "fly" => agent.extend(["--fly".into(), via.route.clone()]),
+        "ssh" => {
+            let mut carrier = vec![
+                "ssh".to_owned(),
+                "-T".into(),
+                "-o".into(),
+                "BatchMode=yes".into(),
+                "-o".into(),
+                "ConnectTimeout=10".into(),
+                "-o".into(),
+                "ServerAliveInterval=15".into(),
+            ];
+            if let Some(port) = via.port {
+                carrier.extend(["-p".into(), port.to_string()]);
+            }
+            if let Some(key) = via.key.as_deref().filter(|k| !k.is_empty()) {
+                carrier.extend(["-i".into(), key.into()]);
+            }
+            carrier.extend(["--".into(), via.route.clone()]);
+            agent.extend(["--via".into(), shell_words::join(carrier)]);
+        }
+        _ => {
+            return Err(crate::store::invalid(
+                "a machine is an ssh host or a fly app",
+            ));
+        }
     }
-    if let Some(key) = via.key.as_deref().filter(|k| !k.is_empty()) {
-        carrier.extend(["-i".into(), key.into()]);
-    }
-    carrier.extend(["--".into(), via.route.clone()]);
-    Ok(vec![
-        link.to_string_lossy().into_owned(),
-        "attach".into(),
-        "--via".into(),
-        shell_words::join(carrier),
+    agent.extend([
         "--state".into(),
         format!("~/.bboxy450-remote/swarm-{swarm}"),
         "--swarm".into(),
         swarm.to_string(),
         "--cwd".into(),
         remote_cwd.to_owned(),
-    ])
+    ]);
+    if let Some(profile) = profile {
+        agent.extend(["--profile".into(), profile.to_owned()]);
+    }
+    Ok(agent)
 }
 
 /// The local supervisor owns the transport client. Remote cwd/environment live
@@ -445,7 +454,7 @@ mod remote_agent_tests {
     // State: a machine with route, port and key. Safety: the agent is this
     // process's sibling link over ssh with those options, the swarm's state
     // directory under the remote home, and the machine's directory as cwd;
-    // mosh and et are refused for a harness.
+    // Anything but an ssh host or a fly app is refused.
     #[test]
     fn machine_seat_agent_is_the_sibling_link_over_ssh() {
         let via = bbt_proto::TransportSpec {
@@ -456,7 +465,7 @@ mod remote_agent_tests {
             fields: Default::default(),
         };
         let swarm = crate::Ulid::from(7_u128);
-        let argv = remote_agent(&via, swarm, "~/work").unwrap();
+        let argv = remote_agent(&via, swarm, "~/work", None).unwrap();
         assert!(argv[0].ends_with("/bboxy450-term-remote"));
         assert_eq!(argv[1], "attach");
         assert_eq!(argv[2], "--via");
@@ -475,10 +484,21 @@ mod remote_agent_tests {
                 "~/work"
             ]
         );
+        // A Fly.io app is its own carrier; the seat's profile rides along.
+        let fly = bbt_proto::TransportSpec {
+            kind: "fly".into(),
+            route: "my-app".into(),
+            port: None,
+            key: None,
+            fields: Default::default(),
+        };
+        let argv = remote_agent(&fly, swarm, "~", Some("codex")).unwrap();
+        assert_eq!(&argv[1..4], ["attach", "--fly", "my-app"]);
+        assert_eq!(&argv[argv.len() - 2..], ["--profile", "codex"]);
         let mosh = bbt_proto::TransportSpec {
             kind: "mosh".into(),
-            ..via
+            ..fly
         };
-        assert!(remote_agent(&mosh, swarm, "~").is_err());
+        assert!(remote_agent(&mosh, swarm, "~", None).is_err());
     }
 }

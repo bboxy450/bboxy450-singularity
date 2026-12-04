@@ -13,6 +13,7 @@ description = "Local terminal sessions, durable messaging and knowledge-provider
 [dependencies]
 bboxy450-cef = { version = "0.2.0", path = "../bboxy450-cef", optional = true }
 shell-words = "1.1.0"
+toml = "0.9"
 bboxy450-canvas = { version = "0.2.0", path = "../bboxy450-canvas" }
 bboxy450-svg = { version = "0.2.0", path = "../bboxy450-svg", optional = true }
 bbt-ui = { package = "bboxy450-ui", version = "0.2.0", path = "../bbt-ui", optional = true }

@@ -5427,6 +5427,10 @@ impl Worker {
         use serde_json::json;
         match request {
             Request::HarnessProfiles => harness_profiles(),
+            Request::Machines => Ok(json!({"machines": crate::machines::configured()?
+                .into_iter()
+                .map(|m| json!({"id":m.id,"kind":m.kind,"route":m.route,"directory":m.directory}))
+                .collect::<Vec<_>>()})),
             Request::Usage => usage_snapshot(&self.config.run_dir),
             Request::Layout {
                 swarm,
@@ -5634,6 +5638,26 @@ impl Worker {
                     return crate::mcp::error(call.op_id, "rejected", &error.to_string());
                 }
                 let result = (|| -> Result<SeatInfo> {
+                    // A machine from Settings becomes the launch's transport.
+                    let via = match &args.machine {
+                        None => None,
+                        Some(id) => Some(
+                            crate::machines::configured()
+                                .map_err(invalid)?
+                                .into_iter()
+                                .find(|m| &m.id == id)
+                                .map(|m| bbt_proto::TransportSpec {
+                                    kind: m.kind,
+                                    route: m.route,
+                                    port: m.port,
+                                    key: m.key,
+                                    fields: Default::default(),
+                                })
+                                .ok_or_else(|| {
+                                    invalid(format!("no such machine: {id}; see machine_list"))
+                                })?,
+                        ),
+                    };
                     let placement = Some(self.control_placement(&args, id)?);
                     let (record, harness, mut options) = self.prepare_spawn(
                         id,
@@ -5651,7 +5675,7 @@ impl Worker {
                             location: bbt_proto::Where::Local,
                             resume: args.resume,
                             placement,
-                            via: None,
+                            via,
                             command: None,
                             args: vec![],
                             env: vec![],
@@ -7700,10 +7724,18 @@ impl Worker {
             if harness.kind != "bboxy450-harness" {
                 return Err(invalid("only bboxy450-harness runs on a machine"));
             }
+            // The profile chosen for the seat is the agent it runs on there;
+            // here the harness runs the link (profile `remote`).
+            let profile = options
+                .env
+                .iter()
+                .find(|(key, _)| key == "BBOXY450_HARNESS_PROFILE")
+                .map(|(_, name)| name.clone());
             let agent = crate::adapters::launch::remote_agent(
                 &via,
                 record.swarm,
                 &options.cwd.to_string_lossy(),
+                profile.as_deref(),
             )?;
             options.cwd = options.user_home.clone();
             options.env.retain(|(key, _)| key != "BBOXY450_HARNESS_PROFILE");

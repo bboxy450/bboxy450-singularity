@@ -182,7 +182,7 @@ impl Machine {
             (
                 FieldKey::Via,
                 self.via.clone(),
-                choices(["ssh", "mosh", "et"].map(str::to_owned).to_vec()),
+                choices(bbt_ui_model::transport::KINDS.map(str::to_owned).to_vec()),
             ),
             (FieldKey::Connect, self.connect.clone(), choices(routes)),
             (FieldKey::Port, self.port.clone(), None),
@@ -228,6 +228,13 @@ impl Machine {
             .iter()
             .map(|(k, l)| ((*k).into(), (*l).into()))
             .collect();
+        // A Fly.io app is named, not dialled: no port, key or alternate routes.
+        if self.via == "fly" {
+            fields.retain(|(k, _)| !matches!(k.as_str(), "port" | "key" | "routes"));
+            if let Some(connect) = fields.iter_mut().find(|(k, _)| k == "connect") {
+                connect.1 = "Fly app".into();
+            }
+        }
         if self.via.starts_with("plugin:") {
             fields.retain(|(k, _)| !matches!(k.as_str(), "connect" | "port" | "key"));
             if let Some(transport) = transports.iter().find(|t| t.id == self.via) {

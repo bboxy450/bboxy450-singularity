@@ -9,7 +9,7 @@
 pub struct Transport<'a> {
     pub kind: &'a str,
     pub route: &'a str,
-    /// SSH bootstrap port, including for mosh and Eternal Terminal.
+    /// SSH port; a Fly app has none.
     pub port: Option<u16>,
     pub key: Option<&'a str>,
 }
@@ -72,10 +72,15 @@ pub fn remote_command(
         join(&command)
     ))
 }
+/// The machine kinds: an SSH host, or a Fly.io app named by its route.
+pub const KINDS: [&str; 2] = ["ssh", "fly"];
 impl Transport<'_> {
     pub fn validate(&self) -> Result<(), String> {
-        if !["ssh", "mosh", "et"].contains(&self.kind) {
-            return Err("Via must be ssh, mosh or et".into());
+        // A machine hosts bboxy450-harness seats over the remote link, so a
+        // transport is whatever carries that link's bytes: an SSH host or a
+        // Fly.io app. mosh and Eternal Terminal carry terminals only.
+        if !KINDS.contains(&self.kind) {
+            return Err("Via must be ssh or fly".into());
         }
         if self.route.is_empty()
             || self.route.starts_with('-')
@@ -116,30 +121,18 @@ impl Transport<'_> {
                 ssh.extend(["--".into(), self.route.into(), inner.into()]);
                 Ok(ssh)
             }
-            // mosh's -p selects UDP; --ssh controls its SSH bootstrap instead.
-            // CLI: https://github.com/mobile-shell/mosh/blob/master/scripts/mosh.pl
-            "mosh" => Ok(vec![
-                "mosh".into(),
-                format!("--ssh={}", join(&ssh)),
-                "--".into(),
-                self.route.into(),
-                "sh".into(),
-                "-lc".into(),
-                inner.into(),
-            ]),
-            // Long flags avoid ET 7's reassignment of short -c/-p flags.
-            // CLI: https://github.com/MisterTea/EternalTerminal/blob/master/src/terminal/TerminalClientMain.cpp
-            "et" => {
-                let mut out = vec!["et".into()];
-                if let Some(port) = self.port {
-                    out.push(format!("--ssh-option=Port={port}"));
-                }
-                if let Some(key) = self.key.filter(|s| !s.is_empty()) {
-                    out.push(format!("--ssh-option=IdentityFile={}", quote(key)));
-                }
-                out.extend([format!("--command={inner}"), "--".into(), self.route.into()]);
-                Ok(out)
-            }
+            "fly" => Ok([
+                "fly",
+                "ssh",
+                "console",
+                "-a",
+                self.route,
+                "--pty",
+                "-C",
+                &format!("sh -c {}", quote(inner)),
+            ]
+            .map(str::to_owned)
+            .to_vec()),
             _ => unreachable!("validated transport"),
         }
     }
@@ -160,62 +153,59 @@ mod tests {
             inner,
             "cd \"$HOME\"/'src space' && exec env 'A=two words' codex '$(literal)' ''"
         );
-        for (kind, expected) in [
-            (
-                "ssh",
-                vec![
-                    "ssh",
-                    "-t",
-                    "-p",
-                    "2222",
-                    "-i",
-                    "/keys/a key",
-                    "--",
-                    "user@host",
-                    &inner,
-                ],
-            ),
-            (
-                "mosh",
-                vec![
-                    "mosh",
-                    "--ssh=ssh -p 2222 -i '/keys/a key'",
-                    "--",
-                    "user@host",
-                    "sh",
-                    "-lc",
-                    &inner,
-                ],
-            ),
-            (
-                "et",
-                vec![
-                    "et",
-                    "--ssh-option=Port=2222",
-                    "--ssh-option=IdentityFile='/keys/a key'",
-                    "COMMAND",
-                    "--",
-                    "user@host",
-                ],
-            ),
-        ] {
-            let mut expected: Vec<String> = expected.into_iter().map(str::to_owned).collect();
-            if kind == "et" {
-                expected[3] = format!("--command={inner}");
+        assert_eq!(
+            Transport {
+                kind: "ssh",
+                route: "user@host",
+                port: Some(2222),
+                key: Some("/keys/a key")
             }
+            .wrap(&inner)
+            .unwrap(),
+            [
+                "ssh",
+                "-t",
+                "-p",
+                "2222",
+                "-i",
+                "/keys/a key",
+                "--",
+                "user@host",
+                &inner
+            ]
+        );
+        let fly = Transport {
+            kind: "fly",
+            route: "my-app",
+            port: None,
+            key: None,
+        };
+        assert_eq!(
+            fly.wrap("true").unwrap(),
+            [
+                "fly",
+                "ssh",
+                "console",
+                "-a",
+                "my-app",
+                "--pty",
+                "-C",
+                "sh -c true"
+            ]
+        );
+        for retired in ["mosh", "et", "telnet"] {
             assert_eq!(
                 Transport {
-                    kind,
-                    route: "user@host",
-                    port: Some(2222),
-                    key: Some("/keys/a key")
+                    kind: retired,
+                    ..fly
                 }
-                .wrap(&inner)
-                .unwrap(),
-                expected
+                .validate()
+                .unwrap_err(),
+                "Via must be ssh or fly"
             );
         }
         assert_eq!(remote_directory("~").unwrap(), "\"$HOME\"");
+
         assert!(remote_directory("relative").is_err());
         for route in ["", "-oProxyCommand=bad", "a b", "a\n"] {
             assert!(

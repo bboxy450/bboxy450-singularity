@@ -242,7 +242,7 @@ existing declarations. Other kinds refuse with `invalid_transport_fields`.
 The trusted shape supplies defaults and field names; unknown or missing fields
 are refused before `wrap`. Return literal argv, never a shell-expanded field.
 Settings > Machines lists discovered transports, and enabled transports appear
-as `plugin:<provider>` Via choices. Built-in ssh/mosh/et remain available.
+as `plugin:<provider>` Via choices. The built-in machines are ssh hosts and Fly.io apps.
 
 Knowledge-provider guidance is published through the existing `Manifest` skills.
 The host's `knowledge_orient` inlines the selected provider's pinned skill text

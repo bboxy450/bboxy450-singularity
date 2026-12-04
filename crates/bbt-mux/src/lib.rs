@@ -31,6 +31,7 @@ pub mod identity;
 pub mod index;
 pub mod knowledge;
 pub mod logic;
+pub mod machines;
 pub mod mcp;
 pub mod messaging;
 #[cfg(feature = "model")]
