@@ -1167,8 +1167,8 @@ fn main() {{ println!("{{}} {{}} {{}}",
     )
     .unwrap();
     for (profile, debug, opted_out) in [
-        ("debug", "yes", "false true false\n"),
-        ("release", "no", "false true true\n"),
+        ("debug", "yes", "false false false\n"),
+        ("release", "no", "false false true\n"),
     ] {
         let bin = root.path().join(profile);
         // Honor the same inherited compiler policy as Cargo for this fixture.
@@ -1204,7 +1204,8 @@ fn main() {{ println!("{{}} {{}} {{}}",
             let expected = if selector == Some("off") {
                 opted_out
             } else {
-                "false true true\n"
+                // A real account (no test account) never gets scripted hosts.
+                "false false true\n"
             };
             assert_eq!(String::from_utf8(out.stdout).unwrap(), expected);
         }

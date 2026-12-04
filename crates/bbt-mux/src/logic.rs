@@ -2151,6 +2151,9 @@ impl Logic {
                 Arc::new(crate::provider::fake::RealClock::default()),
             )?
         } else {
+            // The real account: no scripted hosts. The machines in Settings
+            // are watched instead and shown as the Hosts and Cloud rows.
+            crate::machines::watch();
             vec![Box::new(LocalProvider::new(connection))]
         };
         let mut seed = [0; 32];
@@ -12032,7 +12035,10 @@ impl Worker {
                         self.configure_roles(id, catalog, origin, reply);
                     }
                     Command::GuiHosts(reply) => {
-                        let _ = reply.send(Ok(self.connections.gui_hosts()));
+                        // Supervisor hosts, then the machines from Settings.
+                        let mut hosts = self.connections.gui_hosts();
+                        hosts.extend(crate::machines::hosts());
+                        let _ = reply.send(Ok(hosts));
                     }
                     Command::IdentityStatus(reply) => {
                         let _ = reply.send(self.identity.status());
@@ -13409,6 +13415,26 @@ impl Worker {
                         0,
                     );
                     self.refresh_providers(&mut provider_recoveries, &mut pending_events)?;
+                    for host in crate::machines::changes() {
+                        let event = crate::provider::ProviderEvent::HostState {
+                            host: crate::provider::HostId::from(&host.location),
+                            state: match host.state {
+                                bbt_proto::HostState::Offline => crate::provider::LinkState::Offline,
+                                bbt_proto::HostState::Connecting => crate::provider::LinkState::Connecting,
+                                bbt_proto::HostState::Connected { rtt_ms } => crate::provider::LinkState::Connected { rtt_ms },
+                                bbt_proto::HostState::Degraded { rtt_ms } => crate::provider::LinkState::Degraded { rtt_ms },
+                                bbt_proto::HostState::Disconnected { reason } => crate::provider::LinkState::Disconnected { reason },
+                            },
+                        };
+                        self.publish(
+                            "account",
+                            Draft::new(
+                                crate::provider::fake::STATE_SUBJECT,
+                                "provider",
+                                serde_json::to_value(&event)?,
+                            ),
+                        )?;
+                    }
                     phase.finish(Outcome::Ok, 0, 0);
                     providers_at = Instant::now();
                 }

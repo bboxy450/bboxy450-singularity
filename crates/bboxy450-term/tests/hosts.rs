@@ -72,3 +72,60 @@ fn provider_data_binds_settings_launcher_and_survives_model_rebuilds() {
     assert_eq!(next.hosts, hosts);
     assert_eq!(hosts::sidebar_cards(&hosts).len(), 2);
 }
+
+// The left bar shows what mux watches for a real account: an ssh machine from
+// Settings under Hosts, a Fly app and a paired Cloudflare worker under Cloud,
+// each with its probed state. They are not offered as supervisor hosts in the
+// launcher: a machine is launched from its own row, a worker hosts no seat.
+#[test]
+fn machine_and_worker_rows_fill_the_sidebar_cards_and_stay_out_of_the_launcher() {
+    let row = |location, label: &str, state| GuiHost {
+        location,
+        state,
+        provider: "settings".into(),
+        label: label.into(),
+        address: None,
+        region: None,
+    };
+    let hosts = vec![
+        row(
+            Where::Ssh {
+                host: "me@box".into(),
+            },
+            "me@box",
+            HostState::Connected { rtt_ms: 12 },
+        ),
+        row(
+            Where::Cloud {
+                provider: "fly".into(),
+                host: "my-app".into(),
+            },
+            "my-app",
+            HostState::Offline,
+        ),
+        row(
+            Where::Cloud {
+                provider: "cloudflare".into(),
+                host: "bboxy450-mail-worker.acct.workers.dev".into(),
+            },
+            "bboxy450-mail-worker",
+            HostState::Connected { rtt_ms: 80 },
+        ),
+    ];
+    let cards = hosts::sidebar_cards(&hosts);
+    let names = |card: &bbt_ui::modules::swarm_card::SwarmCard| {
+        card.seats.iter().map(|s| s.name.clone()).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        cards.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(),
+        ["Hosts", "Cloud"]
+    );
+    assert_eq!(names(&cards[0]), ["me@box"]);
+    assert_eq!(names(&cards[1]), ["my-app", "bboxy450-mail-worker"]);
+    for root in hosts::launcher_items(&hosts) {
+        assert!(root.children.unwrap().is_empty(), "{}", root.id);
+    }
+    // An ssh machine's row key is its Settings id, so Settings shows its link.
+    assert_eq!(hosts::key(&hosts[0].location), "ssh:me@box");
+    assert!(hosts::sidebar_cards(&[]).is_empty(), "no machines, no cards");
+}

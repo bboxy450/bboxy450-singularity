@@ -7,7 +7,9 @@
 //! Keep scripted host transitions out of an isolated animation-clock fixture.
 
 pub(super) fn enabled(smoke: bool, test_account: bool) -> bool {
-    if smoke {
+    // Scripted demo hosts belong to throwaway test accounts. A real account
+    // shows the machines from its Settings, watched by mux, and nothing else.
+    if smoke || !test_account {
         return false;
     }
     #[cfg(debug_assertions)]
@@ -17,7 +19,5 @@ pub(super) fn enabled(smoke: bool, test_account: bool) -> bool {
     {
         return false;
     }
-    #[cfg(not(debug_assertions))]
-    let _ = test_account;
     true
 }

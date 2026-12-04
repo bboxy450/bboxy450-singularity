@@ -93,9 +93,12 @@ pub fn launcher_items(hosts: &[GuiHost]) -> Vec<Item> {
     let rows = |cloud: bool| {
         hosts
             .iter()
+            // A machine from Settings is launched from its own launcher row
+            // (its harness choices); only supervisor hosts are listed here.
             .filter(|host| {
                 matches!(host.location, Where::Cloud { .. }) == cloud
                     && !matches!(host.location, Where::Local)
+                    && host.provider != "settings"
             })
             .map(|host| {
                 let state = link(&host.state);
