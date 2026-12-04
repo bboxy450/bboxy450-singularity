@@ -7,6 +7,7 @@
 // Provider abstraction/value model translated from Tachyon (MIT): https://github.com/Gonzih/tachyon,
 // Sources/Tachyon/Providers/Provider.swift and Model/UsageModel.swift; notice in ../LICENSE-TACHYON.
 //! Read-only usage providers. No credentials, account IDs or HTTP bodies enter snapshots.
+pub mod antigravity;
 pub mod claude;
 pub mod codex;
 pub mod grok;
@@ -41,7 +42,8 @@ pub trait Provider: Send + Sync {
     }
 }
 
-/// The interface intentionally has no write, refresh, subprocess or logging operation.
+/// The interface intentionally has no write, refresh or logging operation. Its one
+/// subprocess is `tool`: an agent's own read-only usage command, bounded in time and output.
 pub trait CredentialReader: Send + Sync {
     fn env(&self, key: &str) -> Option<String>;
     fn home(&self) -> std::path::PathBuf;
@@ -49,6 +51,10 @@ pub trait CredentialReader: Send + Sync {
     fn file(&self, path: &std::path::Path) -> Result<Option<Vec<u8>>, Failure>;
     fn keychain(&self, service: &str) -> Result<Option<Vec<u8>>, Failure>;
     fn rollout_tail(&self, _root: &std::path::Path) -> Option<Vec<u8>> {
+        None
+    }
+    /// Standard output of a successful run; `None` on any failure or deadline.
+    fn tool(&self, _program: &std::path::Path, _args: &[&str]) -> Option<Vec<u8>> {
         None
     }
 }
@@ -204,6 +210,7 @@ pub trait Fetch: Send + Sync {
 
 pub fn providers() -> Vec<Arc<dyn Provider>> {
     vec![
+        Arc::new(antigravity::Antigravity),
         Arc::new(claude::Claude),
         Arc::new(codex::Codex),
         Arc::new(grok::Grok),

@@ -10,6 +10,8 @@ use std::{
     path::{Path, PathBuf},
 };
 const MAX_BYTES: u64 = 1024 * 1024;
+/// Inside `READ_TIMEOUT`, so the poller's read slot is free before its own deadline.
+const TOOL_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(6);
 
 pub struct LiveReader {
     pub home: PathBuf,
@@ -48,6 +50,38 @@ impl CredentialReader for LiveReader {
     }
     fn keychain(&self, service: &str) -> Result<Option<Vec<u8>>, Failure> {
         keychain(service)
+    }
+    fn tool(&self, program: &Path, args: &[&str]) -> Option<Vec<u8>> {
+        use std::process::Stdio;
+        let mut child = std::process::Command::new(program)
+            .args(args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()?;
+        // Drain while waiting, so a full pipe cannot hold the child past its deadline.
+        let mut stdout = child.stdout.take()?.take(MAX_BYTES + 1);
+        let reader = std::thread::spawn(move || {
+            let mut bytes = Vec::new();
+            stdout.read_to_end(&mut bytes).ok().map(|_| bytes)
+        });
+        let deadline = std::time::Instant::now() + TOOL_TIMEOUT;
+        let status = loop {
+            match child.try_wait() {
+                Ok(Some(status)) => break status,
+                Ok(None) if std::time::Instant::now() < deadline => {
+                    std::thread::sleep(std::time::Duration::from_millis(20));
+                }
+                _ => {
+                    let _ = child.kill();
+                    let _ = child.wait();
+                    return None;
+                }
+            }
+        };
+        let bytes = reader.join().ok()??;
+        (status.success() && bytes.len() as u64 <= MAX_BYTES).then_some(bytes)
     }
     fn rollout_tail(&self, root: &Path) -> Option<Vec<u8>> {
         // Newest-first YYYY/MM/DD directories, capped traversal and five bounded tails.

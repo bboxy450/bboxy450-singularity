@@ -28,6 +28,8 @@ struct Reader {
     keychain: Option<Vec<u8>>,
     keychain_calls: AtomicUsize,
     tail: Option<Vec<u8>>,
+    tool: Option<Vec<u8>>,
+    tool_calls: Mutex<Vec<String>>,
 }
 impl CredentialReader for Reader {
     fn env(&self, key: &str) -> Option<String> {
@@ -48,6 +50,13 @@ impl CredentialReader for Reader {
     }
     fn rollout_tail(&self, _: &Path) -> Option<Vec<u8>> {
         self.tail.clone()
+    }
+    fn tool(&self, program: &Path, args: &[&str]) -> Option<Vec<u8>> {
+        self.tool_calls
+            .lock()
+            .unwrap()
+            .push(format!("{} {}", program.display(), args.join(" ")));
+        self.tool.clone()
     }
 }
 fn claude_auth(token: &str) -> Vec<u8> {
@@ -418,4 +427,75 @@ fn claude_scoped_weekly_window_uses_the_reported_model_name() {
     assert_eq!(windows[0].label, "Weekly (Fable)");
     assert_eq!(windows[0].used, 100.);
     assert!(windows.iter().any(|w| w.label == "Weekly" && w.used == 88.));
+}
+
+// Translated from Tachyon (MIT), Tests/TachyonTests/AntigravityProviderTests.swift:
+// https://github.com/Gonzih/tachyon; notice in ../LICENSE-TACHYON.
+#[test]
+fn antigravity_reads_agy_usage_and_holds_no_credential() {
+    use bboxy450_usage::antigravity::Antigravity;
+    let labels = |body: &str| -> Vec<String> {
+        Antigravity.decode(body.as_bytes()).unwrap().into_iter().map(|w| w.label).collect()
+    };
+    // Identically named buckets keep their model groups; the worst window leads.
+    let pools = r#"{"command":{"data":{"groups":[
+      {"name":"Gemini Models","buckets":[
+        {"name":"Weekly Limit Remaining","remaining_fraction":0.93,"reset_time":"2030-01-04T11:25:00Z"}]},
+      {"name":"Claude and GPT models","buckets":[
+        {"name":"Weekly Limit Remaining","remaining_fraction":1,"reset_time":"2030-01-04T12:20:00Z"},
+        {"name":"Five Hour Limit Remaining","remaining_fraction":0.98,"reset_time":"2030-01-01T17:20:00Z"}]}
+    ]}}}"#;
+    assert_eq!(labels(pools), ["Gemini · Weekly", "Claude / GPT · Weekly", "Claude / GPT · 5-hour"]);
+    let windows = Antigravity.decode(pools.as_bytes()).unwrap();
+    assert!((windows[0].used - 7.).abs() < 0.001);
+    assert_eq!(windows[1].used, 0.);
+    assert_ne!(windows[0].resets_at, windows[1].resets_at);
+    assert!(windows.iter().all(|w| w.seconds.is_none()), "a label never implies a pace duration");
+    // Unknown groups and missing names are kept, not guessed.
+    assert_eq!(
+        labels(r#"{"command":{"data":{"groups":[
+          {"name":"New model pool","buckets":[{"name":"Daily Remaining","remaining_fraction":0.5}]},
+          {"name":"Gemini Models","buckets":[{"remaining_fraction":1}]},
+          {"buckets":[{"name":"Weekly Limit Remaining","remaining_fraction":1}]}]}}}"#),
+        ["New model pool · Daily", "Gemini", "Weekly"]
+    );
+    // Provider-reported windows and resets; out-of-range fractions are skipped.
+    let timed = Antigravity
+        .decode(br#"{"command":{"data":{"groups":[{"name":"Model quotas","buckets":[
+          {"name":"Current session","window":"5h","remaining_fraction":0.69,"reset_time":"2030-01-02T03:04:05Z"},
+          {"name":"Broken","remaining_fraction":1.5},
+          {"name":"Weekly","window":"7d","remaining_fraction":0.22,"reset_time":"2030-01-06T03:04:05Z"}]}]}}}"#)
+        .unwrap();
+    assert_eq!(timed.len(), 2);
+    assert_eq!((timed[0].label.as_str(), timed[0].seconds), ("Weekly", Some(604800.)));
+    assert!((timed[0].used - 78.).abs() < 0.001);
+    assert_eq!((timed[1].label.as_str(), timed[1].seconds), ("Current session", Some(18000.)));
+
+    // No CLI: not installed. A CLI: AGY makes the request itself, through one bounded command.
+    let mut r = Reader::default();
+    assert!(matches!(Antigravity.credential(&r), Ok(Presence::Missing)));
+    r.files.insert("/opt/homebrew/bin/agy".into(), Vec::new());
+    assert!(matches!(Antigravity.credential(&r), Ok(Presence::SignedOut)));
+    assert!(Antigravity.fallback(&r).is_none(), "a failed command shows the sign-in hint");
+    r.tool = Some(pools.as_bytes().to_vec());
+    let reading = Antigravity.fallback(&r).unwrap();
+    assert_eq!(reading.used, Some(7));
+    assert_eq!(reading.windows.len(), 3);
+    assert_eq!(
+        r.tool_calls.lock().unwrap().last().unwrap(),
+        "/opt/homebrew/bin/agy usage --json"
+    );
+    assert_eq!(
+        Antigravity.decode(br#"{"groups":[{"buckets":[{"name":"Weekly","remaining_fraction":0.4}]}]}"#).unwrap()[0].used,
+        60.
+    );
+    // The live shape (agy 1.5.24): a named window carries its length for the pace.
+    let live = Antigravity
+        .decode(br#"{"status":"SUCCESS","command":{"name":"usage","data":{"groups":[{"name":"Gemini Models","buckets":[
+          {"id":"gemini-weekly","name":"Weekly Limit Remaining","window":"weekly","remaining_fraction":1,"reset_time":"2026-12-11T17:16:52Z"}]}]}}}"#)
+        .unwrap();
+    assert_eq!((live[0].label.as_str(), live[0].used, live[0].seconds), ("Gemini \u{b7} Weekly", 0., Some(604800.)));
+    r.tool = Some(b"Error: Please sign in".to_vec());
+    assert!(Antigravity.fallback(&r).is_none());
+    assert_eq!(r.keychain_calls.load(Ordering::Relaxed), 0);
 }
