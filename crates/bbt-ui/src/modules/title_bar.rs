@@ -377,9 +377,9 @@ pub fn ring(metric: &UsageMetric, size: f32) -> c::Element {
             bottom: 0.,
         });
     }
-    let glyph = size * 0.5;
+    let glyph = size * 0.58;
     let (icon, left, bottom) = match metric.label.as_str() {
-        "claude" | "codex" => (
+        "claude" | "codex" | "grok" | "antigravity" | "omp" => (
             c::Element::Icon {
                 name: metric.label.clone(),
                 paint: ui::Paint::solid(ui::Color::Foreground),
