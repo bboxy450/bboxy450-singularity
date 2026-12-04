@@ -411,6 +411,7 @@ help:
 	  'make smoke-installed             Private smoke of the installed signed app' \
 	  'make install                    Release app, Apple identity signed, ~/Applications' \
 	  'make restart-recover            Hard restart (window, logic, supervisor) resuming every running seat' \
+	  'make restart                    Hard clean restart: stop everything, open the installed app, resume no seat' \
 	  'make install-unsigned            Debug app, ad-hoc only, target/install-unsigned' \
 	  'make release                    Signed app ZIP, SHA256 and detached GPG signature' \
 	  'make package-crate CRATE=name    Package and GPG-sign one crate, without publishing' \
@@ -957,6 +958,11 @@ install: bundle
 .PHONY: restart-recover
 restart-recover:
 	@INSTALL_DIR='$(INSTALL_DIR)' sh scripts/restart-recover.sh
+
+# Hard clean restart: everything stops, the installed app opens, no seat is resumed.
+.PHONY: restart
+restart:
+	@INSTALL_DIR='$(INSTALL_DIR)' sh scripts/restart-clean.sh
 
 .PHONY: privacy-1password
 privacy-1password:
