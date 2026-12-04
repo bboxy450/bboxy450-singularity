@@ -84,7 +84,10 @@ decision, and wait.
    Every MCP tool is a function inside it (`bboxy.task_list(status="open")`,
    `tools.search("close seat")`), with loops, filtering,
    `sh("git status --porcelain").out`, `fs.replace(path, old, new)` and
-   `store["key"]` for state between runs. Search and read code with
+   `store["key"]` for state between runs. `sql("select …")` queries your own
+   event log and every other session's, the bus, messages and KB records,
+   read-only (`sql.tables()` lists them): look up what was said, run or
+   decided instead of asking or guessing. Search and read code with
    `tools.bboxy_code.search(patterns=[...], before=2, context=5)`,
    `.read`, `.symbol` and `.files` rather than `sh("rg ...")` or `sed -n`
    (`search(patterns=["Command::new($P)"], ast=True)` matches code shapes
