@@ -1,0 +1,26 @@
+module specs.`python-execution-sql`
+
+spec PythonExecutionSql {
+  title "Read-only SQL inside Python execution"
+  intent "Let a seat query its harness event logs and the current mux databases from the Python prelude."
+  body """
+  sql() accepts one SQLite query with positional or named parameters and returns Python rows accessible by column name. SELECT supports JSON and FTS5. sql.tables() lists relation names and columns, including attached schemas, and explains missing optional mux views. sql.attach(name, path) opens an existing SQLite file read-only, with SQLite URI semantics regardless of the host build default. Use the query interface for reads and sql.attach() for attachments.
+
+  The disposable session index stores references into local append-only JSONL logs and full-text search terms. An execution indexes completed lines on its first SQL read. The same log line published by concurrent first reads appears once. Startup under transient SQLite lock contention can retry within its bound. A lock that persists past the bound produces an error. This SQLite connection belongs to the execution thread.
+
+  bus, messages and docs come from the authenticated execution context's mux sources. The views use existing read-only databases, and the catalogue reports unavailable sources. The host Python runtime keeps its ordinary operating-system permissions.
+
+  Acceptance uses make test-python-execute for the process fixture, make test-formal-parity for the bounded cold-start model and its old-behavior control, and the installed Python runtime to read the actual session and mux sources. See [[tasks/2026-12-03-verify-python-sql-and-remote-mail.den]].
+  """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"I2JVENYqVSj53bcFfuGqtb+WQwzWBehHv5IaeLUQaF4=\",\"signer\":\"seat:01M8ZQTHTP6EY8EJW79JPPG2F6\"}"
+    created = json"\"2026-12-04T05:27:07.762Z\""
+    created_by = json"\"seat:01M8ZQTHTP6EY8EJW79JPPG2F6\""
+    id = json"\"01M8ZRAGB9Q35K8YGASY4T3J02\""
+    number = json"1794292861628136"
+    updated = json"\"2026-12-04T05:27:07.762Z\""
+    updated_by = json"\"seat:01M8ZQTHTP6EY8EJW79JPPG2F6\""
+    provenance = json"{\"digest\":\"sha256:237ee8f9c3e659c6ef89744600ec98080c6f9f5ce22f8e073eb9a9548f8f3eb1\",\"frontmatter_digest\":\"sha256:3c6ce53b03bab229b1697f4f6f39d3376521535649e9e444aeb67f0c52e1b710\",\"signer\":\"seat:01M8ZQTHTP6EY8EJW79JPPG2F6\",\"sig\":\"F+XK+9Bqv6JdVg5Cvqskr3f1EkuEh7cjedOVgJPxiOGeIMhxnUBv759tb1pou98Pf4vFoz1++yireoyF1rH+DA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/2820\",\"event\":{\"id\":\"01M8ZRAGXMN343XVJR7BCC2AFB\",\"sequence\":2820,\"hash\":\"e7396b2c03c7bf88c4742900669c3ecf57f249fa48a88dd058004c0089cf804f\"}}"
+  }
+}
