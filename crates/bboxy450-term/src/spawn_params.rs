@@ -638,6 +638,8 @@ mod tests {
                             "shell"
                         } else if harness == "claude" {
                             "oracle"
+                        } else if harness == "bboxy450-harness" {
+                            "solo"
                         } else {
                             "executor"
                         }
