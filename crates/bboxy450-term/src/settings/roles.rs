@@ -187,14 +187,7 @@ impl Preferences {
             let defaults = self.harnesses.get(&harness);
             let default_role = defaults
                 .and_then(|entry| entry.role.clone())
-                .unwrap_or_else(|| {
-                    match harness.as_str() {
-                        "claude" => "oracle",
-                        "zsh" => "shell",
-                        _ => "executor",
-                    }
-                    .into()
-                });
+                .unwrap_or_else(|| bbt_proto::gui::default_role(&harness).into());
             let available_roles = defaults
                 .and_then(|entry| entry.allowed_roles.clone())
                 .unwrap_or_else(|| eligible(&harness, &self.roles));

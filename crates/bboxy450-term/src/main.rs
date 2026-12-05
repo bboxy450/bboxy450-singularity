@@ -2028,14 +2028,7 @@ fn launcher_items_for(
                 label: label.into(),
                 sub: sub.into(),
                 harness: id.into(),
-                role: Some(
-                    match id {
-                        "claude" => "oracle",
-                        "zsh" => "shell",
-                        _ => "executor",
-                    }
-                    .into(),
-                ),
+                role: Some(bbt_proto::gui::default_role(id).into()),
                 kind: if id == "zsh" { "Shell" } else { "Harness" }.into(),
                 tile: Some(tile.into()),
                 section: Some(section.into()),

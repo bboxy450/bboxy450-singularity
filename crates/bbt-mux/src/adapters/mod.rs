@@ -113,7 +113,7 @@ impl HarnessRecord {
                     kind
                 }
                 .into(),
-                default_role: role_preset("executor")?,
+                default_role: role_preset(bbt_proto::gui::default_role(kind))?,
                 wake_method: WakeMethod::Pty,
                 state_source: StateSource::Cadence,
                 hooks: false,
@@ -126,11 +126,7 @@ impl HarnessRecord {
             command: record.command,
             tile: "#7397d4".into(),
             icon: kind.into(),
-            default_role: role_preset(match kind {
-                "claude" => "oracle",
-                "zsh" => "shell",
-                _ => "executor",
-            })?,
+            default_role: role_preset(bbt_proto::gui::default_role(kind))?,
             wake_method: record.wake_method,
             state_source: record.state_source,
             hooks: record.hooks,
@@ -259,7 +255,10 @@ mod configured_harness_tests {
             );
             assert_eq!(harness.wake_method, WakeMethod::Pty);
             assert_eq!(harness.state_source, StateSource::Cadence);
-            assert_eq!(harness.default_role, role_preset("executor").unwrap());
+            assert_eq!(
+                harness.default_role,
+                role_preset(if kind == "bboxy450-harness" { "solo" } else { "executor" }).unwrap()
+            );
             assert!(!harness.hooks);
         }
     }

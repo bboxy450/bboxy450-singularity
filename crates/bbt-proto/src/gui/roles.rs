@@ -62,6 +62,15 @@ pub struct RoleCatalog {
     pub roles: BTreeMap<String, RoleDefinition>,
     pub harnesses: BTreeMap<String, HarnessRoles>,
 }
+/// The role a harness launches with when neither the request nor settings name one.
+pub fn default_role(harness: &str) -> &'static str {
+    match harness {
+        "claude" => "oracle",
+        "bboxy450-harness" => "solo",
+        "zsh" => "shell",
+        _ => "executor",
+    }
+}
 impl Default for RoleCatalog {
     fn default() -> Self {
         Self::builtin()
@@ -83,20 +92,13 @@ impl RoleCatalog {
         ].into_iter().map(|(name, class, prompt, color, mark)| (name.into(), RoleDefinition {
             class, prompt: prompt.into(), send: String::new(), color: color.into(), mark: mark.into(),
         })).collect();
-        let harnesses = [
-            ("claude", "oracle"),
-            ("codex", "executor"),
-            ("pi", "executor"),
-            ("omp", "executor"),
-            ("bboxy450-harness", "executor"),
-            ("zsh", "shell"),
-        ]
+        let harnesses = ["claude", "codex", "pi", "omp", "bboxy450-harness", "zsh"]
         .into_iter()
-        .map(|(kind, default)| {
+        .map(|kind| {
             (
                 kind.into(),
                 HarnessRoles {
-                    default_role: default.into(),
+                    default_role: default_role(kind).into(),
                     available_roles: [
                         "oracle",
                         "architect",

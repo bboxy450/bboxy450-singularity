@@ -99,19 +99,10 @@ pub fn resolve_with_catalog(
                 }
             })
             .collect();
-        let preferred =
-            policy
-                .map(|policy| policy.default_role.as_str())
-                .unwrap_or(if harness == "claude" {
-                    "oracle"
-                } else {
-                    "executor"
-                });
-        let fallback_role = if harness == "claude" {
-            "oracle"
-        } else {
-            "executor"
-        };
+        let fallback_role = bbt_proto::gui::default_role(harness);
+        let preferred = policy
+            .map(|policy| policy.default_role.as_str())
+            .unwrap_or(fallback_role);
         let role = choices
             .iter()
             .find(|choice| choice.value == preferred)
