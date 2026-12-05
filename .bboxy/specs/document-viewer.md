@@ -51,7 +51,7 @@ Operator, 2026-10-29: provenance in tasks is "too verbose of a noise" and should
 
 ## Images ([[d52-brand-and-face]], operator 2026-10-23)
 
-Images live in `.bboxy/images/` as files. `![[bboxy.png]]` renders the image inline at true size ([[renderer]] §4.4b, never scaled; wider than the column scrolls), `[[bboxy.png]]` is a link to it; both resolve by file name in that one folder and nowhere else, so a link cannot rot ([[images-resolve]]). An image is not a record: no frontmatter, no number; one a seat produces is an artifact of kind image ([[work-items]]). The face `bboxy.png` is the first image and is the identity file byte for byte.
+Images live in `.bboxy/images/` as files. `![[bboxy.png]]` renders the image inline at true size ([[renderer]] §4.4b, never scaled; wider than the column scrolls), `[[bboxy.png]]` is a link to it; both resolve by file name in that one folder and nowhere else, so a link cannot rot ([[images-resolve]]). Any other Markdown image is a path and renders too, in a document or a seat reply: `![alt](file:///abs.png)`, `/abs.png`, `~/rel.png`, or a path relative to the workspace root; remote URLs are never fetched. PNG decodes everywhere; on macOS ImageIO also reads JPEG, GIF, HEIC, WebP, TIFF and BMP and scales anything past the 2047-pixel atlas side to fit (`bbt-render` `image::decode_image`). An image is not a record: no frontmatter, no number; one a seat produces is an artifact of kind image ([[work-items]]). The face `bboxy.png` is the first image and is the identity file byte for byte.
 
 ## Mermaid, built ourselves
 

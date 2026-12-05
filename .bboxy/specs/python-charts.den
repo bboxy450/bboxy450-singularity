@@ -108,7 +108,7 @@ spec PythonCharts {
 
     ## Image resolver, transcript and canvas
 
-    The current document path is PNG-only: crates/bboxy450-term/src/documents/images.rs:60–102 reads a flat regular filename from .bboxy/images and decodes PNG; documents.rs:145–150 prepares it for the viewer. Existing resvg icons are not an SVG document path. New SVG support comes exclusively from bboxy450-svg under [[specs/svg-renderer]].
+    The document path reads .bboxy/images names and any local path through crates/bboxy450-term/src/documents/images.rs and bbt_render::image::decode_image (PNG everywhere, ImageIO formats on macOS); documents.rs:145–150 prepares it for the viewer. Existing resvg icons are not an SVG document path. New SVG support comes exclusively from bboxy450-svg under [[specs/svg-renderer]].
 
     Add an explicit `artifact:ID[:N]` branch to images::load before local-file-name handling. Through the captured root's authenticated artifact-read owner, resolve latest/exact revision, check access/custody/media type, read and digest-verify stored bytes off the UI thread, then prepare the SVG through bboxy450-svg. Artifact targets are addresses, never filesystem paths, URL imports or recursive self-MCP calls. Other stored media keep their existing file/link behavior; existing local PNG behavior remains intact.
 
