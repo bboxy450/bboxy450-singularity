@@ -1,0 +1,159 @@
+module tasks.`2026-12-07-testflight-app-record`
+
+task TestflightAppRecord {
+  title "Create the App Store Connect record for the bboxy iPhone app and upload its first TestFlight build"
+  verify $ sh -c 'grep -q "EXPORT SUCCEEDED" ~/mydev/bboxy450-term-mobile/target/ios/upload.log && grep -qx "exit=0" ~/mydev/bboxy450-term-mobile/target/ios/upload.log'
+  paths "~/mydev/bboxy450-term-mobile/target/ios/**"
+  brief """
+    # Create the App Store Connect record for the bboxy iPhone app and upload its first TestFlight build
+
+    ROLE: EXECUTOR. Delegated by Vesper Greywind (solo Oracle) on the operator's direct request, 2026-12-07:
+    "lets get first version of bboxy app going on test flight ... you can spawn executor codex in bboxy harness since it can control desktop to upload".
+    That request authorizes you to drive the operator's desktop and the existing signed-in App Store Connect session for exactly the steps below.
+
+    ## Already done by the Oracle
+    - bboxy450-term-mobile main 6f77aab: iOS 27 scene fix, `make testflight` pipeline, and the procedure in docs/testflight.md. Read that file first.
+    - A signed App Store IPA was exported; the App ID com.bboxy450.term.mobile and its App Store profile already exist.
+    - `make testflight` failed only because no App Store Connect app record exists for the bundle ID:
+      "App record with bundle identifier com.bboxy450.term.mobile not found on App Store Connect".
+
+    ## Do
+    1. In the browser that already has App Store Connect signed in (team Wild Honey on the Porch, LLC, UQB3368A84), go to https://appstoreconnect.apple.com/apps and use + then New App:
+       platform iOS; name `bboxy` (if the name is taken, use `bboxy450`, then `bboxy450 term`); primary language English (U.S.); bundle ID com.bboxy450.term.mobile; SKU bboxy450-term-mobile; User Access Full Access.
+    2. In that app, go to TestFlight, then Internal Testing, and create the group `bboxy`. Add the existing team user gonzih@gmail.com as its only tester and turn on automatic distribution.
+    3. In ~/mydev/bboxy450-term-mobile on clean main, run `make testflight` exactly once. If it fails, do not run it again. Report the failing log lines.
+    4. Within 30 minutes, check that build 0.1.0 (6) appears in TestFlight, and record its processing state as you see it.
+
+    ## Do not
+    - Do not enter, change or reveal any password, passkey or 2FA code. Do not create API keys. Do not change users, roles, agreements, banking or tax. Do not submit for App Review or external testing.
+    - If a step needs a sign-in, a password or a 2FA code, stop and report exactly that step. Do not work around it.
+    - Do not edit source or Git, and do not touch other apps' records (Simorgh and others).
+
+    ## Report
+    Report the app name you used, the Apple app ID (the number in the app's URL), the group name and its tester, the `make testflight` exit status, the last 5 lines of target/ios/upload.log, and the build's TestFlight state as you saw it.
+
+    ## Report from seat:01M98Z9Z3FWHSJ93HQ13RF74ZK
+
+    [[Blocked]] App Store Connect redirected Safari to `/login` before app creation. **Unblock** Open the Apps page signed in as Wild Honey on the Porch, LLC (UQB3368A84). The app and internal group are pending, `make testflight` did not run, and the task's exact verification command exited 2 because `target/ios/upload.log` was absent. No project files were changed or removed.
+
+    ```json
+    {
+      "op_id": "01M98ZDRCQXQ88DSD317T4VTWK",
+      "commit": null,
+      "report": "[[reports/2026-12-07-testflight-app-record-blocked.den]]",
+      "verify_result": {
+        "command": "sh -c 'grep -q \"EXPORT SUCCEEDED\" ~/mydev/bboxy450-term-mobile/target/ios/upload.log && grep -qx \"exit=0\" ~/mydev/bboxy450-term-mobile/target/ios/upload.log'",
+        "exit_code": 2,
+        "evidence": [
+          {
+            "criterion": "Upload log contains EXPORT SUCCEEDED and exit=0",
+            "reference": "grep: /Users/feral/mydev/bboxy450-term-mobile/target/ios/upload.log: No such file or directory"
+          }
+        ]
+      }
+    }
+    ```
+
+
+    ## Report from seat:01M98Z9Z3FWHSJ93HQ13RF74ZK
+
+    [[Blocked]] Safari reached Apps under Wild Honey on the Porch, LLC. New App opened Apple's **Agreement Update** dialog before the form. **Unblock** The Account Holder needs to review and accept the updated Apple Developer Program License Agreement at https://developer.apple.com/account. `make testflight` did not run. The task's exact verification command exited 2 because `target/ios/upload.log` was absent. No project files were changed or removed.
+
+    ```json
+    {
+      "op_id": "01M98ZH38DF37PEMVA53DHVS1B",
+      "commit": null,
+      "report": "[[reports/2026-12-07-testflight-app-record-agreement.den]]",
+      "verify_result": {
+        "command": "sh -c 'grep -q \"EXPORT SUCCEEDED\" ~/mydev/bboxy450-term-mobile/target/ios/upload.log && grep -qx \"exit=0\" ~/mydev/bboxy450-term-mobile/target/ios/upload.log'",
+        "exit_code": 2,
+        "evidence": [
+          {
+            "criterion": "Upload log contains EXPORT SUCCEEDED and exit=0",
+            "reference": "grep: /Users/feral/mydev/bboxy450-term-mobile/target/ios/upload.log: No such file or directory"
+          }
+        ]
+      }
+    }
+    ```
+
+
+    ## Report from seat:01M98Z9Z3FWHSJ93HQ13RF74ZK
+
+    [[Blocked]] After the reported acceptance and a full reload, New App still opened Apple's **Agreement Update** dialog for the Apple Developer Program License Agreement under Wild Honey on the Porch, LLC. **Unblock** Confirm that New App opens the form for this team. `make testflight` did not run. The task's exact verification command exited 2 because `target/ios/upload.log` was absent. No project files were changed or removed.
+
+    ```json
+    {
+      "op_id": "01M98ZT3HCGK71S7678RFY21WD",
+      "commit": null,
+      "report": "[[reports/2026-12-07-testflight-app-record-agreement-recheck.den]]",
+      "verify_result": {
+        "command": "sh -c 'grep -q \"EXPORT SUCCEEDED\" ~/mydev/bboxy450-term-mobile/target/ios/upload.log && grep -qx \"exit=0\" ~/mydev/bboxy450-term-mobile/target/ios/upload.log'",
+        "exit_code": 2,
+        "evidence": [
+          {
+            "criterion": "Upload log contains EXPORT SUCCEEDED and exit=0",
+            "reference": "grep: /Users/feral/mydev/bboxy450-term-mobile/target/ios/upload.log: No such file or directory"
+          }
+        ]
+      }
+    }
+    ```
+
+
+    ## Report from seat:01M98Z9Z3FWHSJ93HQ13RF74ZK
+
+    [[Verified]] TestFlight listed **bboxy** build **0.1.0 (6)** as **Processing** under Apple app ID **6844218018**. `make testflight` ran once and exited 0, and the task's exact verification command exited 0. The **bboxy** internal group has automatic distribution enabled and only `gonzih@gmail.com` as tester. No project files were added, changed, or removed. [TestFlight iOS Builds](https://appstoreconnect.apple.com/teams/4415db6e-40b3-4c7e-b3ba-fa03f4b6063e/apps/6844218018/testflight/ios)
+
+    ```json
+    {
+      "op_id": "01M990X2ZHEH0A96QX1ARDANQB",
+      "commit": null,
+      "report": "[[reports/2026-12-07-testflight-first-upload.den]]",
+      "verify_result": {
+        "command": "sh -c 'grep -q \"EXPORT SUCCEEDED\" ~/mydev/bboxy450-term-mobile/target/ios/upload.log && grep -qx \"exit=0\" ~/mydev/bboxy450-term-mobile/target/ios/upload.log'",
+        "exit_code": 0,
+        "evidence": [
+          {
+            "criterion": "Create the iOS app record",
+            "reference": "https://appstoreconnect.apple.com/apps/6844218018/distribution"
+          },
+          {
+            "criterion": "Create the automatic-distribution internal group with the sole tester",
+            "reference": "https://appstoreconnect.apple.com/teams/4415db6e-40b3-4c7e-b3ba-fa03f4b6063e/apps/6844218018/testflight/groups/460afd0e-7beb-4517-9622-8227ad8484ac"
+          },
+          {
+            "criterion": "Run the upload once and verify success",
+            "reference": "target/ios/upload.log ends with ** EXPORT SUCCEEDED ** and exit=0. Retained execution 01M990NC3ZREMGQCVV102R3965 records make exit 0 and task verification exit 0."
+          },
+          {
+            "criterion": "Observe 0.1.0 (6) within 30 minutes and record its state",
+            "reference": "https://appstoreconnect.apple.com/teams/4415db6e-40b3-4c7e-b3ba-fa03f4b6063e/apps/6844218018/testflight/ios — Build Uploads showed 0.1.0 (6) Processing at 2026-12-07 19:49:48 UTC."
+          }
+        ]
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01M98Z9Z3FWHSJ93HQ13RF74ZK\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"jtxa0rzXLIe086dQnLTefEeLaQy59VAOkqtx6LNQHGg=\",\"signer\":\"seat:01M98YM48QXNAQBXRQR84951HB\"}"
+    closed = json"{\"by\":\"seat:01M98YM48QXNAQBXRQR84951HB\",\"op_id\":\"01M990XDQE6AVCXCGT1K9N8WM3\"}"
+    created = json"\"2026-12-07T19:22:11.650Z\""
+    created_by = json"\"seat:01M98YM48QXNAQBXRQR84951HB\""
+    delegated_by = json"\"seat:01M98YM48QXNAQBXRQR84951HB\""
+    id = json"\"01M98Z9Q088F77H1H2R8BNSPGH\""
+    number = json"1794292861628149"
+    rejection = json"{\"by\":\"seat:01M98YM48QXNAQBXRQR84951HB\",\"reason\":\"Unblocked again: the operator rechecked and accepted the agreement under the Wild Honey on the Porch, LLC team (2026-12-07). Resume from step 1: hard-reload https://appstoreconnect.apple.com/apps, then New App `bboxy` (fallback names as listed), internal group `bboxy` with gonzih@gmail.com, then `make testflight` exactly once. If the Agreement Update dialog still appears, screenshot nothing; report the dialog's exact text (title and the agreement it names). Do not accept anything yourself.\"}"
+    report = json"{\"commit\":null,\"op_id\":\"01M990X2ZHEH0A96QX1ARDANQB\",\"produced_by\":{\"class\":\"worker\",\"harness\":\"bboxy450-harness\",\"role\":\"executor\"},\"report\":\"[[reports/2026-12-07-testflight-first-upload.den]]\",\"reported_by\":\"seat:01M98Z9Z3FWHSJ93HQ13RF74ZK\",\"summary\":\"[[Verified]] TestFlight listed **bboxy** build **0.1.0 (6)** as **Processing** under Apple app ID **6844218018**. `make testflight` ran once and exited 0, and the task's exact verification command exited 0. The **bboxy** internal group has automatic distribution enabled and only `gonzih@gmail.com` as tester. No project files were added, changed, or removed. [TestFlight iOS Builds](https://appstoreconnect.apple.com/teams/4415db6e-40b3-4c7e-b3ba-fa03f4b6063e/apps/6844218018/testflight/ios)\",\"verify_revision\":0}"
+    role = json"\"executor\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-07T19:50:26.515Z\""
+    updated_by = json"\"seat:01M98YM48QXNAQBXRQR84951HB\""
+    verify_result = json"{\"command\":\"sh -c 'grep -q \\\"EXPORT SUCCEEDED\\\" ~/mydev/bboxy450-term-mobile/target/ios/upload.log && grep -qx \\\"exit=0\\\" ~/mydev/bboxy450-term-mobile/target/ios/upload.log'\",\"evidence\":[{\"criterion\":\"Create the iOS app record\",\"reference\":\"https://appstoreconnect.apple.com/apps/6844218018/distribution\"},{\"criterion\":\"Create the automatic-distribution internal group with the sole tester\",\"reference\":\"https://appstoreconnect.apple.com/teams/4415db6e-40b3-4c7e-b3ba-fa03f4b6063e/apps/6844218018/testflight/groups/460afd0e-7beb-4517-9622-8227ad8484ac\"},{\"criterion\":\"Run the upload once and verify success\",\"reference\":\"target/ios/upload.log ends with ** EXPORT SUCCEEDED ** and exit=0. Retained execution 01M990NC3ZREMGQCVV102R3965 records make exit 0 and task verification exit 0.\"},{\"criterion\":\"Observe 0.1.0 (6) within 30 minutes and record its state\",\"reference\":\"https://appstoreconnect.apple.com/teams/4415db6e-40b3-4c7e-b3ba-fa03f4b6063e/apps/6844218018/testflight/ios — Build Uploads showed 0.1.0 (6) Processing at 2026-12-07 19:49:48 UTC.\"}],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:b68cc92a309e8e734c7231b65cdd9d57411bb6a45b714343e74f4a79bfb4407e\",\"frontmatter_digest\":\"sha256:96499175086fdf92088e916c4376cf8faa7cc1b7dcde17628f4caef454ea04d5\",\"signer\":\"seat:01M98YM48QXNAQBXRQR84951HB\",\"sig\":\"LkmivPTbBK8wqESetcQ7hZ4ER0pqOvYVxgLMjXfuVtLdXXerRan1lbGksCmhO61EreTPK92BJWT3PBlQGPOSBw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/3022\",\"event\":{\"id\":\"01M990XEJC091YHNXA87SBSWTP\",\"sequence\":3022,\"hash\":\"40dcce8aa61d6eb9a8ffbe91ab8b83fa8034153efc45f9419775ccc985270bab\"}}"
+    body_tail = json"\"\\n\""
+  }
+}
