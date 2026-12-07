@@ -3278,6 +3278,8 @@ struct Worker {
     gui_info: EndpointInfo,
     ctl_runner: Option<CtlRunner>,
     gui_endpoint: Option<crate::seat_socket::SeatEndpoint>,
+    /// The paired phone's inbox door on the tailnet; `None` while unpaired (`phone_door`).
+    _phone_door: Option<crate::phone_door::PhoneDoor>,
     messaging: crate::messaging::Messaging,
     /// The host key (the bus broker's) that signs plugin messages on a
     /// plugin's behalf; never a seat or operator key.
@@ -3555,6 +3557,7 @@ impl Worker {
             client.clone(),
             capability,
         )?;
+        let phone_door = crate::phone_door::start(&handle, client.clone(), &config.run_dir);
         let checkpoint_policy = CheckpointPolicy::for_ring(&config.ring);
         let implementation_workspaces = crate::mcp::workspaces::Service::open(&config.run_dir)?;
         let dream_private_provision = cfg!(debug_assertions) && identity.issued_by()
@@ -3616,6 +3619,7 @@ impl Worker {
             gui_info,
             ctl_runner: None,
             gui_endpoint: Some(gui_endpoint),
+            _phone_door: phone_door,
             messaging,
             plugin_signing: None,
             identity,
