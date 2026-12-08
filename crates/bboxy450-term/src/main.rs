@@ -2136,6 +2136,14 @@ fn launcher_items_for(
         ..Default::default()
     });
     items.push(Item {
+        id: "restart".into(),
+        label: "Restart, keep seats".into(),
+        aliases: vec!["restart".into(), "reload".into(), "relaunch".into()],
+        harness: "gear".into(),
+        kind: "App".into(),
+        ..Default::default()
+    });
+    items.push(Item {
         id: "graph".into(),
         label: "Graph".into(),
         harness: "sidebarfoxopen".into(),
@@ -10399,6 +10407,15 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         qos::startup(&hook_args[1]);
         println!("{}", serde_json::json!({"role": hook_args[1], "requested_class": bbt_rt::qos::requested_class()}));
         return Ok(());
+    }
+    if hook_args.first().map(String::as_str) == Some(bboxy450_term::restart::FLAG) {
+        let run_dir = hook_args
+            .get(1)
+            .map(std::path::PathBuf::from)
+            .or_else(bboxy450_term::restart::run_dir)
+            .ok_or("run directory unavailable")?;
+        return bboxy450_term::restart::worker(&run_dir, &mut |line| println!("{line}"))
+            .map_err(|reason| format!("restart: {reason}").into());
     }
     if hook_args == ["--p1-headless"] {
         let report = perf_fixture::run()?;

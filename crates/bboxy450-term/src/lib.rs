@@ -44,6 +44,7 @@ pub mod model;
 pub mod notifications;
 pub mod scrollback;
 #[cfg(feature = "desktop")]
+pub mod restart;
 pub mod settings;
 #[cfg(feature = "desktop")]
 pub mod spawn_params;

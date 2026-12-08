@@ -287,6 +287,7 @@ pub(super) const VERBS: &[super::Verb] = &[
     ("app", "status", "App"),
     ("app", "resize", "Ui"),
     ("app", "stop", "App"),
+    ("app", "restart", "-"),
 ];
 
 /// This noun's `Command` variants, spliced into the flat enum by `commands` in `ctl.rs`.
@@ -311,6 +312,8 @@ macro_rules! app_commands {
             },
             /// Stop through the authenticated app relay, never by PID.
             AppStop,
+            /// Restart the app and resume every running seat, from a detached worker.
+            AppRestart,
         ]] $($head)*);
     };
 }
@@ -353,6 +356,7 @@ pub(super) fn parse(words: &[&str], cx: &super::ParseCx) -> Result<Option<Comman
             Command::AppResize { cols, rows }
         }
         ["app", "stop"] => Command::AppStop,
+        ["app", "restart"] => Command::AppRestart,
         _ => return Ok(None),
     }))
 }
@@ -378,6 +382,11 @@ pub(super) fn run_verb(cx: super::VerbCx<'_>, command: Command) -> Result<(), St
             .map_err(|e| e.to_string())?,
         Command::AppStop => serde_json::to_value(app::stop(&mut client, &endpoint_file)?)
             .map_err(|e| e.to_string())?,
+        Command::AppRestart => {
+            let run_dir = crate::restart::run_dir().ok_or("run directory unavailable")?;
+            let log = crate::restart::start(&run_dir)?;
+            serde_json::json!({"restarting": true, "log": log})
+        }
         command => super::flat_reply(&mut client, command, verb)?,
     };
     super::print_reply(out, noun, verb, id, data, human)
