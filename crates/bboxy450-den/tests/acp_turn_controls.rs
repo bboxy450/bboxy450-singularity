@@ -81,8 +81,8 @@ fn a_late_update_that_reopens_opens_a_second_card() {
 fn input_parked_before_negotiation_stays_parked_without_the_reroute() {
     refuted(
         "no-reroute",
-        "case negotiate if !steering && turn == Turn.Running && input == Input.Parked => { steering = true; input = Input.Delivered }",
-        "case negotiate if !steering && turn == Turn.Running && input == Input.Parked => { steering = true }",
+        "case negotiate if !steering && !unsteerable && turn == Turn.Running && input == Input.Parked => { steering = true; input = Input.Delivered }",
+        "case negotiate if !steering && !unsteerable && turn == Turn.Running && input == Input.Parked => { steering = true }",
         "X601",
         "ACPTURN_003",
     );

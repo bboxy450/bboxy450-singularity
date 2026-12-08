@@ -400,6 +400,7 @@ pub(super) const PARSE_SAMPLES: &[&str] = &[
     "app status",
     "app resize 100x30",
     "app stop",
+    "app restart",
 ];
 
 #[cfg(test)]
