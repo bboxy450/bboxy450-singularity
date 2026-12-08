@@ -516,6 +516,21 @@ fn rule(width: f32) -> c::Element {
 /// per account a header with its headline percent, and each window with its reset,
 /// a progress bar, percent used and pace. Hairlines separate the sections.
 pub fn usage_breakdown(usage: &UsageStrip, width: f32) -> c::Element {
+    let mut sections = usage_sections(usage, width);
+    if !sections.is_empty() {
+        sections.push(rule(width).into());
+    }
+    sections.push(caption("Click to refresh accounts", 10., 400, ui::Color::Foreground, 0.4).into());
+    named("usage/breakdown", column(9., sections))
+}
+
+/// The breakdown without its desktop footer, for a face with nothing to click
+/// (the phone's machine card).
+pub fn usage_card(usage: &UsageStrip, width: f32) -> c::Element {
+    named("usage/breakdown", column(9., usage_sections(usage, width)))
+}
+
+fn usage_sections(usage: &UsageStrip, width: f32) -> Vec<c::Item> {
     let fg = ui::Color::Foreground;
     let mut sections: Vec<c::Item> = Vec::new();
     if !usage.machine.is_empty() {
@@ -625,9 +640,5 @@ pub fn usage_breakdown(usage: &UsageStrip, width: f32) -> c::Element {
         }
         sections.push(column(6., rows).into());
     }
-    if !sections.is_empty() {
-        sections.push(rule(width).into());
-    }
-    sections.push(caption("Click to refresh accounts", 10., 400, fg, 0.4).into());
-    named("usage/breakdown", column(9., sections))
+    sections
 }
