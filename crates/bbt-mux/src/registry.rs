@@ -149,10 +149,18 @@ impl Registry {
         let mut db = self.store.connection()?;
         let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
         {
+            // A grace past its deadline cannot be undone (see `undo`). Its seat can stay
+            // ClosedGrace for good when no exit receipt ever arrives (the process died
+            // across a restart), and must not pin the swarm undeletable (2026-12-08).
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(u64::MAX, |d| d.as_millis() as u64);
             let mut query = tx.prepare("SELECT value FROM kv WHERE key GLOB 'seat/*'")?;
             for bytes in query.query_map([], |row| row.get::<_, Vec<u8>>(0))? {
                 let record: SeatRecord = serde_json::from_slice(&bytes?)?;
-                if record.swarm == id && matches!(record.lifecycle, Lifecycle::Open | Lifecycle::ClosedGrace) {
+                let undoable = record.lifecycle == Lifecycle::ClosedGrace
+                    && record.close.as_ref().is_none_or(|c| now < c.deadline_ms);
+                if record.swarm == id && (record.lifecycle == Lifecycle::Open || undoable) {
                     return Err(invalid("swarm still has open or undoable seats"));
                 }
             }
@@ -485,6 +493,44 @@ impl Registry {
 #[cfg(test)]
 mod mentions_tests {
     use super::*;
+
+    // keeps: a ClosedGrace seat whose undo window has passed never pins its swarm.
+    #[test]
+    fn an_expired_grace_seat_does_not_block_swarm_delete() {
+        let temp = tempfile::tempdir().unwrap();
+        let registry = Registry::new(SqliteStore::open(temp.path()).unwrap());
+        let swarm = Ulid::from(30);
+        let mut seat = SeatRecord::new(Ulid::from(31), swarm, "Ghost", "zsh");
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64;
+        let grace = |deadline_ms| CloseRecord {
+            operation: Ulid::from(32),
+            revision: 1,
+            deadline_ms,
+            position: Position {
+                swarm,
+                tab: seat.id,
+                split_path: vec![],
+                ratios: vec![],
+                layout_revision: 1,
+            },
+        };
+        seat.lifecycle = Lifecycle::ClosedGrace;
+        seat.close = Some(grace(now + 60_000));
+        registry.insert(&seat).unwrap();
+        let refused = registry.archive_empty_swarm(swarm).unwrap_err();
+        assert!(refused.to_string().contains("undoable"), "{refused}");
+
+        registry
+            .update(seat.id, |r| {
+                r.close = Some(grace(now - 1));
+                Ok(())
+            })
+            .unwrap();
+        assert!(registry.archive_empty_swarm(swarm).unwrap().archived);
+    }
 
     // keeps: scoped mentions use a native index, ignore foreign corruption and see legacy writes.
     #[test]
