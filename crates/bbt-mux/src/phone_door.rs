@@ -114,6 +114,15 @@ enum Request {
         seat: Ulid,
         text: String,
     },
+    /// Watch one swarm's Tasks and Chat; a later `board` replaces it.
+    Board {
+        swarm: Ulid,
+    },
+    /// A message to every open seat of a swarm.
+    Say {
+        swarm: Ulid,
+        text: String,
+    },
     Answer {
         seat: Ulid,
         generation: u64,
@@ -474,6 +483,157 @@ async fn seat_rows(client: &LogicClient) -> Result<Value, String> {
         })
         .collect();
     Ok(json!({"seats": rows, "swarms": listed}))
+}
+
+/// The `board` message: a swarm's tasks and its recent chat as the desktop's Tasks
+/// and Chat panels read them. Either half that cannot be read is empty with a note.
+async fn board(client: &LogicClient, origin: crate::mcp::Origin, swarm: Ulid) -> Value {
+    const TASKS: usize = 30;
+    const MESSAGES: usize = 30;
+    let seats = client.gui_seats().await.unwrap_or_default();
+    let name_of = |reference: &str| {
+        let id = reference.rsplit('/').next().unwrap_or(reference);
+        seats
+            .iter()
+            .find(|s| s.record.id.to_string() == id)
+            .map_or_else(|| id.to_owned(), |s| s.record.name.clone())
+    };
+    let revision = swarms(client, origin.clone())
+        .await
+        .into_iter()
+        .find(|record| record.id == swarm)
+        .map(|record| record.revision);
+    let mut notes = Vec::new();
+    let tasks = match revision {
+        None => {
+            notes.push("swarm not found".to_owned());
+            Vec::new()
+        }
+        Some(revision) => match client
+            .gui_task_scoped(
+                Ulid::new(),
+                bbt_proto::messaging::TaskRequest::List {
+                    unassigned: false,
+                    include_unassigned: true,
+                    swarm_id: Some(swarm),
+                    status: None,
+                    assignee: None,
+                    after: None,
+                    limit: Some(TASKS),
+                },
+                Some(bbt_proto::gui::SwarmScope { swarm, revision }),
+                origin.clone(),
+            )
+            .await
+        {
+            Ok(bbt_proto::messaging::TaskResponse::Items { items, .. }) => items
+                .iter()
+                .map(|card| {
+                    json!({
+                        "id": card.id,
+                        "path": card.path,
+                        "title": card.title,
+                        "status": card.status,
+                        "assignee": card.assignee.as_deref().map(name_of),
+                        "exit": card.verify.as_ref().map(|v| v.exit_code),
+                    })
+                })
+                .collect(),
+            Ok(_) => Vec::new(),
+            Err(error) => {
+                notes.push(format!("tasks: {error}"));
+                Vec::new()
+            }
+        },
+    };
+    let messages = match client
+        .gui_messaging(
+            Ulid::new(),
+            swarm,
+            bbt_proto::messaging::Request::Recent {
+                channel: None,
+                before: None,
+                limit: MESSAGES,
+            },
+            origin,
+        )
+        .await
+    {
+        Ok(crate::messaging::api::Response::Recent { rows, .. }) => rows
+            .iter()
+            .filter(|row| {
+                !matches!(
+                    row.kind,
+                    bbt_proto::messaging::MessageKind::Presence
+                        | bbt_proto::messaging::MessageKind::Chunk
+                )
+            })
+            .map(|row| {
+                let operator = matches!(
+                    row.author.kind,
+                    bbt_proto::messaging::AuthorKind::Operator
+                        | bbt_proto::messaging::AuthorKind::OperatorLocal
+                );
+                json!({
+                    "id": row.id,
+                    "from": if operator { "operator".to_owned() } else { row.author.name.clone() },
+                    "operator": operator,
+                    "text": row.text,
+                    "ts_ms": row.ts_ms,
+                })
+            })
+            .collect(),
+        Ok(_) => Vec::new(),
+        Err(error) => {
+            notes.push(format!("chat: {error}"));
+            Vec::new()
+        }
+    };
+    json!({"board": {"swarm": swarm, "tasks": tasks, "messages": messages, "notes": notes}})
+}
+
+/// A message to every open seat of a swarm, answered as a `steer` is.
+async fn say(client: &LogicClient, device: &str, swarm: Ulid, text: String) -> Value {
+    const MAX_SEATS: usize = 32;
+    let text = text.trim().to_string();
+    if text.is_empty() || text.len() > MAX_STEER {
+        return json!({"steer":{"swarm":swarm,"error":"message must be 1 to 16384 bytes"}});
+    }
+    let seats: Vec<Ulid> = match client.gui_seats().await {
+        Ok(seats) => seats
+            .iter()
+            .filter(|s| {
+                s.record.swarm == swarm
+                    && s.record.lifecycle == bbt_proto::registry::Lifecycle::Open
+            })
+            .map(|s| s.record.id)
+            .collect(),
+        Err(error) => return json!({"steer":{"swarm":swarm,"error":error.to_string()}}),
+    };
+    if seats.is_empty() {
+        return json!({"steer":{"swarm":swarm,"error":"this swarm has no open seat"}});
+    }
+    if seats.len() > MAX_SEATS {
+        return json!({"steer":{"swarm":swarm,"error":"more than 32 seats; message one seat"}});
+    }
+    let origin = crate::mcp::Origin {
+        door: crate::mcp::Door::Ctl,
+        issued_by: Some(format!("phone:{device}")),
+    };
+    let mut sent = Vec::new();
+    for seat in seats {
+        let message =
+            bbt_proto::messaging::SendRequest::text(format!("seats/{seat}/inbox"), text.clone());
+        let id = message.id;
+        let request = bbt_proto::messaging::Request::Send { message };
+        match client.gui_messaging(id, swarm, request, origin.clone()).await {
+            Ok(_) => sent.push(id),
+            Err(error) => {
+                return json!({"steer":{"swarm":swarm,"sent":sent.len(),"error":error.to_string()}});
+            }
+        }
+    }
+    json!({"steer":{"swarm":swarm,"messages":sent}})
 }
 
 async fn steer(client: &LogicClient, device: &str, seat: Ulid, text: String) -> Value {
@@ -915,6 +1075,10 @@ async fn serve(
     // Seats are sent on request, then again whenever their rows change.
     let mut watching: Option<Value> = None;
     let mut watching_usage: Option<Value> = None;
+    // One swarm's Tasks and Chat, re-read every third tick: a task read scans the
+    // swarm's workspace, so it runs at a third of the seat rate.
+    let mut watching_board: Option<(Ulid, Value)> = None;
+    let mut board_tick = 0u8;
     let mut tick = tokio::time::interval(Duration::from_secs(2));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
@@ -947,6 +1111,24 @@ async fn serve(
                     Ok(Request::Steer { seat, text }) => {
                         let reply = steer(&client, &device, seat, text).await;
                         send(&mut write, &reply).await?;
+                    }
+                    Ok(Request::Board { swarm }) => {
+                        let reply = board(&client, origin.clone(), swarm).await;
+                        send(&mut write, &reply).await?;
+                        watching_board = Some((swarm, reply));
+                    }
+                    Ok(Request::Say { swarm, text }) => {
+                        let reply = say(&client, &device, swarm, text).await;
+                        send(&mut write, &reply).await?;
+                        if let Some((watched, last)) = &mut watching_board
+                            && *watched == swarm
+                        {
+                            let fresh = board(&client, origin.clone(), swarm).await;
+                            if *last != fresh {
+                                send(&mut write, &fresh).await?;
+                                *last = fresh;
+                            }
+                        }
                     }
                     Ok(Request::Answer { seat, generation, item, op_id, reply }) => {
                         if answers.len() >= 8 {
@@ -1012,7 +1194,17 @@ async fn serve(
                 };
                 send(&mut write, &reply).await?;
             }
-            _ = tick.tick(), if watching.is_some() || watching_usage.is_some() => {
+            _ = tick.tick(), if watching.is_some() || watching_usage.is_some() || watching_board.is_some() => {
+                board_tick = (board_tick + 1) % 3;
+                if board_tick == 0
+                    && let Some((swarm, last)) = &mut watching_board
+                {
+                    let fresh = board(&client, origin.clone(), *swarm).await;
+                    if *last != fresh {
+                        send(&mut write, &fresh).await?;
+                        *last = fresh;
+                    }
+                }
                 if watching.is_some()
                     && let Ok(rows) = seat_rows(&client).await
                     && watching.as_ref() != Some(&rows)
@@ -1043,6 +1235,17 @@ async fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn board_and_say_requests_parse() {
+        let swarm = Ulid::new();
+        let board: Request =
+            serde_json::from_value(json!({"board": {"swarm": swarm}})).unwrap();
+        assert!(matches!(board, Request::Board { swarm: s } if s == swarm));
+        let say: Request =
+            serde_json::from_value(json!({"say": {"swarm": swarm, "text": "hi"}})).unwrap();
+        assert!(matches!(say, Request::Say { swarm: s, text } if s == swarm && text == "hi"));
+    }
 
     #[test]
     fn token_must_be_64_hex_and_compares_exactly() {
