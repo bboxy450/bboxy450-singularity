@@ -574,9 +574,14 @@ async fn board(client: &LogicClient, origin: crate::mcp::Origin, swarm: Ulid) ->
                     bbt_proto::messaging::AuthorKind::Operator
                         | bbt_proto::messaging::AuthorKind::OperatorLocal
                 );
+                let role = seats
+                    .iter()
+                    .find(|s| s.record.id.to_string() == row.author.id)
+                    .map(|s| s.record.role.name.clone());
                 json!({
                     "id": row.id,
                     "from": if operator { "operator".to_owned() } else { row.author.name.clone() },
+                    "role": role,
                     "operator": operator,
                     "text": row.text,
                     "ts_ms": row.ts_ms,
