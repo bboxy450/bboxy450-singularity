@@ -610,7 +610,7 @@ fn settings_projects_missing_identity_honestly_and_uses_the_backend_role_default
         ("claude", "oracle"),
         ("codex", "executor"),
         ("zsh", "shell"),
-        ("bboxy450-harness", "executor"),
+        ("bboxy450-harness", "solo"),
     ] {
         assert_eq!(
             records
