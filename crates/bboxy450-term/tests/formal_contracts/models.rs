@@ -63,6 +63,8 @@ mod launch_readiness;
 mod rich_host;
 #[path = "usage_models.rs"]
 mod usage_models;
+#[path = "phone_door_model.rs"]
+mod phone_door_model;
 #[path = "../../../../verification/question_answer_model.rs"]
 mod question_answer_model;
 
@@ -1937,6 +1939,7 @@ pub fn cases() -> Vec<(Model, &'static str)> {
     cases.extend(capability_models::cases());
     cases.extend(gitkb_models::cases());
     cases.extend(usage_models::cases());
+    cases.extend(phone_door_model::cases());
     cases.extend(question_answer_model::cases());
     cases.extend(rich_host::cases());
     cases.extend(gui_replacement::cases());

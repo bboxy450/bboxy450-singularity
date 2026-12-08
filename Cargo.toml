@@ -7,6 +7,7 @@ members = [
   "crates/bboxy450-kitty-graphics",
   "crates/bboxy450-cef",
   "crates/bboxy450-usage",
+  "crates/bboxy450-audio",
   "crates/bboxy450-seat-keys",
   "crates/bboxy450-term-remote",
   "crates/bboxy450-term-desktop-core",

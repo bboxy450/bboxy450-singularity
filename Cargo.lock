@@ -365,6 +365,13 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "2af50177e190e07a26ab74f8b1efbfe2ef87da2116221318cb1c2e82baf7de06"
 
 [[package]]
+name = "bboxy450-audio"
+version = "0.2.0"
+dependencies = [
+ "tempfile",
+]
+
+[[package]]
 name = "bboxy450-book"
 version = "0.2.0"
 dependencies = [
@@ -798,6 +805,7 @@ name = "bboxy450-term-mux"
 version = "0.2.0"
 dependencies = [
  "base64 0.22.1",
+ "bboxy450-audio",
  "bboxy450-canvas",
  "bboxy450-cef",
  "bboxy450-den",

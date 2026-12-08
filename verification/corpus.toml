@@ -2505,3 +2505,13 @@ expected = "safety"
 name = "BrokenBrowserPaneFrame"
 frontend = "project"
 expected = "safety"
+
+[[model]]
+name = "PhoneDoor"
+frontend = "project"
+expected = "pass"
+
+[[model]]
+name = "BrokenPhoneDoor"
+frontend = "project"
+expected = "safety"

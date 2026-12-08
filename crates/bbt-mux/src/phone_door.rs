@@ -30,6 +30,7 @@
 //! phone → {"harness":{"seat":…}}                          mac → {"harness":{"seat":…}}, then a pipe
 //! phone → {"blob":{"kind":"image"|"file","len":N,"name":…}} + N raw bytes
 //!                                                         mac → {"blob":{"path":…}}
+//! phone → {"transcribe":{"path":…}}                      mac → {"transcribed":{"text":…}}
 //! phone → {"catalog":{}}                                  mac → {"catalog":{harnesses,folders}}
 //! phone → {"spawn":{op_id,swarm?,harness,role?,cwd?}}     mac → {"done":{"op_id":…,"seat":…}}
 //! phone → {"role":{op_id,seat,generation,role}}           mac → {"done":{"op_id":…}}
@@ -54,6 +55,10 @@
 //! Steering is an operator DM to `seats/<id>/inbox`, as `ctl message dm` sends, issued
 //! by `phone:<device>`; the seat reads it as the operator's message. Answers are
 //! labelled `Phone (<device>)`, and the harness still applies only the first answer.
+//! `transcribe` turns a recording the phone uploaded as a `file` blob (16 kHz mono
+//! 16-bit WAV) into text with `bboxy450_audio` (whisper.cpp on this Mac, model in
+//! `<data>/whisper`), deletes the recording and answers `{"transcribed":{"text":…}}`
+//! or `{"transcribed":{"error":…}}`. Only a file under `<run>/phone/files` is read.
 //!
 //! The phone also runs the swarm (operator, 2026-12-07: "creation of everything, role
 //! changing, swarm creation and deletion"), each through the path the window uses.
@@ -124,6 +129,9 @@ enum Request {
         len: u64,
         #[serde(default)]
         name: String,
+    },
+    Transcribe {
+        path: String,
     },
     Catalog {},
     Spawn {
@@ -566,6 +574,40 @@ fn blob_path(run_dir: &Path, kind: BlobKind, name: &str) -> std::io::Result<Path
     }
 }
 
+/// Where this Mac keeps speech models: `<data>/whisper`, beside the run directory.
+fn whisper_models(run_dir: &Path) -> PathBuf {
+    run_dir.parent().unwrap_or(run_dir).join("whisper")
+}
+
+/// Turn one uploaded recording into text and delete it. Only a file directly under
+/// `<run>/phone/files` is read: the phone names paths, so the door checks them.
+async fn transcribe(run_dir: &Path, path: &str) -> Value {
+    let files = run_dir.join("phone").join("files");
+    let recording = match (Path::new(path).canonicalize(), files.canonicalize()) {
+        (Ok(recording), Ok(files)) if recording.parent() == Some(files.as_path()) => recording,
+        _ => return json!({"error":"not a recording uploaded to this Mac"}),
+    };
+    let models = whisper_models(run_dir);
+    let said = tokio::task::spawn_blocking(move || {
+        use bboxy450_audio::Transcriber;
+        let said = match bboxy450_audio::WhisperCpp::find(&models) {
+            Some(whisper) => whisper.transcribe(&recording).map_err(|e| e.to_string()),
+            None => Err(format!(
+                "whisper.cpp is not set up on this Mac: brew install whisper-cpp, and put a ggml model in {}",
+                models.display()
+            )),
+        };
+        let _ = std::fs::remove_file(&recording);
+        said
+    })
+    .await;
+    match said {
+        Ok(Ok(said)) => json!({"text": said.text}),
+        Ok(Err(error)) => json!({"error": error}),
+        Err(error) => json!({"error": error.to_string()}),
+    }
+}
+
 /// Read exactly `len` upload bytes into a new private file and name it.
 async fn receive_blob(
     read: &mut BufReader<tokio::net::tcp::OwnedReadHalf>,
@@ -917,6 +959,10 @@ async fn serve(
                         let reply = receive_blob(&mut read, run_dir, kind, len, &name).await?;
                         send(&mut write, &reply).await?;
                     }
+                    Ok(Request::Transcribe { path }) => {
+                        let reply = transcribe(run_dir, &path).await;
+                        send(&mut write, &json!({"transcribed": reply})).await?;
+                    }
                     Ok(Request::Catalog {}) => {
                         send(&mut write, &catalog(&client, origin.clone()).await).await?;
                     }
@@ -1226,6 +1272,43 @@ mod tests {
         drop(list);
         drop(other);
         assert_eq!(read(), json!({"clients": []}));
+    }
+
+    #[tokio::test]
+    async fn only_an_uploaded_recording_is_transcribed_and_it_is_deleted_after() {
+        let data = tempfile::tempdir().unwrap();
+        let run = data.path().join("run");
+        let files = run.join("phone").join("files");
+        std::fs::create_dir_all(&files).unwrap();
+        // A file outside the upload folder, and one that does not exist, are refused.
+        let outside = data.path().join("secret.wav");
+        std::fs::write(&outside, b"x").unwrap();
+        for path in [
+            outside.to_str().unwrap(),
+            files.join("absent.wav").to_str().unwrap(),
+            "../x",
+        ] {
+            assert_eq!(
+                transcribe(&run, path).await,
+                json!({"error":"not a recording uploaded to this Mac"})
+            );
+        }
+        assert!(outside.exists());
+        // An uploaded file reaches the backend check; with no model here the answer
+        // says how to set it up (or, where whisper is set up, that this is no WAV).
+        let staged = files.join("01-voice.wav");
+        std::fs::write(&staged, b"not audio").unwrap();
+        let reply = transcribe(&run, staged.to_str().unwrap()).await;
+        assert!(reply["error"].is_string(), "{reply}");
+        assert!(
+            !staged.exists(),
+            "the recording does not outlive its answer"
+        );
+        assert_eq!(whisper_models(&run), data.path().join("whisper"));
+        assert!(matches!(
+            serde_json::from_str(r#"{"transcribe":{"path":"/x"}}"#).unwrap(),
+            Request::Transcribe { .. }
+        ));
     }
 
     #[test]
