@@ -22,11 +22,15 @@
 //! phone → {"steer":{"seat":…,"text":…}}                   mac → {"steer":{"seat":…,"message":…}}
 //!                                                         mac → {"changed":{}}  (page questions)
 //!                                                         mac → {"seats":[…]}   (when they change)
+//! phone → {"usage":{}}                                    mac → {"usage":{machine,providers,…}}
+//!                                                         mac → {"usage":{…}}   (when it changes)
 //! phone → {"harness":{"seat":…}}                          mac → {"harness":{"seat":…}}, then a pipe
 //! phone → {"blob":{"kind":"image"|"file","len":N,"name":…}} + N raw bytes
 //!                                                         mac → {"blob":{"path":…}}
 //! ```
 //!
+//! `usage` is the window's last usage sample (`<run>/usage.json`: each AI tool's limit
+//! windows and the machine's load), or `{"available":false}` before the first sample.
 //! `harness` turns its connection into a byte pipe to that seat's bboxy450-harness
 //! rich socket (`GuiSeat::rich_socket`): the phone runs the harness's own view over
 //! it, as the Mac pane does, so it shows and does what that pane can. `blob` stages
@@ -83,6 +87,7 @@ enum Request {
     },
     Questions {},
     Seats {},
+    Usage {},
     Steer {
         seat: Ulid,
         text: String,
@@ -338,6 +343,20 @@ async fn steer(client: &LogicClient, device: &str, seat: Ulid, text: String) -> 
     }
 }
 
+/// The window's last usage sample, as the phone shows it. Absent or unreadable is
+/// "not available", never an error that ends the connection.
+fn usage(run_dir: &Path) -> Value {
+    const MAX: u64 = 256 * 1024;
+    let path = run_dir.join("usage.json");
+    let sample = std::fs::metadata(&path)
+        .ok()
+        .filter(|meta| meta.len() <= MAX)
+        .and_then(|_| std::fs::read(&path).ok())
+        .and_then(|bytes| serde_json::from_slice::<Value>(&bytes).ok())
+        .filter(Value::is_object);
+    sample.unwrap_or_else(|| json!({"available": false}))
+}
+
 /// The harness's private image intake directory (`store/intake.rs` in bboxy450-harness):
 /// `/tmp/bboxy450-harness-intake-<euid>`, mode 0700, files named by a ULID, mode 0600.
 fn image_intake() -> PathBuf {
@@ -519,6 +538,7 @@ async fn serve(stream: TcpStream, client: LogicClient, run_dir: &Path) -> std::i
     let mut answers = tokio::task::JoinSet::new();
     // Seats are sent on request, then again whenever their rows change.
     let mut watching: Option<Vec<Value>> = None;
+    let mut watching_usage: Option<Value> = None;
     let mut tick = tokio::time::interval(Duration::from_secs(2));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
     loop {
@@ -542,6 +562,11 @@ async fn serve(stream: TcpStream, client: LogicClient, run_dir: &Path) -> std::i
                             Err(error) => json!({"error": error}),
                         };
                         send(&mut write, &reply).await?;
+                    }
+                    Ok(Request::Usage {}) => {
+                        let sample = usage(run_dir);
+                        send(&mut write, &json!({"usage": sample})).await?;
+                        watching_usage = Some(sample);
                     }
                     Ok(Request::Steer { seat, text }) => {
                         let reply = steer(&client, &device, seat, text).await;
@@ -578,12 +603,20 @@ async fn serve(stream: TcpStream, client: LogicClient, run_dir: &Path) -> std::i
                 };
                 send(&mut write, &reply).await?;
             }
-            _ = tick.tick(), if watching.is_some() => {
-                if let Ok(rows) = seat_rows(&client).await
+            _ = tick.tick(), if watching.is_some() || watching_usage.is_some() => {
+                if watching.is_some()
+                    && let Ok(rows) = seat_rows(&client).await
                     && watching.as_ref() != Some(&rows)
                 {
                     send(&mut write, &json!({"seats": rows})).await?;
                     watching = Some(rows);
+                }
+                if watching_usage.is_some() {
+                    let sample = usage(run_dir);
+                    if watching_usage.as_ref() != Some(&sample) {
+                        send(&mut write, &json!({"usage": sample})).await?;
+                        watching_usage = Some(sample);
+                    }
                 }
             }
             notice = notices.recv() => {
@@ -650,6 +683,10 @@ mod tests {
         assert!(
             matches!(serde_json::from_str(&steer).unwrap(), Request::Steer { text, .. } if text == "stop and summarise")
         );
+        assert!(matches!(
+            serde_json::from_str(r#"{"usage":{}}"#).unwrap(),
+            Request::Usage {}
+        ));
         let harness = format!(r#"{{"harness":{{"seat":"{}"}}}}"#, Ulid::nil());
         assert!(matches!(
             serde_json::from_str(&harness).unwrap(),
@@ -694,6 +731,18 @@ mod tests {
         use std::os::unix::fs::MetadataExt;
         let mode = std::fs::metadata(path.parent().unwrap()).unwrap().mode();
         assert_eq!(mode & 0o777, 0o700);
+    }
+
+    #[test]
+    fn usage_is_the_window_sample_or_plainly_unavailable() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(usage(dir.path()), json!({"available": false}));
+        std::fs::write(dir.path().join("usage.json"), "not json").unwrap();
+        assert_eq!(usage(dir.path()), json!({"available": false}));
+        let sample =
+            json!({"machine":{"cpu":32},"providers":{"claude":{"used":77}},"sampled_at":7});
+        std::fs::write(dir.path().join("usage.json"), sample.to_string()).unwrap();
+        assert_eq!(usage(dir.path()), sample);
     }
 
     /// A loopback pair standing in for the phone's connection.

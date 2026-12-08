@@ -211,7 +211,7 @@ pub(super) fn spawn_default_fixture(mode: &str) {
         );
     };
 
-    launch(&args, "executor", "codex");
+    launch(&args, "solo", "claude");
     args["role"] = json!("oracle");
     launch(&args, "oracle", "claude");
     if tool == "seat_spawn" {
