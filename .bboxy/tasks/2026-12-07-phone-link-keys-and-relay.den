@@ -1,0 +1,43 @@
+module tasks.`2026-12-07-phone-link-keys-and-relay`
+
+task PhoneLinkKeysAndRelay {
+  title "Phone link: seat-keys enrolment and an authenticated, encrypted channel; then a relay"
+  verify $ sh -c 'cd ~/mydev/bboxy450-term && cargo nextest run -p bboxy450-term-mux -E "test(phone_door)"'
+  paths "crates/bbt-mux/src/phone_door.rs", "~/mydev/bboxy450-term-mobile/**"
+  brief """
+    Operator, 2026-12-07 (from the phone): "gpg keys as identifier and encryption, all traffic should be encrypted and connection auth should be verified using gpg key and key you get by scanning qr code, and then we add relay and relay also uses gpg for identities; for now relying on tailscale is good".
+
+    ## Outcome
+    The phone door admits a phone by its own key and a grant, not a shared bearer token, and its traffic is encrypted and authenticated end to end without depending on Tailscale. A relay can then carry it between networks.
+
+    ## Where it stands (commit dad5096c6 on branch vg/phone-harness, landing 2026-12-07)
+    - `crates/bbt-mux/src/phone_door.rs` binds the Tailscale address only and admits a connection whose first line carries the 64-hex token from `<run>/phone/token`. The QR code (`<run>/phone/pair-url`) carries that long-lived token. Encryption is Tailscale's WireGuard; the door itself speaks plain newline-delimited JSON.
+    - The same connection kinds exist for seats, questions, steering, a harness-socket pipe and uploads.
+
+    ## Target, already specified
+    [[specs/seat-keys]] §5 "Enrollment, with no trust on first use": the desktop shows a QR code with the root key, node addresses and a one-time 128-bit code that expires in 5 minutes; the phone makes its own key and dials `bboxy/enroll/1`; the root (attested once by the operator's GPG primary) signs the client grant. [[specs/mobile]] M3 names this as the phone's enrolment. [[specs/nodes]] phase 2 carries the encrypted transport.
+
+    ## Steps
+    1. Read [[specs/seat-keys]], [[specs/nodes]] and [[specs/mobile]]; name what of seat-keys and the node transport exists in code today.
+    2. Replace the bearer token with QR enrolment (one-time code, phone-held key, root-signed grant with the phone scopes).
+    3. Run the door's five connection kinds over the authenticated encrypted transport; keep Tailscale as one reachable address, not the security boundary.
+    4. Relay, with the same identities.
+
+    Tailscale stays acceptable until step 3 lands.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"2\",\"public_key\":\"8UAUeMzsVg4tN6m2I9sjsUIXKGOJJB92T91tX3lvPjs=\",\"signer\":\"seat:01M98YM48QXNAQBXRQR84951HB\"}"
+    created = json"\"2026-12-08T00:25:28.627Z\""
+    created_by = json"\"seat:01M98YM48QXNAQBXRQR84951HB\""
+    delegated_by = json"\"seat:01M98YM48QXNAQBXRQR84951HB\""
+    id = json"\"01M99GN1EJK07ARGK8WG203PW5\""
+    number = json"1794292861628157"
+    status = Open
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-08T00:25:28.627Z\""
+    updated_by = json"\"seat:01M98YM48QXNAQBXRQR84951HB\""
+    provenance = json"{\"digest\":\"sha256:dbe4a9ad79dafba66d276b37b50779a399afac69df92f8db16d9074498373c34\",\"frontmatter_digest\":\"sha256:5596d07d264f2111790c1d34d07ee99799ae973ed92c8edb7ed23ef9c61a2a74\",\"signer\":\"seat:01M98YM48QXNAQBXRQR84951HB\",\"sig\":\"a0dhzHl+CU22tW8xGtyVQOy5Ppiw1zxOA5uXRW66qaLPRWyNMx36rHY1y8fLop8YzjiYRiGpYl1CSKmzSUcKBA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/3032\",\"event\":{\"id\":\"01M99GN7ASNE6S1PX35M1JMHBS\",\"sequence\":3032,\"hash\":\"d6a18ba0cf88b9c33fcc0ef9c8e2c9d638af2b8ef93aa67db40f8d2a680fb02f\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

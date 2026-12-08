@@ -1,0 +1,38 @@
+module tasks.`2026-12-07-phone-hosts-tree-and-whisper`
+
+task PhoneHostsTreeAndWhisper {
+  title "Phone: several Macs, tree navigation over everything bboxy-term shows, and Mac-side whisper voice"
+  verify $ sh -c 'cd ~/mydev/bboxy450-term-mobile && make test'
+  paths "crates/bbt-mux/src/phone_door.rs", "~/mydev/bboxy450-term-mobile/**"
+  brief """
+    Operator, 2026-12-07 (from the phone): "we also should support multiple hosts on mobile client ... so i can see all machines and talk to all harnesses"; "its like navigating a tree: tap and go deeper, swipe to go back, swipe left to right in swarm to navigate tabs"; "all the data i see in bboxy term i should see in mobile app"; "each piece of text should carry crucial info or not be there, every pixel matters"; "voice we can do on device or send to desktop and run whisper cpp on that file, both solutions work, that way we can do native voice in desktop terminal".
+
+    ## Outcome
+    One phone shows every paired Mac as a tree (machines → swarms → seats → a seat's output) and reaches every harness on them; voice also works by sending audio to the Mac.
+
+    ## Where it stands (mobile build 9, 2026-12-07)
+    - One paired Mac (`Pair` in `crates/bboxy450-term-mobile/src/link.rs`, stored as `Documents/pair.json`). Swarms head their seats in one list; a harness seat opens bboxy450-harness's own view (`seat.rs`, `relay.rs`); swipe left/right steps through the swarm's harness seats; a swipe from the left edge goes back.
+    - Voice is on-device dictation into the draft (`apps/ios/main.m`, SFSpeechRecognizer).
+
+    ## Steps
+    1. Several Macs: store a list of pairs, one `Link` each, a machines level above swarms (shown only when there is more than one).
+    2. Tree levels with tap to descend and edge-swipe to ascend at every level; keep each row to text that carries state.
+    3. Whisper path: the phone uploads the recording through the door's `blob` request; the Mac runs whisper.cpp and returns text; expose the same Mac-side transcription to the desktop composer.
+    4. Beyond seats: tasks, knowledge records and artifacts, in the order the operator asks for them.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"2\",\"public_key\":\"8UAUeMzsVg4tN6m2I9sjsUIXKGOJJB92T91tX3lvPjs=\",\"signer\":\"seat:01M98YM48QXNAQBXRQR84951HB\"}"
+    created = json"\"2026-12-08T00:25:34.967Z\""
+    created_by = json"\"seat:01M98YM48QXNAQBXRQR84951HB\""
+    delegated_by = json"\"seat:01M98YM48QXNAQBXRQR84951HB\""
+    id = json"\"01M99GN7EGR3PTAM9CT4CFWJF2\""
+    number = json"1794292861628158"
+    status = Open
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-08T00:25:34.967Z\""
+    updated_by = json"\"seat:01M98YM48QXNAQBXRQR84951HB\""
+    provenance = json"{\"digest\":\"sha256:671d16e579074af7b1c1c20e4ed5a08990090c13e297e87deb250c4f5998d1cc\",\"frontmatter_digest\":\"sha256:a93c5c4ad9072cc7cae7b3c71f031aad1f852c935f6a2b048f1e2c5b725b24e2\",\"signer\":\"seat:01M98YM48QXNAQBXRQR84951HB\",\"sig\":\"3/16n2kE+/LOqHgM8KuB+9xZWKF/+kwhNr/bvTR6KNEyK4AuQn+Zchoc5uHn7ux3CWCKm1FR6fLbMlBBIIjcBQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/3034\",\"event\":{\"id\":\"01M99GN83YNT2VAYVBV2RJNS9G\",\"sequence\":3034,\"hash\":\"a9a90049588665116372506b192eda6840e02acf8719e500a9fc301f87069eae\"}}"
+    body_tail = json"\"\\n\""
+  }
+}
