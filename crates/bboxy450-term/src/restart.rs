@@ -26,6 +26,26 @@ use std::time::{Duration, Instant};
 /// The worker's flag: `bboxy450-term --restart-recover [run dir]`.
 pub const FLAG: &str = "--restart-recover";
 
+/// The shortest gap between two restarts.
+pub const COOLDOWN: Duration = Duration::from_secs(300);
+
+/// The newest `restart-*.json` snapshot younger than `within`, if any.
+fn recent_restart(run_dir: &Path, now: std::time::SystemTime, within: Duration) -> Option<PathBuf> {
+    std::fs::read_dir(run_dir)
+        .ok()?
+        .flatten()
+        .filter(|e| {
+            let name = e.file_name();
+            let name = name.to_string_lossy();
+            name.starts_with("restart-") && name.ends_with(".json")
+        })
+        .filter_map(|e| Some((e.metadata().ok()?.modified().ok()?, e.path())))
+        // A snapshot from the future (clock skew) counts as recent, never as old.
+        .filter(|(at, _)| now.duration_since(*at).unwrap_or_default() < within)
+        .max()
+        .map(|(_, path)| path)
+}
+
 /// The run directory logic also uses.
 pub fn run_dir() -> Option<PathBuf> {
     bbt_mux::transport::default_socket_path()
@@ -125,6 +145,15 @@ pub fn worker(run_dir: &Path, say: &mut dyn FnMut(String)) -> Result<(), String>
             .then(|| serde_json::from_slice(&out.stdout).ok())
             .flatten()
     };
+    // Whatever starts the worker (launchd KeepAlive, a script loop, a double click)
+    // must not turn one restart into a loop: the snapshot is the record of the last one.
+    if let Some(last) = recent_restart(run_dir, std::time::SystemTime::now(), COOLDOWN) {
+        return Err(format!(
+            "refusing: a restart ran less than {} s ago ({})",
+            COOLDOWN.as_secs(),
+            last.display()
+        ));
+    }
     let listing = ctl(&["seat", "ls"]).ok_or("seat list unavailable; is the app running?")?;
     let before = running(&listing);
     let stamp = std::time::SystemTime::now()
@@ -228,6 +257,22 @@ mod tests {
         ]});
         assert_eq!(running(&listing), ["A", "B"]);
         assert!(running(&json!({"error": "x"})).is_empty());
+    }
+
+    #[test]
+    fn a_second_restart_within_the_cooldown_is_refused() {
+        let run = tempfile::tempdir().unwrap();
+        let now = std::time::SystemTime::now();
+        assert_eq!(recent_restart(run.path(), now, COOLDOWN), None);
+        std::fs::write(run.path().join("restart.log"), "").unwrap();
+        std::fs::write(run.path().join("restart-1.json.after"), "").unwrap();
+        assert_eq!(recent_restart(run.path(), now, COOLDOWN), None);
+        let snap = run.path().join("restart-1.json");
+        std::fs::write(&snap, "{}").unwrap();
+        assert_eq!(recent_restart(run.path(), now, COOLDOWN), Some(snap));
+        // Broken control: once the cooldown has passed the worker may run again.
+        let later = now + COOLDOWN + Duration::from_secs(1);
+        assert_eq!(recent_restart(run.path(), later, COOLDOWN), None);
     }
 
     #[test]
