@@ -11,6 +11,11 @@
 //! `whisper-cli` process of whisper.cpp. Speech generation and streaming for
 //! real-time conversation are further traits beside it, added when a caller exists.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "a blocking library: each call reads one file and waits on one bounded process; callers run it off their event loop"
+)]
+
 pub mod wav;
 
 use std::path::{Path, PathBuf};

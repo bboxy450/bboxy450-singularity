@@ -14,6 +14,10 @@
 //! with `--recover-seats`: each seat relaunches under its own id, role, swarm, tasks
 //! and native session. Only the owner PIDs recorded in this run directory are
 //! signalled, and only when they are this binary.
+#![expect(
+    clippy::disallowed_methods,
+    reason = "the worker is its own process with no UI thread; `start` only creates the log and spawns it"
+)]
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
