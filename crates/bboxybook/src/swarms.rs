@@ -147,6 +147,7 @@ fn card(
         tabs: visible,
         body: expanded,
         new_seat: !standalone,
+        new_seat_key: true,
         extra: v["pending"]
             .as_array()
             .into_iter()
@@ -618,6 +619,7 @@ fn legacy_card(
         tabs,
         body: open,
         new_seat: true,
+        new_seat_key: true,
         extra: vec![],
         shadows: vec![],
     }

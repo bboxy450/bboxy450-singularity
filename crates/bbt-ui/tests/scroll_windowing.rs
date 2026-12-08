@@ -283,6 +283,7 @@ fn sidebar(n: usize) -> ui::modules::sidebar::Sidebar {
             tabs,
             body: true,
             new_seat: true,
+            new_seat_key: true,
             extra: vec![],
             shadows: vec![],
         }],
@@ -327,6 +328,7 @@ fn real_thousand_open_sidebar_matches_full_visible_geometry_and_extent_to_the_bi
         .push(ui::modules::swarm_card::workdir_row(
             "stable-swarm",
             None,
+            true,
             ctx(),
         ));
     let fast = sidebar.element(ctx());

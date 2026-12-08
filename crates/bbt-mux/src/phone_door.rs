@@ -21,7 +21,7 @@
 //! phone → {"hello":{"token":"<hex>","device":"iPhone"}}   mac → {"hello":{"host":"<name>"}}
 //! phone → {"questions":{}}                                mac → {"questions":[InboxQuestion…]}
 //! phone → {"answer":{seat,generation,item,op_id,reply}}  mac → {"answer":{"op_id":…,"result":…}}
-//! phone → {"seats":{}}                                    mac → {"seats":[SeatRow…]}
+//! phone → {"seats":{}}                                    mac → {"seats":[SeatRow…],"swarms":[{id,name,cwd}…]}
 //! phone → {"steer":{"seat":…,"text":…}}                   mac → {"steer":{"seat":…,"message":…}}
 //!                                                         mac → {"changed":{}}  (page questions)
 //!                                                         mac → {"seats":[…]}   (when they change)
@@ -432,8 +432,9 @@ async fn all_questions(client: &LogicClient) -> Result<Vec<Value>, String> {
     }
 }
 
-/// Open seats as the phone shows them, in the order the Mac lists them.
-async fn seat_rows(client: &LogicClient) -> Result<Vec<Value>, String> {
+/// The `seats` message: open seats as the phone shows them, in the order the Mac
+/// lists them, and beside them every live swarm, so one with no seat still shows.
+async fn seat_rows(client: &LogicClient) -> Result<Value, String> {
     let seats = client.gui_seats().await.map_err(|e| e.to_string())?;
     let origin = crate::mcp::Origin {
         door: crate::mcp::Door::Ctl,
@@ -447,7 +448,12 @@ async fn seat_rows(client: &LogicClient) -> Result<Vec<Value>, String> {
             .and_then(|swarm| swarm.name.clone().or_else(|| swarm.workdir.clone()))
             .unwrap_or_default()
     };
-    Ok(seats
+    let listed: Vec<Value> = swarms
+        .iter()
+        .filter(|swarm| !swarm.archived)
+        .map(|swarm| json!({"id": swarm.id, "name": swarm.name, "cwd": swarm.workdir}))
+        .collect();
+    let rows: Vec<Value> = seats
         .into_iter()
         .filter(|seat| seat.record.lifecycle == bbt_proto::registry::Lifecycle::Open)
         .map(|seat| {
@@ -466,7 +472,8 @@ async fn seat_rows(client: &LogicClient) -> Result<Vec<Value>, String> {
                 "detail": seat.state.detail,
             })
         })
-        .collect())
+        .collect();
+    Ok(json!({"seats": rows, "swarms": listed}))
 }
 
 async fn steer(client: &LogicClient, device: &str, seat: Ulid, text: String) -> Value {
@@ -906,7 +913,7 @@ async fn serve(
         issued_by: Some(format!("phone:{device}")),
     };
     // Seats are sent on request, then again whenever their rows change.
-    let mut watching: Option<Vec<Value>> = None;
+    let mut watching: Option<Value> = None;
     let mut watching_usage: Option<Value> = None;
     let mut tick = tokio::time::interval(Duration::from_secs(2));
     tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
@@ -926,7 +933,7 @@ async fn serve(
                         let reply = match seat_rows(&client).await {
                             Ok(rows) => {
                                 watching = Some(rows.clone());
-                                json!({"seats": rows})
+                                rows
                             }
                             Err(error) => json!({"error": error}),
                         };
@@ -1010,7 +1017,7 @@ async fn serve(
                     && let Ok(rows) = seat_rows(&client).await
                     && watching.as_ref() != Some(&rows)
                 {
-                    send(&mut write, &json!({"seats": rows})).await?;
+                    send(&mut write, &rows).await?;
                     watching = Some(rows);
                 }
                 if watching_usage.is_some() {

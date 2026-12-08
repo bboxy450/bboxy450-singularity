@@ -233,6 +233,8 @@ pub struct SwarmCard {
     pub tabs: Vec<TabRow>,
     pub body: bool,
     pub new_seat: bool,
+    /// The new-seat row's ⌘T badge; off where there is no keyboard (the phone).
+    pub new_seat_key: bool,
     pub extra: Vec<c::Element>,
     pub shadows: Vec<SeatRow>,
 }
@@ -526,7 +528,9 @@ impl SwarmCard {
                 ],
             ),
         );
-        row.push(right.into());
+        if count.is_some() || self.new_seat_key {
+            row.push(right.into());
+        }
         let mut style = ui::Style::new(ui::Preset::CardRow);
         style.overrides.height = Some(ui::Length::Px(ctx.density.tokens().tab_h as f32));
         let mut row = flow(
@@ -685,7 +689,8 @@ pub struct PendingSpawn {
 }
 
 /// Host-owned launch default, using the card's existing row tokens.
-pub fn workdir_row(key: &str, path: Option<&str>, ctx: ui::Context) -> c::Element {
+/// `reset` adds the "Default" button; a face that cannot reset the folder omits it.
+pub fn workdir_row(key: &str, path: Option<&str>, reset: bool, ctx: ui::Context) -> c::Element {
     let label=path.map_or_else(||"Choose cwd…".into(), |path| {
         let name=std::path::Path::new(path).file_name().and_then(|name|name.to_str()).unwrap_or(path);
         format!("cwd: {name}")
@@ -694,7 +699,7 @@ pub fn workdir_row(key: &str, path: Option<&str>, ctx: ui::Context) -> c::Elemen
         flow(plain(Some(ctx.density.tokens().tab_h as f32),[0.,STYLE.spacing.s4 as f32,0.,STYLE.spacing.s4 as f32],ui::Color::Transparent,STYLE.radius.row as f32),
             Axis::Row,0.,c::Alignment::Center,vec![text(label,STYLE.r#type.small as f32,400,false,ui::Color::Foreground).into()]));
     let mut children=vec![c::Item {element:button("choose",label),extent:c::Extent::Flex(1.)}];
-    if path.is_some() {children.push(button("default","Default".into()).into());}
+    if reset && path.is_some() {children.push(button("default","Default".into()).into());}
     // Match the fixed-height buttons so this row preserves sidebar windowing.
     // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
     flow(plain(Some(ctx.density.tokens().tab_h as f32),[0.;4],ui::Color::Transparent,0.),Axis::Row,0.,c::Alignment::Center,children)

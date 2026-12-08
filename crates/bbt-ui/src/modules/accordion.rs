@@ -77,6 +77,7 @@ impl Accordion<'_> {
             tabs: vec![],
             body: false,
             new_seat: false,
+            new_seat_key: true,
             extra: vec![],
             shadows: vec![],
         };

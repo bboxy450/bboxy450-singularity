@@ -1677,6 +1677,7 @@ impl Scene {
             unfocused: false,
             body: true,
             new_seat: true,
+            new_seat_key: true,
             extra,
             shadows: vec![],
             tabs: self
@@ -1769,6 +1770,7 @@ impl Scene {
                     view.extra.push(ui::modules::swarm_card::workdir_row(
                         &swarm.id.to_string(),
                         swarm.workdir.as_deref(),
+                        true,
                         ctx,
                     ));
                     view

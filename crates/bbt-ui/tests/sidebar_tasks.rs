@@ -289,6 +289,7 @@ fn sidebar_disclosure_uses_intermediate_clipped_card_bounds_with_natural_rows() 
             tabs: vec![],
             body: true,
             new_seat: true,
+            new_seat_key: true,
             extra: vec![],
             shadows: vec![],
         };

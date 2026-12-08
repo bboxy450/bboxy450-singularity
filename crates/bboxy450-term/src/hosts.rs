@@ -255,6 +255,7 @@ pub fn sidebar_cards(hosts: &[GuiHost]) -> Vec<SwarmCard> {
             tabs: vec![],
             body: true,
             new_seat: false,
+            new_seat_key: true,
             extra: hosts.iter().map(|host| row(host)).collect(),
             shadows: vec![],
         });
