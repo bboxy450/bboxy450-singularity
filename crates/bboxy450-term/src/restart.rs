@@ -4,8 +4,8 @@
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
-//! Restart the app and resume every running seat: `ctl app restart`, the palette's
-//! "Restart, keep seats", and `make restart-recover` all run this.
+//! Restart the app and resume every running seat: `ctl app restart`, the app menu's
+//! "Restart (Keep Sessions)", and `make restart-recover` all run this.
 //!
 //! The work happens in a detached copy of this binary (`--restart-recover <run dir>`),
 //! because the restart stops the window, logic and supervisor that started it. It

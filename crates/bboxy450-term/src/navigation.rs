@@ -574,16 +574,6 @@ impl App {
             self.open_settings("Account");
             return;
         }
-        if id == "restart" {
-            // The worker outlives this window: it closes it and opens the app again.
-            if let Err(reason) = bboxy450_term::restart::run_dir()
-                .ok_or_else(|| "run directory unavailable".to_owned())
-                .and_then(|run_dir| bboxy450_term::restart::start(&run_dir))
-            {
-                eprintln!("restart: {reason}");
-            }
-            return;
-        }
         if let Some(swarm) = id.strip_prefix("new-seat:") {
             self.navigate_to(&format!("swarm:{swarm}"));
             self.open_launcher();

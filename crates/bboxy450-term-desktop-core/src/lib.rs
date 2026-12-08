@@ -37,9 +37,10 @@ pub enum Action {
     DecreaseTerminalFont,
     Paste,
     Copy,
+    Restart,
 }
 impl Action {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::ShowWindow,
         Self::NewTab,
         Self::SplitRight,
@@ -57,6 +58,7 @@ impl Action {
         Self::DecreaseTerminalFont,
         Self::Paste,
         Self::Copy,
+        Self::Restart,
     ];
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -77,6 +79,7 @@ impl Action {
             Self::DecreaseTerminalFont => "decrease_terminal_font",
             Self::Paste => "paste",
             Self::Copy => "copy",
+            Self::Restart => "restart",
         }
     }
     pub fn parse(value: &str) -> Result<Self, Error> {
@@ -173,6 +176,7 @@ pub fn app_menu() -> Vec<MenuGroup> {
         path.file_stem()
             .is_some_and(|name| name == "bboxy450-harness")
     });
+    let restart = "Restart (Keep Sessions)";
     let (name, hide, quit) = if harness {
         (
             "bboxy450-harness",
@@ -193,6 +197,7 @@ pub fn app_menu() -> Vec<MenuGroup> {
                 MenuItem::action("Settings…", Settings, ","),
                 MenuItem::separator(),
                 MenuItem::action(hide, HideWindow, "h"),
+                MenuItem::action(restart, Restart, ""),
                 MenuItem::action(quit, CloseWindow, "q"),
                 MenuItem {
                     option: true,

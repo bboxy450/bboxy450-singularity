@@ -59,6 +59,15 @@ impl App {
         match action {
             Action::CloseWindow => return Some(false),
             Action::HardQuit => return Some(true),
+            // The worker outlives this window: it closes it and opens the app again.
+            Action::Restart => {
+                if let Err(reason) = bboxy450_term::restart::run_dir()
+                    .ok_or_else(|| "run directory unavailable".to_owned())
+                    .and_then(|run_dir| bboxy450_term::restart::start(&run_dir))
+                {
+                    eprintln!("restart: {reason}");
+                }
+            }
             Action::CloseFocusedSeat => self.close_focused_seat(),
             Action::MuteFocusedSeat => self.mute_focused(),
             Action::NewTab => self.open_launcher(),

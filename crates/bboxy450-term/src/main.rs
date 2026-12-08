@@ -2136,14 +2136,6 @@ fn launcher_items_for(
         ..Default::default()
     });
     items.push(Item {
-        id: "restart".into(),
-        label: "Restart, keep seats".into(),
-        aliases: vec!["restart".into(), "reload".into(), "relaunch".into()],
-        harness: "gear".into(),
-        kind: "App".into(),
-        ..Default::default()
-    });
-    items.push(Item {
         id: "graph".into(),
         label: "Graph".into(),
         harness: "sidebarfoxopen".into(),
