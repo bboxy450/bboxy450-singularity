@@ -1536,14 +1536,7 @@ async fn gui_session(
                             }
                             action @ (GuiAction::CloseSeat {..}|GuiAction::UndoCloseSeat {..})=> {
                                 let (id,seat,undo)=match action { GuiAction::CloseSeat {id,seat}=>(id,seat,false),GuiAction::UndoCloseSeat {id,seat}=>(id,seat,true),_=>unreachable!() };
-                                client.record(seat).await?;
-                                if !undo && client.operator_close_orphan(id,seat,crate::mcp::Origin {door,issued_by:issued_by.clone()}).await? {
-                                    return Ok(GuiReply::SeatControlled {op:id});
-                                }
-                                if !client.captures.attached() {return Err(invalid("no window is attached to close or undo"));}
-                                client.ctl_record(id,if undo {"seat_undo_close"} else {"seat_close"},serde_json::json!({"seat":seat}),crate::mcp::Origin {door,issued_by:issued_by.clone()}).await?;
-                                let layout=client.captures.close(id,bbt_proto::SeatId::from_u128(seat.0),undo).await.map_err(invalid)?;
-                                Ok(GuiReply::Ui {op:id,layout})
+                                client.operator_close(id,seat,undo,crate::mcp::Origin {door,issued_by:issued_by.clone()}).await
                             }
                             GuiAction::FocusSeat {id,seat}=> {
                                 client.record(seat).await?;

@@ -10,7 +10,10 @@
 //! On only while `<run>/phone/token` exists (64 hex characters, mode 0600). It binds
 //! the Mac's Tailscale IPv4 address (100.64.0.0/10), never a LAN or loopback address,
 //! and writes the pairing link to `<run>/phone/pair-url`. Delete the token to turn it
-//! off; replace it to unpair every phone. Both take effect at the next connection.
+//! off; replace it to unpair every phone. Both take effect at the next connection,
+//! and the door follows the file within two seconds, so Settings pairs without a
+//! restart. `<run>/phone/clients.json` lists the phones connected now, one row per
+//! phone: `{"clients":[{device,address,since_ms,connections}]}`.
 //!
 //! The wire is newline-delimited JSON, one object per line, at most 64 KiB:
 //!
@@ -27,6 +30,12 @@
 //! phone → {"harness":{"seat":…}}                          mac → {"harness":{"seat":…}}, then a pipe
 //! phone → {"blob":{"kind":"image"|"file","len":N,"name":…}} + N raw bytes
 //!                                                         mac → {"blob":{"path":…}}
+//! phone → {"catalog":{}}                                  mac → {"catalog":{harnesses,folders}}
+//! phone → {"spawn":{op_id,swarm?,harness,role?,cwd?}}     mac → {"done":{"op_id":…,"seat":…}}
+//! phone → {"role":{op_id,seat,generation,role}}           mac → {"done":{"op_id":…}}
+//! phone → {"close":{op_id,seat}}                          mac → {"done":{"op_id":…}}
+//! phone → {"archive":{op_id,swarm}}                       mac → {"done":{"op_id":…}}
+//!                                          on refusal, mac → {"done":{"op_id":…,"error":…}}
 //! ```
 //!
 //! `usage` is the window's last usage sample (`<run>/usage.json`: each AI tool's limit
@@ -39,15 +48,23 @@
 //! under `<run>/phone/files`. The reply names the Mac path the phone then refers to.
 //!
 //! An `InboxQuestion` and a `QuestionAnswerResult` have their `bbt_proto::gui` shapes;
-//! a `SeatRow` is `{id,name,role,swarm,swarm_name,harness,rich,activity,title,detail}`
+//! a `SeatRow` is `{id,generation,name,role,swarm,swarm_name,harness,rich,activity,title,detail}`
 //! (`rich` when the seat has a harness socket to pipe) with `activity` in the
 //! `SeatState` wire form (`{"kind":"active"}`, `{"kind":"waiting","waiting":"question"}`).
 //! Steering is an operator DM to `seats/<id>/inbox`, as `ctl message dm` sends, issued
 //! by `phone:<device>`; the seat reads it as the operator's message. Answers are
 //! labelled `Phone (<device>)`, and the harness still applies only the first answer.
-//! Nothing else is reachable: no spawn, close, terminal input or settings (operator,
-//! 2026-12-07: "see swarms, all harnesses in swarms, if they are bboxy being able to
-//! see their output, if not just send the message").
+//!
+//! The phone also runs the swarm (operator, 2026-12-07: "creation of everything, role
+//! changing, swarm creation and deletion"), each through the path the window uses.
+//! `catalog` lists each harness with its default and available roles (the Settings
+//! role catalog) and the folders swarms already work in. `spawn` is the window's spawn,
+//! and the window places the seat as it does a ctl spawn; without `swarm` it starts a
+//! new swarm working in `cwd`. Without `cwd` a seat works in its swarm's folder, else
+//! the home folder. `role` changes a live seat's role: its process and session stay.
+//! `close` is the window's close, so the Mac keeps its undo. `archive` closes the
+//! swarm's open seats, then deletes the swarm once their undo windows have passed (at
+//! most two minutes). Terminal input, settings, tasks and messaging stay on the Mac.
 
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -107,6 +124,52 @@ enum Request {
         len: u64,
         #[serde(default)]
         name: String,
+    },
+    Catalog {},
+    Spawn {
+        op_id: Ulid,
+        #[serde(default)]
+        swarm: Option<Ulid>,
+        harness: String,
+        #[serde(default)]
+        role: Option<String>,
+        #[serde(default)]
+        cwd: Option<String>,
+    },
+    Role {
+        op_id: Ulid,
+        seat: Ulid,
+        generation: u64,
+        role: String,
+    },
+    Close {
+        op_id: Ulid,
+        seat: Ulid,
+    },
+    Archive {
+        op_id: Ulid,
+        swarm: Ulid,
+    },
+}
+
+/// One swarm-control request, carried out off the read loop.
+enum Control {
+    Spawn {
+        swarm: Option<Ulid>,
+        harness: String,
+        role: Option<String>,
+        cwd: Option<String>,
+    },
+    Role {
+        seat: Ulid,
+        generation: u64,
+        role: String,
+    },
+    Close {
+        seat: Ulid,
+    },
+    Archive {
+        swarm: Ulid,
     },
 }
 
@@ -178,48 +241,145 @@ fn host_name() -> String {
 }
 
 /// Open the door when a token exists and the Mac is on a tailnet. `None` means off.
+/// The phones connected now, mirrored to `<run>/phone/clients.json` for Settings.
+#[derive(Clone)]
+struct Clients {
+    path: PathBuf,
+    live: std::sync::Arc<std::sync::Mutex<Vec<(u64, Value)>>>,
+}
+
+/// One admitted connection; dropping it takes the phone off the list.
+struct Joined(Clients, u64);
+
+impl Clients {
+    fn new(run_dir: &Path) -> Self {
+        let clients = Self {
+            path: run_dir.join("phone").join("clients.json"),
+            live: Default::default(),
+        };
+        clients.write(&[]);
+        clients
+    }
+    fn join(&self, device: &str, address: std::net::IpAddr) -> Joined {
+        static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        let id = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+        let since = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as u64);
+        let mut live = self.live.lock().unwrap_or_else(|e| e.into_inner());
+        live.push((
+            id,
+            json!({"device": device, "address": address.to_string(), "since_ms": since}),
+        ));
+        self.write(&live);
+        Joined(self.clone(), id)
+    }
+    /// One row per phone: a phone holds a connection for its list and one per open seat.
+    fn rows(live: &[(u64, Value)]) -> Vec<Value> {
+        let mut rows: Vec<Value> = Vec::new();
+        for (_, client) in live {
+            let same = |row: &&mut Value| {
+                row["device"] == client["device"] && row["address"] == client["address"]
+            };
+            match rows.iter_mut().find(same) {
+                Some(row) => {
+                    row["connections"] = json!(row["connections"].as_u64().unwrap_or(1) + 1)
+                }
+                None => {
+                    let mut row = client.clone();
+                    row["connections"] = json!(1);
+                    rows.push(row);
+                }
+            }
+        }
+        rows
+    }
+    fn write(&self, live: &[(u64, Value)]) {
+        // Only where pairing has been set up; an unpaired Mac keeps no phone directory.
+        if !self.path.parent().is_some_and(Path::is_dir) {
+            return;
+        }
+        let temp = self.path.with_extension("json.tmp");
+        let body = json!({"clients": Self::rows(live)}).to_string();
+        if std::fs::write(&temp, body).is_ok() {
+            let _ = std::fs::rename(&temp, &self.path);
+        }
+    }
+}
+
+impl Drop for Joined {
+    fn drop(&mut self) {
+        let mut live = self.0.live.lock().unwrap_or_else(|e| e.into_inner());
+        live.retain(|(id, _)| *id != self.1);
+        self.0.write(&live);
+    }
+}
+
+/// Run the door on a tailnet Mac. `None` means no tailnet address. The door listens
+/// while a token exists and follows the token file: created, it opens within two
+/// seconds; replaced, it publishes the new link; deleted, it stops listening.
 pub(crate) fn start(
     handle: &tokio::runtime::Handle,
     client: LogicClient,
     run_dir: &Path,
 ) -> Option<PhoneDoor> {
-    let token = read_token(run_dir)?;
     let ip = tailscale_ipv4()?;
     let addr = std::net::SocketAddr::from((ip, PORT));
-    let listener = match std::net::TcpListener::bind(addr) {
-        Ok(listener) => listener,
-        Err(error) => {
-            eprintln!("phone door: cannot bind {addr}: {error}");
-            return None;
-        }
-    };
-    listener.set_nonblocking(true).ok()?;
-    let url = format!(
-        "bboxy://pair?host={ip}:{PORT}&token={token}&name={}",
-        host_name()
-    );
-    let pair = run_dir.join("phone").join("pair-url");
-    if let Err(error) = std::fs::write(&pair, format!("{url}\n")) {
-        eprintln!("phone door: cannot write {}: {error}", pair.display());
-    } else {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(&pair, std::fs::Permissions::from_mode(0o600));
-    }
     let run_dir = run_dir.to_path_buf();
+    let clients = Clients::new(&run_dir);
     let task = handle.spawn(async move {
-        let Ok(listener) = TcpListener::from_std(listener) else {
-            return;
-        };
+        let pair = run_dir.join("phone").join("pair-url");
         let slots = std::sync::Arc::new(tokio::sync::Semaphore::new(MAX_PEERS));
-        while let Ok((stream, _)) = listener.accept().await {
-            let Ok(permit) = slots.clone().try_acquire_owned() else {
+        let mut refused = false;
+        loop {
+            let Some(token) = read_token(&run_dir) else {
+                let _ = std::fs::remove_file(&pair);
+                tokio::time::sleep(Duration::from_secs(2)).await;
                 continue;
             };
-            let (client, run_dir) = (client.clone(), run_dir.clone());
-            tokio::spawn(async move {
-                let _permit = permit;
-                let _ = serve(stream, client, &run_dir).await;
-            });
+            let listener = match TcpListener::bind(addr).await {
+                Ok(listener) => listener,
+                Err(error) => {
+                    if !refused {
+                        eprintln!("phone door: cannot bind {addr}: {error}");
+                    }
+                    refused = true;
+                    tokio::time::sleep(Duration::from_secs(10)).await;
+                    continue;
+                }
+            };
+            refused = false;
+            let url = format!(
+                "bboxy://pair?host={ip}:{PORT}&token={token}&name={}",
+                host_name()
+            );
+            if let Err(error) = std::fs::write(&pair, format!("{url}\n")) {
+                eprintln!("phone door: cannot write {}: {error}", pair.display());
+            } else {
+                use std::os::unix::fs::PermissionsExt;
+                let _ = std::fs::set_permissions(&pair, std::fs::Permissions::from_mode(0o600));
+            }
+            let mut tick = tokio::time::interval(Duration::from_secs(2));
+            loop {
+                tokio::select! {
+                    accepted = listener.accept() => {
+                        let Ok((stream, peer)) = accepted else { break };
+                        let Ok(permit) = slots.clone().try_acquire_owned() else {
+                            continue;
+                        };
+                        let (client, run_dir, clients) = (client.clone(), run_dir.clone(), clients.clone());
+                        tokio::spawn(async move {
+                            let _permit = permit;
+                            let _ = serve(stream, peer.ip(), client, &run_dir, &clients).await;
+                        });
+                    }
+                    _ = tick.tick() => {
+                        if read_token(&run_dir).as_deref() != Some(token.as_str()) {
+                            break;
+                        }
+                    }
+                }
+            }
         }
     });
     Some(PhoneDoor(task))
@@ -271,13 +431,7 @@ async fn seat_rows(client: &LogicClient) -> Result<Vec<Value>, String> {
         door: crate::mcp::Door::Ctl,
         issued_by: Some("phone".into()),
     };
-    let swarms = match client
-        .gui_swarm(bbt_proto::GuiAction::SwarmList { id: Ulid::new() }, origin)
-        .await
-    {
-        Ok(bbt_proto::GuiReply::Swarms { records, .. }) => records,
-        _ => Vec::new(),
-    };
+    let swarms = swarms(client, origin).await;
     let swarm_name = |id: Ulid| {
         swarms
             .iter()
@@ -292,6 +446,7 @@ async fn seat_rows(client: &LogicClient) -> Result<Vec<Value>, String> {
             let state = serde_json::to_value(&seat.state).unwrap_or(Value::Null);
             json!({
                 "id": seat.record.id,
+                "generation": seat.record.generation,
                 "name": seat.record.name,
                 "role": seat.record.role.name,
                 "swarm": seat.record.swarm,
@@ -497,7 +652,173 @@ async fn pipe_harness(
     }
 }
 
-async fn serve(stream: TcpStream, client: LogicClient, run_dir: &Path) -> std::io::Result<()> {
+async fn swarms(
+    client: &LogicClient,
+    origin: crate::mcp::Origin,
+) -> Vec<bbt_proto::registry::SwarmRecord> {
+    match client
+        .gui_swarm(bbt_proto::GuiAction::SwarmList { id: Ulid::new() }, origin)
+        .await
+    {
+        Ok(bbt_proto::GuiReply::Swarms { records, .. }) => records,
+        _ => Vec::new(),
+    }
+}
+
+fn home() -> String {
+    std::env::var("HOME").unwrap_or_else(|_| "/".into())
+}
+
+/// What the phone may spawn: each harness with its roles, and the folders in use.
+async fn catalog(client: &LogicClient, origin: crate::mcp::Origin) -> Value {
+    let catalog = match client.role_catalog().await {
+        Ok(catalog) => catalog,
+        Err(error) => return json!({"error": error.to_string()}),
+    };
+    let harnesses: Vec<Value> = catalog
+        .harnesses
+        .iter()
+        .map(|(kind, roles)| {
+            json!({"kind": kind, "default_role": roles.default_role, "roles": roles.available_roles})
+        })
+        .collect();
+    let mut folders: Vec<String> = swarms(client, origin)
+        .await
+        .into_iter()
+        .filter(|swarm| !swarm.archived)
+        .filter_map(|swarm| swarm.workdir)
+        .collect();
+    folders.push(home());
+    let mut seen = std::collections::HashSet::new();
+    folders.retain(|folder| seen.insert(folder.clone()));
+    json!({"catalog": {"harnesses": harnesses, "folders": folders}})
+}
+
+/// Carry out one swarm-control request through the window's own Mac path.
+async fn control(
+    client: LogicClient,
+    origin: crate::mcp::Origin,
+    op: Ulid,
+    request: Control,
+) -> Result<Value, String> {
+    let error = |error: crate::store::Error| error.to_string();
+    match request {
+        Control::Spawn {
+            swarm,
+            harness,
+            role,
+            cwd,
+        } => {
+            let records = swarms(&client, origin.clone()).await;
+            let folder = cwd
+                .or_else(|| {
+                    swarm.and_then(|id| records.iter().find(|r| r.id == id)?.workdir.clone())
+                })
+                .unwrap_or_else(home);
+            let folder = std::fs::canonicalize(&folder)
+                .ok()
+                .filter(|path| path.is_dir())
+                .ok_or_else(|| format!("no folder {folder} on this Mac"))?
+                .to_string_lossy()
+                .into_owned();
+            let new_swarm = swarm.is_none();
+            let swarm = swarm.unwrap_or_else(Ulid::new);
+            let spec = bbt_proto::SpawnSpec {
+                swarm: bbt_proto::SwarmId::from_u128(swarm.0),
+                harness_kind: harness,
+                name: None,
+                role,
+                cwd: folder.clone(),
+                via: None,
+                location: bbt_proto::Where::Local,
+                resume: None,
+                placement: None,
+                args: Vec::new(),
+                command: None,
+                env: Vec::new(),
+            };
+            let seat = client
+                .gui_spawn(op, spec.clone(), origin.door)
+                .await
+                .map_err(error)?;
+            client.captures.spawned(op, seat, spec);
+            if new_swarm {
+                // The new swarm works, and is named, in the folder its first seat started in.
+                let workdir = bbt_proto::GuiAction::SwarmWorkdir {
+                    id: Ulid::new(),
+                    swarm,
+                    path: Some(folder),
+                };
+                client.gui_swarm(workdir, origin).await.map_err(error)?;
+            }
+            Ok(json!({"seat": Ulid(seat.0.0), "swarm": swarm}))
+        }
+        Control::Role {
+            seat,
+            generation,
+            role,
+        } => {
+            let command = bbt_proto::gui::SeatControl::Role { name: role };
+            client
+                .seat_control(seat, generation, op, command, origin)
+                .await
+                .map_err(error)?;
+            Ok(json!({}))
+        }
+        Control::Close { seat } => {
+            client
+                .operator_close(op, seat, false, origin)
+                .await
+                .map_err(error)?;
+            Ok(json!({}))
+        }
+        Control::Archive { swarm } => {
+            let open: Vec<Ulid> = client
+                .gui_seats()
+                .await
+                .map_err(error)?
+                .into_iter()
+                .filter(|s| {
+                    s.record.swarm == swarm
+                        && s.record.lifecycle == bbt_proto::registry::Lifecycle::Open
+                })
+                .map(|s| s.record.id)
+                .collect();
+            for seat in open {
+                client
+                    .operator_close(Ulid::new(), seat, false, origin.clone())
+                    .await
+                    .map_err(error)?;
+            }
+            // Closed seats stay undoable for a while; the swarm goes once none is.
+            let deadline = tokio::time::Instant::now() + Duration::from_secs(120);
+            loop {
+                let archive = bbt_proto::GuiAction::SwarmArchive {
+                    id: Ulid::new(),
+                    swarm,
+                };
+                match client.gui_swarm(archive, origin.clone()).await {
+                    Ok(_) => return Ok(json!({})),
+                    Err(e)
+                        if e.to_string().contains("undoable")
+                            && tokio::time::Instant::now() < deadline =>
+                    {
+                        tokio::time::sleep(Duration::from_secs(2)).await;
+                    }
+                    Err(e) => return Err(error(e)),
+                }
+            }
+        }
+    }
+}
+
+async fn serve(
+    stream: TcpStream,
+    peer: std::net::IpAddr,
+    client: LogicClient,
+    run_dir: &Path,
+    clients: &Clients,
+) -> std::io::Result<()> {
     stream.set_nodelay(true)?;
     let (read, mut write) = stream.into_split();
     let mut read = BufReader::new(read);
@@ -529,6 +850,7 @@ async fn serve(stream: TcpStream, client: LogicClient, run_dir: &Path) -> std::i
         _ => return Ok(()),
     };
     send(&mut write, &json!({"hello":{"host":host_name()}})).await?;
+    let _joined = clients.join(&device, peer);
 
     let by = bbt_proto::gui::QuestionClient {
         name: format!("Phone ({device})"),
@@ -536,6 +858,11 @@ async fn serve(stream: TcpStream, client: LogicClient, run_dir: &Path) -> std::i
     };
     let mut notices = client.inbox_notices.subscribe();
     let mut answers = tokio::task::JoinSet::new();
+    let mut controls = tokio::task::JoinSet::new();
+    let origin = crate::mcp::Origin {
+        door: crate::mcp::Door::Ctl,
+        issued_by: Some(format!("phone:{device}")),
+    };
     // Seats are sent on request, then again whenever their rows change.
     let mut watching: Option<Vec<Value>> = None;
     let mut watching_usage: Option<Value> = None;
@@ -590,6 +917,24 @@ async fn serve(stream: TcpStream, client: LogicClient, run_dir: &Path) -> std::i
                         let reply = receive_blob(&mut read, run_dir, kind, len, &name).await?;
                         send(&mut write, &reply).await?;
                     }
+                    Ok(Request::Catalog {}) => {
+                        send(&mut write, &catalog(&client, origin.clone()).await).await?;
+                    }
+                    Ok(request @ (Request::Spawn { .. } | Request::Role { .. } | Request::Close { .. } | Request::Archive { .. })) => {
+                        let (op_id, request) = match request {
+                            Request::Spawn { op_id, swarm, harness, role, cwd } => (op_id, Control::Spawn { swarm, harness, role, cwd }),
+                            Request::Role { op_id, seat, generation, role } => (op_id, Control::Role { seat, generation, role }),
+                            Request::Close { op_id, seat } => (op_id, Control::Close { seat }),
+                            Request::Archive { op_id, swarm } => (op_id, Control::Archive { swarm }),
+                            _ => unreachable!("matched above"),
+                        };
+                        if controls.len() >= 8 {
+                            send(&mut write, &json!({"done":{"op_id":op_id,"error":"busy; retry the same op_id"}})).await?;
+                            continue;
+                        }
+                        let (client, origin) = (client.clone(), origin.clone());
+                        controls.spawn(async move { (op_id, control(client, origin, op_id, request).await) });
+                    }
                     Ok(Request::Hello { .. }) | Err(_) => {
                         send(&mut write, &json!({"error":"expected questions or answer"})).await?;
                     }
@@ -600,6 +945,17 @@ async fn serve(stream: TcpStream, client: LogicClient, run_dir: &Path) -> std::i
                 let reply = match outcome {
                     Ok(result) => json!({"answer":{"op_id":op_id,"result":result}}),
                     Err(error) => json!({"answer":{"op_id":op_id,"error":error.to_string()}}),
+                };
+                send(&mut write, &reply).await?;
+            }
+            Some(done) = controls.join_next(), if !controls.is_empty() => {
+                let Ok((op_id, outcome)) = done else { continue };
+                let reply = match outcome {
+                    Ok(mut result) => {
+                        result["op_id"] = json!(op_id);
+                        json!({"done": result})
+                    }
+                    Err(error) => json!({"done":{"op_id":op_id,"error":error}}),
                 };
                 send(&mut write, &reply).await?;
             }
@@ -700,7 +1056,46 @@ mod tests {
                 ..
             }
         ));
-        for other in [r#"{"spawn":{}}"#, r#"{"input":{}}"#, r#"{"close":{}}"#] {
+        assert!(matches!(
+            serde_json::from_str(r#"{"catalog":{}}"#).unwrap(),
+            Request::Catalog {}
+        ));
+        let id = Ulid::nil();
+        let spawn = format!(r#"{{"spawn":{{"op_id":"{id}","harness":"codex"}}}}"#);
+        assert!(matches!(
+            serde_json::from_str(&spawn).unwrap(),
+            Request::Spawn { swarm: None, role: None, cwd: None, harness, .. } if harness == "codex"
+        ));
+        let spawn = format!(
+            r#"{{"spawn":{{"op_id":"{id}","swarm":"{id}","harness":"claude","role":"oracle","cwd":"/tmp"}}}}"#
+        );
+        assert!(matches!(
+            serde_json::from_str(&spawn).unwrap(),
+            Request::Spawn { swarm: Some(_), role: Some(role), cwd: Some(_), .. } if role == "oracle"
+        ));
+        let role =
+            format!(r#"{{"role":{{"op_id":"{id}","seat":"{id}","generation":3,"role":"qa"}}}}"#);
+        assert!(matches!(
+            serde_json::from_str(&role).unwrap(),
+            Request::Role { generation: 3, role, .. } if role == "qa"
+        ));
+        let close = format!(r#"{{"close":{{"op_id":"{id}","seat":"{id}"}}}}"#);
+        assert!(matches!(
+            serde_json::from_str(&close).unwrap(),
+            Request::Close { .. }
+        ));
+        let archive = format!(r#"{{"archive":{{"op_id":"{id}","swarm":"{id}"}}}}"#);
+        assert!(matches!(
+            serde_json::from_str(&archive).unwrap(),
+            Request::Archive { .. }
+        ));
+        // Every control names its operation; terminal input and settings stay on the Mac.
+        for other in [
+            r#"{"spawn":{"harness":"codex"}}"#,
+            r#"{"close":{}}"#,
+            r#"{"input":{}}"#,
+            r#"{"settings":{}}"#,
+        ] {
             assert!(
                 serde_json::from_str::<Request>(other).is_err(),
                 "{other} is not reachable"
@@ -801,6 +1196,36 @@ mod tests {
                 .await
                 .is_err()
         );
+    }
+
+    #[test]
+    fn connected_phones_are_listed_once_each_and_leave_when_they_disconnect() {
+        let dir = tempfile::tempdir().unwrap();
+        let read = || -> Value {
+            serde_json::from_slice(&std::fs::read(dir.path().join("phone/clients.json")).unwrap())
+                .unwrap()
+        };
+        // An unpaired Mac has no phone directory, and none is created for the list.
+        let clients = Clients::new(dir.path());
+        drop(clients.join("iPhone", "100.64.0.9".parse().unwrap()));
+        assert!(!dir.path().join("phone").exists());
+
+        std::fs::create_dir(dir.path().join("phone")).unwrap();
+        let clients = Clients::new(dir.path());
+        assert_eq!(read(), json!({"clients": []}));
+        let list = clients.join("iPhone", "100.64.0.9".parse().unwrap());
+        let seat = clients.join("iPhone", "100.64.0.9".parse().unwrap());
+        let other = clients.join("iPad", "100.64.0.10".parse().unwrap());
+        let rows = read()["clients"].clone();
+        assert_eq!(rows.as_array().unwrap().len(), 2);
+        assert_eq!(rows[0]["device"], "iPhone");
+        assert_eq!(rows[0]["connections"], 2);
+        assert_eq!(rows[1]["address"], "100.64.0.10");
+        drop(seat);
+        assert_eq!(read()["clients"][0]["connections"], 1);
+        drop(list);
+        drop(other);
+        assert_eq!(read(), json!({"clients": []}));
     }
 
     #[test]

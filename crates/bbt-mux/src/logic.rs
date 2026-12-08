@@ -238,6 +238,7 @@ enum Command {
         Option<mpsc::UnboundedSender<(u64, u64)>>,
     ),
     GuiHosts(oneshot::Sender<Result<Vec<bbt_proto::GuiHost>>>),
+    RoleCatalog(oneshot::Sender<Result<bbt_proto::gui::RoleCatalog>>),
     GuiSwarm(
         Box<bbt_proto::GuiAction>,
         crate::mcp::Origin,
@@ -1093,6 +1094,41 @@ impl LogicClient {
             .await
             .map_err(|_| self.unavailable("logic stopped"))?;
         rx.await.map_err(|_| self.unavailable("logic stopped"))?
+    }
+    /// The Settings role catalog the mux launches and validates roles with.
+    pub async fn role_catalog(&self) -> Result<bbt_proto::gui::RoleCatalog> {
+        let (tx, rx) = oneshot::channel();
+        self.tx
+            .send(Command::RoleCatalog(tx))
+            .await
+            .map_err(|_| self.unavailable("logic stopped"))?;
+        rx.await.map_err(|_| self.unavailable("logic stopped"))?
+    }
+    /// The operator closes (or undoes the close of) a seat, as the window's close does:
+    /// a seat the window does not show closes at once, any other through the window's
+    /// layout so its undo stays there.
+    pub async fn operator_close(
+        &self,
+        id: Ulid,
+        seat: Ulid,
+        undo: bool,
+        origin: crate::mcp::Origin,
+    ) -> Result<bbt_proto::GuiReply> {
+        self.record(seat).await?;
+        if !undo && self.operator_close_orphan(id, seat, origin.clone()).await? {
+            return Ok(bbt_proto::GuiReply::SeatControlled { op: id });
+        }
+        if !self.captures.attached() {
+            return Err(invalid("no window is attached to close or undo"));
+        }
+        let verb = if undo { "seat_undo_close" } else { "seat_close" };
+        self.ctl_record(id, verb, serde_json::json!({"seat":seat}), origin).await?;
+        let layout = self
+            .captures
+            .close(id, bbt_proto::SeatId::from_u128(seat.0), undo)
+            .await
+            .map_err(invalid)?;
+        Ok(bbt_proto::GuiReply::Ui { op: id, layout })
     }
 
     fn unavailable(&self, context: &str) -> crate::store::Error {
@@ -12037,6 +12073,9 @@ impl Worker {
                     }
                     Command::ConfigureRoles(id, catalog, origin, reply) => {
                         self.configure_roles(id, catalog, origin, reply);
+                    }
+                    Command::RoleCatalog(reply) => {
+                        let _ = reply.send(self.configured_roles().cloned());
                     }
                     Command::GuiHosts(reply) => {
                         // Supervisor hosts, then the machines from Settings.
