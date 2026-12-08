@@ -160,6 +160,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
                         session,
                         after: None,
                         ephemeral: false,
+                        tail: None,
                     })
                     .map_err(|error| std::io::Error::other(format!("{error:?}")))?;
                 let wake_path = input.run_dir.join("completion-wakes");
