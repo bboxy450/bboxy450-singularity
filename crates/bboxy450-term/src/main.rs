@@ -2156,6 +2156,7 @@ fn launcher_items_for(
                 "Account",
                 "Cloud",
                 "Machines",
+                "Phone",
                 "Roles",
                 "Harnesses",
                 "Appearance",
@@ -2422,6 +2423,8 @@ struct App {
     startup: bboxy450_term::cockpit::startup::Modal,
     startup_layout: Option<bbt_ui::components::Layout>,
     startup_tick: Instant,
+    /// The Phone settings page re-reads the door's files once a second while open.
+    phone_tick: Instant,
     app_generation: u64,
     app_custody: String,
     app_ready_sent: bool,
@@ -2673,6 +2676,7 @@ impl App {
             ),
             startup_layout: None,
             startup_tick: Instant::now(),
+            phone_tick: Instant::now(),
             app_generation: 0,
             app_custody: "unknown".into(),
             app_ready_sent: false,
@@ -3106,6 +3110,14 @@ impl App {
             self.settings_knowledge.decorate(&mut view.values, model);
         }
         view.values.account.custody = Some(self.custody.view());
+        if section == "Phone"
+            && let Some(run_dir) = usage_strip::run_dir()
+        {
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as u64);
+            view.values.phone = preferences::phone::view(&run_dir, now_ms);
+        }
         view.values.messaging = preferences::messaging::view(
             self.live_state.as_deref(),
             self.focus.stage.as_ref().and_then(|stage| stage.focused),
@@ -3208,6 +3220,13 @@ impl App {
                 .and_then(|model| preferences::knowledge::request(model, intent))
         });
         let unlock = controller.take_identity_unlock();
+        if let Some(intent) = controller.take_phone()
+            && let Err(reason) = usage_strip::run_dir()
+                .ok_or_else(|| "run directory unavailable".to_owned())
+                .and_then(|run_dir| preferences::phone::apply(intent, &run_dir))
+        {
+            controller.error = Some(reason);
+        }
         let attention = controller.take_attention();
         let attention_message = attention.and_then(|rule| {
             if self.backend_lost || self.live_commands.is_none() {
@@ -8799,6 +8818,15 @@ impl ApplicationHandler<UiEvent> for App {
             self.startup_tick = Instant::now() + Duration::from_secs(1);
             self.request_redraw();
         }
+        let phone_page = matches!(
+            &self.local_tab,
+            Some(LocalTab::Settings { controller, .. }) if controller.section == "Phone"
+        );
+        if phone_page && Instant::now() >= self.phone_tick {
+            self.phone_tick = Instant::now() + Duration::from_secs(1);
+            self.local_page_layout = None;
+            self.request_redraw();
+        }
         let pending = self.custody.wake_at();
         if let Some(message) = self.custody.next(Instant::now(), !self.backend_lost) {
             self.queue(message);
@@ -8816,6 +8844,7 @@ impl ApplicationHandler<UiEvent> for App {
                 .chain(self.custody.wake_at())
                 .chain(self.role_settings.wake_at())
                 .chain(self.startup.visible.then_some(self.startup_tick))
+                .chain(phone_page.then_some(self.phone_tick))
                 .chain(self.attention_tick)
                 .min()
                 .map_or(ControlFlow::Wait, ControlFlow::WaitUntil),

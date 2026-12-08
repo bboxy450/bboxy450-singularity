@@ -12,6 +12,7 @@ pub mod cursor;
 pub mod marks;
 pub mod modules;
 pub mod overlays;
+pub mod qr;
 pub mod style;
 pub mod text_edit;
 pub mod text_selection;

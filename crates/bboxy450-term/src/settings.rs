@@ -13,6 +13,7 @@ use bbt_ui::modules::settings::{Appearance, Notifications, controller::Patch};
 pub mod destinations;
 pub mod knowledge;
 pub mod messaging;
+pub mod phone;
 pub mod registry;
 pub mod roles;
 use std::{

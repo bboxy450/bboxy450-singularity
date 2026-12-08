@@ -43,7 +43,7 @@ impl crate::App {
 pub const USAGE_SNAPSHOT: &str = "usage.json";
 
 /// The run directory logic also uses: --run-dir, else the supervisor socket's.
-fn run_dir() -> Option<std::path::PathBuf> {
+pub(crate) fn run_dir() -> Option<std::path::PathBuf> {
     let args: Vec<String> = std::env::args().collect();
     if let Some(pair) = args.windows(2).find(|pair| pair[0] == "--run-dir") {
         return Some(pair[1].clone().into());

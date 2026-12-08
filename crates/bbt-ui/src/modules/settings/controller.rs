@@ -185,6 +185,8 @@ pub enum Field {
     Background,
     Harness(String),
     IdentityUnlock,
+    PhonePair,
+    PhoneUnpair,
     Attention {
         destination: String,
         class: String,
@@ -221,6 +223,12 @@ pub enum Action {
     EndDrag,
     Blur,
 }
+/// A Phone page button: turn pairing on with a fresh token, or off.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PhoneIntent {
+    Pair,
+    Unpair,
+}
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum PluginIntent {
     Trust(String),
@@ -252,6 +260,7 @@ pub struct Controller {
     editor: Editor,
     dragging: bool,
     identity_unlock: bool,
+    phone: Option<PhoneIntent>,
     attention: Option<super::messaging::Rule>,
     plugin: Option<PluginIntent>,
     knowledge: Option<KnowledgeIntent>,
@@ -268,6 +277,7 @@ impl Default for Controller {
             editor: Editor::default(),
             dragging: false,
             identity_unlock: false,
+            phone: None,
             attention: None,
             plugin: None,
             knowledge: None,
@@ -344,6 +354,9 @@ impl Controller {
     }
     pub fn take_attention(&mut self) -> Option<super::messaging::Rule> {
         self.attention.take()
+    }
+    pub fn take_phone(&mut self) -> Option<PhoneIntent> {
+        self.phone.take()
     }
     pub fn take_plugin(&mut self) -> Option<PluginIntent> {
         self.plugin.take()
@@ -459,6 +472,10 @@ impl Controller {
                     && ["conversation", "event"].contains(&class.as_str())
                     && (destination == "direct" || values.messaging.channels.contains(destination))
             }
+            Field::PhonePair | Field::PhoneUnpair => {
+                (self.section == "Phone" || !self.query.trim().is_empty())
+                    && values.phone.on == (*field == Field::PhoneUnpair)
+            }
             Field::IdentityUnlock => {
                 (self.section == "Account" || !self.query.trim().is_empty())
                     && values
@@ -498,6 +515,11 @@ impl Controller {
             "Account" if self.editable(&Field::IdentityUnlock, values) => {
                 vec![Field::IdentityUnlock]
             }
+            "Phone" => vec![if values.phone.on {
+                Field::PhoneUnpair
+            } else {
+                Field::PhonePair
+            }],
             "Appearance" => vec![
                 Field::Theme,
                 Field::Density,
@@ -692,6 +714,15 @@ impl Controller {
                     self.identity_unlock = true;
                     return None;
                 }
+                if let Field::PhonePair | Field::PhoneUnpair = field {
+                    self.phone = Some(if field == Field::PhonePair {
+                        PhoneIntent::Pair
+                    } else {
+                        PhoneIntent::Unpair
+                    });
+                    self.error = None;
+                    return None;
+                }
                 match field {
                     Field::DestinationAvailable(id) => Patch::DestinationAvailable {
                         available: values.disabled_destinations.contains(&id),
@@ -786,7 +817,7 @@ impl Controller {
                         return None;
                     }
                     Field::Theme => Patch::Theme(defaults.appearance.theme.clone()),
-                    Field::IdentityUnlock => return None,
+                    Field::IdentityUnlock | Field::PhonePair | Field::PhoneUnpair => return None,
                     Field::PluginEnable(_)
                     | Field::PluginTrust(_)
                     | Field::PluginSetup(_)
@@ -1297,6 +1328,16 @@ impl Regions {
             self.hits
                 .push((node.rect, Hit::Toggle(Field::IdentityUnlock), true));
         }
+        if section == "Phone" {
+            for (key, field) in [
+                ("phone/pair", Field::PhonePair),
+                ("phone/unpair", Field::PhoneUnpair),
+            ] {
+                if let Some(node) = find(layout, key) {
+                    self.hits.push((node.rect, Hit::Toggle(field), true));
+                }
+            }
+        }
         if section == "Appearance" {
             for (row, choices, field, theme) in [
                 (0, vec!["auto", "dark", "light"], Field::Theme, true),
@@ -1543,6 +1584,31 @@ mod tests {
             &defaults,
         );
         assert!(!controller.take_identity_unlock());
+    }
+    #[test]
+    fn phone_buttons_are_consumed_intents_and_only_the_one_that_applies_acts() {
+        let mut values = Records::default();
+        let defaults = values.clone();
+        let mut controller = Controller::new("Phone");
+        // Off: only pairing is offered.
+        assert_eq!(controller.fields(&values), [Field::PhonePair]);
+        controller.handle(Action::Toggle(Field::PhoneUnpair), &mut values, &defaults);
+        assert_eq!(controller.take_phone(), None);
+        assert!(
+            controller
+                .handle(Action::Toggle(Field::PhonePair), &mut values, &defaults)
+                .is_none(),
+            "never a preferences patch"
+        );
+        assert_eq!(controller.take_phone(), Some(PhoneIntent::Pair));
+        assert_eq!(controller.take_phone(), None);
+        // On: only unpairing is offered.
+        values.phone.on = true;
+        assert_eq!(controller.fields(&values), [Field::PhoneUnpair]);
+        controller.handle(Action::Toggle(Field::PhonePair), &mut values, &defaults);
+        assert_eq!(controller.take_phone(), None);
+        controller.handle(Action::Toggle(Field::PhoneUnpair), &mut values, &defaults);
+        assert_eq!(controller.take_phone(), Some(PhoneIntent::Unpair));
     }
     // keeps: spec gui-components §4.1
     #[test]

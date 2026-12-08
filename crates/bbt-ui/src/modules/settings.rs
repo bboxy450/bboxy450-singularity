@@ -12,6 +12,7 @@ pub use machines::Machine;
 mod hosted;
 pub mod knowledge;
 pub mod messaging;
+pub mod phone;
 pub mod plugins;
 use super::link::{Cloud, MachineState};
 use super::{
@@ -165,6 +166,7 @@ pub struct Records {
     pub knowledge_controls: bool,
     pub knowledge: knowledge::Knowledge,
     pub messaging: messaging::Messaging,
+    pub phone: phone::Phone,
     pub appearance: Appearance,
     pub notifications: Notifications,
     pub shortcuts: Vec<(String, String)>,
@@ -222,10 +224,11 @@ pub struct Settings {
     pub draft_harness: Option<DraftHarness>,
     pub launch: Vec<Launch>,
 }
-pub const SECTIONS: [(&str, &str); 11] = [
+pub const SECTIONS: [(&str, &str); 12] = [
     ("Account", "key"),
     ("Cloud", "cloud"),
     ("Machines", "ssh"),
+    ("Phone", "phone"),
     ("Roles", "roles"),
     ("Harnesses", "gear"),
     ("Plugins", "plug"),
@@ -1434,7 +1437,7 @@ impl Settings {
         if !state.read_only
             || matches!(
                 self.section.as_str(),
-                "Appearance" | "Notifications" | "Plugins" | "Knowledge" | "Messaging"
+                "Appearance" | "Notifications" | "Plugins" | "Knowledge" | "Messaging" | "Phone"
             )
         {
             return self.section_elements_state(b, width, state.window_controls_available);
@@ -1653,6 +1656,7 @@ impl Settings {
             "Appearance" => vec![self.appearance(b, window_controls_available).into()],
             "Notifications" => vec![self.notifications(b).into()],
             "Messaging" => vec![self.messaging(b).into()],
+            "Phone" => vec![self.phone(b).into()],
             "Plugins" => vec![self.plugins(b).into()],
             "Knowledge" => vec![self.knowledge(b).into()],
             _ => self.account(b, width),
