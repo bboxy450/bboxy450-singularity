@@ -100,7 +100,7 @@ pub const DOCUMENT_TYPES: &[DocumentType] = &[
         kind: "skill",
         purpose: "Repository-crafted guidance a harness loads into its context for a kind of work. Served by skill_list, skill_search and skill_read, with signed revisions and provenance like any document, so skills can be improved from evidence.",
         path: "skills/<name>/SKILL.md",
-        writing: "Agent Skills format: frontmatter name (lowercase words joined by hyphens, equal to the directory name) and description (when to use it), then concise Markdown instructions. Link the reports or research that motivated a revision with derived_from. The repository links .agents/skills to .bboxy/skills so every harness sees the same skills. A skill grants no authority. Requires Oracle authority to write through MCP.",
+        writing: "Agent Skills format: frontmatter name (lowercase words joined by hyphens, equal to the directory name) and description (when to use it), then concise Markdown instructions. Link the reports or research that motivated a revision with derived_from. A roles: [executor, oracle] list (role name or class) limits which seats see it; seats reach skills through MCP and their launch, never a repository link. A skill grants no authority. Requires Oracle authority to write through MCP.",
     },
     DocumentType {
         kind: "e2e",

@@ -18,7 +18,7 @@ const KB_SKILL: &str = include_str!("../knowledge/skills/knowledge-base/SKILL.md
 pub(crate) const MAX_URI_BYTES: usize = 512;
 
 /// KB skills: `skills/<name>/SKILL.md` documents in the knowledge root
-/// (`.bboxy/skills`, which the repository links as `.agents/skills`).
+/// (`.bboxy/skills`), reached only through these tools and the launch overlay.
 const KB_SKILLS: &str = "skills";
 const MAX_KB_SKILLS: usize = 128;
 const MAX_KB_SKILL_BYTES: u64 = 256 * 1024;
