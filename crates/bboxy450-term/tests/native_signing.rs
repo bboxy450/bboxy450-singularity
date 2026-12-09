@@ -441,10 +441,16 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
         !stale_proof.exists(),
         "rebuild must remove the old JSON from MacOS"
     );
+    let compatibility_link = macos.join("bboxy450-term");
+    assert_eq!(
+        fs::read_link(&compatibility_link).unwrap(),
+        Path::new("bboxy450-singularity")
+    );
     let mut code_names: Vec<_> = fs::read_dir(&macos)
         .unwrap()
+        .map(Result::unwrap)
+        .filter(|entry| entry.path() != compatibility_link)
         .map(|entry| {
-            let entry = entry.unwrap();
             assert!(entry.file_type().unwrap().is_file(), "{:?}", entry.path());
             assert!(
                 fs::read(entry.path()).unwrap().starts_with(&mach_o_magic),
