@@ -47,6 +47,10 @@ pub struct LaunchContext<'a> {
     pub harness_session_id: Option<&'a str>,
     /// Caller-owned skill text used to prepare the isolated launch overlay.
     pub skill: &'a str,
+    /// Further skills the caller selected for this seat's role. Claude gets each
+    /// as a plugin skill file; other harnesses get a name/description index and
+    /// read bodies through the bboxy MCP `skill_read`.
+    pub skills: &'a [SkillFile<'a>],
     /// Explicit process working directory.
     pub cwd: &'a Path,
     /// Caller-owned role prompt text.
@@ -66,6 +70,34 @@ pub struct LaunchContext<'a> {
     /// Whether this plan resumes the supplied native session.
     pub resume: bool,
 }
+/// One caller-selected skill: its name, discovery text and exact SKILL.md bytes.
+pub struct SkillFile<'a> {
+    /// Lowercase ASCII words joined by single hyphens; also its directory name.
+    pub name: &'a str,
+    /// Discovery text shown in the index.
+    pub description: &'a str,
+    /// Exact SKILL.md bytes.
+    pub content: &'a str,
+}
+
+/// The startup prompt plus the workflow skill and, when the role selected any,
+/// an index of further skills to read through MCP.
+fn instructions(context: &LaunchContext<'_>) -> Result<String> {
+    let mut text = format!("{}\n\n{}", startup_prompt(context)?, context.skill);
+    if !context.skills.is_empty() {
+        text.push_str("\n\n## Skills for your role\n\nRead one with the bboxy MCP `skill_search` (by name), then `skill_read`.\n");
+        for skill in context.skills {
+            text.push_str(&format!(
+                "\n- `{}`: {}",
+                skill.name,
+                skill.description.trim()
+            ));
+        }
+        text.push('\n');
+    }
+    Ok(text)
+}
+
 /// Explicit executable, isolated overlay and optional owned runtime plan returned to the process host.
 pub struct LaunchPlan {
     /// Explicit executable selected by the launch planner.
@@ -455,6 +487,22 @@ fn claude_wiring(overlay: &Path, context: &LaunchContext<'_>) -> Result<PathBuf>
         &plugin.join("skills/bboxy450/SKILL.md"),
         context.skill.as_bytes(),
     )?;
+    for skill in context.skills {
+        let safe = !skill.name.is_empty()
+            && skill.name != "bboxy450"
+            && skill.name.split('-').all(|word| {
+                !word.is_empty()
+                    && word
+                        .bytes()
+                        .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit())
+            });
+        if !safe {
+            return Err(invalid("skill name is not lowercase hyphenated words"));
+        }
+        let dir = plugin.join("skills").join(skill.name);
+        std::fs::DirBuilder::new().mode(0o700).create(&dir)?;
+        write(&dir.join("SKILL.md"), skill.content.as_bytes())?;
+    }
     Ok(plugin)
 }
 /// Build a private launch overlay for the selected validated harness record on IO.
@@ -543,7 +591,7 @@ pub fn plan(record: &HarnessRecord, context: &LaunchContext<'_>) -> Result<Launc
                 "--cwd".into(),
                 context.cwd.to_string_lossy().into(),
                 "--append-system-prompt".into(),
-                format!("{}\n\n{}", startup_prompt(context)?, context.skill),
+                instructions(context)?,
                 "--mcp-config".into(),
                 overlay.join("mcp.json").to_string_lossy().into(),
             ]);
@@ -652,7 +700,7 @@ pub fn plan(record: &HarnessRecord, context: &LaunchContext<'_>) -> Result<Launc
                 "-c".into(),
                 format!(
                     "developer_instructions={}",
-                    serde_json::to_string(&format!("{}\n\n{}", startup_prompt(context)?, context.skill))?
+                    serde_json::to_string(&instructions(context)?)?
                 ),
                 "-c".into(),
                 format!("mcp_servers.bboxy.command={}", serde_json::to_string(&mcp)?),
@@ -1151,6 +1199,7 @@ mod embed_tests {
             role_name: "executor",
             harness_session_id: None,
             skill: "Workflow: orient first; task_report closes the assigned task.",
+            skills: &[],
             cwd: temp.path(),
             role_prompt: "ROLE: EXECUTOR\nUse the assigned repository.",
             executable: Path::new("/tmp/bboxy term"),
@@ -1220,5 +1269,82 @@ mod embed_tests {
                 .iter()
                 .any(|a| a == "--dangerously-skip-permissions")
         );
+    }
+
+    // keeps: role-selected skills reach every harness. Claude gets each as a
+    // plugin skill file; Codex and bboxy450-harness get a name/description index.
+    // A name that is not hyphenated lowercase words never becomes a path.
+    #[test]
+    fn role_skills_become_claude_files_and_an_index_elsewhere() {
+        let temp = tempfile::tempdir().unwrap();
+        let content = "---\nname: land-cut\ndescription: Land a cut.\n---\n# Land\n";
+        let skills = [SkillFile {
+            name: "land-cut",
+            description: "Land a cut.",
+            content,
+        }];
+        let context = LaunchContext {
+            id: crate::Ulid::new(),
+            generation: 1,
+            name: "skills",
+            role_name: "executor",
+            harness_session_id: None,
+            skill: "workflow",
+            skills: &skills,
+            cwd: temp.path(),
+            role_prompt: "ROLE: EXECUTOR",
+            executable: Path::new("/tmp/bboxy"),
+            overlay_parent: temp.path(),
+            user_home: temp.path(),
+            user_zdotdir: None,
+            socket: Path::new("/tmp/private.sock"),
+            capability: [7; 32],
+            resume: false,
+        };
+        let claude = plan(&HarnessRecord::builtin("claude").unwrap(), &context).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(claude.overlay.join("bboxy450/skills/land-cut/SKILL.md"))
+                .unwrap(),
+            content
+        );
+        assert!(!claude.args.join(" ").contains("Skills for your role"));
+        let index = "## Skills for your role";
+        let codex = plan(&HarnessRecord::builtin("codex").unwrap(), &context).unwrap();
+        let instructions = codex
+            .args
+            .iter()
+            .find(|a| a.starts_with("developer_instructions="))
+            .unwrap();
+        assert!(instructions.contains(index) && instructions.contains("`land-cut`: Land a cut."));
+        let harness = HarnessRecord {
+            kind: "bboxy450-harness".into(),
+            name: "Harness".into(),
+            command: vec!["bboxy450-harness".into(), "seat".into()],
+            wake_method: crate::WakeMethod::Pty,
+            state_source: crate::StateSource::Cadence,
+            hooks: false,
+        };
+        let embedded = plan(&harness, &context).unwrap();
+        assert!(
+            embedded
+                .args
+                .iter()
+                .any(|a| a.contains(index) && a.contains("`land-cut`"))
+        );
+        for bad in ["../escape", "bboxy450", "Upper", "a--b", ""] {
+            let skills = [SkillFile {
+                name: bad,
+                description: "x",
+                content,
+            }];
+            let context = LaunchContext {
+                skills: &skills,
+                ..context
+            };
+            assert!(
+                plan(&HarnessRecord::builtin("claude").unwrap(), &context).is_err(),
+                "{bad}"
+            );
+        }
     }
 }

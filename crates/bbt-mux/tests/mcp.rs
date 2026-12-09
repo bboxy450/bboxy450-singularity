@@ -1589,8 +1589,8 @@ fn mcp_skills_and_resources_share_exact_root_bound_instructions_and_recheck_admi
     let skills = list["skills"].as_array().unwrap();
     assert_eq!(
         skills.len(),
-        3,
-        "only the bundled skills exist in this private root"
+        2,
+        "only the bundled skills a worker sees exist in this private root (conflict-of-thought is oracle-only)"
     );
     let wire_list = rpc(
         &mut bridge,
@@ -9862,12 +9862,41 @@ fn builtin_conflict_of_thought_loads_on_request_in_a_fresh_workspace() {
     let found = data(f.call(f.oracle.id, Ulid::new(), "skill_search", json!({"query":"conflict-of-thought"})));
     let skill = &found["skills"][0];
     assert_eq!(skill["origin"], "bboxy450-term/conflict-of-thought");
+    let read = data(f.call(f.oracle.id, Ulid::new(), "skill_read", json!({"uri":skill["uri"]})));
+    assert_eq!(read["skill"]["content"], include_str!("../src/adapters/skills/conflict-of-thought/SKILL.md"));
     for seat in [f.oracle.id, f.own.id] {
-        let read = data(f.call(seat, Ulid::new(), "skill_read", json!({"uri":skill["uri"]})));
-        assert_eq!(read["skill"]["content"], include_str!("../src/adapters/skills/conflict-of-thought/SKILL.md"));
         let orient = data(f.call(seat, Ulid::new(), "knowledge_orient", json!({})));
         assert!(orient["skills"].as_array().unwrap().iter().all(|s| s["uri"] != skill["uri"]));
     }
+    // `roles: [oracle]`: a worker seat neither finds nor reads it.
+    let worker = data(f.call(f.own.id, Ulid::new(), "skill_search", json!({"query":"conflict-of-thought"})));
+    assert!(worker["skills"].as_array().unwrap().iter().all(|s| s["name"] != "conflict-of-thought"), "{worker}");
+    let refused = f.call(f.own.id, Ulid::new(), "skill_read", json!({"uri":skill["uri"]}));
+    assert_eq!(refused["structuredContent"]["error"]["code"], "skill_not_found", "{refused}");
+}
+
+// keeps: a KB skill's `roles:` list picks its seats by role name or class; a
+// skill without the list reaches every seat; an unparsable list reaches none.
+#[test]
+fn kb_skills_are_selected_by_role() {
+    let f = Fixture::new();
+    let skills = f.config.repository.join(".bboxy/skills");
+    for (name, roles) in [("for-all", ""), ("for-oracle", "roles: [oracle]\n"),
+        ("for-worker", "roles: [worker]\n"), ("for-nobody", "roles: oracle\n")] {
+        std::fs::create_dir_all(skills.join(name)).unwrap();
+        std::fs::write(skills.join(name).join("SKILL.md"),
+            format!("---\nname: {name}\ndescription: Role selection witness {name}.\n{roles}---\n# {name}\n")).unwrap();
+    }
+    let names = |seat| {
+        let list = data(f.call(seat, Ulid::new(), "skill_list", json!({})));
+        let mut names: Vec<String> = list["skills"].as_array().unwrap().iter()
+            .filter(|s| s["origin"] == "bboxy450-term/kb")
+            .map(|s| s["name"].as_str().unwrap().to_owned()).collect();
+        names.sort();
+        names
+    };
+    assert_eq!(names(f.oracle.id), ["for-all", "for-oracle"]);
+    assert_eq!(names(f.own.id), ["for-all", "for-worker"]);
 }
 
 // keeps: KB skills — skills/<name>/SKILL.md documents are listed, searched and read

@@ -103,6 +103,46 @@ fn resolved(root: &str, origin: &str, pin: Option<&str>, skill: Skill) -> Resolv
     }
 }
 
+const CONFLICT_OF_THOUGHT: &str = include_str!("../adapters/skills/conflict-of-thought/SKILL.md");
+
+/// Whether a seat in `role` sees this SKILL.md. A skill names its audience in
+/// an optional frontmatter list, `roles: [executor, oracle]`, matching a role
+/// name or class; without the list every seat sees it. A list that does not
+/// parse names nobody, so a typo hides a skill rather than widening it.
+pub(crate) fn for_role(content: &str, role: &crate::registry::Role) -> bool {
+    let Some(header) = content
+        .strip_prefix("---\n")
+        .and_then(|rest| rest.split_once("\n---\n"))
+        .map(|(header, _)| header)
+    else {
+        return true;
+    };
+    let Ok(metadata) = serde_yaml::from_str::<Value>(header) else {
+        return true;
+    };
+    let Some(roles) = metadata.get("roles") else {
+        return true;
+    };
+    let class = serde_json::to_value(role.class).unwrap_or_default();
+    roles.as_array().is_some_and(|roles| {
+        roles
+            .iter()
+            .any(|r| r.as_str() == Some(role.name.as_str()) || *r == class)
+    })
+}
+
+/// Skills a launch carries beside its workflow skill, for `role`: the built-in
+/// conflict-of-thought skill and the KB skills under `root`, filtered by
+/// [`for_role`]. The MCP resolver applies the same filter to its live view.
+pub(crate) fn launch_skills(root: &std::path::Path, role: &crate::registry::Role) -> Vec<Skill> {
+    let mut skills = builtin(CONFLICT_OF_THOUGHT.into())
+        .into_iter()
+        .collect::<Vec<_>>();
+    skills.extend(kb_skills(root).0);
+    skills.retain(|skill| for_role(&skill.content, role));
+    skills
+}
+
 fn resolve(host: &Host, actor: &SeatActor) -> d::Result<(Vec<Resolved>, Option<Value>)> {
     let workflow = crate::adapters::launch::workflow_skill(&actor.role)
         .map_err(|e| error("skill_unavailable", e.to_string()))?;
@@ -123,7 +163,7 @@ fn resolve(host: &Host, actor: &SeatActor) -> d::Result<(Vec<Resolved>, Option<V
             host.root_id(),
             "bboxy450-term/conflict-of-thought",
             None,
-            builtin(include_str!("../adapters/skills/conflict-of-thought/SKILL.md").into())?,
+            builtin(CONFLICT_OF_THOUGHT.into())?,
         ),
     ];
     // One entry per failed plugin or KB skill; null when every source resolved.
@@ -155,6 +195,7 @@ fn resolve(host: &Host, actor: &SeatActor) -> d::Result<(Vec<Resolved>, Option<V
             "message":"Plugin guidance is unavailable; host guidance remains available."}),
         ),
     }
+    entries.retain(|entry| for_role(&entry.content, &actor.role));
     let provider_error = (!errors.is_empty()).then_some(Value::Array(errors));
     Ok((entries, provider_error))
 }
@@ -220,7 +261,10 @@ fn search(entries: Vec<Resolved>, query: &str, limit: usize) -> Vec<Value> {
     let mut ranked: Vec<(u64, Value)> = entries
         .into_iter()
         .filter_map(|entry| {
-            let name = entry.metadata["name"].as_str().unwrap_or_default().to_lowercase();
+            let name = entry.metadata["name"]
+                .as_str()
+                .unwrap_or_default()
+                .to_lowercase();
             let description = entry.metadata["description"]
                 .as_str()
                 .unwrap_or_default()
@@ -241,7 +285,10 @@ fn search(entries: Vec<Resolved>, query: &str, limit: usize) -> Vec<Value> {
             Some((score, value))
         })
         .collect();
-    ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1["uri"].as_str().cmp(&b.1["uri"].as_str())));
+    ranked.sort_by(|a, b| {
+        b.0.cmp(&a.0)
+            .then_with(|| a.1["uri"].as_str().cmp(&b.1["uri"].as_str()))
+    });
     ranked.into_iter().take(limit).map(|(_, v)| v).collect()
 }
 
@@ -254,33 +301,50 @@ fn knowledge_orient(host: &Host, actor: &SeatActor) -> d::Result<Value> {
     for entry in entries {
         let origin = entry.metadata["origin"].as_str().unwrap_or_default();
         // An Oracle loads the challenge prompt only on request.
-        if origin == "bboxy450-term/conflict-of-thought" { continue; }
+        if origin == "bboxy450-term/conflict-of-thought" {
+            continue;
+        }
         let selected = origin == provider && entry.metadata["plugin_sha256"] == json!(pin);
-        if !origin.starts_with("bboxy450-term/") && !selected { continue; }
+        if !origin.starts_with("bboxy450-term/") && !selected {
+            continue;
+        }
         let mut value = entry.metadata;
         value["content"] = json!(entry.content);
-        let size = serde_json::to_vec(&value).map_err(|e|error("invalid_skill",e.to_string()))?.len();
+        let size = serde_json::to_vec(&value)
+            .map_err(|e| error("invalid_skill", e.to_string()))?
+            .len();
         let inline = size <= remaining;
-        if inline { remaining -= size; } else { value.as_object_mut().unwrap().remove("content"); }
+        if inline {
+            remaining -= size;
+        } else {
+            value.as_object_mut().unwrap().remove("content");
+        }
         value["requires_skill_read"] = json!(!inline);
         provider_loaded |= selected && inline;
         skills.push(value);
     }
-    let mut provider_errors: Vec<Value> = errors.and_then(|v|v.as_array().cloned()).unwrap_or_default()
-        .into_iter().filter(|e|e["origin"] == provider || e["origin"].is_null()).collect();
-    if !provider_loaded && !skills.iter().any(|s|s["origin"] == provider) {
+    let mut provider_errors: Vec<Value> = errors
+        .and_then(|v| v.as_array().cloned())
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|e| e["origin"] == provider || e["origin"].is_null())
+        .collect();
+    if !provider_loaded && !skills.iter().any(|s| s["origin"] == provider) {
         provider_errors.push(json!({"origin":provider,"code":"selected_provider_guidance_unavailable",
             "message":"Selected provider guidance is unavailable; inspect knowledge_status before provider-specific work."}));
     }
-    let types = super::knowledge::type_info(&json!({})).map_err(|e|error("invalid_builtin_guidance",e))?;
-    Ok(json!({"provider":{"id":provider,"sha256":pin,"guidance_loaded":provider_loaded},
+    let types = super::knowledge::type_info(&json!({}))
+        .map_err(|e| error("invalid_builtin_guidance", e))?;
+    Ok(
+        json!({"provider":{"id":provider,"sha256":pin,"guidance_loaded":provider_loaded},
         "skills":skills,"document_types":types,
-        "provider_error":if provider_errors.is_empty(){Value::Null}else{json!(provider_errors)}}))
+        "provider_error":if provider_errors.is_empty(){Value::Null}else{json!(provider_errors)}}),
+    )
 }
 
 pub(crate) fn read(host: &Host, actor: &SeatActor, call: &Call) -> d::Result<Value> {
     if call.tool == "knowledge_orient" {
-        tools::parse::<tools::Empty>(&call.args).map_err(|e|error("invalid_arguments",e))?;
+        tools::parse::<tools::Empty>(&call.args).map_err(|e| error("invalid_arguments", e))?;
         return knowledge_orient(host, actor);
     }
     if call.tool == "skill_search" {
@@ -292,7 +356,10 @@ pub(crate) fn read(host: &Host, actor: &SeatActor, call: &Call) -> d::Result<Val
         }
         let args: Search = tools::parse(&call.args).map_err(|e| error("invalid_arguments", e))?;
         if args.query.trim().is_empty() || args.query.len() > 256 {
-            return Err(error("invalid_query", "query must be 1..256 bytes of words"));
+            return Err(error(
+                "invalid_query",
+                "query must be 1..256 bytes of words",
+            ));
         }
         let limit = args.limit.unwrap_or(10).clamp(1, MAX_SEARCH_RESULTS);
         let (entries, provider_error) = resolve(host, actor)?;
@@ -343,7 +410,9 @@ pub(crate) fn retained(host: &Host, actor: &SeatActor, call: &Call, old: &Value)
     };
     let saved = &old["structuredContent"];
     if call.tool == "knowledge_orient" {
-        ["provider", "skills", "document_types", "provider_error"].iter().all(|key| saved[*key] == current[*key])
+        ["provider", "skills", "document_types", "provider_error"]
+            .iter()
+            .all(|key| saved[*key] == current[*key])
     } else if call.tool == "skill_read" {
         saved["skill"] == current["skill"]
     } else if call.tool == "skill_search" {

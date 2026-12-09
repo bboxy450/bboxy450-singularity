@@ -199,7 +199,7 @@ Drive this app through its flags, `ctl`, sockets and captures. Never inject OS k
 
 `workspace_audit` with no arguments also lists unmanaged worktrees (no record). Remove those by hand only after `git cherry origin/main HEAD` shows nothing unlanded and `lsof` shows no users. Keep a seat or worktree only while it still has assigned work. Finished seats and stale worktrees are clutter and use disk.
 
-**Skills live in the KB** at `.bboxy/skills/<name>/SKILL.md` (`skill` document type, Oracle-written through `knowledge_write`), and `.agents/skills` links to them so every harness sees the same repository-crafted skills. Find them with MCP `skill_search` and read them with `skill_read`.
+**Skills live in the KB** at `.bboxy/skills/<name>/SKILL.md` (`skill` document type, Oracle-written through `knowledge_write`), and `.agents/skills` links to them so every harness sees the same repository-crafted skills. Find them with MCP `skill_search` and read them with `skill_read`. A skill names its seats with frontmatter `roles: [executor, oracle]` (role name or class); without it every seat sees it. A launch copies the selected skills into a Claude seat's plugin and lists them for other harnesses.
 
 The Oracle verifies landed code and logs; the Architect owns interface/spec consistency; Creativity owns the reference lab. Design gaps are written into the relevant spec/interface, not answered only in a message. Operator instructions outrank defaults.
 

@@ -46,6 +46,7 @@ fn zsh_overlay_lets_user_zshenv_select_its_config_and_respects_explicit_zdotdir(
                 role_name: "shell",
                 harness_session_id: None,
                 skill: "",
+                skills: &[],
                 role_prompt: "",
                 cwd: root.path(),
                 executable: Path::new("/bin/true"),

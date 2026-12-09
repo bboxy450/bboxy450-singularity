@@ -214,6 +214,17 @@ pub(super) fn plan_neutral(
     } else {
         context.role_prompt
     };
+    // The same role filter the MCP skill tools apply, over the seat's working
+    // folder; MCP stays the live view when skills change mid-generation.
+    let selected = crate::mcp::skills::launch_skills(context.cwd, &context.seat.role);
+    let skills: Vec<_> = selected
+        .iter()
+        .map(|s| bboxy450_harness_wake_up::launch::SkillFile {
+            name: &s.name,
+            description: &s.description,
+            content: &s.content,
+        })
+        .collect();
     let plan = bboxy450_harness_wake_up::launch::plan(
         record,
         &bboxy450_harness_wake_up::LaunchContext {
@@ -223,6 +234,7 @@ pub(super) fn plan_neutral(
             role_name: &context.seat.role.name,
             harness_session_id: context.seat.harness_session_id.as_deref(),
             skill: &skill,
+            skills: &skills,
             cwd: context.cwd,
             role_prompt,
             executable: context.executable,

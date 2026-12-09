@@ -1,6 +1,7 @@
 ---
 name: conflict-of-thought
 description: On request, the Oracle steers a bounded swarm round of independent answers, competing predictions and evidence checks.
+roles: [oracle]
 ---
 # Conflict of thought
 
