@@ -336,9 +336,26 @@ pub fn transport_spec(
 mod login_shell_tests {
     use super::*;
     use std::{
-        os::unix::fs::PermissionsExt,
+        os::unix::{fs::PermissionsExt, process::CommandExt},
         process::{Command, Stdio},
     };
+
+    fn private_login_shell(program: &str) -> Command {
+        let mut command = Command::new(program);
+        command.stdin(Stdio::null());
+        // An interactive login shell can open /dev/tty even with null stdin.
+        // Give it a fresh session before exec so its job control cannot take
+        // over the terminal that is running the test.
+        unsafe {
+            command.pre_exec(|| {
+                if libc::setsid() == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        command
+    }
 
     #[test]
     fn harness_branding_missing_binary_names_the_canonical_build() {
@@ -353,10 +370,9 @@ mod login_shell_tests {
             root.path(),
             Some(root.path()),
         );
-        let output = std::process::Command::new(&spec.program)
+        let output = private_login_shell(&spec.program)
             .args(&spec.args)
             .envs(&spec.env)
-            .stdin(std::process::Stdio::null())
             .output()
             .unwrap();
         assert_eq!(output.status.code(), Some(127));
@@ -415,12 +431,11 @@ mod login_shell_tests {
                 vec!["app-server", literal],
             ),
         ] {
-            let child = Command::new(program)
+            let child = private_login_shell(program)
                 .args(args)
                 .env_clear()
                 .envs(env)
                 .current_dir(root.path())
-                .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
                 .spawn()
