@@ -85,7 +85,7 @@ async fn logic_restart_keeps_the_test_root_device_pty_and_operator_spawn_authori
     let account = root.path().join("keys");
     let run = account.join("run");
     let mut session = Session::start(Config {
-        executable: env!("CARGO_BIN_EXE_bboxy450-term").into(),
+        executable: env!("CARGO_BIN_EXE_bboxy450-singularity").into(),
         socket: run.join("mux.sock"),
         run_dir: run.clone(),
         repository,
@@ -238,7 +238,7 @@ fn ui_only_config(root: &Path) -> Config {
     let root = root.canonicalize().unwrap();
     let account = root.join("account");
     Config {
-        executable: env!("CARGO_BIN_EXE_bboxy450-term").into(),
+        executable: env!("CARGO_BIN_EXE_bboxy450-singularity").into(),
         socket: account.join("run/mux.sock"),
         run_dir: account.join("run"),
         repository: root.join("repository"),
@@ -332,7 +332,7 @@ async fn ui_only_reopen_guard_refuses_refresh_and_failed_attach() {
     );
     let probe = tokio::time::timeout(
         Duration::from_secs(6),
-        tokio::process::Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+        tokio::process::Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
             .arg("--preserve-backend-check")
             .arg("--run-dir")
             .arg(&cold.run_dir)
@@ -484,7 +484,7 @@ async fn ui_only_reopen_real_gui_and_supported_or_legacy_rollback() {
     assert_eq!(kept.state.process, seat.state.process);
     assert_eq!(kept.record.generation, seat.record.generation);
     drop(client);
-    let bundle = root.path().join("installed/bboxy450-term.app");
+    let bundle = root.path().join("installed/bboxy450-singularity.app");
     let status = tokio::process::Command::new("make")
         .arg("fixture-ui-only-legacy")
         .arg(format!("UI_ONLY_TEST_ROOT={}", root.path().display()))

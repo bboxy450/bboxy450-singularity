@@ -2466,7 +2466,7 @@ impl Settings {
                 font(12.5, 400, false, ui::Color::Foreground),
             );
             detail.runs.push(c::TextRun {
-                value: "bboxy450-term ctl identity unlock".into(),
+                value: "bboxy450-singularity ctl identity unlock".into(),
                 style: font(10., 400, true, ui::Color::Foreground),
             });
             detail.runs.push(c::TextRun{value:": one interactive Keychain access, macOS shows its own dialog, then the no-dialog default returns.".into(),style:font(12.5,400,false,ui::Color::Foreground)});

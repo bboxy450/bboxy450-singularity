@@ -35,7 +35,7 @@ case "${1:-}" in
     # shellcheck disable=SC3045
     ulimit -n 8192
     target=${BBOXY_CARGO_TARGET_DIR:-${CARGO_TARGET_DIR:-target}}
-    exec "$target/release/bboxy450-term" --stall-test --stall-real --stall-frame-gate \
+    exec "$target/release/bboxy450-singularity" --stall-test --stall-real --stall-frame-gate \
       --stall-seats "$count" --stall-watched "${GATE_WATCHED:-50}" \
       --stall-seconds "${GATE_SECONDS:-10}" --stall-idle 10 \
       --stall-run-dir "$output/run" --stall-report "$output/report.json" \

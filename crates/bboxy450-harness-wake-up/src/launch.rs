@@ -444,7 +444,7 @@ pub fn render_skill(template: &str, role_name: &str, role_class: &str) -> String
 
 fn startup_prompt(context: &LaunchContext<'_>) -> Result<String> {
     Ok(format!(
-        "{}\n\nNAME: {}\nROLE: {}\nYour name is the NAME above. You are running in a bboxy450-term terminal seat on {} with working directory {}. First call the bboxy MCP `orient` tool, before other work, to read your authenticated identity, role, grants and assignments.",
+        "{}\n\nNAME: {}\nROLE: {}\nYour name is the NAME above. You are running in a bboxy450-singularity terminal seat on {} with working directory {}. First call the bboxy MCP `orient` tool, before other work, to read your authenticated identity, role, grants and assignments.",
         context.role_prompt,
         serde_json::to_string(context.name)?,
         context.role_name.to_ascii_uppercase(),
@@ -559,7 +559,7 @@ pub fn plan(record: &HarnessRecord, context: &LaunchContext<'_>) -> Result<Launc
             .into_owned(),
     );
     spec.env
-        .insert("TERM_PROGRAM".into(), "bboxy450-term".into());
+        .insert("TERM_PROGRAM".into(), "bboxy450-singularity".into());
     spec.env.insert(
         "TERM_PROGRAM_VERSION".into(),
         env!("CARGO_PKG_VERSION").into(),

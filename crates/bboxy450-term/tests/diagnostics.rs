@@ -23,7 +23,7 @@ fn capability_file(root: &Path) -> std::path::PathBuf {
     bbt_mux::adapters::capability::create(&dir, &[0x11; 32]).unwrap()
 }
 fn command(root: &Path) -> Command {
-    let mut cmd = Command::new(env!("CARGO_BIN_EXE_bboxy450-term"));
+    let mut cmd = Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"));
     cmd.env_clear()
         .env("HOME", root)
         .env("PATH", "/usr/bin:/bin")
@@ -85,7 +85,7 @@ fn private_backend_bootstrap_owns_its_journal_before_reporting_failure() {
         })
         .collect();
     let config = bboxy450_term::cockpit::Config {
-        executable: env!("CARGO_BIN_EXE_bboxy450-term").into(),
+        executable: env!("CARGO_BIN_EXE_bboxy450-singularity").into(),
         // Force an actual startup error after the private config is decoded.
         socket: private.join("overlong-socket-".repeat(20)),
         run_dir: private.clone(),

@@ -25,9 +25,9 @@ test-qos: test-qos-app
 .PHONY: test-qos-app
 test-qos-app:
 	@set -eu; . scripts/cache-env.sh; \
-	cargo build --locked -p $(APP) --bin $(APP) --target-dir '$(TARGET_DIR)'; \
+	cargo build --locked -p $(APP_PACKAGE) --bin $(APP) --target-dir '$(TARGET_DIR)'; \
 	cargo nextest run --locked -p bboxy450-rt --lib -E 'test(qos::)' --target-dir '$(TARGET_DIR)'; \
-	cargo nextest run --locked -p $(APP) --bin $(APP) -E 'test(qos::tests::)' --target-dir '$(TARGET_DIR)'; \
+	cargo nextest run --locked -p $(APP_PACKAGE) --bin $(APP) -E 'test(qos::tests::)' --target-dir '$(TARGET_DIR)'; \
 	python3 -I -c 'import json,subprocess,sys; expected={"supervisor":25,"logic":25,"mcp":25,"desktop":33,"ui":33}; rows=[json.loads(subprocess.check_output([sys.argv[1],"--qos-witness",role],text=True)) for role in expected]; assert all(r["requested_class"]==(expected[r["role"]] if sys.platform=="darwin" else 0) for r in rows),rows; print(json.dumps(rows))' '$(abspath $(TARGET_DIR))/debug/$(APP)'
 
 .PHONY: test-dream-c1-integration
@@ -46,11 +46,14 @@ test-dream-c1-integration:
 	@set -eu; . scripts/cache-env.sh; \
 	BBOXY_QOS_TIMED_GATE=dream-c1 $(MAKE) -C crates/bboxy450-harness $@ TARGET_DIR='$(abspath $(TARGET_DIR))'
 
-APP := bboxy450-term
+APP := bboxy450-singularity
+APP_PACKAGE := bboxy450-term
 PROFILE ?= release
 BROWSER ?= auto
 browser_enabled = $(if $(filter 1,$(BROWSER)),1,$(if $(and $(filter auto,$(BROWSER)),$(filter release,$(PROFILE))),1,0))
-NOTIFICATION_BIN ?= $(INSTALL_DIR)/$(APP).app/Contents/MacOS/$(APP)
+installed_app = sh scripts/app-bundle.sh installed
+app_executable = sh scripts/app-bundle.sh executable
+NOTIFICATION_BIN ?= $(shell bundle=$$($(installed_app) '$(INSTALL_DIR)'); $(app_executable) "$$bundle")
 TARGET_DIR ?= target
 # Make's abspath treats whitespace as a path-list separator.
 absolute_path = $(if $(filter /%,$(firstword $(1))),$(1),$(CURDIR)/$(1))
@@ -139,7 +142,7 @@ chart_runtime = $(1)/Library/Application Support/bboxy450-term/chart-runtime
 install_chart_runtime = python3 -I crates/bboxy450-svg/install_chart_runtime.py '$(call chart_runtime,$(1))' --optional
 BUNDLE ?= $(TARGET_DIR)/$(PROFILE)/$(APP).app
 DIST_DIR ?= $(TARGET_DIR)/dist
-RELEASE_REPO := bboxy450/bboxy450-term-releases
+RELEASE_REPO := bboxy450/bboxy450-singularity-releases
 PUSH_IDENTITY ?= bboxy450
 CODEX_BIN ?= codex
 # Found in this machine's keychain at signing time (scripts/signing-identity.sh);
@@ -302,7 +305,7 @@ help:
 	  'make test-rich-gui-handoff        Private unsigned GUI install/replace, schema refresh and rollback' \
 	  'make test-capability-native      Capability file and real Codex shared-daemon environment scans' \
 	  'make init-submodules             Initialize and verify the pinned harness unattended' \
-	  'Fresh clone: git clone --recurse-submodules https://github.com/bboxy450/bboxy450-term' \
+	  'Fresh clone: git clone --recurse-submodules https://github.com/bboxy450/bboxy450-singularity' \
 	  'make test-harness-proxy          Codex proxy hook composition, seat policy and large catalogs' \
 	  'make test-wake-causes            Typed wake causes, legacy replay, MCP refusal and retained-logic refresh' \
 	  'make test-harness-fixture        Run an optional local executable HARNESS_FIXTURE against a private build' \
@@ -423,6 +426,7 @@ help:
 	  'make check-license-packages      Inspect all crate package lists; no compilation' \
 	  'make publish-release            Signed tag + GitHub app release (authorization required)' \
 	  'make test-workspace-provisioning Native workspace MCP, Git/process lifecycle and model checks' \
+	  'make test-app-branding           Check app metadata and upgrade path selection' \
 	  'Overrides: PROFILE=debug|release BROWSER=0 (release without Chromium) TARGET_DIR=... INSTALL_DIR=... UNSIGNED_INSTALL_DIR=... CI_LOG=... LAND_GATE_LOG=... BBOXY_CACHE_MODE=auto|off CODEX_BIN=... PUSH_IDENTITY=... SWARM_TEST_THREADS=2 RUST_TEST_THREADS=2' \
 	  'GitKB: GITKB_BIN=... PLUGIN_WORKSPACE=/explicit/local/project'
 
@@ -442,7 +446,7 @@ build-release:
 build-node:
 	@set -eu; BBOXY_CARGO_TARGET_DIR='$(abspath $(TARGET_DIR))/node'; export BBOXY_CARGO_TARGET_DIR; \
 	. ./scripts/cache-env.sh; \
-	cargo build --locked --no-default-features -p $(APP) --bin $(APP) --target-dir "$$BBOXY_CARGO_TARGET_DIR"; \
+	cargo build --locked --no-default-features -p $(APP_PACKAGE) --bin $(APP) --target-dir "$$BBOXY_CARGO_TARGET_DIR"; \
 	cargo build --locked -p bboxy450-harness --bin bboxy450-harness --target-dir "$$BBOXY_CARGO_TARGET_DIR"
 
 test-node: build-node
@@ -478,7 +482,7 @@ compile-app: tools
 	features=''; if [ '$(browser_enabled)' = 1 ]; then features='--features browser'; \
 	  for tool in cmake ninja; do command -v $$tool >/dev/null || { echo "browser build needs $$tool: brew install cmake ninja (or BROWSER=0)" >&2; exit 2; }; done; fi; \
 	. ./scripts/cache-env.sh; \
-	cargo build --locked -p $(APP) -p bboxy450-term-remote --target-dir '$(TARGET_DIR)' $(profile_flag) $$features
+	cargo build --locked -p $(APP_PACKAGE) -p bboxy450-term-remote --target-dir '$(TARGET_DIR)' $(profile_flag) $$features
 
 compile: compile-app
 	@set -eu; . ./scripts/cache-env.sh; \
@@ -524,8 +528,8 @@ test-task-migration:
 	cargo test --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --lib task_contract_properties_derive_from_the_current_native_tool_catalogue; \
 	cargo nextest run -E 'binary(it)&test(/^(mcp)::/)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it mcp_channel_tools_keep_worker_links_and_recheck_revoked_reads_before_cached_results; \
 	cargo test --locked -p bboxy450-term-proto --target-dir '$(TARGET_DIR)' --test messaging; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib task_migration_verbs; \
-	cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --test-threads=1 --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it task_migration_catalogue_upgrade -- --ignored --nocapture ; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib task_migration_verbs; \
+	cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --test-threads=1 --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it task_migration_catalogue_upgrade -- --ignored --nocapture ; \
 	python3 scripts/test-task-migration.py verify '$(abspath $(TARGET_DIR))'
 
 .PHONY: test-signatures test-landing
@@ -563,11 +567,11 @@ check-clipboard-isolation:
 test-role-identity:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-ui --target-dir '$(TARGET_DIR)'; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib --bin $(APP); \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib --bin $(APP); \
 	cargo test --locked -p bboxy450-book --target-dir '$(TARGET_DIR)' --test fixtures
 
 check-role-identity:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked --all-targets -p bboxy450-ui -p bboxy450-book -p $(APP) --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked --all-targets -p bboxy450-ui -p bboxy450-book -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' -- -D warnings
 
 parity-role-identity:
 	@set -eu; . ./scripts/cache-env.sh; \
@@ -585,67 +589,67 @@ parity-role-identity:
 test-cursors:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-ui --target-dir '$(TARGET_DIR)'; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) pointer_cursor
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) pointer_cursor
 
 .PHONY: test-task-panel test-chat-recent test-chat-sections test-chat-sections-e2e test-chat-notices check-chat-sections test-chat-ux parity-chat
 .PHONY: test-task-panel-formal
 test-task-panel-formal:
 	@set -eu; . ./scripts/cache-env.sh; \
-	BBOXY_TASK_PANEL_FORMAL_OUTPUT='$(abspath $(TARGET_DIR))/task-panel-formal/models' cargo nextest run -E 'binary(it)&test(=formal_contracts::selected_task_panel_retry)' --locked --release -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --nocapture; \
+	BBOXY_TASK_PANEL_FORMAL_OUTPUT='$(abspath $(TARGET_DIR))/task-panel-formal/models' cargo nextest run -E 'binary(it)&test(=formal_contracts::selected_task_panel_retry)' --locked --release -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --nocapture; \
 	sh scripts/qos.sh utility python3 -B -c 'import pathlib,sys; sys.path.insert(0,"scripts"); import formal; target=pathlib.Path(sys.argv[1]).resolve(); root=target/"models"; java,jar,pins=formal.tools(pathlib.Path(sys.argv[2]).resolve()); rows=[r.split("\t") for r in (root/"manifest.tsv").read_text().splitlines()]; assert {r[0]:r[1] for r in rows} == {"TaskPanelRetry":"pass","BrokenTaskPanelRetry":"safety","TaskRetryTimerLifetime":"pass","BrokenTaskRetryTimerLifetime":"liveness"}; [formal.check_model(root,row,set(),java,jar,pins,target) for row in rows]' '$(abspath $(TARGET_DIR))/task-panel-formal' '$(FORMAL_DIR)'
 
 .PHONY: test-task-glow
 test-task-glow:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked --release -p bboxy450-ui --target-dir '$(TARGET_DIR)' --test task_panel; \
-	cargo check --locked --release -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP)
+	cargo check --locked --release -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP)
 
 test-task-panel:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked --release -p bboxy450-ui --target-dir '$(TARGET_DIR)' --test task_panel; \
-	cargo nextest run -E 'binary(it)&test(/^(messaging_ui)::/)' --locked --release -p $(APP) --target-dir '$(TARGET_DIR)' --test it; \
-	cargo nextest run --locked --release -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) -E 'test(retired_task_retry_timer_cannot_wake_the_ui)'; \
-	cargo check --locked --release -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP)
+	cargo nextest run -E 'binary(it)&test(/^(messaging_ui)::/)' --locked --release -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it; \
+	cargo nextest run --locked --release -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) -E 'test(retired_task_retry_timer_cannot_wake_the_ui)'; \
+	cargo check --locked --release -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP)
 
 test-chat-recent:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-term-proto --target-dir '$(TARGET_DIR)' --test gui_wire_golden; \
 	cargo test --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --lib recent; \
 	cargo nextest run -E 'binary(it)&test(=gui_events::retained_message_and_receipt_pages_hydrate_rows_without_replaying_seat_state)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it ; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib quiet_history_tests; \
-	cargo nextest run -E 'binary(it)&test(/^(messaging_ui)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib quiet_history_tests; \
+	cargo nextest run -E 'binary(it)&test(/^(messaging_ui)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it
 
 test-chat-sections-e2e:
 	@set -eu; . ./scripts/cache-env.sh; \
-	BBOXY_CHAT_SECTIONS_EVIDENCE='$(abspath $(TARGET_DIR))/chat-sections' cargo nextest run -E 'binary(it)&test(/^(chat_sections|chat_notices)::/)' --test-threads=$(SWARM_TEST_THREADS) --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	BBOXY_CHAT_SECTIONS_EVIDENCE='$(abspath $(TARGET_DIR))/chat-sections' cargo nextest run -E 'binary(it)&test(/^(chat_sections|chat_notices)::/)' --test-threads=$(SWARM_TEST_THREADS) --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 test-chat-notices:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo nextest run -E 'binary(it)&test(/^(chat_notices)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	cargo nextest run -E 'binary(it)&test(/^(chat_notices)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 test-chat-sections:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-ui --target-dir '$(TARGET_DIR)'; \
 	cargo test --locked -p bboxy450-term-proto --target-dir '$(TARGET_DIR)' --test gui_wire_golden --test ui_sidebar_sections; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib --bin $(APP); \
-	cargo nextest run -E 'binary(it)&test(/^(ctl)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib --bin $(APP); \
+	cargo nextest run -E 'binary(it)&test(/^(ctl)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it; \
 	$(MAKE) test-chat-sections-e2e
 
 check-chat-sections:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo clippy --locked -p bboxy450-ui -p bboxy450-term-proto -p bboxy450-doc -p bboxy450-term-mux -p bboxy450-book -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	cargo clippy --locked -p bboxy450-ui -p bboxy450-term-proto -p bboxy450-doc -p bboxy450-term-mux -p bboxy450-book -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 test-chat-ux:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-ui --target-dir '$(TARGET_DIR)'; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib local_time; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib quiet_history; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib sidebar_split_preferences; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) composer_host_tests; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) composer_storage_success; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) pointer_cursor; \
-	cargo nextest run -E 'binary(it)&test(/^(messaging_ui)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it; \
-	BBOXY_VERTICAL_EVIDENCE='$(abspath $(TARGET_DIR))/sidebar-vertical' cargo nextest run -E 'binary(it)&test(=swarm_workdir::sidebar_vertical_splits_resize_save_and_restore_without_restarting_harnesses)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib local_time; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib quiet_history; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib sidebar_split_preferences; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) composer_host_tests; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) composer_storage_success; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) pointer_cursor; \
+	cargo nextest run -E 'binary(it)&test(/^(messaging_ui)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it; \
+	BBOXY_VERTICAL_EVIDENCE='$(abspath $(TARGET_DIR))/sidebar-vertical' cargo nextest run -E 'binary(it)&test(=swarm_workdir::sidebar_vertical_splits_resize_save_and_restore_without_restarting_harnesses)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 parity-chat:
 	@set -eu; . ./scripts/cache-env.sh; \
@@ -657,8 +661,8 @@ parity-chat:
 .PHONY: test-settings-window
 test-settings-window:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) settings_; \
-	BBOXY_SETTINGS_WINDOW_EVIDENCE='$(abspath $(TARGET_DIR))/settings-window' cargo nextest run -E 'binary(it)&test(=swarm_workdir::settings_uses_full_window_height_after_resizes)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) settings_; \
+	BBOXY_SETTINGS_WINDOW_EVIDENCE='$(abspath $(TARGET_DIR))/settings-window' cargo nextest run -E 'binary(it)&test(=swarm_workdir::settings_uses_full_window_height_after_resizes)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 .PHONY: parity-settings
 parity-settings:
@@ -677,17 +681,17 @@ parity-swarm:
 
 test-swarm:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib every_verb_maps_to_exactly_one_window_action; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib --bin $(APP) swarm_workdir; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib window_state; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) quit_and_hard_quit; \
-	cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --test-threads=$(SWARM_TEST_THREADS) --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --skip settings_codex_service_fixture ; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib every_verb_maps_to_exactly_one_window_action; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib --bin $(APP) swarm_workdir; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib window_state; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) quit_and_hard_quit; \
+	cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --test-threads=$(SWARM_TEST_THREADS) --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --skip settings_codex_service_fixture ; \
 	$(MAKE) test-chat-sections-e2e
 
 .PHONY: test-make-isolation
 test-make-isolation:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo nextest run -E 'binary(it)&test(/^(native_signing)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it
+	cargo nextest run -E 'binary(it)&test(/^(native_signing)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it
 
 .PHONY: test-signed-mentions
 test-signed-mentions:
@@ -698,9 +702,9 @@ test-signed-mentions:
 	cargo nextest run -E 'binary(it)&test(/^(identity|identity_local|identity_io)::/)' --locked -p bboxy450-term-mux --test it --target-dir '$(TARGET_DIR)'; \
 	cargo nextest run -E 'binary(it)&test(/^(messaging|mcp)::/)' --locked -p bboxy450-term-mux --test it mention --target-dir '$(TARGET_DIR)'; \
 	cargo nextest run -E 'binary(it)&test(/^(attention_policy)::/)' --locked -p bboxy450-term-mux --test it --target-dir '$(TARGET_DIR)'; \
-	cargo nextest run -E 'binary(it)&test(/^(messaging_flow)::/)' --locked -p $(APP) --test it --target-dir '$(TARGET_DIR)'; \
-	cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP) --test it signed_mentions_refresh_retains_sessions_and_shell_state --target-dir '$(TARGET_DIR)' -- --ignored --nocapture; \
-	cargo clippy --locked -p bboxy450-term-proto -p bboxy450-term-mux -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	cargo nextest run -E 'binary(it)&test(/^(messaging_flow)::/)' --locked -p $(APP_PACKAGE) --test it --target-dir '$(TARGET_DIR)'; \
+	cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP_PACKAGE) --test it signed_mentions_refresh_retains_sessions_and_shell_state --target-dir '$(TARGET_DIR)' -- --ignored --nocapture; \
+	cargo clippy --locked -p bboxy450-term-proto -p bboxy450-term-mux -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: test-gui-events
 .PHONY: test-document-protocol
@@ -712,7 +716,7 @@ test-document-protocol:
 test-decision-graph: build
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-ui --test graphs --target-dir '$(TARGET_DIR)'; \
-	cargo nextest run -E 'binary(it)&test(/^(knowledge_e2e)::/)' --locked -p $(APP) --test it --target-dir '$(TARGET_DIR)'; \
+	cargo nextest run -E 'binary(it)&test(/^(knowledge_e2e)::/)' --locked -p $(APP_PACKAGE) --test it --target-dir '$(TARGET_DIR)'; \
 	'$(abspath $(TARGET_DIR))/debug/$(APP)' e2e night --group records --scripts '$(CURDIR)/scripts/e2e' > '$(TARGET_DIR)/decision-night.jsonl' || true; \
 	cat '$(TARGET_DIR)/decision-night.jsonl'; \
 	python3 -I -B scripts/e2e/decisions.py --check-night '$(TARGET_DIR)/decision-night.jsonl'
@@ -729,15 +733,15 @@ parity-decision-graph:
 .PHONY: test-startup-input-regressions
 test-startup-input-regressions: tools
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo nextest run --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib --bin $(APP) \
+	cargo nextest run --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib --bin $(APP) \
 	  -E 'test(keyboard_adapter_uses_neutral_core_and_live_modes) | test(arbitrary_dialog_traps_keys_and_resolves_only_its_control_cursors) | test(pointer_cursor_follows_real_controls_overlay_order_resize_and_layout_changes) | test(selection_pointer_owns_mouse_mode_and_command_link_uses_displayed_frame) | test(startup_modal_tracks_progress_failure_retry_and_reattach) | test(startup_modal_owns_normalized_keys_and_cursors_until_attachment)'
 
 test-keyboard-input: build
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib keyboard; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib terminal_selection; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) key; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) scroll_input_tests; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib keyboard; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib terminal_selection; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) key; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) scroll_input_tests; \
 	'$(abspath $(TARGET_DIR))/debug/$(APP)' e2e night --group keyboard --scripts '$(CURDIR)/scripts/e2e' > '$(TARGET_DIR)/keyboard-night.jsonl'; \
 	cat '$(TARGET_DIR)/keyboard-night.jsonl'; \
 	python3 -I -c 'import json,sys; rows=[json.loads(s) for s in open(sys.argv[1]) if s.startswith("{")]; k=next(r for r in rows if r.get("kind")=="e2e" and r.get("function")=="K1"); assert k["exit"]==0 and k["verdict"]=="pass" and k["coverage"]=="full" and not k["missing"],k' '$(TARGET_DIR)/keyboard-night.jsonl'
@@ -747,20 +751,20 @@ test-keyboard-input: build
 test-documents-activation:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-term-mux --lib private_document_identity_tests --target-dir '$(TARGET_DIR)'; \
-	cargo nextest run -E 'binary(it)&test(=swarm_workdir::document_observations_refresh_independent_markers_and_retain_native_sessions)' --locked -p $(APP) --test it --target-dir '$(TARGET_DIR)' -- --ignored --nocapture
+	cargo nextest run -E 'binary(it)&test(=swarm_workdir::document_observations_refresh_independent_markers_and_retain_native_sessions)' --locked -p $(APP_PACKAGE) --test it --target-dir '$(TARGET_DIR)' -- --ignored --nocapture
 
 test-documents-night:
 	@set -eu; . ./scripts/cache-env.sh; \
 	export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0 CARGO_PROFILE_DEV_OPT_LEVEL=1 CARGO_PROFILE_TEST_OPT_LEVEL=1 CARGO_PROFILE_DEV_DEBUG_ASSERTIONS=true CARGO_PROFILE_TEST_DEBUG_ASSERTIONS=true; \
-	cargo build --locked -p $(APP) --target-dir '$(TARGET_DIR)'; \
+	cargo build --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)'; \
 	cargo test --locked -p bboxy450-term-proto --test ui_document_geometry --test gui_wire_golden --target-dir '$(TARGET_DIR)'; \
 	cargo test --locked -p bboxy450-doc --target-dir '$(TARGET_DIR)'; \
 	cargo test --locked -p bboxy450-book --test documents --target-dir '$(TARGET_DIR)'; \
 	cargo nextest run -E 'binary(it)&test(/^(knowledge)::/)' --locked -p bboxy450-term-mux --test it --target-dir '$(TARGET_DIR)'; \
 	cargo test --locked -p bboxy450-render --lib dynamic_bitmaps --target-dir '$(TARGET_DIR)'; \
 	cargo test --locked -p bboxy450-ui --test documents --test document_host --test flow --target-dir '$(TARGET_DIR)'; \
-	cargo nextest run -E 'binary(it)&test(/^(documents|documents_observation)::/)' --locked -p $(APP) --test it --target-dir '$(TARGET_DIR)'; \
-	cargo test --locked -p $(APP) --bin $(APP) document --target-dir '$(TARGET_DIR)'; \
+	cargo nextest run -E 'binary(it)&test(/^(documents|documents_observation)::/)' --locked -p $(APP_PACKAGE) --test it --target-dir '$(TARGET_DIR)'; \
+	cargo test --locked -p $(APP_PACKAGE) --bin $(APP) document --target-dir '$(TARGET_DIR)'; \
 	python3 -I -B scripts/e2e/documents_night.py --bin '$(abspath $(TARGET_DIR))/debug/$(APP)' --source '$(CURDIR)' --out '$(abspath $(TARGET_DIR))/documents-runs/'$$(date -u +%Y%m%dT%H%M%SZ); \
 	$(MAKE) check-documents
 
@@ -771,12 +775,12 @@ test-document-provenance:
 	cargo test --locked -p bboxy450-doc --target-dir '$(TARGET_DIR)' --test layout --test record_host; \
 	cargo test --locked -p bboxy450-ui --target-dir '$(TARGET_DIR)' --test document_host --test documents; \
 	cargo test --locked -p bboxy450-book --target-dir '$(TARGET_DIR)' --test documents; \
-	cargo nextest run -E 'binary(it)&test(/^(documents)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it; \
-	cargo nextest run -E 'binary(it)&test(=swarm_workdir::document_provenance_disclosure_is_quiet_clickable_and_preserves_evidence)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	cargo nextest run -E 'binary(it)&test(/^(documents)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it; \
+	cargo nextest run -E 'binary(it)&test(=swarm_workdir::document_provenance_disclosure_is_quiet_clickable_and_preserves_evidence)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 check-documents:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo clippy --locked -p bboxy450-doc -p bboxy450-ui -p bboxy450-render -p bboxy450-term-proto -p bboxy450-term-mux -p bboxy450-book -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	cargo clippy --locked -p bboxy450-doc -p bboxy450-ui -p bboxy450-render -p bboxy450-term-proto -p bboxy450-term-mux -p bboxy450-book -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: parity-documents
 parity-documents:
@@ -793,60 +797,60 @@ test-documents-controls:
 .PHONY: test-chat-backlog test-chat-backlog-component test-chat-backlog-frame test-chat-reconciliation test-scene-template test-scene-template-phase
 test-scene-template:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) scene::depth_tests::live_swarm_template -- --nocapture
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) scene::depth_tests::live_swarm_template -- --nocapture
 
 test-scene-template-phase: build
 	@set -eu; . ./scripts/cache-env.sh; \
-	BBOXY_SCENE_TEMPLATE_BINARY='$(abspath $(TARGET_DIR))/debug/$(APP)' cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) -- --ignored --exact scene::depth_tests::live_swarm_template_functional_phase_packet --nocapture --test-threads=1
+	BBOXY_SCENE_TEMPLATE_BINARY='$(abspath $(TARGET_DIR))/debug/$(APP)' cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) -- --ignored --exact scene::depth_tests::live_swarm_template_functional_phase_packet --nocapture --test-threads=1
 
 test-chat-backlog-component:
 	@set -eu; . ./scripts/cache-env.sh; \
-	BBOXY_GUI_EVENTS_EVIDENCE=/tmp cargo nextest run -E 'binary(it)&test(=gui_events::component_receipt_backlog_keeps_fresh_composer_and_terminal_live)' --test-threads=1 --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	BBOXY_GUI_EVENTS_EVIDENCE=/tmp cargo nextest run -E 'binary(it)&test(=gui_events::component_receipt_backlog_keeps_fresh_composer_and_terminal_live)' --test-threads=1 --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 	$(MAKE) test-chat-reconciliation
 
 test-chat-reconciliation:
 	@set -eu; . ./scripts/cache-env.sh; \
-	BBOXY_GUI_EVENTS_EVIDENCE=/tmp cargo nextest run -E 'binary(it)&test(=gui_events::canonical_recent_reconciles_real_event_once)' --test-threads=1 --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	BBOXY_GUI_EVENTS_EVIDENCE=/tmp cargo nextest run -E 'binary(it)&test(=gui_events::canonical_recent_reconciles_real_event_once)' --test-threads=1 --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 test-chat-backlog-frame:
 	@set -eu; . ./scripts/cache-env.sh; \
-	BBOXY_GUI_EVENTS_EVIDENCE=/tmp cargo nextest run -E 'binary(it)&test(=gui_events::retained_receipt_backlog_keeps_fresh_composer_and_terminal_live)' --test-threads=1 --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	BBOXY_GUI_EVENTS_EVIDENCE=/tmp cargo nextest run -E 'binary(it)&test(=gui_events::retained_receipt_backlog_keeps_fresh_composer_and_terminal_live)' --test-threads=1 --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 test-chat-backlog:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --lib messaging::service::reference_tests -- --nocapture; \
 	cargo nextest run -E 'binary(it)&test(/^(messaging_flow)::/)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it wake_receipts -- --nocapture; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib quiet_history_tests -- --nocapture; \
-	cargo nextest run -E 'binary(it)&test(/^(messaging_ui)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --nocapture
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib quiet_history_tests -- --nocapture; \
+	cargo nextest run -E 'binary(it)&test(/^(messaging_ui)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --nocapture
 
 test-gui-events:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --lib bus::gui_tests -- --nocapture; \
 	BBOXY_GUI_EVENTS_EVIDENCE=/tmp cargo nextest run -E 'binary(it)&test(/^(gui_events)::/)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it -- --nocapture; \
-	BBOXY_GUI_EVENTS_EVIDENCE=/tmp cargo nextest run -E 'binary(it)&test(=gui_events::retained_membership_over_64_keeps_events_chat_and_tasks_live)' --test-threads=1 --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	BBOXY_GUI_EVENTS_EVIDENCE=/tmp cargo nextest run -E 'binary(it)&test(=gui_events::retained_membership_over_64_keeps_events_chat_and_tasks_live)' --test-threads=1 --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 	$(MAKE) test-chat-backlog test-chat-backlog-component test-chat-backlog-frame
 
 test-boundaries:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo nextest run -E 'binary(it)&test(/^(seat_wiring)::/)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it; \
-	cargo nextest run -E 'binary(it)&test(/^(ctl|native_signing)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it ; \
+	cargo nextest run -E 'binary(it)&test(/^(ctl|native_signing)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it ; \
 	cargo test --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --lib login_shell_exec -- --include-ignored; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib cockpit::shell_path::tests -- --include-ignored; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib refresh_replaces_a_confirmed_failed_process -- --include-ignored; \
-	cargo nextest run -E 'binary(it)&test(/^(cockpit)::/)' --test-threads=1 --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib cockpit::shell_path::tests -- --include-ignored; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib refresh_replaces_a_confirmed_failed_process -- --include-ignored; \
+	cargo nextest run -E 'binary(it)&test(/^(cockpit)::/)' --test-threads=1 --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored
 
 .PHONY: test-error-journal test-error-journal-bootstrap test-error-journal-control
 test-error-journal-bootstrap:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo nextest run -E 'binary(it)&test(=diagnostics::private_backend_bootstrap_owns_its_journal_before_reporting_failure)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --nocapture
+	cargo nextest run -E 'binary(it)&test(=diagnostics::private_backend_bootstrap_owns_its_journal_before_reporting_failure)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --nocapture
 
 test-error-journal-control:
 	@JOURNAL_CONTROL_TARGET='$(abspath $(TARGET_DIR))' python3 -I scripts/test-error-journal-control.py
 
 test-error-journal:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo nextest run -E 'binary(it)&test(/^(diagnostics)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --include-ignored --nocapture; \
-	cargo clippy --locked -p bboxy450-term-mux -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	cargo nextest run -E 'binary(it)&test(/^(diagnostics)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --include-ignored --nocapture; \
+	cargo clippy --locked -p bboxy450-term-mux -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: test-fifty-seat-startup
 test-fifty-seat-startup: build-fifty-seat-probe
@@ -884,6 +888,7 @@ bundle-core: check-licenses compile-app
 	mkdir -p '$(BUNDLE)/Contents/MacOS' '$(BUNDLE)/Contents/Resources'; \
 	cp packaging/macos/Info.plist '$(BUNDLE)/Contents/Info.plist'; \
 	cp '$(TARGET_DIR)/$(PROFILE)/$(APP)' '$(BUNDLE)/Contents/MacOS/$(APP)'; \
+	ln -sfn '$(APP)' '$(BUNDLE)/Contents/MacOS/$(APP_PACKAGE)'; \
 	cp LICENSE NOTICE ATTRIBUTION.md LICENSE-MIT LICENSE-APACHE packaging/macos/bboxy.icns '$(BUNDLE)/Contents/Resources/'; \
 	plutil -replace CFBundleShortVersionString -string '$(APP_VERSION)' '$(BUNDLE)/Contents/Info.plist'; \
 	plutil -replace CFBundleVersion -string "$$(git rev-list --count HEAD)" '$(BUNDLE)/Contents/Info.plist'; \
@@ -937,7 +942,7 @@ define install_bundle
 set -eu; $(call install_chart_runtime,$(2)); mkdir -p '$(1)'; \
 stage=$$(mktemp -d '$(1)/.$(APP)-install.XXXXXX'); \
 ditto '$(BUNDLE)' "$$stage/new.app"; codesign --verify --strict "$$stage/new.app"; \
-destination='$(1)/$(APP).app'; mkdir -p "$$destination"; \
+destination=$$($(installed_app) '$(1)'); mkdir -p "$$destination"; \
 printf 'Previous contents, if any: %s\n' "$$stage/previous-Contents"; \
 if [ -d "$$destination/Contents" ]; then mv "$$destination/Contents" "$$stage/previous-Contents"; fi; \
 if ! mv "$$stage/new.app/Contents" "$$destination/Contents"; then \
@@ -966,12 +971,12 @@ restart:
 
 .PHONY: privacy-1password
 privacy-1password:
-	@codesign --verify --strict -R '= $(REQUIREMENT)' '$(INSTALL_DIR)/$(APP).app'
-	@open -R '$(INSTALL_DIR)/$(APP).app'
+	@set -eu; bundle=$$($(installed_app) '$(INSTALL_DIR)'); \
+	codesign --verify --strict -R '= $(REQUIREMENT)' "$$bundle"; open -R "$$bundle"
 	@open 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles'
-	@printf '%s\n' 'Add the selected bboxy450-term.app to Full Disk Access and enable it once.' \
+	@printf '%s\n' 'Add the selected bboxy450-singularity.app to Full Disk Access and enable it once.' \
 	  'This macOS grant persists across app restarts and identity-signed updates.' \
-	  'Restart bboxy450-term and any existing harness backend after enabling it.'
+	  'Restart bboxy450-singularity and any existing harness backend after enabling it.'
 
 .PHONY: parity-startup test-startup-modal preview-startup-web
 preview-startup-web:
@@ -990,7 +995,7 @@ parity-startup: init-submodules
 test-startup-modal: init-submodules
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo nextest run --locked -p bboxy450-book --test startup --target-dir '$(TARGET_DIR)'; \
-	cargo nextest run --locked -p $(APP) --bin $(APP) --lib --target-dir '$(TARGET_DIR)' -E 'test(startup_modal)'
+	cargo nextest run --locked -p $(APP_PACKAGE) --bin $(APP) --lib --target-dir '$(TARGET_DIR)' -E 'test(startup_modal)'
 
 install-unsigned: PROFILE=debug
 install-unsigned: bundle-unsigned
@@ -1005,15 +1010,21 @@ if test -d '$(2)'; then \
 fi; \
 	if env -i PATH="$$PATH" TERM="$${TERM:-xterm-256color}" LANG="$${LANG:-en_US.UTF-8}" TMPDIR="$${TMPDIR:-/tmp}" \
 	  HOME="$$run/home" CODEX_HOME="$$run/home/.codex" CLAUDE_CONFIG_DIR="$$run/home/.claude" ZDOTDIR="$$run/home" \
-	  '$(1)' \
+	  "$(1)" \
 	  --headless --smoke --ctl --unattended --test-account "$$run/account" --run-dir "$$run/run" --repository "$$run/repository" </dev/null; then \
 	  rm -r -- "$$run"; \
 	else code=$$?; printf 'Smoke failed; private evidence retained at %s\n' "$$run" >&2; exit $$code; fi
 endef
 
+.PHONY: test-app-branding
+test-app-branding:
+	@python3 -I scripts/test-app-branding.py
+
 smoke: PROFILE=debug
 smoke: install-unsigned
-	@$(call smoke_binary,$(abspath $(UNSIGNED_INSTALL_DIR))/$(APP).app/Contents/MacOS/$(APP),$(call chart_runtime,$(unsigned_chart_home)))
+	@set -eu; bundle=$$($(installed_app) '$(abspath $(UNSIGNED_INSTALL_DIR))'); \
+	binary=$$($(app_executable) "$$bundle"); \
+	$(call smoke_binary,$$binary,$(call chart_runtime,$(unsigned_chart_home)))
 
 # Build and sign into a disposable private install. The app and all seats use
 # another private run namespace, with no inherited seat or Keychain identity.
@@ -1027,8 +1038,9 @@ test-browser: init-submodules
 
 .PHONY: smoke-installed
 smoke-installed:
-	@codesign --verify --strict '$(INSTALL_DIR)/$(APP).app'
-	@$(call smoke_binary,$(abspath $(INSTALL_DIR))/$(APP).app/Contents/MacOS/$(APP),$(call chart_runtime,$(HOME)))
+	@set -eu; bundle=$$($(installed_app) '$(INSTALL_DIR)'); codesign --verify --strict "$$bundle"; \
+	binary=$$($(app_executable) "$$bundle"); \
+	$(call smoke_binary,$$binary,$(call chart_runtime,$(HOME)))
 
 release: bundle
 	@set -eu; mkdir -p '$(DIST_DIR)'; \
@@ -1065,7 +1077,7 @@ test-licenses: test-licenses-fixtures check-licenses
 test-license-integration:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-doc --target-dir '$(TARGET_DIR)' --test corpus; \
-	cargo nextest run -E 'binary(it)&test(/^(native_signing)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it
+	cargo nextest run -E 'binary(it)&test(/^(native_signing)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it
 
 check-license-packages:
 	@python3 -I scripts/license-packages.py --packages
@@ -1086,7 +1098,7 @@ publish-release: release
 	else git tag -s "$$tag" -m '$(APP) $(APP_VERSION)'; fi; \
 	GIT_TERMINAL_PROMPT=0 git push origin HEAD:main --follow-tags; \
 	GIT_TERMINAL_PROMPT=0 git push 'https://github.com/$(RELEASE_REPO).git' "refs/tags/$$tag:refs/tags/$$tag"; \
-	gh release create "$$tag" --repo '$(RELEASE_REPO)' '$(ARCHIVE)' '$(ARCHIVE).sha256' '$(ARCHIVE).asc' --title '$(APP) $(APP_VERSION)' --notes "Source: https://github.com/bboxy450/bboxy450-term/commit/$$(git rev-parse HEAD)"
+	gh release create "$$tag" --repo '$(RELEASE_REPO)' '$(ARCHIVE)' '$(ARCHIVE).sha256' '$(ARCHIVE).asc' --title '$(APP) $(APP_VERSION)' --notes "Source: https://github.com/bboxy450/bboxy450-singularity/commit/$$(git rev-parse HEAD)"
 
 # One push path: `make push` is `make land`, the diff-scoped gate on the rebased
 # candidate. It never reruns the full suite; `make land-full` does, on request.
@@ -1121,7 +1133,7 @@ LAND_TRANSIENT := connection reset|network is unreachable|Resolving timed out|Co
 test-spawn-unit:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-ui --target-dir '$(TARGET_DIR)' --test launchers; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib spawn_params
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib spawn_params
 
 check-spawn:
 	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked --all-targets -p bboxy450-mermaid -p bboxy450-term-proto -p bboxy450-ui-core -p bboxy450-ui -p bboxy450-term-mux -p bboxy450-term -p bboxy450-book --target-dir '$(TARGET_DIR)' -- -D warnings
@@ -1151,7 +1163,7 @@ test-plugin-transports:
 	cargo test --locked -p bboxy450-term-mux --lib logic::plugin_transport::deadline_tests --target-dir '$(TARGET_DIR)'; \
 	cargo test --locked -p bboxy450-term-mux --lib transport_owner_tests --target-dir '$(TARGET_DIR)'; \
 	cargo nextest run -E 'binary(it)&test(/^(plugin_transport)::/)' --locked -p bboxy450-term-mux --test it --target-dir '$(TARGET_DIR)'; \
-	cargo nextest run -E 'binary(it)&test(/^(remote_launch)::/)' --locked -p $(APP) --test it --target-dir '$(TARGET_DIR)'; \
+	cargo nextest run -E 'binary(it)&test(/^(remote_launch)::/)' --locked -p $(APP_PACKAGE) --test it --target-dir '$(TARGET_DIR)'; \
 	cargo run --locked -p bboxy450-term-plugin-fixture --example transport --target-dir '$(TARGET_DIR)' -- '$(abspath $(TARGET_DIR))/transport-plugins/bboxy450-term-transport-example'
 	@BBOXY_TRANSPORT_PLUGIN='$(abspath $(TARGET_DIR))/transport-plugins/bboxy450-term-transport-example' $(MAKE) test-settings-plugins
 
@@ -1161,7 +1173,7 @@ test-sudo: tools
 	export BBOXY_CARGO_TARGET_DIR='$(abspath $(TARGET_DIR))'; \
 	cargo nextest run --locked -p bboxy450-term-mux --test it -E 'test(sudo) | test(mcp_orphan_close_) | test(dead_seat_close_)'; \
 	cargo nextest run --locked -p bboxy450-term-proto --lib -E 'test(gui::roles::)'; \
-	cargo nextest run --locked -p $(APP) --test it -E 'test(sudo_ctl_round_trip_drives_the_private_app)'
+	cargo nextest run --locked -p $(APP_PACKAGE) --test it -E 'test(sudo_ctl_round_trip_drives_the_private_app)'
 
 test-mcp-recovery:
 	@set -eu; . ./scripts/cache-env.sh; \
@@ -1196,7 +1208,7 @@ test-plugin-skills:
 	cargo nextest run -E 'binary(it)&test(/^(adapters)::/)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it
 
 check-plugin-skills:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-plugin -p bboxy450-term-mux -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-plugin -p bboxy450-term-mux -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: test-terminal-colors test-terminal-colors-native
 test-terminal-colors:
@@ -1207,15 +1219,15 @@ test-terminal-colors-native: build
 	@python3 -I -B scripts/e2e/shared_codex.py '$(TARGET_DIR)/debug/$(APP)' --codex '$(CODEX_BIN)' --color-check
 
 check-harness-startup:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked --all-targets -p bboxy450-harness-wake-up -p bboxy450-term-mux -p $(APP) --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked --all-targets -p bboxy450-harness-wake-up -p bboxy450-term-mux -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: test-cli-error-isolation
 test-cli-error-isolation:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --lib diagnostic; \
 	cargo nextest run -E 'binary(it)&test(/^(mcp)::/)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it mcp_seat_diagnostics; \
-	cargo nextest run -E 'binary(it)&test(/^(diagnostics|ctl|ctl_report)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it ; \
-	cargo nextest run -E 'binary(it)&test(=headless::notification_recording_requires_a_test_account_before_startup)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it
+	cargo nextest run -E 'binary(it)&test(/^(diagnostics|ctl|ctl_report)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it ; \
+	cargo nextest run -E 'binary(it)&test(=headless::notification_recording_requires_a_test_account_before_startup)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it
 
 .PHONY: test-capability-native
 .PHONY: test-shared-codex-cleanup
@@ -1252,8 +1264,8 @@ test-wake-causes:
 	cargo nextest run -E 'binary(it)&test(/^(adapters)::/)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it; \
 	cargo nextest run -E 'binary(it)&test(/^(messaging)::/)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it wake_causes_; \
 	cargo nextest run -E 'binary(it)&test(=mcp::mcp_seat_controls_enforce_catalogue_scope_generation_and_strict_arguments)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it ; \
-	cargo nextest run -E 'binary(it)&test(=swarm_workdir::task_migration_catalogue_upgrade_retains_all_seats_and_shell_state)' --test-threads=1 --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture ; \
-	cargo clippy --locked -p bboxy450-harness-wake-up -p bboxy450-term-mux -p $(APP) --target-dir '$(TARGET_DIR)' --all-targets -- -D warnings
+	cargo nextest run -E 'binary(it)&test(=swarm_workdir::task_migration_catalogue_upgrade_retains_all_seats_and_shell_state)' --test-threads=1 --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture ; \
+	cargo clippy --locked -p bboxy450-harness-wake-up -p bboxy450-term-mux -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --all-targets -- -D warnings
 
 .PHONY: test-codex-rendering
 test-codex-rendering: build test-harness-proxy
@@ -1272,14 +1284,14 @@ test-terminal-replies:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-harness-host --target-dir '$(TARGET_DIR)' --test terminal_replies; \
 	cargo nextest run -E 'binary(it)&test(/^(ring)::/)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it; \
-	cargo nextest run -E 'binary(it)&test(/^(formal_contracts)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it project_contracts_and_broken_controls; \
-	cargo clippy --locked -p bboxy450-harness-host -p bboxy450-term-mux -p $(APP) --target-dir '$(TARGET_DIR)' --all-targets -- -D warnings
+	cargo nextest run -E 'binary(it)&test(/^(formal_contracts)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it project_contracts_and_broken_controls; \
+	cargo clippy --locked -p bboxy450-harness-host -p bboxy450-term-mux -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --all-targets -- -D warnings
 
 .PHONY: test-terminal-streaming
 test-terminal-streaming:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) gpu::streaming_tests:: -- --nocapture; \
-	cargo clippy --locked -p $(APP) --target-dir '$(TARGET_DIR)' --all-targets -- -D warnings
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) gpu::streaming_tests:: -- --nocapture; \
+	cargo clippy --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --all-targets -- -D warnings
 
 .PHONY: test-checkpoint-resize
 test-checkpoint-resize:
@@ -1301,18 +1313,18 @@ test-input-backend:
 test-input-ui:
 	$(MAKE) test-cursors test-terminal-selection test-sidebar-resize test-chat-sections
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib chat_scroll::tests; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) sidebar_chat::tests
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib chat_scroll::tests; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) sidebar_chat::tests
 	$(MAKE) test-input-layout
 
 test-input-layout:
-	@set -eu; . ./scripts/cache-env.sh; cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) conversation_cache::tests -- --nocapture
+	@set -eu; . ./scripts/cache-env.sh; cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) conversation_cache::tests -- --nocapture
 
 check-input:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked --all-targets -p bboxy450-harness-wake-up -p bboxy450-ui -p bboxy450-term-mux -p $(APP) --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked --all-targets -p bboxy450-harness-wake-up -p bboxy450-ui -p bboxy450-term-mux -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' -- -D warnings
 
 profile-input-ui:
-	@set -eu; . ./scripts/cache-env.sh; BBOXY_INPUT_PROFILE=1 cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) lazy_projection_tests::input_frame_cpu_profile -- --exact --nocapture
+	@set -eu; . ./scripts/cache-env.sh; BBOXY_INPUT_PROFILE=1 cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) lazy_projection_tests::input_frame_cpu_profile -- --exact --nocapture
 
 .PHONY: profile-render-input
 .PHONY: test-gui-idle test-gui-cpu profile-gui-idle
@@ -1321,7 +1333,7 @@ test-gui-cpu:
 	@$(MAKE) test-formal-contracts
 
 test-gui-idle:
-	@set -eu; . ./scripts/cache-env.sh; cargo nextest run --locked -p $(APP) --test it -E 'binary(it)&test(/^idle_cpu::/)' --run-ignored all --test-threads 1 --target-dir '$(TARGET_DIR)'
+	@set -eu; . ./scripts/cache-env.sh; cargo nextest run --locked -p $(APP_PACKAGE) --test it -E 'binary(it)&test(/^idle_cpu::/)' --run-ignored all --test-threads 1 --target-dir '$(TARGET_DIR)'
 
 GUI_IDLE_PROFILE_ARGS ?=
 profile-gui-idle: build
@@ -1341,7 +1353,7 @@ test-power:
 	cargo nextest run -E 'binary(it)&test(/^(messaging|messaging_flow)::/)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it
 
 check-power:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked --all-targets -p bboxy450-term-mux -p $(APP) --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked --all-targets -p bboxy450-term-mux -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' -- -D warnings
 
 profile-power:
 	@set -eu; . ./scripts/cache-env.sh; cargo test --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --lib cpu_profile -- --ignored --nocapture --test-threads=1
@@ -1351,24 +1363,24 @@ test-render-input:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-render --target-dir '$(TARGET_DIR)' --lib; \
 	cargo test --locked -p bboxy450-ui --target-dir '$(TARGET_DIR)' --lib text_selection; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) conversation_cache; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) gpu_cpu_preparation
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) conversation_cache; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) gpu_cpu_preparation
 
 .PHONY: fmt-render-input
 fmt-render-input:
 	@rustfmt --edition 2024 --config skip_children=true crates/bbt-render/src/chrome/text_cache.rs crates/bbt-render/src/chrome/mod.rs crates/bboxy450-term/src/gpu.rs crates/bboxy450-term/tests/formal_contracts/models.rs
 
 check-render-input:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked --all-targets -p bboxy450-render -p bboxy450-ui -p bboxy450-term-mux -p $(APP) -p bboxy450-book --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked --all-targets -p bboxy450-render -p bboxy450-ui -p bboxy450-term-mux -p $(APP_PACKAGE) -p bboxy450-book --target-dir '$(TARGET_DIR)' -- -D warnings
 
 test-terminal-replay:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo nextest run -E 'binary(it)&test(/^(checkpoint_scheduling)::/)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it -- --nocapture; \
 	R5G_SEATS=4 cargo nextest run -E 'binary(it)&test(=recovery::checkpoint_bounded_recovery)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it -- --nocapture; \
-	cargo nextest run -E 'binary(it)&test(=ctl::ctl_screen_input_and_wait_drive_a_seat)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --nocapture
+	cargo nextest run -E 'binary(it)&test(=ctl::ctl_screen_input_and_wait_drive_a_seat)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --nocapture
 
 check-terminal-replay:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked --all-targets -p bboxy450-term-mux -p $(APP) --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked --all-targets -p bboxy450-term-mux -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: test-landing-phases
 test-landing-phases:
@@ -1381,7 +1393,7 @@ preview-launcher:
 test-spawn: test-spawn-unit
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-term-proto --target-dir '$(TARGET_DIR)' legacy_spawn_without_arguments_and_environment_round_trips; \
-	cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it spawn_parameters_ctl_flow -- --ignored --nocapture
+	cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it spawn_parameters_ctl_flow -- --ignored --nocapture
 
 parity-launcher:
 	@set -eu; . ./scripts/cache-env.sh; \
@@ -1399,7 +1411,7 @@ test-spawn-dependents:
 
 .PHONY: test-spawn-e2e
 test-spawn-e2e:
-	@set -eu; . ./scripts/cache-env.sh; cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it spawn_parameters_ctl_flow -- --ignored --nocapture
+	@set -eu; . ./scripts/cache-env.sh; cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it spawn_parameters_ctl_flow -- --ignored --nocapture
 
 .PHONY: test-spawn-wire
 .PHONY: test-swarm-metadata check-swarm-metadata format-swarm-metadata
@@ -1408,18 +1420,18 @@ test-swarm-metadata:
 	cargo test --locked -p bboxy450-term-proto --target-dir '$(TARGET_DIR)'; \
 	cargo test --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --lib window_journal; \
 	cargo nextest run -E 'binary(it)&test(/^(swarm_metadata|storage_bus_index)::/)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it ; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP); \
-	cargo nextest run -E 'binary(it)&test(=swarm_workdir::oracle_mcp_splits_focuses_and_reattaches_without_restarting_harnesses)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP); \
+	cargo nextest run -E 'binary(it)&test(=swarm_workdir::oracle_mcp_splits_focuses_and_reattaches_without_restarting_harnesses)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 check-swarm-metadata:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-term-proto -p bboxy450-term-mux -p $(APP) --target-dir '$(TARGET_DIR)' --all-targets -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-term-proto -p bboxy450-term-mux -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --all-targets -- -D warnings
 
 format-swarm-metadata:
 	@rustfmt --edition 2024 --config skip_children=true crates/bbt-proto/src/registry.rs crates/bbt-proto/src/gui/swarm.rs crates/bbt-proto/src/gui/mod.rs crates/bbt-mux/src/registry.rs crates/bbt-mux/src/window_journal.rs crates/bbt-mux/src/logic.rs crates/bbt-mux/src/seat_socket.rs crates/bbt-mux/tests/swarm_metadata.rs crates/bboxy450-term/src/live.rs crates/bboxy450-term/src/cockpit.rs crates/bboxy450-term/tests/swarm_workdir.rs
 
 test-spawn-wire:
-	@set -eu; . ./scripts/cache-env.sh; cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) launch_parameters_wire -- --nocapture
+	@set -eu; . ./scripts/cache-env.sh; cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) launch_parameters_wire -- --nocapture
 
 .PHONY: test-navigation check-navigation
 .PHONY: test-new-swarm format-new-swarm
@@ -1462,16 +1474,16 @@ test-attention-notifications:
 	cargo test --locked -p bboxy450-harness-wake-up --test adapters --target-dir '$(TARGET_DIR)'; \
 	cargo nextest run -E 'binary(it)&test(/^(adapters|attention_policy)::/)' --locked -p bboxy450-term-mux --test it --target-dir '$(TARGET_DIR)'; \
 	cargo test --locked -p bboxy450-term-mux --lib attention_observer --target-dir '$(TARGET_DIR)'; \
-	cargo test --locked -p $(APP) --lib notifications::tests --target-dir '$(TARGET_DIR)'; \
-	cargo test --locked -p $(APP) --lib attention::tests --target-dir '$(TARGET_DIR)'; \
-	cargo test --locked -p $(APP) --lib ctl::debug::tests --target-dir '$(TARGET_DIR)'; \
-	cargo test --locked -p $(APP) --lib cockpit::desktop::attention::tests --target-dir '$(TARGET_DIR)'; \
-	cargo test --locked -p $(APP) --bin $(APP) notification_ --target-dir '$(TARGET_DIR)'; \
-	cargo nextest run -E 'binary(it)&test(=ctl::native_notification_diagnostic_does_not_need_a_running_frontend)' --locked -p $(APP) --test it --target-dir '$(TARGET_DIR)'
+	cargo test --locked -p $(APP_PACKAGE) --lib notifications::tests --target-dir '$(TARGET_DIR)'; \
+	cargo test --locked -p $(APP_PACKAGE) --lib attention::tests --target-dir '$(TARGET_DIR)'; \
+	cargo test --locked -p $(APP_PACKAGE) --lib ctl::debug::tests --target-dir '$(TARGET_DIR)'; \
+	cargo test --locked -p $(APP_PACKAGE) --lib cockpit::desktop::attention::tests --target-dir '$(TARGET_DIR)'; \
+	cargo test --locked -p $(APP_PACKAGE) --bin $(APP) notification_ --target-dir '$(TARGET_DIR)'; \
+	cargo nextest run -E 'binary(it)&test(=ctl::native_notification_diagnostic_does_not_need_a_running_frontend)' --locked -p $(APP_PACKAGE) --test it --target-dir '$(TARGET_DIR)'
 
 check-attention-notifications:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo clippy --locked -p bboxy450-desktop-notifications -p bboxy450-desktop-notifications-macos -p bboxy450-harness-wake-up -p bboxy450-term-proto -p bboxy450-term-mux -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	cargo clippy --locked -p bboxy450-desktop-notifications -p bboxy450-desktop-notifications-macos -p bboxy450-harness-wake-up -p bboxy450-term-proto -p bboxy450-term-mux -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 test-notification-copy:
 	@$(MAKE) compile PROFILE=debug
@@ -1483,8 +1495,8 @@ test-settings-night:
 	@$(MAKE) compile PROFILE=debug
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-term-proto --target-dir '$(TARGET_DIR)' --test ui_notification_foreground; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib ctl::tests::every_verb_maps_to_exactly_one_window_action -- --exact; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) notification_foreground_tests; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib ctl::tests::every_verb_maps_to_exactly_one_window_action -- --exact; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) notification_foreground_tests; \
 	python3 -I -B scripts/e2e/settings_night.py --binary '$(TARGET_DIR)/debug/$(APP)' --out '$(TARGET_DIR)/night-settings-acceptance/verdicts'
 
 .PHONY: test-task-pages test-task-pages-gui test-task-pages-history check-task-pages
@@ -1495,19 +1507,19 @@ test-task-pages:
 	cargo nextest run -E 'binary(it)&test(/^(knowledge)::/)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it native_read_byte_pages; \
 	cargo nextest run -E 'binary(it)&test(/^(mcp)::/)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it mcp_read_byte_pages; \
 	cargo nextest run -E 'binary(it)&test(=mcp::mcp_task_accept_requires_matching_zero_verification_and_declared_criteria_only)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it ; \
-	cargo nextest run -E 'binary(it)&test(/^(messaging_ui)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it; \
-	cargo nextest run -E 'binary(it)&test(/^(formal_contracts)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it
+	cargo nextest run -E 'binary(it)&test(/^(messaging_ui)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it; \
+	cargo nextest run -E 'binary(it)&test(/^(formal_contracts)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it
 	@$(MAKE) test-task-pages-gui
 	@$(MAKE) test-task-pages-history
 
 test-task-pages-gui:
-	@set -eu; . ./scripts/cache-env.sh; cargo nextest run -E 'binary(it)&test(=messaging_flow::task_list_large_board_renders_through_the_real_gui_socket)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	@set -eu; . ./scripts/cache-env.sh; cargo nextest run -E 'binary(it)&test(=messaging_flow::task_list_large_board_renders_through_the_real_gui_socket)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 test-task-pages-history:
 	@set -eu; . ./scripts/cache-env.sh; cargo nextest run -E 'binary(it)&test(=mcp::mcp_history_byte_pages_reconstruct_two_mib)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it -- --ignored
 
 check-task-pages:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-term-mux -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-term-mux -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 test-settings-role-picker-ui:
 	@set -eu; . ./scripts/cache-env.sh; \
@@ -1516,11 +1528,11 @@ test-settings-role-picker-ui:
 
 test-settings-role-picker: test-settings-role-picker-ui
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo nextest run -E 'binary(it)&test(=swarm_workdir::settings_harness_default_role_survives_complete_clicks_and_model_publication)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	cargo nextest run -E 'binary(it)&test(=swarm_workdir::settings_harness_default_role_survives_complete_clicks_and_model_publication)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 check-settings-role-picker:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo clippy --locked -p bboxy450-ui -p bboxy450-doc -p bboxy450-book -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	cargo clippy --locked -p bboxy450-ui -p bboxy450-doc -p bboxy450-book -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: test-settings-roles check-settings-roles test-settings-roles-e2e
 .PHONY: test-settings-role-runtime
@@ -1534,45 +1546,45 @@ test-settings-roles:
 	cargo test --locked -p bboxy450-term-proto --target-dir '$(TARGET_DIR)'; \
 	cargo test --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --lib role_catalog; \
 	cargo test --locked -p bboxy450-ui --target-dir '$(TARGET_DIR)' --test settings --test settings_roles --test settings_destinations --test provider_settings --test cursor; \
-	cargo nextest run -E 'not binary(it)|test(/^(settings)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib --bin $(APP) --test it
+	cargo nextest run -E 'not binary(it)|test(/^(settings)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib --bin $(APP) --test it
 
 check-settings-roles:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-term-proto -p bboxy450-term-mux -p bboxy450-ui -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-term-proto -p bboxy450-term-mux -p bboxy450-ui -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 test-settings-roles-e2e:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo nextest run -E 'binary(it)&test(=provider_gui::gui_spawn_roles_follow_the_catalog_and_default_shells_to_worker)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture; \
-	BBOXY_SETTINGS_EVIDENCE='$(abspath $(TARGET_DIR))/settings-roles' cargo nextest run -E 'binary(it)&test(=swarm_workdir::settings_roles_and_harness_policies_persist_and_reach_native_launches)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	BBOXY_SETTINGS_EVIDENCE='$(abspath $(TARGET_DIR))/settings-roles' cargo nextest run -E 'binary(it)&test(=swarm_workdir::settings_roles_and_harness_policies_persist_and_reach_native_launches)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 test-sidebar-accordions:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-term-proto --target-dir '$(TARGET_DIR)'; \
 	cargo test --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --lib window_journal; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib --bin $(APP); \
-	BBOXY_ACCORDION_EVIDENCE='$(abspath $(TARGET_DIR))/sidebar-accordions' cargo nextest run -E 'binary(it)&test(=swarm_workdir::sidebar_accordions_toggle_without_focus_changes_and_survive_ui_restart)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib --bin $(APP); \
+	BBOXY_ACCORDION_EVIDENCE='$(abspath $(TARGET_DIR))/sidebar-accordions' cargo nextest run -E 'binary(it)&test(=swarm_workdir::sidebar_accordions_toggle_without_focus_changes_and_survive_ui_restart)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 check-sidebar-accordions:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-term-proto -p bboxy450-term-mux -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-term-proto -p bboxy450-term-mux -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 test-swarm-switch:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-ui --target-dir '$(TARGET_DIR)' --test swarms --test seat_rows; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib --bin $(APP); \
-	BBOXY_SWITCH_EVIDENCE='$(abspath $(TARGET_DIR))/swarm-switch' cargo nextest run -E 'binary(it)&test(=swarm_workdir::swarm_switches_wait_for_membership_and_dim_real_inactive_seats)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib --bin $(APP); \
+	BBOXY_SWITCH_EVIDENCE='$(abspath $(TARGET_DIR))/swarm-switch' cargo nextest run -E 'binary(it)&test(=swarm_workdir::swarm_switches_wait_for_membership_and_dim_real_inactive_seats)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 check-swarm-switch:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-ui -p bboxy450-book -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-ui -p bboxy450-book -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: test-sidebar-resize check-sidebar-resize
 test-sidebar-resize:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-ui-core --target-dir '$(TARGET_DIR)' --lib input::sidebar; \
 	cargo test --locked -p bboxy450-ui --target-dir '$(TARGET_DIR)' --test composer sidebar; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib --bin $(APP) sidebar; \
-	BBOXY_SIDEBAR_EVIDENCE='$(abspath $(TARGET_DIR))/sidebar-resize' cargo nextest run -E 'binary(it)&test(=swarm_workdir::sidebar_drag_reflows_and_persists_without_restarting_harnesses)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib --bin $(APP) sidebar; \
+	BBOXY_SIDEBAR_EVIDENCE='$(abspath $(TARGET_DIR))/sidebar-resize' cargo nextest run -E 'binary(it)&test(=swarm_workdir::sidebar_drag_reflows_and_persists_without_restarting_harnesses)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored
 
 check-sidebar-resize:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-ui-core -p bboxy450-ui -p bboxy450-term-proto -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-ui-core -p bboxy450-ui -p bboxy450-term-proto -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: test-cross-focus format-cross-focus check-cross-focus
 format-cross-focus: fmt-spawn
@@ -1580,17 +1592,17 @@ format-cross-focus: fmt-spawn
 test-cross-focus:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-ui-core --target-dir '$(TARGET_DIR)' --test input; \
-	cargo nextest run -E 'not binary(it)|test(/^(documents)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib --bin $(APP) --test it; \
-	BBOXY_FOCUS_EVIDENCE='$(abspath $(TARGET_DIR))/cross-focus' cargo nextest run -E 'binary(it)&test(=headless::test_account_ui_clock_freezes_pixels_steps_focus_and_resumes_live_time)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored
+	cargo nextest run -E 'not binary(it)|test(/^(documents)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib --bin $(APP) --test it; \
+	BBOXY_FOCUS_EVIDENCE='$(abspath $(TARGET_DIR))/cross-focus' cargo nextest run -E 'binary(it)&test(=headless::test_account_ui_clock_freezes_pixels_steps_focus_and_resumes_live_time)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored
 	@node --check lab/web/showcase.js
 
 check-cross-focus:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-ui-core -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-ui-core -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 test-new-swarm:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) new_swarm_workdir; \
-	cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it new_swarm_cwd -- --ignored
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) new_swarm_workdir; \
+	cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it new_swarm_cwd -- --ignored
 
 format-new-swarm:
 	@rustfmt --edition 2024 --config skip_children=true crates/bboxy450-term/src/main.rs crates/bboxy450-term/src/navigation.rs crates/bboxy450-term/src/scene.rs crates/bboxy450-term/src/swarm_folder.rs crates/bboxy450-term/tests/swarm_workdir.rs
@@ -1599,14 +1611,14 @@ format-new-swarm:
 test-chat-mute-notices:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo nextest run --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --lib -E 'test(mute_notice_rows_show_action_live_and_after_reopen_without_rewriting_envelopes)'; \
-	BBOXY_SWARM_EVIDENCE='$(abspath $(TARGET_DIR))/chat-mute-notices' cargo nextest run --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it --run-ignored only -E '(binary(it)&test(/^(swarm_workdir)::/))&(test(seat_mute_buttons_and_shortcut_keep_operator_control_and_survive_ui_restart))'
+	BBOXY_SWARM_EVIDENCE='$(abspath $(TARGET_DIR))/chat-mute-notices' cargo nextest run --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it --run-ignored only -E '(binary(it)&test(/^(swarm_workdir)::/))&(test(seat_mute_buttons_and_shortcut_keep_operator_control_and_survive_ui_restart))'
 
 test-seat-mute:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-ui --target-dir '$(TARGET_DIR)' --test seat_rows; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib --bin $(APP); \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib --bin $(APP); \
 	cargo nextest run -E 'binary(it)&test(/^(messaging)::/)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it mute; \
-	BBOXY_SWARM_EVIDENCE='$(abspath $(TARGET_DIR))/seat-mute' cargo nextest run -E 'binary(it)&test(=swarm_workdir::seat_mute_buttons_and_shortcut_keep_operator_control_and_survive_ui_restart)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	BBOXY_SWARM_EVIDENCE='$(abspath $(TARGET_DIR))/seat-mute' cargo nextest run -E 'binary(it)&test(=swarm_workdir::seat_mute_buttons_and_shortcut_keep_operator_control_and_survive_ui_restart)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 .PHONY: test-close-shortcut
 .PHONY: test-workspace-roots
@@ -1617,32 +1629,32 @@ test-workspace-roots:
 
 test-close-shortcut:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib --bin $(APP); \
-	cargo nextest run -E 'binary(it)&test(=swarm_workdir::command_w_closes_only_the_focused_seat_and_undo_keeps_the_same_process)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib --bin $(APP); \
+	cargo nextest run -E 'binary(it)&test(=swarm_workdir::command_w_closes_only_the_focused_seat_and_undo_keeps_the_same_process)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 test-navigation:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-ui --target-dir '$(TARGET_DIR)'; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib --bin bboxy450-term; \
-	cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib --bin bboxy450-singularity; \
+	cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 check-navigation:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo clippy --locked -p bboxy450-ui -p bboxy450-term-proto -p bboxy450-term-mux -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	cargo clippy --locked -p bboxy450-ui -p bboxy450-term-proto -p bboxy450-term-mux -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: test-oracle-control test-oracle-ui check-oracle-control format-oracle-control
 test-oracle-control:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-term-proto -p bboxy450-term-mux --target-dir '$(TARGET_DIR)'; \
 	cargo nextest run -E 'binary(it)&test(/^(mcp)::/)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it mcp_oracle -- --include-ignored --nocapture; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib --bin $(APP); \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib --bin $(APP); \
 	$(MAKE) test-oracle-ui
 
 test-oracle-ui:
-	@set -eu; . ./scripts/cache-env.sh; cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it oracle_mcp -- --ignored --nocapture
+	@set -eu; . ./scripts/cache-env.sh; cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it oracle_mcp -- --ignored --nocapture
 
 check-oracle-control:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-ui -p bboxy450-term-proto -p bboxy450-term-mux -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-ui -p bboxy450-term-proto -p bboxy450-term-mux -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 format-oracle-control:
 	@set -eu; . ./scripts/cache-env.sh; rustfmt --edition 2024 --config skip_children=true crates/bbt-mux/src/logic.rs crates/bbt-mux/src/mcp/seats.rs crates/bbt-mux/src/mcp/bridge.rs crates/bbt-mux/src/window_journal.rs crates/bbt-proto/src/registry.rs crates/bboxy450-term/src/model.rs crates/bboxy450-term/src/cockpit.rs crates/bboxy450-term/src/live.rs crates/bbt-mux/tests/mcp.rs crates/bboxy450-term/tests/swarm_workdir.rs
@@ -1651,7 +1663,7 @@ format-oracle-control:
 test-large-gui-frame:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --lib gui_reply_budget_accepts_large_frames -- --nocapture; \
-	cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it large_terminal_snapshot -- --ignored --nocapture
+	cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it large_terminal_snapshot -- --ignored --nocapture
 
 format-large-gui-frame:
 	@rustfmt --edition 2024 --config skip_children=true crates/bbt-proto/src/gui/mod.rs crates/bbt-mux/src/seat_socket.rs crates/bboxy450-term/src/cockpit.rs crates/bboxy450-term/src/ctl.rs crates/bboxy450-term/tests/swarm_workdir.rs
@@ -1668,14 +1680,14 @@ test-desktop:
 .PHONY: test-desktop-app
 test-desktop-app:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib cockpit::desktop; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) desktop_window; \
-	cargo clippy --locked -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib cockpit::desktop; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) desktop_window; \
+	cargo clippy --locked -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: test-desktop-lifecycle
 test-desktop-lifecycle:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo nextest run -E 'binary(it)&test(=desktop::daemon_survives_ui_detach_and_reopens_the_same_running_harness)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	cargo nextest run -E 'binary(it)&test(=desktop::daemon_survives_ui_detach_and_reopens_the_same_running_harness)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 .PHONY: test-ui-overlays
 test-ui-overlays:
@@ -1687,9 +1699,9 @@ test-ui-overlays:
 test-app-overlays:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-term-proto --target-dir '$(TARGET_DIR)' --test ui_layout_text; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib --bin $(APP); \
-	cargo nextest run -E 'binary(it)&test(=swarm_workdir::context_menu_rename_is_trapped_validated_and_persistent)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture; \
-	cargo clippy --locked -p bboxy450-term-proto -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib --bin $(APP); \
+	cargo nextest run -E 'binary(it)&test(=swarm_workdir::context_menu_rename_is_trapped_validated_and_persistent)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture; \
+	cargo clippy --locked -p bboxy450-term-proto -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: test-seat-actions test-seat-actions-backend test-seat-actions-reconnect check-seat-actions check-seat-actions-backend test-task-contract
 test-task-contract:
@@ -1705,16 +1717,16 @@ test-seat-actions-backend: test-task-contract
 
 test-seat-actions-reconnect:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) live::tests::disconnected_mutations_wait_for_explicit_retry_while_pane_controls_survive -- --exact; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) live::tests::mute_snapshot_preserves_its_receipt_and_the_next_operation -- --exact
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) live::tests::disconnected_mutations_wait_for_explicit_retry_while_pane_controls_survive -- --exact; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) live::tests::mute_snapshot_preserves_its_receipt_and_the_next_operation -- --exact
 
 test-seat-actions: test-seat-actions-backend test-seat-actions-reconnect
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) app_overlays; \
-	cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it seat_context_actions_ -- --ignored --nocapture
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) app_overlays; \
+	cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it seat_context_actions_ -- --ignored --nocapture
 
 check-seat-actions:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-plugin -p bboxy450-term-proto -p bboxy450-term-mux -p $(APP) -p bboxy450-book --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-plugin -p bboxy450-term-proto -p bboxy450-term-mux -p $(APP_PACKAGE) -p bboxy450-book --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 check-seat-actions-backend:
 	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-plugin -p bboxy450-term-proto -p bboxy450-term-mux --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
@@ -1727,13 +1739,13 @@ test-workspace-boundary:
 	cargo test --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --lib knowledge::seat_reads; \
 	cargo test --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --lib knowledge::responsiveness_tests; \
 	cargo nextest run -E 'binary(it)&test(/^(mcp|knowledge|knowledge_provider)::/)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it ; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP); \
-	cargo nextest run -E 'binary(it)&test(/^(knowledge_e2e|documents|ctl_records|messaging_flow)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it ; \
-	cargo nextest run -E 'binary(it)&test(=swarm_workdir::oracle_mcp_splits_focuses_and_reattaches_without_restarting_harnesses)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP); \
+	cargo nextest run -E 'binary(it)&test(/^(knowledge_e2e|documents|ctl_records|messaging_flow)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it ; \
+	cargo nextest run -E 'binary(it)&test(=swarm_workdir::oracle_mcp_splits_focuses_and_reattaches_without_restarting_harnesses)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 check-workspace-boundary:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-term-proto -p bboxy450-term-mux -p $(APP) --target-dir '$(TARGET_DIR)' --all-targets -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-term-proto -p bboxy450-term-mux -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --all-targets -- -D warnings
 
 format-workspace-boundary:
 	@rustfmt --edition 2024 --config skip_children=true crates/bbt-proto/src/gui/swarm.rs crates/bbt-proto/src/gui/mod.rs crates/bbt-proto/src/gui/record.rs crates/bbt-proto/src/gui/task.rs crates/bbt-proto/tests/gui_wire_golden.rs crates/bbt-mux/src/mcp/journal.rs crates/bbt-mux/src/knowledge/seat_reads.rs crates/bbt-mux/src/knowledge/responsiveness_tests.rs crates/bbt-mux/src/logic.rs crates/bbt-mux/src/seat_socket.rs crates/bbt-mux/tests/mcp.rs crates/bboxy450-term/src/cockpit.rs crates/bboxy450-term/src/ctl.rs crates/bboxy450-term/src/documents.rs crates/bboxy450-term/src/knowledge.rs crates/bboxy450-term/src/live.rs crates/bboxy450-term/tests/knowledge_e2e.rs crates/bboxy450-term/tests/messaging_flow.rs crates/bboxy450-term/tests/swarm_workdir.rs
@@ -1751,31 +1763,31 @@ test-workspace-routing:
 # Pure frontend checks do not require a running app or provider.
 test-scoped-workspace-frontend:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib --bin $(APP); \
-	cargo nextest run -E 'binary(it)&test(/^(documents|messaging_ui|knowledge_e2e)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it ; \
-	cargo clippy --locked -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib --bin $(APP); \
+	cargo nextest run -E 'binary(it)&test(/^(documents|messaging_ui|knowledge_e2e)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it ; \
+	cargo clippy --locked -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: check-scoped-workspace-frontend
 check-scoped-workspace-frontend:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: test-scoped-workspaces test-overlay-captures
 test-scoped-workspaces: test-scoped-workspace-frontend
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo nextest run -E 'binary(it)&test(=swarm_workdir::native_documents_capture_swarm_roots_and_drop_a_held_reply_after_cwd_change)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	cargo nextest run -E 'binary(it)&test(=swarm_workdir::native_documents_capture_swarm_roots_and_drop_a_held_reply_after_cwd_change)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 test-overlay-captures:
 	@set -eu; . ./scripts/cache-env.sh; \
 	for theme in light dark; do \
-	 BBOXY_UI_OVERLAY_THEME="$$theme" BBOXY_UI_OVERLAY_EVIDENCE='$(abspath $(TARGET_DIR))/overlay-evidence/'"$$theme" cargo nextest run -E 'binary(it)&test(=swarm_workdir::context_menu_rename_is_trapped_validated_and_persistent)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture; \
+	 BBOXY_UI_OVERLAY_THEME="$$theme" BBOXY_UI_OVERLAY_EVIDENCE='$(abspath $(TARGET_DIR))/overlay-evidence/'"$$theme" cargo nextest run -E 'binary(it)&test(=swarm_workdir::context_menu_rename_is_trapped_validated_and_persistent)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture; \
 	done
 
 .PHONY: test-ctl-workspaces
 test-ctl-workspaces:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib ctl::workspace; \
-	cargo nextest run -E 'binary(it)&test(/^(ctl)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it; \
-	cargo clippy --locked -p $(APP) --target-dir '$(TARGET_DIR)' --all-targets -- -D warnings
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib ctl::workspace; \
+	cargo nextest run -E 'binary(it)&test(/^(ctl)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it; \
+	cargo clippy --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --all-targets -- -D warnings
 
 .PHONY: verify-workspace-ready update-workspace-ready-models format-workspace-ready
 format-workspace-ready:
@@ -1795,7 +1807,7 @@ verify-workspace-ready: init-submodules
 .PHONY: verify-workspace-ready-restart
 verify-workspace-ready-restart: init-submodules
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo nextest run -E 'binary(it)&test(=test_account::logic_restart_keeps_the_test_root_device_pty_and_operator_spawn_authority)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	cargo nextest run -E 'binary(it)&test(=test_account::logic_restart_keeps_the_test_root_device_pty_and_operator_spawn_authority)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 .PHONY: test-terminal-font check-terminal-font format-terminal-font
 format-terminal-font: fmt-spawn
@@ -1803,13 +1815,13 @@ format-terminal-font: fmt-spawn
 test-terminal-font:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-term-desktop-core --target-dir '$(TARGET_DIR)' terminal_font; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib terminal_font; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) terminal_font; \
-	BBOXY_FONT_EVIDENCE='$(abspath $(TARGET_DIR))/terminal-font' cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it terminal_font_ -- --ignored --nocapture; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib terminal_font; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) terminal_font; \
+	BBOXY_FONT_EVIDENCE='$(abspath $(TARGET_DIR))/terminal-font' cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it terminal_font_ -- --ignored --nocapture; \
 	if [ "$$(uname -s)" = Darwin ]; then cargo run --locked -p bboxy450-term-desktop-macos --example native_probe --target-dir '$(TARGET_DIR)'; fi
 
 check-terminal-font:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-term-proto -p bboxy450-ui -p bboxy450-term-desktop-core -p bboxy450-term-desktop-macos -p bboxy450-term-desktop -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-term-proto -p bboxy450-ui -p bboxy450-term-desktop-core -p bboxy450-term-desktop-macos -p bboxy450-term-desktop -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: test-image-paste test-image-paste-wire test-image-paste-desktop test-image-paste-ui test-image-paste-app test-image-paste-e2e check-image-paste check-image-paste-wire
 test-image-paste: test-image-paste-wire test-image-paste-desktop test-image-paste-ui test-image-paste-app test-image-paste-e2e
@@ -1833,18 +1845,18 @@ test-image-paste-ui:
 
 test-image-paste-app:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib composer_images; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib ctl::ui::tests::image_paste; \
-	cargo nextest run -E 'binary(it)&test(/^(messaging_ui)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it image_attachment; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) image_paste
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib composer_images; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib ctl::ui::tests::image_paste; \
+	cargo nextest run -E 'binary(it)&test(/^(messaging_ui)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it image_attachment; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) image_paste
 
 test-image-paste-e2e:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo nextest run -E 'binary(it)&test(=swarm_workdir::image_paste_ctl_owns_atomic_marker_and_recipient_png_survives_ui_and_logic_restart)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	cargo nextest run -E 'binary(it)&test(=swarm_workdir::image_paste_ctl_owns_atomic_marker_and_recipient_png_survives_ui_and_logic_restart)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 check-image-paste:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo clippy --locked -p bboxy450-term-proto -p bboxy450-term-mux -p bboxy450-term-desktop-core -p bboxy450-term-desktop-macos -p bboxy450-term-desktop -p bboxy450-ui -p bboxy450-doc -p bboxy450-book -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	cargo clippy --locked -p bboxy450-term-proto -p bboxy450-term-mux -p bboxy450-term-desktop-core -p bboxy450-term-desktop-macos -p bboxy450-term-desktop -p bboxy450-ui -p bboxy450-doc -p bboxy450-book -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: test-color-emoji check-color-emoji
 test-color-emoji:
@@ -1859,7 +1871,7 @@ check-color-emoji:
 test-color-emoji-swarm:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo nextest run -E 'binary(it)&test(/^(swarm_metadata)::/)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it; \
-	BBOXY_UI_OVERLAY_EVIDENCE='$(abspath $(TARGET_DIR))/emoji-evidence/app' cargo nextest run -E 'binary(it)&test(=swarm_workdir::context_menu_rename_is_trapped_validated_and_persistent)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	BBOXY_UI_OVERLAY_EVIDENCE='$(abspath $(TARGET_DIR))/emoji-evidence/app' cargo nextest run -E 'binary(it)&test(=swarm_workdir::context_menu_rename_is_trapped_validated_and_persistent)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 check-color-emoji-all:
 	@set -eu; . ./scripts/cache-env.sh; \
@@ -1867,22 +1879,22 @@ check-color-emoji-all:
 .PHONY: test-terminal-selection test-terminal-paste check-terminal-selection
 test-terminal-paste:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) paste_shortcut; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) terminal_font_and_selection_native_menu; \
-	cargo nextest run -E 'binary(it)&test(=swarm_workdir::terminal_selection_copies_actual_displayed_unicode_lines_without_operator_clipboard)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) paste_shortcut; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) terminal_font_and_selection_native_menu; \
+	cargo nextest run -E 'binary(it)&test(=swarm_workdir::terminal_selection_copies_actual_displayed_unicode_lines_without_operator_clipboard)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 test-terminal-selection:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-term-desktop-core --target-dir '$(TARGET_DIR)'; \
 	cargo test --locked -p bboxy450-term-desktop-macos --target-dir '$(TARGET_DIR)' clipboard_; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib terminal_selection; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib keyboard_adapter_uses_neutral_core_and_live_modes; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib every_verb_maps_to_exactly_one_window_action; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) selection; \
-	cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it terminal_selection_ -- --ignored --nocapture
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib terminal_selection; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib keyboard_adapter_uses_neutral_core_and_live_modes; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib every_verb_maps_to_exactly_one_window_action; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) selection; \
+	cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it terminal_selection_ -- --ignored --nocapture
 
 check-terminal-selection:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-term-proto -p bboxy450-term-desktop-core -p bboxy450-term-desktop-macos -p bboxy450-term-desktop -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-term-proto -p bboxy450-term-desktop-core -p bboxy450-term-desktop-macos -p bboxy450-term-desktop -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: test-harness-vocabulary
 test-harness-vocabulary:
@@ -1949,9 +1961,9 @@ test-harmony-host-integration:
 .PHONY: test-harmony-host-ui
 test-harmony-host-ui:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo test --locked -p $(APP) --lib --target-dir '$(TARGET_DIR)' settings::registry; \
-	cargo test --locked -p $(APP) --lib --target-dir '$(TARGET_DIR)' ctl::; \
-	cargo test --locked -p $(APP) --bin $(APP) --target-dir '$(TARGET_DIR)' live::tests
+	cargo test --locked -p $(APP_PACKAGE) --lib --target-dir '$(TARGET_DIR)' settings::registry; \
+	cargo test --locked -p $(APP_PACKAGE) --lib --target-dir '$(TARGET_DIR)' ctl::; \
+	cargo test --locked -p $(APP_PACKAGE) --bin $(APP) --target-dir '$(TARGET_DIR)' live::tests
 
 test-harmony-host-gitkb: build-gitkb-plugin
 	@set -eu; . ./scripts/cache-env.sh; \
@@ -1971,9 +1983,9 @@ test-task-reservation: test-harmony-host-gitkb
 test-lean-ignored:
 	@python3 -I scripts/test-landing.py ConsolidatedIntegrationTests IgnoredIntegrationTests QuarantineTests
 	@set -eu; . ./scripts/cache-env.sh; \
-	BBOXY_CARGO_TARGET_DIR='$(abspath $(TARGET_DIR))' BBOXY_TEST_RUNNER=nextest sh scripts/quarantine-test.sh -E 'binary(it)&test(/^(swarm_workdir)::/)' --allow-ignored-only --locked -p $(APP) --test it; \
-	if BBOXY_TEST_RUNNER=nextest sh scripts/quarantine-test.sh --allow-ignored-only --locked -p $(APP) --test it --target-dir '$(TARGET_DIR)' -E '(binary(it)&test(/^(swarm_workdir)::/))&(test(lean_missing_test_control))'; then exit 1; else code=$$?; test "$$code" -eq 4; fi; \
-	if BBOXY_TEST_RUNNER=nextest sh scripts/quarantine-test.sh --allow-ignored-only --locked -p $(APP) --test lean_missing_target_control --target-dir '$(TARGET_DIR)'; then exit 1; fi
+	BBOXY_CARGO_TARGET_DIR='$(abspath $(TARGET_DIR))' BBOXY_TEST_RUNNER=nextest sh scripts/quarantine-test.sh -E 'binary(it)&test(/^(swarm_workdir)::/)' --allow-ignored-only --locked -p $(APP_PACKAGE) --test it; \
+	if BBOXY_TEST_RUNNER=nextest sh scripts/quarantine-test.sh --allow-ignored-only --locked -p $(APP_PACKAGE) --test it --target-dir '$(TARGET_DIR)' -E '(binary(it)&test(/^(swarm_workdir)::/))&(test(lean_missing_test_control))'; then exit 1; else code=$$?; test "$$code" -eq 4; fi; \
+	if BBOXY_TEST_RUNNER=nextest sh scripts/quarantine-test.sh --allow-ignored-only --locked -p $(APP_PACKAGE) --test lean_missing_target_control --target-dir '$(TARGET_DIR)'; then exit 1; fi
 	$(MAKE) test-rich-app-input TARGET_DIR='$(TARGET_DIR)'
 
 test-recovery-disk:
@@ -2087,7 +2099,7 @@ test-formal:
 .PHONY: test-question-answer-formal
 test-question-answer-formal:
 	@set -eu; . ./scripts/cache-env.sh; \
-	BBOXY_QUESTION_ANSWER_MODELS='$(abspath $(TARGET_DIR))/question-answer/models' cargo nextest run --locked -p $(APP) --test it --target-dir '$(TARGET_DIR)' -E 'test(=formal_contracts::selected_question_answer_models)'; \
+	BBOXY_QUESTION_ANSWER_MODELS='$(abspath $(TARGET_DIR))/question-answer/models' cargo nextest run --locked -p $(APP_PACKAGE) --test it --target-dir '$(TARGET_DIR)' -E 'test(=formal_contracts::selected_question_answer_models)'; \
 	sh scripts/qos.sh utility python3 -B -c 'import pathlib,sys; sys.path.insert(0,"scripts"); import formal; target=pathlib.Path(sys.argv[1]); root=target/"models"; java,jar,pins=formal.tools(pathlib.Path(sys.argv[2])); rows=[line.split("\t") for line in (root/"manifest.tsv").read_text().splitlines()]; assert {r[0]:r[1] for r in rows} == {"QuestionAnswer":"pass","BrokenQuestionAnswer":"safety"}; [formal.check_model(root,row,set(),java,jar,pins,target) for row in rows]' '$(abspath $(TARGET_DIR))/question-answer' '$(FORMAL_DIR)'
 
 # Unbounded proofs: Den `theorem`s and Yarn `#[invariant(.., theorem)]`s exported
@@ -2168,15 +2180,15 @@ publish-tlc-crate:
 test-text-selection:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-ui --target-dir '$(TARGET_DIR)' --lib text_selection; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib terminal_selection; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) selection
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib terminal_selection; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) selection
 
 check-text-selection:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-ui -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-ui -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: test-text-selection-e2e
 test-text-selection-e2e:
-	@set -eu; . ./scripts/cache-env.sh; cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it selection_ -- --ignored --nocapture
+	@set -eu; . ./scripts/cache-env.sh; cargo nextest run -E 'binary(it)&test(/^(swarm_workdir)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it selection_ -- --ignored --nocapture
 
 .PHONY: test-sidebar-panels check-sidebar-panels
 test-sidebar-panels:
@@ -2184,20 +2196,20 @@ test-sidebar-panels:
 	cargo test --locked -p bboxy450-ui-core --target-dir '$(TARGET_DIR)'; \
 	cargo test --locked -p bboxy450-ui --target-dir '$(TARGET_DIR)' --test sidebar_tasks --test swarms; \
 	cargo test --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --lib window_journal; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) conversation_cache
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) conversation_cache
 
 check-sidebar-panels:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-ui-core -p bboxy450-ui -p bboxy450-term-proto -p bboxy450-term-mux -p bboxy450-book -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-ui-core -p bboxy450-ui -p bboxy450-term-proto -p bboxy450-term-mux -p bboxy450-book -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: test-sidebar-panels-e2e
 test-sidebar-panels-e2e:
-	@set -eu; . ./scripts/cache-env.sh; BBOXY_CHAT_SECTIONS_EVIDENCE='$(abspath $(TARGET_DIR))/sidebar-panels' cargo nextest run -E 'binary(it)&test(/^(chat_sections)::/)' --test-threads=1 --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	@set -eu; . ./scripts/cache-env.sh; BBOXY_CHAT_SECTIONS_EVIDENCE='$(abspath $(TARGET_DIR))/sidebar-panels' cargo nextest run -E 'binary(it)&test(/^(chat_sections)::/)' --test-threads=1 --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 .PHONY: test-sidebar-panels-regressions
 test-sidebar-panels-regressions:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-ui -p bboxy450-term-proto -p bboxy450-doc -p bboxy450-book --target-dir '$(TARGET_DIR)'; \
-	cargo nextest run -E 'not binary(it)|test(/^(ctl)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib --bin $(APP) --test it
+	cargo nextest run -E 'not binary(it)|test(/^(ctl)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib --bin $(APP) --test it
 
 .PHONY: test-cache-env
 test-cache-env:
@@ -2211,17 +2223,17 @@ test-task-sidebar:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --lib task_inventory; \
 	cargo test --locked -p bboxy450-ui --target-dir '$(TARGET_DIR)' --lib accordion_reveal; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) conversation_cache; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) conversation_cache; \
 	cargo test --locked -p bboxy450-ui --target-dir '$(TARGET_DIR)' --test sidebar_tasks; \
 	cargo test --locked -p bboxy450-harness-wake-up --target-dir '$(TARGET_DIR)' --lib large_hook_fields
 
 check-task-sidebar:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked --all-targets -p bboxy450-term-proto -p bboxy450-harness-wake-up -p bboxy450-ui -p bboxy450-term-mux -p $(APP) -p bboxy450-book --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked --all-targets -p bboxy450-term-proto -p bboxy450-harness-wake-up -p bboxy450-ui -p bboxy450-term-mux -p $(APP_PACKAGE) -p bboxy450-book --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: test-live-feed
 test-live-feed:
 	@set -eu; . ./scripts/cache-env.sh; mkdir -p '$(TARGET_DIR)'; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP) live::tests::live_feed_one_swarm_channels_and_one_delivery_wake_without_polling -- --exact --nocapture >'$(TARGET_DIR)/live-feed.log' 2>&1 || { code=$$?; cat '$(TARGET_DIR)/live-feed.log'; exit $$code; }; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP) live::tests::live_feed_one_swarm_channels_and_one_delivery_wake_without_polling -- --exact --nocapture >'$(TARGET_DIR)/live-feed.log' 2>&1 || { code=$$?; cat '$(TARGET_DIR)/live-feed.log'; exit $$code; }; \
 	cat '$(TARGET_DIR)/live-feed.log'; \
 	grep -F 'test result: ok. 1 passed; 0 failed;' '$(TARGET_DIR)/live-feed.log' >/dev/null
 
@@ -2229,7 +2241,7 @@ test-live-feed:
 test-jsonl-recovery:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo nextest run --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --lib -E 'test(provenance::projection)'; \
-	cargo nextest run -E 'binary(it)&test(=formal_contracts::models::provenance_models::jsonl_repair_yields_and_publishes)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it
+	cargo nextest run -E 'binary(it)&test(=formal_contracts::models::provenance_models::jsonl_repair_yields_and_publishes)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it
 
 .PHONY: test-capture-storage-pressure test-capture-storage-model test-retained-seat-recovery test-watcher-burst test-watcher-claims test-watcher-models profile-watcher-burst profile-rebase-watcher
 test-capture-storage-pressure:
@@ -2238,7 +2250,7 @@ test-capture-storage-pressure:
 
 test-capture-storage-model:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo nextest run -E 'binary(it)&test(/^(formal_contracts)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it models::capture_storage_model::
+	cargo nextest run -E 'binary(it)&test(/^(formal_contracts)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it models::capture_storage_model::
 
 test-retained-seat-recovery:
 	@set -eu; . ./scripts/cache-env.sh; \
@@ -2251,7 +2263,7 @@ test-watcher-claims:
 
 test-watcher-models:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo nextest run -E 'binary(it)&test(/^(formal_contracts)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it models::watcher_model::
+	cargo nextest run -E 'binary(it)&test(/^(formal_contracts)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it models::watcher_model::
 
 test-watcher-burst:
 	@set -eu; . ./scripts/cache-env.sh; \
@@ -2279,7 +2291,7 @@ test-task-import-observer: test-task-migration
 	cargo nextest run -E 'binary(it)&test(/^(provenance)::/)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it -- --nocapture
 
 check-task-import-observer:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-term-mux -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-term-mux -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 # #71 cut 2: no network, private transport argv and Settings witnesses.
 .PHONY: test-remote-launch
@@ -2287,17 +2299,17 @@ test-remote-launch:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-ui-core --target-dir '$(TARGET_DIR)' --lib transport::; \
 	cargo test --locked -p bboxy450-term-proto --target-dir '$(TARGET_DIR)' --lib seat_state::placement_tests; \
-	cargo nextest run -E 'binary(it)&test(/^(remote_launch)::/)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib spawn_params::; \
-	cargo test --locked -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP); \
-	cargo clippy --locked -p bboxy450-ui-core -p bboxy450-ui -p bboxy450-term-proto -p bboxy450-term-mux -p bboxy450-render -p bboxy450-doc -p bboxy450-book -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	cargo nextest run -E 'binary(it)&test(/^(remote_launch)::/)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib spawn_params::; \
+	cargo test --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP); \
+	cargo clippy --locked -p bboxy450-ui-core -p bboxy450-ui -p bboxy450-term-proto -p bboxy450-term-mux -p bboxy450-render -p bboxy450-doc -p bboxy450-book -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: test-history-admission
 test-history-admission:
 	@set -eu; . scripts/cache-env.sh; \
-	cargo test --locked --target-dir '$(TARGET_DIR)' -p $(APP) --lib allocated_core_viewport; \
-	cargo nextest run --locked --target-dir '$(TARGET_DIR)' -p $(APP) --test scrollback; \
-	cargo build --locked --target-dir '$(TARGET_DIR)' -p $(APP); \
+	cargo test --locked --target-dir '$(TARGET_DIR)' -p $(APP_PACKAGE) --lib allocated_core_viewport; \
+	cargo nextest run --locked --target-dir '$(TARGET_DIR)' -p $(APP_PACKAGE) --test scrollback; \
+	cargo build --locked --target-dir '$(TARGET_DIR)' -p $(APP_PACKAGE); \
 	BBT='$(abspath $(TARGET_DIR))/debug/$(APP)' sh scripts/e2e-night.sh scrollback >'$(TARGET_DIR)/history-night.jsonl'; \
 	python3 -I -c 'import json,sys; rows=[json.loads(s) for s in open(sys.argv[1]) if s.startswith("{")]; s4=[r for r in rows if r.get("function")=="S4" and r.get("kind")=="e2e"]; assert len(s4)==1 and s4[0]["verdict"]=="pass" and s4[0]["coverage"]=="full",s4; print(s4[0])' '$(TARGET_DIR)/history-night.jsonl'
 
@@ -2305,14 +2317,14 @@ test-history-admission:
 test-history-gap:
 	@set -eu; . scripts/cache-env.sh; \
 	cargo test --locked --target-dir '$(TARGET_DIR)' -p bboxy450-term-mux --lib torn_ring_suffix_projects_one_gap_at_the_boundary_row; \
-	cargo build --locked --target-dir '$(TARGET_DIR)' -p $(APP); \
+	cargo build --locked --target-dir '$(TARGET_DIR)' -p $(APP_PACKAGE); \
 	'$(abspath $(TARGET_DIR))/debug/$(APP)' e2e night --group scrollback --only S2 --scripts scripts/e2e > '$(TARGET_DIR)/s2-night.jsonl'; \
 	python3 -I -c 'import json,sys; r=[json.loads(s) for s in open(sys.argv[1]) if s.startswith("{")]; r=[v for v in r if v.get("function")=="S2" and v.get("kind")=="e2e"]; assert len(r)==1 and r[0]["verdict"]=="pass" and r[0]["coverage"]=="full",r; print(r[0])' '$(TARGET_DIR)/s2-night.jsonl'
 
 .PHONY: build-perf-p1 test-perf-p1
 build-perf-p1:
 	@set -eu; . scripts/cache-env.sh; \
-	CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true cargo build --release --locked --target-dir '$(TARGET_DIR)' -p $(APP); \
+	CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS=true cargo build --release --locked --target-dir '$(TARGET_DIR)' -p $(APP_PACKAGE); \
 	mkdir -p '$(TARGET_DIR)/debug'; \
 	cp '$(TARGET_DIR)/release/$(APP)' '$(TARGET_DIR)/debug/bboxy450-perf-p1'; \
 	cp '$(TARGET_DIR)/release/$(APP)' '$(TARGET_DIR)/release/bboxy450-perf-p1'
@@ -2331,7 +2343,7 @@ build-perf-acceptance: build-perf-p1
 
 test-perf-p2: build-perf-acceptance
 	@set -eu; . scripts/cache-env.sh; \
-	cargo build --locked --target-dir '$(TARGET_DIR)' -p $(APP); \
+	cargo build --locked --target-dir '$(TARGET_DIR)' -p $(APP_PACKAGE); \
 	'$(abspath $(TARGET_DIR))/debug/$(APP)' e2e night --group performance --only P2 --scripts scripts/e2e > '$(TARGET_DIR)/p2-night.jsonl'; \
 	python3 -I -c 'import json,sys; rows=[json.loads(s) for s in open(sys.argv[1]) if s.startswith("{")]; r=[r for r in rows if r.get("function")=="P2" and r.get("kind")=="e2e"]; assert len(r)==1 and r[0]["verdict"]=="pass" and r[0]["coverage"]=="full",r; print(r[0])' '$(TARGET_DIR)/p2-night.jsonl'
 
@@ -2339,8 +2351,8 @@ test-perf-p2: build-perf-acceptance
 test-ingestion-report:
 	@python3 -I -B scripts/test-ingestion-report.py
 	@set -eu; . scripts/cache-env.sh; \
-	cargo test --locked --target-dir '$(TARGET_DIR)' -p $(APP) --bin $(APP) probe_capture_waits_for_the_read_endpoint_and_freezes_once; \
-	cargo test --locked --target-dir '$(TARGET_DIR)' -p $(APP) --bin $(APP) observer_preserves_independent_capture_admission
+	cargo test --locked --target-dir '$(TARGET_DIR)' -p $(APP_PACKAGE) --bin $(APP) probe_capture_waits_for_the_read_endpoint_and_freezes_once; \
+	cargo test --locked --target-dir '$(TARGET_DIR)' -p $(APP_PACKAGE) --bin $(APP) observer_preserves_independent_capture_admission
 
 profile-ingestion: build-perf-p1
 	@set -eu; \
@@ -2369,7 +2381,7 @@ test-watched-replay-priority:
 
 check-seat-ingestion:
 	@set -eu; . scripts/cache-env.sh; \
-	cargo clippy --locked --target-dir '$(TARGET_DIR)' -p bboxy450-harness-host -p bboxy450-term-mux -p $(APP) --all-targets -- -D warnings
+	cargo clippy --locked --target-dir '$(TARGET_DIR)' -p bboxy450-harness-host -p bboxy450-term-mux -p $(APP_PACKAGE) --all-targets -- -D warnings
 
 .PHONY: format-seat-ingestion
 format-seat-ingestion:
@@ -2425,7 +2437,7 @@ test-kb-paths:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked --release -p bboxy450-term-mux --lib --target-dir '$(TARGET_DIR)' document_type_prefix; \
 	cargo nextest run -E 'binary(it)&test(/^(knowledge)::/)' --locked --release -p bboxy450-term-mux --test it --target-dir '$(TARGET_DIR)' document_type_prefix; \
-	cargo check --locked --release -p $(APP) --target-dir '$(TARGET_DIR)' --bin $(APP)
+	cargo check --locked --release -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --bin $(APP)
 
 test-kb-reports:
 	@set -eu; . ./scripts/cache-env.sh; \
@@ -2433,10 +2445,10 @@ test-kb-reports:
 	cargo nextest run -E 'binary(it)&test(/^(mcp)::/)' --locked -p bboxy450-term-mux --test it --target-dir '$(TARGET_DIR)' report_document_; \
 	cargo nextest run -E 'binary(it)&test(/^(mcp)::/)' --locked -p bboxy450-term-mux --test it --target-dir '$(TARGET_DIR)' task_accept_requires_linked_report_; \
 	cargo test --locked -p bboxy450-term-mux --lib --target-dir '$(TARGET_DIR)' knowledge::effects::report_tests::publication_rechecks_assigned_task_and_linked_report -- --exact; \
-	cargo test --locked -p $(APP) --lib --target-dir '$(TARGET_DIR)' ctl::tests::task_verbs_parse_typed_evidence_and_require_their_own_flags -- --exact
+	cargo test --locked -p $(APP_PACKAGE) --lib --target-dir '$(TARGET_DIR)' ctl::tests::task_verbs_parse_typed_evidence_and_require_their_own_flags -- --exact
 
 check-kb-reports:
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-plugin -p bboxy450-doc -p bboxy450-term-proto -p bboxy450-term-mux -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --locked -p bboxy450-plugin -p bboxy450-doc -p bboxy450-term-proto -p bboxy450-term-mux -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: format-kb-reports
 format-kb-reports:
@@ -2532,7 +2544,7 @@ test-harness-native: init-submodules
 test-inbox: build-harness
 	@set -eu; . ./scripts/cache-env.sh; \
 	BBOXY_INBOX_CAPTURE='$(abspath $(TARGET_DIR))/desktop-inbox.png' \
-	cargo nextest run --locked -p $(APP) --test it --target-dir '$(TARGET_DIR)' --run-ignored only -E 'test(desktop_inbox_renders_and_answers_a_harness_question)' --no-capture
+	cargo nextest run --locked -p $(APP_PACKAGE) --test it --target-dir '$(TARGET_DIR)' --run-ignored only -E 'test(desktop_inbox_renders_and_answers_a_harness_question)' --no-capture
 
 format-harness-embed:
 	@rustfmt --edition 2024 crates/bboxy450-harness-wake-up/src/launch.rs crates/bbt-mux/src/adapters/mod.rs crates/bbt-mux/src/mcp/seats.rs crates/bbt-mux/tests/mcp.rs crates/bboxy450-term/src/settings/roles.rs crates/bbt-proto/src/gui/roles.rs
@@ -2582,7 +2594,7 @@ fmt-capability-file:
 test-capability-file:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-harness-wake-up --test seat_wiring --test ready_exec --target-dir '$(TARGET_DIR)'; \
-	cargo nextest run -E 'binary(it)&test(/^(capability_file)::/)' --locked -p $(APP) --test it --target-dir '$(TARGET_DIR)' -- --nocapture
+	cargo nextest run -E 'binary(it)&test(/^(capability_file)::/)' --locked -p $(APP_PACKAGE) --test it --target-dir '$(TARGET_DIR)' -- --nocapture
 
 .PHONY: test-capability-control
 test-capability-control:
@@ -2595,19 +2607,19 @@ test-capability-scan:
 .PHONY: check-capability-file
 check-capability-file:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo clippy --locked -p bboxy450-harness-wake-up -p $(APP) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
+	cargo clippy --locked -p bboxy450-harness-wake-up -p $(APP_PACKAGE) --all-targets --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: build-harness test-harness-branding capture-harness-branding format-harness-branding
 build-harness: init-submodules
 	@set -eu; . ./scripts/cache-env.sh; cargo build --locked -p bboxy450-harness --target-dir '$(TARGET_DIR)'
 
 test-harness-branding: init-submodules
-	@set -eu; . ./scripts/cache-env.sh; cargo test --locked -p $(APP) --bin $(APP) --target-dir '$(TARGET_DIR)' harness_branding -- --nocapture; \
-	cargo test --locked -p $(APP) --lib --target-dir '$(TARGET_DIR)' harness_branding -- --nocapture; \
+	@set -eu; . ./scripts/cache-env.sh; cargo test --locked -p $(APP_PACKAGE) --bin $(APP) --target-dir '$(TARGET_DIR)' harness_branding -- --nocapture; \
+	cargo test --locked -p $(APP_PACKAGE) --lib --target-dir '$(TARGET_DIR)' harness_branding -- --nocapture; \
 	cargo test --locked -p bboxy450-term-mux --lib --target-dir '$(TARGET_DIR)' harness_branding -- --nocapture
 
 capture-harness-branding: init-submodules
-	@set -eu; . ./scripts/cache-env.sh; BBOXY_BRANDING_CAPTURE='$(abspath $(TARGET_DIR))/harness-branding.png' cargo test --locked -p $(APP) --bin $(APP) --target-dir '$(TARGET_DIR)' harness_branding_tests::harness_branding_headless_menu -- --exact --nocapture
+	@set -eu; . ./scripts/cache-env.sh; BBOXY_BRANDING_CAPTURE='$(abspath $(TARGET_DIR))/harness-branding.png' cargo test --locked -p $(APP_PACKAGE) --bin $(APP) --target-dir '$(TARGET_DIR)' harness_branding_tests::harness_branding_headless_menu -- --exact --nocapture
 
 format-harness-branding:
 	@rustfmt --edition 2024 --config skip_children=true crates/bbt-ui/src/modules/harness.rs crates/bbt-ui/src/modules/mod.rs crates/bbt-ui/src/modules/seat_row.rs crates/bbt-ui/src/modules/launcher.rs crates/bbt-ui/src/modules/settings.rs crates/bbt-ui/src/modules/settings/controller.rs crates/bbt-ui/src/modules/strip.rs crates/bbt-ui/src/modules/closed_strip.rs crates/bbt-ui/src/modules/swarm_card.rs crates/bbt-ui/src/modules/graph_tab.rs crates/bboxy450-term/src/settings.rs crates/bboxy450-term/src/settings/roles.rs crates/bboxy450-term/src/attention.rs crates/bboxy450-term/src/harness_branding_tests.rs crates/bbt-mux/src/adapters/mod.rs crates/bbt-mux/src/adapters/launch.rs
@@ -2615,7 +2627,7 @@ format-harness-branding:
 .PHONY: test-harness-branding-control
 test-harness-branding-control: init-submodules
 	@set -eu; . ./scripts/cache-env.sh; mkdir -p '$(TARGET_DIR)'; \
-	status=0; cargo test --locked -p $(APP) --bin $(APP) --target-dir '$(TARGET_DIR)' harness_branding_tests::harness_branding_broken_picker -- --ignored --exact --nocapture >'$(TARGET_DIR)/harness-branding-control.log' 2>&1 || status=$$?; \
+	status=0; cargo test --locked -p $(APP_PACKAGE) --bin $(APP) --target-dir '$(TARGET_DIR)' harness_branding_tests::harness_branding_broken_picker -- --ignored --exact --nocapture >'$(TARGET_DIR)/harness-branding-control.log' 2>&1 || status=$$?; \
 	cat '$(TARGET_DIR)/harness-branding-control.log'; test "$$status" = 101; \
 	grep -F 'broken picker omits bboxy450-harness' '$(TARGET_DIR)/harness-branding-control.log'; \
 	printf '%s\n' 'branding omission control: expected red 101'
@@ -2668,7 +2680,7 @@ test-rich-pane: init-submodules
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo test --locked -p bboxy450-term --lib --target-dir '$(TARGET_DIR)' rich_pane::tests; \
 	cargo nextest run -E 'binary(it)&test(/^(rich_client)::/)' --test-threads=1 --locked -p bboxy450-term --test it --target-dir '$(TARGET_DIR)' -- --nocapture ; \
-	cargo test --locked -p bboxy450-term --bin bboxy450-term --target-dir '$(TARGET_DIR)' rich_faces::verification:: -- --include-ignored --nocapture
+	cargo test --locked -p bboxy450-term --bin bboxy450-singularity --target-dir '$(TARGET_DIR)' rich_faces::verification:: -- --include-ignored --nocapture
 
 .PHONY: test-rich-controls
 test-rich-controls:
@@ -2700,7 +2712,7 @@ test-rich-cancel-control: init-submodules
 .PHONY: bench-budgets
 bench-budgets: init-submodules
 	@set -eu; . ./scripts/cache-env.sh; \
-	BBOXY_RICH_BUDGET_OUT='$(TARGET_ABS)/rich-budgets' cargo test --locked -p bboxy450-term --bin bboxy450-term --target-dir '$(TARGET_DIR)' rich_faces::budget_verification::rich_four_view_aggregate_budget -- --ignored --exact --nocapture --test-threads=1
+	BBOXY_RICH_BUDGET_OUT='$(TARGET_ABS)/rich-budgets' cargo test --locked -p bboxy450-term --bin bboxy450-singularity --target-dir '$(TARGET_DIR)' rich_faces::budget_verification::rich_four_view_aggregate_budget -- --ignored --exact --nocapture --test-threads=1
 
 .PHONY: test-harness-status-control test-rich-app-detach test-rich-gui-handoff test-rich-launch-context test-rich-app-input
 test-harness-status-control: init-submodules
@@ -2710,12 +2722,12 @@ test-harness-status-control: init-submodules
 
 test-rich-app-detach: init-submodules
 	@set -eu; . ./scripts/cache-env.sh; \
-	BBOXY_HARNESS_TEST_BIN='$(TARGET_ABS)/debug/bboxy450-harness' cargo nextest run -E 'binary(it)&test(=swarm_workdir::rich_detach::rich_app_detach_during_native_turn_retains_owner_and_replays)' --locked -p $(APP) --test it --target-dir '$(TARGET_DIR)' -- --ignored --nocapture
+	BBOXY_HARNESS_TEST_BIN='$(TARGET_ABS)/debug/bboxy450-harness' cargo nextest run -E 'binary(it)&test(=swarm_workdir::rich_detach::rich_app_detach_during_native_turn_retains_owner_and_replays)' --locked -p $(APP_PACKAGE) --test it --target-dir '$(TARGET_DIR)' -- --ignored --nocapture
 
 test-rich-gui-handoff: PROFILE=debug
 test-rich-gui-handoff: bundle-unsigned
 	@set -eu; . ./scripts/cache-env.sh; \
-	BBOXY_PREPARED_GUI_BUNDLE='$(call absolute_path,$(BUNDLE))' BBOXY_HARNESS_TEST_BIN='$(TARGET_ABS)/debug/bboxy450-harness' cargo nextest run -E 'binary(it)&test(=swarm_workdir::rich_detach::rich_gui_handoff_preserves_turn_and_rolls_back_failed_activation)' --locked -p $(APP) --test it --target-dir '$(TARGET_DIR)' -- --ignored --nocapture
+	BBOXY_PREPARED_GUI_BUNDLE='$(call absolute_path,$(BUNDLE))' BBOXY_HARNESS_TEST_BIN='$(TARGET_ABS)/debug/bboxy450-harness' cargo nextest run -E 'binary(it)&test(=swarm_workdir::rich_detach::rich_gui_handoff_preserves_turn_and_rolls_back_failed_activation)' --locked -p $(APP_PACKAGE) --test it --target-dir '$(TARGET_DIR)' -- --ignored --nocapture
 
 .PHONY: prepare-rich-native-fixture
 prepare-rich-native-fixture: init-submodules
@@ -2724,11 +2736,11 @@ prepare-rich-native-fixture: init-submodules
 
 test-rich-launch-context: prepare-rich-native-fixture
 	@set -eu; . ./scripts/cache-env.sh; \
-	BBOXY_HARNESS_TEST_BIN='$(TARGET_ABS)/debug/bboxy450-harness' cargo nextest run -E 'binary(it)&test(=swarm_workdir::launch_context::launch_children_receive_workflow_and_call_their_own_admitted_mcp)' --locked -p $(APP) --test it --target-dir '$(TARGET_DIR)' -- --ignored --nocapture
+	BBOXY_HARNESS_TEST_BIN='$(TARGET_ABS)/debug/bboxy450-harness' cargo nextest run -E 'binary(it)&test(=swarm_workdir::launch_context::launch_children_receive_workflow_and_call_their_own_admitted_mcp)' --locked -p $(APP_PACKAGE) --test it --target-dir '$(TARGET_DIR)' -- --ignored --nocapture
 
 test-rich-app-input: prepare-rich-native-fixture
 	@set -eu; . ./scripts/cache-env.sh; \
-	BBOXY_HARNESS_TEST_BIN='$(TARGET_ABS)/debug/bboxy450-harness' cargo nextest run -E 'test(=swarm_workdir::rich_detach::rich_app_routes_composer_approval_scroll_and_focus)' --no-tests=fail --locked -p $(APP) --test it --target-dir '$(TARGET_DIR)' -- --ignored --nocapture
+	BBOXY_HARNESS_TEST_BIN='$(TARGET_ABS)/debug/bboxy450-harness' cargo nextest run -E 'test(=swarm_workdir::rich_detach::rich_app_routes_composer_approval_scroll_and_focus)' --no-tests=fail --locked -p $(APP_PACKAGE) --test it --target-dir '$(TARGET_DIR)' -- --ignored --nocapture
 
 .PHONY: test-rich-gui-handoff-control
 test-rich-gui-handoff-control:
@@ -2775,59 +2787,59 @@ format-ui-only-reopen:
 	@rustfmt --edition 2024 --config skip_children=true crates/bboxy450-term/src/cockpit.rs crates/bboxy450-term/src/cockpit/gui_handoff.rs crates/bboxy450-term/src/cockpit/owners.rs crates/bboxy450-term/tests/test_account.rs crates/bboxy450-term/tests/swarm_workdir/rich_detach.rs crates/bboxy450-term/tests/formal_contracts/gui_replacement.rs crates/bboxy450-term/tests/formal_contracts.rs
 
 check-ui-only-reopen: init-submodules
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --no-deps --locked -p $(APP) --target-dir '$(TARGET_DIR)' --lib --bin $(APP) --test it   -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --no-deps --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --lib --bin $(APP) --test it   -- -D warnings
 
 verify-ui-only-reopen: PROFILE=debug
 verify-ui-only-reopen: bundle-unsigned prepare-rich-native-fixture
 	@set -eu; . ./scripts/cache-env.sh; \
-	BBOXY_PREPARED_GUI_BUNDLE='$(abspath $(BUNDLE))' cargo nextest run -E 'binary(it)&test(/^(test_account)::/)' --test-threads=1 --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it ui_only_reopen -- --ignored --nocapture ; \
-	BBOXY_PREPARED_GUI_BUNDLE='$(abspath $(BUNDLE))' BBOXY_HARNESS_TEST_BIN='$(abspath $(TARGET_DIR))/debug/bboxy450-harness' cargo nextest run -E 'binary(it)&test(=swarm_workdir::rich_detach::rich_gui_handoff_preserves_turn_and_rolls_back_failed_activation)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture; \
+	BBOXY_PREPARED_GUI_BUNDLE='$(abspath $(BUNDLE))' cargo nextest run -E 'binary(it)&test(/^(test_account)::/)' --test-threads=1 --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it ui_only_reopen -- --ignored --nocapture ; \
+	BBOXY_PREPARED_GUI_BUNDLE='$(abspath $(BUNDLE))' BBOXY_HARNESS_TEST_BIN='$(abspath $(TARGET_DIR))/debug/bboxy450-harness' cargo nextest run -E 'binary(it)&test(=swarm_workdir::rich_detach::rich_gui_handoff_preserves_turn_and_rolls_back_failed_activation)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture; \
 	mkdir -p '$(abspath $(TARGET_DIR))/ui-only-reopen/models'; \
-	BBOXY_GUI_BACKEND_FORMAL_OUTPUT='$(abspath $(TARGET_DIR))/ui-only-reopen/models' cargo nextest run -E 'binary(it)&test(=formal_contracts::selected_gui_backend_preservation)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --nocapture; \
+	BBOXY_GUI_BACKEND_FORMAL_OUTPUT='$(abspath $(TARGET_DIR))/ui-only-reopen/models' cargo nextest run -E 'binary(it)&test(=formal_contracts::selected_gui_backend_preservation)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --nocapture; \
 	sh scripts/qos.sh utility python3 -B -c 'import pathlib,sys; sys.path.insert(0,"scripts"); import formal; target=pathlib.Path(sys.argv[1]).resolve(); root=target/"models"; java,jar,pins=formal.tools(target); rows=[r.split("\t") for r in (root/"manifest.tsv").read_text().splitlines()]; assert {r[0]:r[1] for r in rows} == {"GuiBackendPreservation":"pass","BrokenGuiBackendPreservation":"safety"}; [formal.check_model(root,row,set(),java,jar,pins,target) for row in rows]' '$(abspath $(TARGET_DIR))/ui-only-reopen'
 
 # Only a throwaway signed fixture may remove this static rollback capability.
 .PHONY: fixture-ui-only-legacy
 fixture-ui-only-legacy:
-	@python3 -I -c 'import os,pathlib,stat,sys; root=pathlib.Path(sys.argv[1]).resolve(strict=True); bundle=pathlib.Path(sys.argv[2]).resolve(strict=True); assert root.parent == pathlib.Path("/tmp").resolve() and root.name.startswith("ui-only-"); assert root.stat().st_uid == os.getuid() and not (stat.S_IMODE(root.stat().st_mode) & 0o022); assert bundle == root/"installed/bboxy450-term.app" and (root/"bootstrap.json").is_file()' '$(UI_ONLY_TEST_ROOT)' '$(BUNDLE)'
+	@python3 -I -c 'import os,pathlib,stat,sys; root=pathlib.Path(sys.argv[1]).resolve(strict=True); bundle=pathlib.Path(sys.argv[2]).resolve(strict=True); assert root.parent == pathlib.Path("/tmp").resolve() and root.name.startswith("ui-only-"); assert root.stat().st_uid == os.getuid() and not (stat.S_IMODE(root.stat().st_mode) & 0o022); assert bundle == root/"installed/bboxy450-singularity.app" and (root/"bootstrap.json").is_file()' '$(UI_ONLY_TEST_ROOT)' '$(BUNDLE)'
 	@plutil -remove BBOXYPreserveBackend '$(BUNDLE)/Contents/Info.plist'
 	@codesign --force --sign - --timestamp=none '$(BUNDLE)'
 	@codesign --verify --strict '$(BUNDLE)'
 
 .PHONY: test-ui-only-reopen-guards
 test-ui-only-reopen-guards: init-submodules
-	@set -eu; . ./scripts/cache-env.sh; cargo nextest run -E 'binary(it)&test(=test_account::ui_only_reopen_guard_refuses_refresh_and_failed_attach)' --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
+	@set -eu; . ./scripts/cache-env.sh; cargo nextest run -E 'binary(it)&test(=test_account::ui_only_reopen_guard_refuses_refresh_and_failed_attach)' --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- --ignored --nocapture
 
 .PHONY: verify-view-switch check-view-switch format-view-switch
 format-view-switch:
 	@rustfmt --edition 2024 --config skip_children=true crates/bbt-ui/src/modules/strip.rs crates/bboxy450-term/src/rich_faces.rs crates/bboxy450-term/src/scene.rs crates/bboxy450-term/src/scene/navigation.rs
 
 check-view-switch: init-submodules
-	@set -eu; . ./scripts/cache-env.sh; cargo clippy --no-deps --locked -p bboxy450-ui --lib -p $(APP) --bin $(APP) --target-dir '$(TARGET_DIR)' -- -D warnings
+	@set -eu; . ./scripts/cache-env.sh; cargo clippy --no-deps --locked -p bboxy450-ui --lib -p $(APP_PACKAGE) --bin $(APP) --target-dir '$(TARGET_DIR)' -- -D warnings
 
 verify-view-switch: init-submodules
 	@set -eu; . ./scripts/cache-env.sh; mkdir -p '$(TARGET_DIR)/view-switch'; \
-	BBOXY_VIEW_SWITCH_GEOMETRY='$(abspath $(TARGET_DIR))/view-switch/geometry.json' cargo test --locked -p $(APP) --bin $(APP) --target-dir '$(TARGET_DIR)' view_switch_ -- --nocapture --test-threads=1; \
-	cargo test --locked -p $(APP) --bin $(APP) --target-dir '$(TARGET_DIR)' rich_faces::verification::rich_keys_and_face_preference_do_not_reach_the_pty -- --exact --nocapture
+	BBOXY_VIEW_SWITCH_GEOMETRY='$(abspath $(TARGET_DIR))/view-switch/geometry.json' cargo test --locked -p $(APP_PACKAGE) --bin $(APP) --target-dir '$(TARGET_DIR)' view_switch_ -- --nocapture --test-threads=1; \
+	cargo test --locked -p $(APP_PACKAGE) --bin $(APP) --target-dir '$(TARGET_DIR)' rich_faces::verification::rich_keys_and_face_preference_do_not_reach_the_pty -- --exact --nocapture
 
 .PHONY: verify-ui-status
 verify-ui-status:
 	@set -eu; . ./scripts/cache-env.sh; export CARGO_BUILD_JOBS=2; \
 	cargo nextest run --locked -p bboxy450-harness-wake-up --test harness_status --target-dir '$(TARGET_DIR)'; \
-	cargo nextest run --locked -p $(APP) --lib --bin $(APP) --test it --target-dir '$(TARGET_DIR)' -E '(not binary(it)|test(/^(ui_status_probe)::/))&(test(ui_status_) or test(view_switch_header_geometry_and_hits))'; \
-	cargo clippy --no-deps --locked -p bboxy450-harness-wake-up -p bboxy450-ui -p $(APP) --lib --bin $(APP) --target-dir '$(TARGET_DIR)' -- -D warnings
+	cargo nextest run --locked -p $(APP_PACKAGE) --lib --bin $(APP) --test it --target-dir '$(TARGET_DIR)' -E '(not binary(it)|test(/^(ui_status_probe)::/))&(test(ui_status_) or test(view_switch_header_geometry_and_hits))'; \
+	cargo clippy --no-deps --locked -p bboxy450-harness-wake-up -p bboxy450-ui -p $(APP_PACKAGE) --lib --bin $(APP) --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: verify-rich-text-safety
 verify-rich-text-safety:
 	@set -eu; . ./scripts/cache-env.sh; export CARGO_BUILD_JOBS=2; \
 	mkdir -p '$(TARGET_DIR)/rich-text-safety'; \
-	BBOXY_RICH_TEXT_OUT='$(abspath $(TARGET_DIR))/rich-text-safety' cargo nextest run -E 'binary(it)&test(/^(rich_text_safety)::/)' --run-ignored all --locked -p $(APP) --test it --target-dir '$(TARGET_DIR)' --no-capture; \
+	BBOXY_RICH_TEXT_OUT='$(abspath $(TARGET_DIR))/rich-text-safety' cargo nextest run -E 'binary(it)&test(/^(rich_text_safety)::/)' --run-ignored all --locked -p $(APP_PACKAGE) --test it --target-dir '$(TARGET_DIR)' --no-capture; \
 	cargo nextest run --locked -p bboxy450-render --test chrome_long_lines --target-dir '$(TARGET_DIR)'; \
 	cargo nextest run --locked -p bboxy450-render --lib --target-dir '$(TARGET_DIR)' -E 'test(rich_text_safety_) or test(cropped_glyph_components_reproduce_native_line_masks) or test(cached_fallback_font_variations_and_phases_preserve_native_coverage) or test(resolved_text_baseline_places_actual_ink_and_shadow_at_both_device_scales) or test(emoji_sequences_shape_as_one_native_glyph_and_truncate_only_between_clusters)'; \
 	cargo nextest run --locked -p bboxy450-doc --test inline_code --target-dir '$(TARGET_DIR)'; \
 	cargo clippy --no-deps --locked -p bboxy450-render --lib --test chrome_long_lines --target-dir '$(TARGET_DIR)' -- -D warnings; \
 	cargo clippy --no-deps --locked -p bboxy450-doc --lib --test inline_code --target-dir '$(TARGET_DIR)' -- -D warnings; \
-	cargo clippy --no-deps --locked -p $(APP) --lib --bin $(APP) --test it --target-dir '$(TARGET_DIR)' -- -D warnings
+	cargo clippy --no-deps --locked -p $(APP_PACKAGE) --lib --bin $(APP) --test it --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: verify-harness-theme
 verify-harness-theme:
@@ -2835,9 +2847,9 @@ verify-harness-theme:
 	mkdir -p '$(TARGET_DIR)/harness-theme'; \
 	BBOXY_HARNESS_THEME_OUT='$(abspath $(TARGET_DIR))/harness-theme' cargo nextest run --locked -p bboxy450-harness --features standalone --test gui_theme --target-dir '$(TARGET_DIR)' --no-capture; \
 	cargo nextest run --locked -p bboxy450-harness --features standalone --lib --target-dir '$(TARGET_DIR)' -E 'test(quiet_code_python_uses_shared_markdown_highlight_spans)'; \
-	cargo nextest run --locked -p $(APP) --bin $(APP) --test it --target-dir '$(TARGET_DIR)' -E '(not binary(it)|test(/^(harness_theme)::/))&(test(harness_theme_))' --run-ignored all --no-capture; \
+	cargo nextest run --locked -p $(APP_PACKAGE) --bin $(APP) --test it --target-dir '$(TARGET_DIR)' -E '(not binary(it)|test(/^(harness_theme)::/))&(test(harness_theme_))' --run-ignored all --no-capture; \
 	cargo clippy --no-deps --locked -p bboxy450-harness --features standalone --lib --test gui_theme --target-dir '$(TARGET_DIR)' -- -D warnings; \
-	cargo clippy --no-deps --locked -p $(APP) --lib --bin $(APP) --test it --target-dir '$(TARGET_DIR)' -- -D warnings
+	cargo clippy --no-deps --locked -p $(APP_PACKAGE) --lib --bin $(APP) --test it --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: verify-harness-attachments
 verify-harness-attachments:
@@ -2876,7 +2888,7 @@ test-acp-unrestricted:
 .PHONY: check-pane-recovery
 check-pane-recovery:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo check --locked --release -p bboxy450-term --bin bboxy450-term --target-dir '$(TARGET_DIR)'
+	cargo check --locked --release -p bboxy450-term --bin bboxy450-singularity --target-dir '$(TARGET_DIR)'
 
 # Scoped knowledge-orientation delivery; no workspace-wide CI.
 .PHONY: test-knowledge-orientation check-knowledge-orientation
@@ -2888,7 +2900,7 @@ test-knowledge-orientation:
 
 check-knowledge-orientation:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo check --locked --release -p bboxy450-term --bin bboxy450-term --target-dir '$(TARGET_DIR)'
+	cargo check --locked --release -p bboxy450-term --bin bboxy450-singularity --target-dir '$(TARGET_DIR)'
 
 .PHONY: test-plugin-approve reopen-prepared-refresh-logic
 test-plugin-approve:
@@ -2909,7 +2921,7 @@ test-knowledge-orientation-formal:
 check-provenance-background:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo clippy --locked --release -p bboxy450-term-mux --lib --target-dir '$(TARGET_DIR)' -- -D warnings; \
-	cargo check --locked --release -p bboxy450-term --bin bboxy450-term --target-dir '$(TARGET_DIR)'
+	cargo check --locked --release -p bboxy450-term --bin bboxy450-singularity --target-dir '$(TARGET_DIR)'
 
 test-provenance-background:
 	@set -eu; . ./scripts/cache-env.sh; \
@@ -2940,7 +2952,7 @@ check-knowledge-write-queue:
 test-gitkb-capacity-refusal:
 	@set -eu; . ./scripts/cache-env.sh; \
 	BBOXY_GITKB_BIN='$(GITKB_BIN)' cargo nextest run --locked --release -p $(GITKB_CRATE) --bin $(GITKB_CRATE) --target-dir '$(TARGET_DIR)' --test-threads 1 -E 'test(capacity_refusal_is_definite)'; \
-	cargo check --locked --release -p $(APP) --bin $(APP) --target-dir '$(TARGET_DIR)'
+	cargo check --locked --release -p $(APP_PACKAGE) --bin $(APP) --target-dir '$(TARGET_DIR)'
 
 .PHONY: test-queued-external-provider
 test-queued-external-provider:
@@ -2983,12 +2995,12 @@ test-mermaid-fullscreen:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo nextest run --locked --release -p bboxy450-ui --lib --target-dir '$(TARGET_DIR)' --test-threads 1 -E 'test(fullscreen_viewer_)'; \
 	cargo nextest run --locked --release -p bboxy450-doc --test record_host --target-dir '$(TARGET_DIR)' --test-threads 1 -E 'test(mermaid_expand_) | test(wide_mermaid_)'; \
-	cargo nextest run --locked --release -p bboxy450-term --lib --bin bboxy450-term --target-dir '$(TARGET_DIR)' --test-threads 1 -E 'test(fullscreen_mermaid_modal_) | test(keyboard_adapter_uses_neutral_core_and_live_modes)'
+	cargo nextest run --locked --release -p bboxy450-term --lib --bin bboxy450-singularity --target-dir '$(TARGET_DIR)' --test-threads 1 -E 'test(fullscreen_mermaid_modal_) | test(keyboard_adapter_uses_neutral_core_and_live_modes)'
 
 check-mermaid-fullscreen:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo clippy --locked --release -p bboxy450-ui -p bboxy450-doc --lib --target-dir '$(TARGET_DIR)' -- -D warnings; \
-	cargo check --locked --release -p bboxy450-term --lib --bin bboxy450-term --target-dir '$(TARGET_DIR)'
+	cargo check --locked --release -p bboxy450-term --lib --bin bboxy450-singularity --target-dir '$(TARGET_DIR)'
 
 .PHONY: check-workspace-provisioning test-workspace-provisioning test-workspace-owner-progress test-workspace-mcp-regressions
 test-workspace-mcp-regressions: init-submodules
@@ -3111,8 +3123,8 @@ check-den:
 convert-kb:
 	@set -eu; test -n '$(KIND)' || { echo 'usage: make convert-kb KIND=reports [ROOT=.bboxy] [DRY_RUN=1]' >&2; exit 2; }; \
 	. ./scripts/cache-env.sh; \
-	cargo build --locked -p bboxy450-term --bin bboxy450-term --target-dir '$(TARGET_DIR)'; \
-	'$(TARGET_DIR)/debug/bboxy450-term' kb-convert --root '$(or $(ROOT),.bboxy)' --kind '$(KIND)' $(if $(DRY_RUN),--dry-run)
+	cargo build --locked -p bboxy450-term --bin bboxy450-singularity --target-dir '$(TARGET_DIR)'; \
+	'$(TARGET_DIR)/debug/bboxy450-singularity' kb-convert --root '$(or $(ROOT),.bboxy)' --kind '$(KIND)' $(if $(DRY_RUN),--dry-run)
 
 # Mirror every tracked .den record to Markdown: beside its source, or under
 # DEN_OUT (a GitKB checkout, say) keeping the relative path. The Den source
@@ -3137,7 +3149,7 @@ test-data-migrations: init-submodules
 .PHONY: test-data-migration-models
 test-data-migration-models: init-submodules
 	@set -eu; . ./scripts/cache-env.sh; \
-	BBOXY_DATA_MIGRATION_MODELS='$(abspath $(TARGET_DIR))/data-migration/models' $(DATA_MIGRATION_CARGO) nextest run --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -E 'test(=formal_contracts::selected_data_migration_models)'; \
+	BBOXY_DATA_MIGRATION_MODELS='$(abspath $(TARGET_DIR))/data-migration/models' $(DATA_MIGRATION_CARGO) nextest run --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -E 'test(=formal_contracts::selected_data_migration_models)'; \
 	cargo clippy --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --lib --tests -- -D warnings; \
-	cargo clippy --locked -p $(APP) --target-dir '$(TARGET_DIR)' --test it -- -D warnings; \
+	cargo clippy --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- -D warnings; \
 	sh scripts/qos.sh utility python3 -B -c 'import pathlib,sys; sys.path.insert(0,"scripts"); import formal; target=pathlib.Path(sys.argv[1]).resolve(); root=target/"models"; java,jar,pins=formal.tools(target); rows=[line.split("\t") for line in (root/"manifest.tsv").read_text().splitlines()]; assert {r[0]:r[1] for r in rows} == {"DataMigration":"pass","BrokenDataMigration":"safety","EventLogCheckpoint":"pass","BrokenEventLogCheckpoint":"safety"}; results=[formal.check_model(root,row,set(),java,jar,pins,target) for row in rows]; import json,hashlib; files=["crates/bbt-mux/src/store/sqlite.rs","crates/bbt-mux/src/store/events.rs","crates/bbt-mux/Cargo.toml","crates/bboxy450-term/tests/formal_contracts/event_log_model.rs"]; (target/"evidence.json").write_text(json.dumps({"models":results,"source_hashes":{f:hashlib.sha256(pathlib.Path(f).read_bytes()).hexdigest() for f in files},"tool_pins":pins},indent=2)+"\n")' '$(abspath $(TARGET_DIR))/data-migration'

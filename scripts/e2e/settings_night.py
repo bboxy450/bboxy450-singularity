@@ -1,10 +1,10 @@
 """Run exactly R2/G1/G2 with fresh private apps; individual scripts decide verdicts.
 
-Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
+Project: bboxy450-singularity — https://github.com/bboxy450/bboxy450-singularity
 SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
 Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
-Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
-Private environment/readiness contract adapted from bboxy450-term src/e2e_night.rs.
+Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
+Private environment/readiness contract adapted from bboxy450-singularity src/e2e_night.rs.
 """
 import argparse
 import hashlib

@@ -24,7 +24,7 @@ fn synthetic_runtime_contract_keeps_fifteen_encoded_panes_live_under_mixed_io() 
     let report = root.path().join("report.json");
     let stdout = root.path().join("stdout.log");
     let stderr = root.path().join("stderr.log");
-    let mut child = Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .env("HOME", root.path()).env("BBOXY_RUN_DIR", root.path().join("fixture"))
         .args([
             "--stall-test",

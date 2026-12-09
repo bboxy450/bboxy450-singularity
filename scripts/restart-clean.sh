@@ -11,8 +11,9 @@
 #   launchctl submit -l lol.bboxy450.restart -- /bin/sh -c \
 #     'cd <checkout> && make restart > /tmp/restart.log 2>&1; launchctl remove lol.bboxy450.restart'
 set -eu
-APP="${INSTALL_DIR:-$HOME/Applications}/bboxy450-term.app"
-BB="$APP/Contents/MacOS/bboxy450-term"
+bundle_tools="$(dirname "$0")/app-bundle.sh"
+APP=$(sh "$bundle_tools" installed "${INSTALL_DIR:-$HOME/Applications}")
+BB=$(sh "$bundle_tools" executable "$APP")
 RUN="${BBOXY_RUN_DIR:-$HOME/Library/Application Support/bboxy450-term/run}"
 owner() { python3 -c 'import json,sys;print(json.load(open(sys.argv[1]))["process"]["pid"])' "$RUN/$1.owner.json" 2>/dev/null || true; }
 ours() { ps -o command= -p "$1" 2>/dev/null | grep -qF "$BB"; }

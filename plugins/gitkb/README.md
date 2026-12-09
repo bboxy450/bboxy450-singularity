@@ -75,7 +75,7 @@ Use the Harmony swarm ID on every activation step: `plugin list`, `plugin trust
 <candidate-id>`, then `knowledge select <root-id> <candidate-id>`. Obtain the
 candidate and root IDs from the scoped list/status replies. Each command captures
 the swarm's current workspace revision; a stale scope cannot select another root.
-Other workspaces, including bboxy450-term itself, retain their native local KB.
+Other workspaces, including bboxy450-singularity itself, retain their native local KB.
 
 Seats can call read-only `knowledge_status` to see the selected root/provider
 digest, available choices, activation/check states and failures. An installed
@@ -358,7 +358,7 @@ it does not copy or distribute GitKB source.
 For the operator's normal activation path, use one command:
 
 ```sh
-bboxy450-term ctl plugin approve /absolute/project/.bboxy/plugins/bboxy450-term-data_source-gitkb --swarm SWARM_ID
+bboxy450-singularity ctl plugin approve /absolute/project/.bboxy/plugins/bboxy450-term-data_source-gitkb --swarm SWARM_ID
 ```
 
 It computes and pins the current binary's SHA-256, inspects it, runs the private

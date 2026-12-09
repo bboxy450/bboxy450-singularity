@@ -430,14 +430,14 @@ pub(super) fn entry() -> Option<Result<()>> {
     if args.next().as_deref() == Some("browser-host".as_ref()) {
         return Some(match (args.next(), args.next()) {
             (Some(root), None) => run(&PathBuf::from(root)),
-            _ => Err("usage: bboxy450-term browser-host PRIVATE_PROFILE_ROOT".into()),
+            _ => Err("usage: bboxy450-singularity browser-host PRIVATE_PROFILE_ROOT".into()),
         });
     }
     let executable = std::env::current_exe().ok()?;
     if executable
         .file_name()?
         .to_str()?
-        .starts_with("bboxy450-term Helper")
+        .starts_with("bboxy450-singularity Helper")
         && executable
             .parent()?
             .ancestors()

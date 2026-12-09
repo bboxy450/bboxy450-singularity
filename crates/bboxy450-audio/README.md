@@ -4,7 +4,7 @@ Sound for the bboxy450 suite. One crate is the home for everything that listens
 or speaks, so the phone, the desktop composer and a harness all use the same
 code.
 
-Part of [bboxy450-term](https://github.com/bboxy450/bboxy450-term).
+Part of [bboxy450-singularity](https://github.com/bboxy450/bboxy450-singularity).
 
 ## What it does now
 

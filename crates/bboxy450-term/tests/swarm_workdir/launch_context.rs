@@ -106,7 +106,7 @@ fn launch_children_receive_workflow_and_call_their_own_admitted_mcp() {
             .tempdir_in("/tmp")
             .unwrap(),
     );
-    fs::copy(BIN, f.root.join("bin/bboxy450-term")).unwrap();
+    fs::copy(BIN, f.root.join("bin/bboxy450-singularity")).unwrap();
     fs::copy(
         std::env::current_exe().unwrap(),
         f.root.join("fixture-test"),

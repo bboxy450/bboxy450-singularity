@@ -123,7 +123,7 @@ fi
 # returning; no other compilation runs while the broken variant is present.
 ledger integration make test-capability-control TARGET_DIR="$BBOXY_CARGO_TARGET_DIR"
 ledger build cargo build -p bboxy450-term --locked --target-dir "$BBOXY_CARGO_TARGET_DIR"
-smoke_bin="$BBOXY_CARGO_TARGET_DIR/debug/bboxy450-term"
+smoke_bin="$BBOXY_CARGO_TARGET_DIR/debug/bboxy450-singularity"
 case "$smoke_bin" in
   /*) ;;
   *) smoke_bin="$(pwd)/$smoke_bin" ;;

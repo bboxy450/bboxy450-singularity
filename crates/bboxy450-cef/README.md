@@ -14,7 +14,7 @@ Chromium for bboxy450, through the Chromium Embedded Framework
 - `engine` (feature `engine`): applies the defaults to CEF and passes CDP bytes
   to and from a browser. Only this feature brings Chromium into a build.
 
-Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 
 ## Browser host on macOS
 
@@ -26,7 +26,7 @@ The app's visible terminal and its browser host run in different processes.
 
 The logic owner starts one host per authenticated seat and process generation on
 its first `browser_open` or `browser_pane`. It passes an absolute private profile directory to
-`bboxy450-term browser-host PRIVATE_PROFILE_ROOT`. The host opens one windowless page, initially 1024×768. The visible pane
+`bboxy450-singularity browser-host PRIVATE_PROFILE_ROOT`. The host opens one windowless page, initially 1024×768. The visible pane
 reports its logical content size and device scale to that same page. Stdin carries UTF-8 JSON CDP requests with numeric IDs, one per
 line. Stdout carries a single `{"method":"BBoxy.browserReady"}` event when
 registration succeeds, followed by CEF replies and events, one JSON message per

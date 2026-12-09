@@ -4,7 +4,7 @@
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
-//! `bboxy450-term ctl`: the operator's channel into a running app from outside it
+//! `bboxy450-singularity ctl`: the operator's channel into a running app from outside it
 //! (e2e-acceptance §3). It speaks `gui.sock` exactly as the GUI does, the same `GuiRequest`
 //! frames under the same admission, so logic attaches the same operator principal
 //! (decision #31) and dispatches through the same `GuiAction::Spawn`, `Messaging` and `Task`
@@ -47,7 +47,7 @@ const FRAME_LIMIT: usize = bbt_proto::gui::MAX_REPLY_BYTES;
 const TIMEOUT: Duration = Duration::from_secs(15);
 const PAGE: usize = 128;
 
-pub const USAGE: &str = "usage: bboxy450-term ctl <noun> <verb> [args] [flags]   (ctl-cli rev. 2)
+pub const USAGE: &str = "usage: bboxy450-singularity ctl <noun> <verb> [args] [flags]   (ctl-cli rev. 2)
   ui open <graph|settings|launcher|docs <path>>
   ui paste-image <path>                  copy PNG/TIFF into the focused composer; returns owned path
   ui key <named-key>...                  cmd-t cmd-d cmd-shift-d cmd-g cmd-i cmd-m cmd-comma esc enter tab arrows
@@ -1444,7 +1444,7 @@ pub fn classify(reason: &str) -> Fail {
         return Fail {
             kind: "usage",
             message: rest.to_owned(),
-            hint: "bboxy450-term ctl --help lists every noun and verb".into(),
+            hint: "bboxy450-singularity ctl --help lists every noun and verb".into(),
             exit: 2,
         };
     }
@@ -1546,7 +1546,7 @@ pub fn classify(reason: &str) -> Fail {
     if reason.starts_with("no seat ") || reason.contains("seats are named") {
         return fail(
             "refused",
-            "bboxy450-term ctl seat ls lists the seats by id and name",
+            "bboxy450-singularity ctl seat ls lists the seats by id and name",
             1,
         );
     }
@@ -1715,7 +1715,7 @@ pub fn main(args: &[String], default_endpoint: &Path) -> Result<(), String> {
         if let Some(word) = args.iter().find(|a| !a.starts_with("--"))
             && let Some((_, new)) = LEGACY.iter().find(|(old, _)| old == word)
         {
-            eprintln!("bboxy450-term ctl {word}: deprecated, use: ctl {new}");
+            eprintln!("bboxy450-singularity ctl {word}: deprecated, use: ctl {new}");
         }
         let result = run_main(args, default_endpoint);
         if let Err(reason) = &result

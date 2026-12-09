@@ -32,7 +32,7 @@ def effective_selector(line):
     words = shlex.split(line.decode())
     index = words.index('-p') + 1
     words[index] = package_aliases().get(words[index], words[index])
-    if words[index] in {'bboxy450-term-mux', 'bboxy450-term'} and '--test' in words:
+    if words[index] in {'bboxy450-term-mux', 'bboxy450-singularity'} and '--test' in words:
         target = words.index('--test') + 1
         if words[target] != 'it':
             words[target + 1] = words[target] + '::' + words[target + 1]

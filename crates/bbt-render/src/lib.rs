@@ -105,7 +105,7 @@ impl Scene {
             text: vec![TextRun {
                 column: 3,
                 row: 2,
-                text: "bboxy450-term".into(),
+                text: "bboxy450-singularity".into(),
                 foreground,
             }],
             font,

@@ -859,7 +859,7 @@
     const keyRow = (k, i) => el('label', { class: 'fr-key' + (i === sel ? ' on' : '') + (k.note ? ' unsupported' : ''), onclick: () => { if (k.note) return; sel = i; panel.replaceWith(firstRun(st, { ...opts, selected: i })); } },
       el('span', { class: 'radio' }), el('div', { class: 'fr-k' }, el('b', {}, k.uid), el('code', { class: 'fr-fp' }, fp4(k.fp)), el('span', { class: 'fr-meta' }, k.algo + ' · created ' + k.created + ' · expires ' + k.expires + ' · ' + k.where), k.note ? el('span', { class: 'fr-note' }, k.note) : null));
     const btn = (t, cls, on) => el('button', { class: 'fr-btn ' + (cls || ''), onclick: on || null }, t);
-    if (st === 'keys found') panel.append(head('Who are you?', 'bboxy450-term uses the GPG key you already sign with. Pick it; nothing new is created.'), steps(0),
+    if (st === 'keys found') panel.append(head('Who are you?', 'bboxy450-singularity uses the GPG key you already sign with. Pick it; nothing new is created.'), steps(0),
       el('div', { class: 'fr-keys' }, ...keys.map(keyRow)),
       el('div', { class: 'fr-acts' }, el('span', { class: 'fr-hint' }, 'Pinning signs one bootstrap record through gpg-agent. If the key is locked, pinentry asks in its own window.'), btn('Pin this key', 'primary', () => opts.onPin && opts.onPin(keys[sel]))));
     if (st === 'signing') panel.append(head('Signing with your key', 'gpg-agent has the request. If pinentry is open, answer it there; this window never asks for your passphrase.'), steps(0),
@@ -867,7 +867,7 @@
     if (st === 'pinned') panel.append(head('You are Boxy', 'Pinned. This Mac now has its own device key, certified by your primary.'), steps(3),
       el('div', { class: 'fr-done' }, el('div', {}, el('span', { class: 'k' }, 'primary'), el('code', { class: 'fr-fp' }, fp4(keys[0].fp))), el('div', {}, el('span', { class: 'k' }, 'uid'), el('span', {}, keys[0].uid)), el('div', {}, el('span', { class: 'k' }, 'device'), el('span', {}, 'this Mac · certified leaf key · epoch 1'))),
       el('div', { class: 'fr-acts' }, el('span', { class: 'fr-hint' }, 'Google can be linked later for cloud; it is a link, never a sign-in.'), btn('Open the window', 'primary', () => opts.onDone && opts.onDone())));
-    if (st === 'no secret key') panel.append(head('No signing key found', 'There is no secret key in your GnuPG keyring. Make one with gpg, then come back; bboxy450-term will not create a root for you.'), steps(0),
+    if (st === 'no secret key') panel.append(head('No signing key found', 'There is no secret key in your GnuPG keyring. Make one with gpg, then come back; bboxy450-singularity will not create a root for you.'), steps(0),
       el('pre', { class: 'fr-cmd' }, "gpg --quick-generate-key 'Your Name <you@example.com>' ed25519 sign never"),
       el('div', { class: 'fr-acts' }, el('span', { class: 'fr-hint' }, 'Back it up the way you back up any GPG key. Recovery restores identity only.'), btn('Look again', 'primary')));
     if (st === 'primary unavailable') panel.append(head('Your primary is not on this Mac', 'The keyring has the public certificate for Boxy but not the secret key: it lives on another machine or a card.'), steps(0),
@@ -875,7 +875,7 @@
       el('div', { class: 'fr-acts' }, el('span', { class: 'fr-hint' }, 'This Mac makes a signed enrollment request; sign it wherever your primary lives.'), btn('Insert the card and look again', 'ghost'), btn('Make an enrollment request', 'primary', () => opts.onRequest && opts.onRequest())));
     if (st === 'enrollment awaiting signature') panel.append(head('Waiting for your primary', 'This Mac made its device key and an enrollment request. Sign the request where your primary lives; nothing here pretends it is signed.'), steps(1),
       el('div', { class: 'fr-done' }, el('div', {}, el('span', { class: 'k' }, 'request'), el('code', {}, '~/Library/Application Support/bboxy450-term/enroll-2026-10-21.req')), el('div', {}, el('span', { class: 'k' }, 'digest'), el('code', {}, 'sha256 4be1 77c0 9d2a 61f3')), el('div', {}, el('span', { class: 'k' }, 'for'), el('code', { class: 'fr-fp' }, fp4(keys[0].fp)))),
-      el('pre', { class: 'fr-cmd' }, 'bboxy450-term enroll sign enroll-2026-10-21.req   # where the primary is'),
+      el('pre', { class: 'fr-cmd' }, 'bboxy450-singularity enroll sign enroll-2026-10-21.req   # where the primary is'),
       el('div', { class: 'fr-acts' }, el('span', { class: 'fr-hint' }, 'Until it is signed this Mac runs local seats only; account messaging waits.'), btn('Continue with local seats', 'ghost', () => opts.onDone && opts.onDone()), btn('Import the signed request', 'primary')));
     return panel;
   }
@@ -1115,7 +1115,7 @@
     st.rerender();
     // no footer: the big '+ new swarm' button under the blocks is the one way to create a swarm
     sb.append(
-      el('div', { class: 'sb-top' }, harnessIcon('sidebarfox'), el('span', {}, 'bboxy450-term'), el('span', { style: 'margin-left:auto' }, harnessIcon('gear'))),
+      el('div', { class: 'sb-top' }, harnessIcon('sidebarfox'), el('span', {}, 'bboxy450-singularity'), el('span', { style: 'margin-left:auto' }, harnessIcon('gear'))),
       scroll,
     );
     // the logic process is reconnecting: rows stay, dimmed and frozen, under a banner naming when the states were last true
@@ -1245,7 +1245,7 @@
     const toggle = el('span', { class: 'tbtn' + (opts.sidebarOpen !== false ? ' on' : ''), title: 'toggle sidebar (⌘S)', onclick: () => opts.onToggleSidebar && opts.onToggleSidebar() }, harnessIcon(opts.sidebarOpen !== false ? 'sidebarfoxopen' : 'sidebarfox'));
     const crumb = el('span', { class: 'crumb', id: opts.crumbId || null }, opts.crumb || '');
     const theme = opts.themeBtn || el('span', { class: 'tbtn theme', title: 'toggle light / dark', onclick: () => opts.onTheme && opts.onTheme() }, harnessIcon(opts.theme === 'light' ? 'moon' : 'sun'));
-    return el('div', { class: 'titlebar app-bar' + (opts.blurred ? ' blurred' : '') }, el('span', { class: 'win' }, el('i'), el('i'), el('i')), toggle, logo(18), el('span', { class: 'ttl' }, opts.title || 'bboxy450-term'), crumb, el('span', { class: 'spacer' }), theme);
+    return el('div', { class: 'titlebar app-bar' + (opts.blurred ? ' blurred' : '') }, el('span', { class: 'win' }, el('i'), el('i'), el('i')), toggle, logo(18), el('span', { class: 'ttl' }, opts.title || 'bboxy450-singularity'), crumb, el('span', { class: 'spacer' }), theme);
   }
   // Split view: a binary tree of seats, each split a flex row (v) or column (h) with the gutter as a divider between its halves.
   // opts.leaf(seat) draws a leaf (default: pane); opts.onDivider(div, node, box, A, B) attaches resize behaviour (the showcase's drag).
@@ -1610,7 +1610,7 @@
     const head = el('div', { class: 'head' }, el('span', { class: 'role identity-role', title: roleLabel }, roleLabel), el('span', { class: 'who', title: fullName, 'aria-label': fullName }, firstName(fullName)));
     // Role-first author identity stays separate from exceptional numeric priority.
     if ((m.priority || 0) >= 7) head.append(el('span', { class: 'prio p1', title: 'priority ' + m.priority + ' of 9' }, 'Priority ' + m.priority));
-    if (m.ch && opts.showCh !== false) head.append(el('span', { class: 'chchip', title: 'arrived by bboxy450://channels/bboxy450-term/' + m.ch + '/' }, '#' + m.ch));
+    if (m.ch && opts.showCh !== false) head.append(el('span', { class: 'chchip', title: 'arrived by bboxy450://channels/bboxy450-singularity/' + m.ch + '/' }, '#' + m.ch));
     if (m.kind && !['text', 'message', 'chunk'].includes(m.kind)) head.append(el('span', { class: 'kchip ' + m.kind, title: m.kind + ': allowed on the swarm stream' }, m.kind));
     if (m.group) head.append(el('span', { class: 'agchip grp', title: 'to subgroup ' + m.group.name + ': fanned out as DMs to ' + (m.group.n || '') + ' members, one thread' }, '⧉ ' + m.group.name + (m.group.n ? ' · ' + m.group.n : '')));
     // subagent addressing (messaging.md): to main or to a subagent; from a subagent, or relayed via main; held when the agent ended
@@ -1654,7 +1654,7 @@
     },
     // harnesses: built-ins carry command/tile/icon; custom ones run through the PTY adapter
     // launch defaults per machine (launch-defaults §layers): transport, one route per network, port, key, remote directory
-    machineDefaults: { rig: { via: 'ssh', routes: ['feral@rig.local', 'feral@rig.tail'], cwd: '~/src/bboxy450-term' }, alpha: { via: 'mosh', routes: ['feral@alpha.tail'], cwd: '~/work' } },
+    machineDefaults: { rig: { via: 'ssh', routes: ['feral@rig.local', 'feral@rig.tail'], cwd: '~/src/bboxy450-singularity' }, alpha: { via: 'mosh', routes: ['feral@alpha.tail'], cwd: '~/work' } },
     harness: {
       claude: { role: 'oracle', wake: 'socket', hooks: true, command: 'claude', tile: LT('claude'), icon: 'claude', stateFrom: 'osc7501' },
       codex: { role: 'executor', wake: 'hook', hooks: true, command: 'codex', defaults: { args: '--sandbox workspace-write' }, tile: LT('codex'), icon: 'codex', stateFrom: 'hooks' },
@@ -1686,7 +1686,7 @@
       offered: ['bboxy450-term-data_source-bboxy', 'bboxy450-term-data_source-stub'] },
     // messaging attention (messaging-attention §3, MA-8): per seat, (destination, class) → wake | inbox | digest. policy null means the
     // role default (an omitted policy on the seat record); deferred is the pending digest; muted is the operator's mute, not the policy
-    messaging: { seat: { name: 'Sable Embertail', role: 'executor' }, channels: ['#bboxy450-term', '#bboxy450-crates'], rules: [], deferred: { n: 7, at: '14:30' }, muted: false },
+    messaging: { seat: { name: 'Sable Embertail', role: 'executor' }, channels: ['#bboxy450-singularity', '#bboxy450-crates'], rules: [], deferred: { n: 7, at: '14:30' }, muted: false },
     appearance: { theme: 'auto', density: 'cozy', rim: TOKENS.glow.rim, glow: true, subtitle: false, opacity: TOKENS.window.opacity, blur: TOKENS.window.blur, blurRadius: TOKENS.window.blur_radius },
     shortcuts: [['New tab', '⌘T'], ['Split right', '⌘D'], ['Split down', '⌘⇧D'], ['Mute seat', '⌘M'], ['Undo close', '⌘Z'], ['Settings', '⌘,'], ['Focus next pane', 'Tab'], ['Focus previous pane', '⇧Tab']],
   };
@@ -1768,7 +1768,7 @@
             row('Access rule', 'the Keychain item’s ACL', chip(ACL[CU.acl] || CU.acl, CU.acl === 'designated' ? 'ok' : 'warn')),
             row('Signing', held ? 'held, fail closed; the terminal keeps running' : 'available', chip(held ? (CU.attempt === 'granted' ? 'signature pending' : 'held') : 'ready', held ? 'warn' : 'ok')),
             held ? el('div', { class: 'cu-hold', role: 'status' }, el('b', {}, 'Pending: ' + CU.hold.reason + '; signing held'),
-              el('div', {}, 'Clear it with Unlock here or ', el('code', {}, 'bboxy450-term ctl identity unlock'), ': one interactive Keychain access, macOS shows its own dialog, then the no-dialog default returns.'),
+              el('div', {}, 'Clear it with Unlock here or ', el('code', {}, 'bboxy450-singularity ctl identity unlock'), ': one interactive Keychain access, macOS shows its own dialog, then the no-dialog default returns.'),
               // a hold that remains after a known outcome keeps Unlock (one grant can return the local issuer while a separately
               // certified device key stays held, Kestrel #280/#315); each click is a new explicit act with at most one interactive attempt.
               // unknown offers only Check result: it reads the retained result for the same op and never reopens the dialog
@@ -1953,7 +1953,7 @@
             row('Provider', r.pending ? 'swapping to ' + r.pending.to + '…' : r.provider === KN.offered[0] ? 'bundled, in process' : 'a trusted plugin over stdio', r.pending ? (() => { const sel = select(KN.offered, r.provider); sel.classList.add('disabled'); sel.querySelector('select').disabled = true; return sel; })() : select(KN.offered, r.provider, x => { r.provider = x; emit('knowledge', r.name, x); draw(); }), r.provider !== KN.offered[0], () => { r.provider = KN.offered[0]; emit('knowledge', r.name, r.provider); draw(); }),
             el('div', { class: 'kn-ans' }, 'answering: ', el('b', {}, r.answering), r.digests ? el('span', {}, ' · ' + r.digests) : null),
             r.refused ? el('div', { class: 'pl-alert', role: 'status' }, '⚠ ', r.refused) : null)),
-          note('A second provider is offered only after it passes bboxy450-term plugin check and the contract’s conformance fixtures.')]));
+          note('A second provider is offered only after it passes bboxy450-singularity plugin check and the contract’s conformance fixtures.')]));
       }
       if (cur === 'Notifications' || needle) {
         // onChange('notifications', 'enabled' | 'only_when_not_frontmost', bool) and ('notifications', 'disabled_harnesses', [ids]) from

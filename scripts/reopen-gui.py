@@ -20,7 +20,7 @@ import tempfile
 import time
 
 ROOT = Path(__file__).resolve().parent.parent
-APP = 'bboxy450-term'
+APP = 'bboxy450-singularity'
 
 
 def info(bundle):
@@ -34,8 +34,10 @@ def preservation_supported(bundle):
     return info(bundle).get('BBOXYPreserveBackend') == 1
 
 
-def executable(bundle):
-    return bundle / 'Contents/MacOS' / APP
+def bundle_path(operation, path):
+    result = subprocess.run(['sh', str(ROOT / 'scripts/app-bundle.sh'), operation, str(path)],
+                            capture_output=True, text=True, check=True)
+    return Path(result.stdout.rstrip('\n'))
 
 
 def probe(program, arguments):
@@ -102,7 +104,7 @@ def main():
     os.umask(0o077)
     prepared = options.prepared.resolve()
     destination_dir = options.destination.resolve()
-    destination = destination_dir / f'{APP}.app'
+    destination = bundle_path('installed', destination_dir)
     expected = info(prepared)['BBOXYSourceRevision']
     if not preservation_supported(prepared):
         raise RuntimeError('prepared bundle has no hard preserve-backend capability')
@@ -123,7 +125,7 @@ def main():
         arguments.extend(['--headless', '--ctl', '--unattended'])
     if options.test_account:
         arguments.extend(['--test-account', str(options.test_account.resolve())])
-    before = probe(executable(prepared), run_args)
+    before = probe(bundle_path('executable', prepared), run_args)
     repository = str(options.repository.resolve()) if options.repository else before.get('repository')
     if before['running'] and not repository:
         raise RuntimeError('legacy GUI replacement requires explicit GUI_REPOSITORY')
@@ -131,7 +133,7 @@ def main():
         arguments.extend(['--repository', repository])
     # The installed binary validates its current backend before an intentional
     # schema upgrade. A raw GUI probe does not include backend owner identities.
-    check_program = executable(destination) if options.refresh_logic else executable(prepared)
+    check_program = bundle_path('executable', destination) if options.refresh_logic else bundle_path('executable', prepared)
     preflight = probe(check_program, [*arguments, '--preserve-backend-check'])
     if preflight.get('preserve_backend_supported') != 1 or not preflight.get('backend'):
         raise RuntimeError('candidate cannot attest preserved backend compatibility')
@@ -158,12 +160,12 @@ def main():
         launch_arguments = [*arguments, '--replace-gui', '--replace-gui-owner', json.dumps(before['process'])]
         if options.verify_failure_after_detach:
             launch_arguments.append('--verify-ui-only-after-detach')
-        child = launch(executable(destination), launch_arguments, evidence / 'gui.log')
+        child = launch(bundle_path('executable', destination), launch_arguments, evidence / 'gui.log')
         actual = ready(child, timeout=210 if options.refresh_logic else 50)
         gui = actual.get('gui') or {}
         if gui.get('pid') != child.pid or gui.get('source_revision') != expected:
             raise RuntimeError('rendered GUI did not attest the installed source and launched PID')
-        after = probe(executable(prepared), [*arguments, '--preserve-backend-check'])
+        after = probe(bundle_path('executable', prepared), [*arguments, '--preserve-backend-check'])
         if options.refresh_logic:
             if (after.get('backend') or {}).get('supervisor') != preflight['backend']['supervisor']:
                 raise RuntimeError('supervisor owner changed during logic/GUI replacement')
@@ -189,7 +191,7 @@ def main():
         # Restore only the contents installed by this transaction. The canonical
         # installer already retains the old mapped image in its unique stage.
         current_revision = info(destination).get('BBOXYSourceRevision') if (destination / 'Contents').exists() else None
-        observed = probe(executable(prepared), run_args)
+        observed = probe(bundle_path('executable', prepared), run_args)
         same_old_owner = observed.get('process') == before.get('process')
         may_restore = not observed['running'] or same_old_owner
         if previous and current_revision == expected and may_restore and not close_error:
@@ -207,7 +209,7 @@ def main():
                 if preservation_supported(destination):
                     subprocess.run(['make', signature_target, f'BUNDLE={destination}'], cwd=ROOT,
                                    stdout=subprocess.PIPE, stderr=subprocess.PIPE, check=True)
-                    old = launch(executable(destination), arguments, evidence / 'rollback-gui.log')
+                    old = launch(bundle_path('executable', destination), arguments, evidence / 'rollback-gui.log')
                     rollback = {'pid': old.pid, 'ready': ready(old)}
                 else:
                     rollback_skipped = 'restored legacy bundle lacks hard preservation; GUI left closed, backend retained'

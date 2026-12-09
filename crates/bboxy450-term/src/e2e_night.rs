@@ -4,7 +4,7 @@
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
-//! `bboxy450-term e2e night [--group G]`: the unattended e2e runner (#282, e2e-acceptance
+//! `bboxy450-singularity e2e night [--group G]`: the unattended e2e runner (#282, e2e-acceptance
 //! §4a). It starts the headless app (`ctl app start --headless`, on a throwaway test account)
 //! in a throwaway run directory, so no operator account, Keychain or display is touched,
 //! and runs one deterministic ctl script per
@@ -28,7 +28,7 @@ use std::{
 const SCRIPT_TIMEOUT: Duration = Duration::from_secs(180);
 
 pub const USAGE: &str =
-    "usage: bboxy450-term e2e night [--group GROUP] [--scripts DIR] [--records REPO] [--only ID]
+    "usage: bboxy450-singularity e2e night [--group GROUP] [--scripts DIR] [--records REPO] [--only ID]
 Starts a windowless app in a throwaway run directory with ctl on and, for every promise of
 the group in e2e-acceptance §1 (default terminal), runs scripts/e2e/<ID>.sh against it (BBT,
 BBOXY_RUN_DIR, E2E_WORK and E2E_APP, the app's pid, set). Then one more app on REPO (default a throwaway
@@ -576,7 +576,7 @@ impl App {
     }
 }
 
-/// `bboxy450-term ctl --run-dir RUN …` from `cwd` (the app's repository on start), stdin
+/// `bboxy450-singularity ctl --run-dir RUN …` from `cwd` (the app's repository on start), stdin
 /// closed, with the throwaway zsh configuration the app's seats inherit.
 fn ctl(run: &Path, cwd: &Path, zdotdir: &Path) -> Result<tokio::process::Command, String> {
     let home = run
@@ -584,7 +584,7 @@ fn ctl(run: &Path, cwd: &Path, zdotdir: &Path) -> Result<tokio::process::Command
         .ok_or("app run directory has no promise parent")?
         .join("home");
     let mut command = isolated_command(
-        std::env::current_exe().unwrap_or_else(|_| "bboxy450-term".into()),
+        std::env::current_exe().unwrap_or_else(|_| "bboxy450-singularity".into()),
         &home,
     )?;
     command

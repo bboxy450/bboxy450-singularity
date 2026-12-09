@@ -88,7 +88,7 @@ fn rich_app_images_use_the_swarm_root_and_paint_the_png() {
             .tempdir_in("/tmp")
             .unwrap(),
     );
-    fs::copy(BIN, f.root.join("bin/bboxy450-term")).unwrap();
+    fs::copy(BIN, f.root.join("bin/bboxy450-singularity")).unwrap();
     let repository = f.root.join("repository").canonicalize().unwrap();
     let images = repository.join(".bboxy/images");
     fs::create_dir_all(&images).unwrap();
@@ -237,7 +237,7 @@ fn rich_app_routes_composer_approval_scroll_and_focus() {
             .tempdir_in("/tmp")
             .unwrap(),
     );
-    fs::copy(BIN, f.root.join("bin/bboxy450-term")).unwrap();
+    fs::copy(BIN, f.root.join("bin/bboxy450-singularity")).unwrap();
     let quote = |p: &Path| format!("'{}'", p.to_str().unwrap().replace('\'', "'\\''"));
     let response = |delta: Value, finish: &str| {
         format!(
@@ -432,7 +432,7 @@ fn app_detach(replace: bool) {
             .tempdir_in("/tmp")
             .unwrap(),
     );
-    fs::copy(BIN, f.root.join("bin/bboxy450-term")).unwrap();
+    fs::copy(BIN, f.root.join("bin/bboxy450-singularity")).unwrap();
     println!("rich-app-detach: private_root={}", f.root.display());
     let quote = |p: &Path| format!("'{}'", p.to_str().unwrap().replace('\'', "'\\''"));
     let pid_path = f.root.join("tool.pid");
@@ -691,7 +691,7 @@ fn app_detach(replace: bool) {
             "rich-gui-handoff: incompatible preserved owners refused before GUI disruption; exact PID/birth/session retained"
         );
         let active_gui = f.ctl(&["app", "status"])["gui"].clone();
-        let contents = f.root.join("installed/bboxy450-term.app/Contents");
+        let contents = f.root.join("installed/bboxy450-singularity.app/Contents");
         let inode = std::os::unix::fs::MetadataExt::ino(&fs::metadata(&contents).unwrap());
         let failed = handoff(&f, true);
         assert_eq!(
@@ -773,7 +773,7 @@ fn app_detach(replace: bool) {
 #[ignore = "make test-chart-artifacts supplies the private unsigned install"]
 fn chart_artifact_live_and_pinned_images_paint_in_private_app() {
     let install = PathBuf::from(std::env::var_os("BBOXY_CHART_TEST_INSTALL").unwrap());
-    let contents = install.join("bboxy450-term.app/Contents");
+    let contents = install.join("bboxy450-singularity.app/Contents");
     let harness = contents.join("MacOS/bboxy450-harness");
     let mut f = Fixture::with_directory(
         tempfile::Builder::new()
@@ -783,11 +783,11 @@ fn chart_artifact_live_and_pinned_images_paint_in_private_app() {
     );
     // Keep the installed bundle intact. The isolated copy replaces only the
     // bundled harness entry point, to feed scripts to the installed harness.
-    let private_contents = f.root.join("bboxy450-term.app/Contents");
+    let private_contents = f.root.join("bboxy450-singularity.app/Contents");
     let bin = private_contents.join("MacOS");
     fs::create_dir_all(&bin).unwrap();
-    let app = bin.join("bboxy450-term");
-    fs::copy(contents.join("MacOS/bboxy450-term"), &app).unwrap();
+    let app = bin.join("bboxy450-singularity");
+    fs::copy(contents.join("MacOS/bboxy450-singularity"), &app).unwrap();
     std::os::unix::fs::symlink(
         contents.join("Resources"),
         private_contents.join("Resources"),

@@ -3,7 +3,7 @@
 (function () {
   const VERSION = '0.1.0';
   const ZIP = 'bboxy450-term-' + VERSION + '-macos-arm64.zip';
-  const REL = 'https://github.com/bboxy450/bboxy450-term-releases/releases/download/v' + VERSION + '/';
+  const REL = 'https://github.com/bboxy450/bboxy450-singularity-releases/releases/download/v' + VERSION + '/';
   const el = Lab.el;
 
   function copyRow(label, cmd) {
@@ -17,8 +17,8 @@
 
   function panel(standalone) {
     const close = el('button', { class: 'x', type: 'button', title: 'close (esc)', onclick: hide }, C.kbd('esc'));
-    return el('div', { class: 'dl' + (standalone ? ' standalone' : ''), role: 'dialog', 'aria-label': 'Download bboxy450-term' },
-      el('div', { class: 'head' }, C.logo(40), el('div', {}, el('b', {}, 'bboxy450-term ' + VERSION), el('small', {}, 'A GPU terminal for running agent swarms. macOS on Apple silicon.')), standalone ? null : close),
+    return el('div', { class: 'dl' + (standalone ? ' standalone' : ''), role: 'dialog', 'aria-label': 'Download bboxy450-singularity' },
+      el('div', { class: 'head' }, C.logo(40), el('div', {}, el('b', {}, 'bboxy450-singularity'), el('small', {}, 'A GPU terminal for coding-agent swarms. macOS on Apple silicon.')), standalone ? null : close),
       el('a', { class: 'opt sel', href: REL + ZIP }, el('span', { class: 'what' }, el('b', {}, 'Download for macOS'), el('code', {}, ZIP)), C.kbd('↵')),
       copyRow('Homebrew', 'brew tap bboxy450/tap && brew trust --tap bboxy450/tap && brew install --cask bboxy450-term'),
       copyRow('Cargo', 'cargo install bboxy450-term'),
@@ -26,7 +26,7 @@
         el('a', { href: REL + ZIP + '.asc' }, 'Signature'), ' · ',
         el('a', { href: REL + ZIP + '.sha256' }, 'SHA-256'), ' · ',
         el('a', { href: 'https://crates.io/crates/bboxy450-term' }, 'crates.io'), ' · ',
-        el('a', { href: 'https://github.com/bboxy450/bboxy450-term-releases' }, 'Releases')));
+        el('a', { href: 'https://github.com/bboxy450/bboxy450-singularity-releases' }, 'Releases')));
   }
 
   const scrim = el('div', { class: 'dl-scrim', hidden: '', onclick: e => { if (e.target === scrim) hide(); } });

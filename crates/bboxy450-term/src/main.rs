@@ -702,7 +702,7 @@ fn pane_controls(
     (watched, sizes)
 }
 
-// bboxy450-term font receipts tie desired, live and encoded geometry together.
+// bboxy450-singularity font receipts tie desired, live and encoded geometry together.
 // Origin/credit: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 fn terminal_font_geometry_ready(
     desired: [usize; 2],
@@ -5796,7 +5796,7 @@ impl App {
             event_loop
                 .create_window(
                     Window::default_attributes()
-                        .with_title("bboxy450-term")
+                        .with_title("bboxy450-singularity")
                         .with_inner_size(LogicalSize::new(1600., 960.))
                         .with_min_inner_size(if self.verify.grid_size.is_some() {
                             LogicalSize::new(1., 1.)
@@ -9996,7 +9996,7 @@ fn perf_hud(r: bbt_rt::PerfRecord) -> bbt_ui::modules::perf_hud::PerfHud {
     }
 }
 
-const HELP: &str = "bboxy450-term: GPU terminal for agent swarms.
+const HELP: &str = "bboxy450-singularity: GPU terminal for agent swarms.
 
   Cmd-I opens the questions and approvals inbox.
   Cmd-Q / window close keep live sessions; Cmd-Option-Q hard quits their backends.
@@ -10415,7 +10415,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     if hook_args == ["--version"] || hook_args == ["-V"] {
-        println!("bboxy450-term {}", env!("CARGO_PKG_VERSION"));
+        println!("bboxy450-singularity {}", env!("CARGO_PKG_VERSION"));
         #[cfg(feature = "browser")]
         println!("browser: cef {}", bboxy450_cef::engine::version());
         return Ok(());

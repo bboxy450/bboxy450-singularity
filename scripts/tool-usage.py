@@ -4,9 +4,9 @@
 Code-reading share compares bboxy_code calls with source-reading shell
 programs at the start of a pipeline. The top list includes downstream programs.
 
-bboxy450-term — https://github.com/bboxy450/bboxy450-term
+bboxy450-singularity — https://github.com/bboxy450/bboxy450-singularity
 LicenseRef-Respectful-Slop-1.0-Draft; retain accurate source credit on reuse.
-Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 """
 import argparse
 import collections

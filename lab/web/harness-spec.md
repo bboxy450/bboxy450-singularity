@@ -1,10 +1,10 @@
 <!--
 Copyright 2026 Boxy (bboxy450) and contributors.
 SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
-Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
-License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
+Project: bboxy450-singularity — https://github.com/bboxy450/bboxy450-singularity
+License: https://github.com/bboxy450/bboxy450-singularity/blob/main/LICENSE
 Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
-Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 -->
 # Harness face: native design spec
 
@@ -277,7 +277,7 @@ Operator, 2026-11-03, on a screenful of "SYSTEM Native · agent_message_chunk ·
 
 The standalone app is the term's window, not an OS window.
 
-- Create the window with `with_decorations(false)`, as `bboxy450-term` `main.rs` does. There is no OS title bar and no system-drawn chrome.
+- Create the window with `with_decorations(false)`, as `bboxy450-singularity` `main.rs` does. There is no OS title bar and no system-drawn chrome.
 - Draw the term's own title bar, `bbt_ui::modules::title_bar::TitleBar` (web `C.titleBar`):
   - window dots, the bboxy mark, title `bboxy450-harness`, crumb `profile · cwd leaf`, and the theme button;
   - no sidebar toggle.

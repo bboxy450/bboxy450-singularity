@@ -475,7 +475,7 @@ async fn open_codex_peer(path: &Path, owner: Option<u32>) -> Result<(Socket, Opt
     let (mut socket, _) =
         tokio_tungstenite::client_async_with_config("ws://localhost/", stream, Some(config))
             .await?;
-    send(&mut socket,json!({"id":1,"method":"initialize","params":{"clientInfo":{"name":"bboxy450-term","version":env!("CARGO_PKG_VERSION")},"capabilities":{"experimentalApi":true}}})).await?;
+    send(&mut socket,json!({"id":1,"method":"initialize","params":{"clientInfo":{"name":"bboxy450-singularity","version":env!("CARGO_PKG_VERSION")},"capabilities":{"experimentalApi":true}}})).await?;
     reply(&mut socket, 1).await?;
     send(&mut socket, json!({"method":"initialized"})).await?;
     Ok((socket, peer))

@@ -185,9 +185,9 @@ pub fn app_menu() -> Vec<MenuGroup> {
         )
     } else {
         (
-            "bboxy450-term",
-            "Hide bboxy450-term",
-            "Quit bboxy450-term (Keep Sessions)",
+            "bboxy450-singularity",
+            "Hide bboxy450-singularity",
+            "Quit bboxy450-singularity (Keep Sessions)",
         )
     };
     vec![
@@ -253,7 +253,7 @@ pub fn app_menu() -> Vec<MenuGroup> {
 }
 pub fn tray_menu() -> Vec<MenuItem> {
     vec![
-        MenuItem::action("Show bboxy450-term", Action::ShowWindow, ""),
+        MenuItem::action("Show bboxy450-singularity", Action::ShowWindow, ""),
         MenuItem::action("New Tab", Action::NewTab, ""),
         MenuItem::action("Settings…", Action::Settings, ""),
         MenuItem::separator(),

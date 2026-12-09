@@ -14,7 +14,7 @@ use bbt_proto::{GuiAction, GuiReply, gui::AppStatus};
 use std::{path::PathBuf, sync::Arc};
 use tokio::signal::unix::{SignalKind, signal};
 
-pub const USAGE: &str = "usage: bboxy450-term node [--run-dir DIR] [--repository DIR] [--no-ctl]
+pub const USAGE: &str = "usage: bboxy450-singularity node [--run-dir DIR] [--repository DIR] [--no-ctl]
                           [--unattended --test-account DIR]";
 
 #[allow(

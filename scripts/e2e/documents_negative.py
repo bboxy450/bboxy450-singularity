@@ -86,7 +86,7 @@ def main():
     root,target,out = Path.cwd().resolve(),args.target.resolve(),args.out.resolve()
     assert target.is_relative_to(root/"target") and out.is_relative_to(target)
     out.mkdir(parents=True,exist_ok=False)
-    binary = target/"debug/bboxy450-term"
+    binary = target/"debug/bboxy450-singularity"
     original = {name:(root/name).read_bytes() for name in [MARKDOWN,MERMAID,SCENE]}
     env = os.environ.copy()
     env.update(CARGO_PROFILE_DEV_DEBUG="0",CARGO_PROFILE_TEST_DEBUG="0",
@@ -100,7 +100,7 @@ def main():
         command = ["make","build",f"TARGET_DIR={target}"]
         code = run(command,directory/"build.log")
         assert code == 0, f"mutation build failed: {directory}/build.log ({code})"
-        shutil.copy2(binary,directory/"bboxy450-term")
+        shutil.copy2(binary,directory/"bboxy450-singularity")
         return {"command":command,"exit":code,"sha256":digest(binary)}
     def night(directory):
         command = [sys.executable,"-I","-B",str(root/"scripts/e2e/documents_night.py"),
@@ -108,7 +108,7 @@ def main():
         code = run(command,directory/"night.log")
         return code,json.loads((directory/"night/verdict.json").read_text())
     # Retain the actual pre-mutation bytes and every governing notice once.
-    shutil.copy2(binary,out/"before-bboxy450-term")
+    shutil.copy2(binary,out/"before-bboxy450-singularity")
     (out/"source.diff").write_bytes(subprocess.check_output(["git","diff","--binary"]))
     changed = subprocess.check_output(["git","diff","--name-only"],text=True).splitlines()
     added = subprocess.check_output(["git","ls-files","--others","--exclude-standard","--","crates","scripts"],text=True).splitlines()

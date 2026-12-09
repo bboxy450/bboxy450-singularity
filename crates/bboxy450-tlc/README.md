@@ -109,7 +109,7 @@ No upstream TLC implementation code was copied. Upstream TLC and Temurin retain
 their own licenses; neither is shipped in this Rust crate.
 
 Original integration source and policy:
-https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md.
+https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md.
 Slop respectfully. Keep the credit attached.
 
 ## Shared exporters

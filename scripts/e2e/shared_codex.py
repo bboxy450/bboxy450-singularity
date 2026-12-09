@@ -34,7 +34,7 @@ _scan_spec.loader.exec_module(_scan_module)
 NativeScanner = _scan_module.NativeScanner
 
 
-OWNER_TAG = "bboxy450-term/scripts/e2e/shared_codex.py:1"
+OWNER_TAG = "bboxy450-singularity/scripts/e2e/shared_codex.py:1"
 DIAGNOSTICS = {
     "app.log", "fixture-error.log", "requests.json", "seat-state.json",
     "evidence.json", "message-evidence.jsonl", "identity-observation.json",

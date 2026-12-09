@@ -66,16 +66,16 @@ if printf '%s\n' "$packages" | grep -Eq '^(bboxy450-render|wgpu|winit) v'; then
     echo "node dependency tree contains a renderer or windowing crate" >&2
     exit 1
 fi
-cargo build --locked --no-default-features -p bboxy450-term --bin bboxy450-term
+cargo build --locked --no-default-features -p bboxy450-term --bin bboxy450-singularity
 cargo build --locked -p bboxy450-harness --bin bboxy450-harness
-python3 -I scripts/test-node.py "$CARGO_TARGET_DIR/debug/bboxy450-term"
+python3 -I scripts/test-node.py "$CARGO_TARGET_DIR/debug/bboxy450-singularity"
 if [ "$host" != x86_64-unknown-linux-gnu ]; then
     rustup target add x86_64-unknown-linux-gnu
     export CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_LINKER=x86_64-linux-gnu-gcc
     export CC_x86_64_unknown_linux_gnu=x86_64-linux-gnu-gcc
-    cargo build --locked --no-default-features -p bboxy450-term --bin bboxy450-term \
+    cargo build --locked --no-default-features -p bboxy450-term --bin bboxy450-singularity \
         --target x86_64-unknown-linux-gnu
-    readelf -h "$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/debug/bboxy450-term" | grep "X86-64"
+    readelf -h "$CARGO_TARGET_DIR/x86_64-unknown-linux-gnu/debug/bboxy450-singularity" | grep "X86-64"
 fi
 
 # Check the phase-one node boundaries. Plugin conformance, Dream and

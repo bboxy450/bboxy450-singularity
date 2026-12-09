@@ -315,7 +315,7 @@ impl Playback {
         let view_bytes = row_bytes
             .checked_mul(screen.rows)
             .ok_or("history_viewport_exceeds_budget")?;
-        // bboxy450-term #83: bound replay by a fixed number of screens, not
+        // bboxy450-singularity #83: bound replay by a fixed number of screens, not
         // a fixed display size. Reject overflow/oversize before allocating Term.
         // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
         let heap_budget = view_bytes

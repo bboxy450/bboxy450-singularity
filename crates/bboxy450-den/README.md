@@ -7,8 +7,8 @@ implementation can be replayed against the spec. Den does not compile a program 
 perform the described effects.
 Every other knowledge-base record (task, epic, report, decision, ...) is a header record
 in the same language: typed fields and a Markdown body. See "Header records".
-Origin: bboxy450-term, https://github.com/bboxy450/bboxy450-term.
-Credit reuse accurately: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md.
+Origin: bboxy450-singularity, https://github.com/bboxy450/bboxy450-singularity.
+Credit reuse accurately: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md.
 
 ```
 bboxy450-den check [--json] [--root DIR] PATH...

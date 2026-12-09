@@ -652,12 +652,12 @@ pub const EXAMPLE:&str=r#"include_str!("../../lab/web/lab.js")"#;
 
 class ConsolidatedIntegrationTests(unittest.TestCase):
     def test_repository_entrypoints_include_every_integration_file(self):
-        for crate in ("bbt-mux", "bboxy450-term"):
+        for crate in ("bbt-mux", "bboxy450-singularity"):
             with self.subTest(crate=crate):
                 base = SOURCE.parents[1] / "crates" / crate
                 manifest = landing.tomllib.loads((base / "Cargo.toml").read_text())
                 self.assertIs(manifest["package"]["autotests"], False)
-                separate = ["scrollback"] if crate == "bboxy450-term" else []
+                separate = ["scrollback"] if crate == "bboxy450-singularity" else []
                 self.assertEqual(manifest["test"], [{"name": name, "path": f"tests/{name}.rs"}
                                                    for name in ["it", *separate]])
                 entry = (base / "tests/it.rs").read_text()
@@ -914,7 +914,7 @@ embedded=[]
 
     def test_embedded_library_keeps_resolved_consumer_json_features(self):
         packages = landing.metadata(self.repo.root)
-        packages["bboxy450-term"] = packages["b"]
+        packages["bboxy450-singularity"] = packages["b"]
         packages[landing.HARNESS_PACKAGE]["dependencies"].append({"name": "serde_json"})
         consumer = ("bboxy450-harness v0.1.0|embedded\n"
                     "serde_json v1.0.154|default,preserve_order,std\n")
@@ -1138,7 +1138,7 @@ class PresubmitTests(unittest.TestCase):
         self.repo.write("scripts/verify-signatures-core.py", SOURCE.with_name("verify-signatures.py").read_text())
         public = run(str(program), "--batch", "--armor", "--export", key, cwd=self.repo.root)
         self.repo.write("scripts/fixture-public.asc", public + "\n")
-        self.repo.write("scripts/verify-signatures.py", f'''# bboxy450-term private fixture adapter; not a production policy override.
+        self.repo.write("scripts/verify-signatures.py", f'''# bboxy450-singularity private fixture adapter; not a production policy override.
 # Origin: https://github.com/bboxy450/bboxy450-term/blob/main/scripts/verify-signatures.py
 # Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 import importlib.util
@@ -1683,7 +1683,7 @@ class GateReceiptTests(unittest.TestCase):
         normal_makefile = (repo.root / 'Makefile').read_text() + scan_target
         repo.write('Makefile', normal_makefile + control_target)
         repo.write("scripts/ui-lint.sh", "#!/bin/sh\nexit 0\n")
-        binary = Path(repo.environment["CARGO_TARGET_DIR"]) / "debug/bboxy450-term"
+        binary = Path(repo.environment["CARGO_TARGET_DIR"]) / "debug/bboxy450-singularity"
         binary.parent.mkdir(parents=True)
         binary.write_text("#!/bin/sh\nexit 0\n")
         binary.chmod(0o700)
@@ -1743,7 +1743,7 @@ class GateReceiptTests(unittest.TestCase):
         repo.tooling()
         shutil.copy2(SOURCE.with_name("ci-local.sh"), repo.root / "scripts/ci-local.sh")
         repo.write("scripts/ui-lint.sh", "#!/bin/sh\nexit 0\n")
-        binary = Path(repo.environment["CARGO_TARGET_DIR"]) / "debug/bboxy450-term"
+        binary = Path(repo.environment["CARGO_TARGET_DIR"]) / "debug/bboxy450-singularity"
         binary.parent.mkdir(parents=True)
         binary.write_text("#!/bin/sh\nexit 0\n")
         binary.chmod(0o700)

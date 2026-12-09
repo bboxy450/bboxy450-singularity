@@ -219,7 +219,7 @@ fn newest_crash_report(directory: &Path, pid: u32, launched: SystemTime) -> Opti
         .filter_map(|entry| {
             let name = entry.file_name();
             let name = name.to_str()?;
-            if !name.starts_with("bboxy450-term-")
+            if !(name.starts_with("bboxy450-singularity-") || name.starts_with("bboxy450-term-"))
                 || !name.ends_with(".ips")
                 || !entry.file_type().ok()?.is_file()
             {
@@ -246,7 +246,7 @@ fn newest_crash_report(directory: &Path, pid: u32, launched: SystemTime) -> Opti
                 .filter_map(Result::ok)
                 .any(|report| {
                     report["pid"].as_u64() == Some(u64::from(pid))
-                        && report["procName"].as_str() == Some("bboxy450-term")
+                        && matches!(report["procName"].as_str(), Some("bboxy450-singularity" | "bboxy450-term"))
                 });
             matches.then_some((modified, path))
         })
@@ -410,7 +410,7 @@ mod tests {
     fn report_fixture(directory: &Path, name: &str, pid: u32, modified: SystemTime) -> PathBuf {
         let path = directory.join(name);
         std::fs::write(&path, format!(
-            "{{\"app_name\":\"bboxy450-term\"}}\n{{\"pid\":{pid},\"procName\":\"bboxy450-term\"}}\n"
+            "{{\"app_name\":\"bboxy450-singularity\"}}\n{{\"pid\":{pid},\"procName\":\"bboxy450-singularity\"}}\n"
         )).unwrap();
         std::fs::File::open(&path)
             .unwrap()

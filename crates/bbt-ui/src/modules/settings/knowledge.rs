@@ -158,7 +158,7 @@ impl Settings {
                 .into(),
             );
         }
-        children.push(b.note("knowledge/check", "A second provider is offered only after it passes bboxy450-term plugin check and the contract’s conformance fixtures.", true).into());
+        children.push(b.note("knowledge/check", "A second provider is offered only after it passes bboxy450-singularity plugin check and the contract’s conformance fixtures.", true).into());
         b.card("card0", "Knowledge roots", children, [4., 14., 10., 14.])
     }
 }

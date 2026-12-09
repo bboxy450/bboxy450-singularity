@@ -23,7 +23,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
-/// The worker's flag: `bboxy450-term --restart-recover [run dir]`.
+/// The worker's flag: `bboxy450-singularity --restart-recover [run dir]`.
 pub const FLAG: &str = "--restart-recover";
 
 /// The shortest gap between two restarts.

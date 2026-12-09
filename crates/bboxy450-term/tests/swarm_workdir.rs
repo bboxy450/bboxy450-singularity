@@ -17,7 +17,7 @@ use std::{
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
-const BIN: &str = env!("CARGO_BIN_EXE_bboxy450-term");
+const BIN: &str = env!("CARGO_BIN_EXE_bboxy450-singularity");
 
 struct Fixture {
     directory: tempfile::TempDir,
@@ -66,7 +66,7 @@ impl Fixture {
     fn command(&self) -> Command {
         // A fixture may copy the current app beside its private native launcher.
         // This exercises bundled-binary resolution without changing the shared target.
-        let private = self.root.join("bin/bboxy450-term");
+        let private = self.root.join("bin/bboxy450-singularity");
         let mut command = Command::new(self.binary.clone().unwrap_or_else(|| {
             if private.is_file() {
                 private

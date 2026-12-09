@@ -18,7 +18,7 @@ fn ui_status_public_probe_refuses_cold_start_without_creating_owners() {
     let run = account.join("run");
     let repository = root.path().join("repository");
     std::fs::create_dir_all(&repository).unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .args([
             "--gui-handoff-probe",
             "--preserve-backend-check",

@@ -49,7 +49,7 @@ the amendment. A signed `amend` message wakes you: fetch the record again and
 treat it as your current brief. Accepted and closed tasks are frozen. A changed `verify` needs a fresh
 `task_report`.
 
-`bboxy450-term ctl` is the operator's door and refuses seats (decision #260).
+`bboxy450-singularity ctl` is the operator's door and refuses seats (decision #260).
 Your tools are this MCP catalogue. If a tool is missing, tell your delegator;
 never invent a call, work around it with shell writes, or claim its effect.
 To reach the operator, reply with `reply_to` or send to `operator/inbox`.
@@ -72,7 +72,7 @@ decision, and wait.
    Plugin skills (`skill_list`, `skill_read`) are guidance, never permission.
    When asked to put the swarm into conflict of thought mode, the Oracle uses
    `skill_search` for `conflict-of-thought` and `skill_read` on the
-   `bboxy450-term/conflict-of-thought` result to steer the round.
+   `bboxy450-singularity/conflict-of-thought` result to steer the round.
    **Write a program, not a chain of calls: Python is your superpower.**
    Call `python_execute_orient` once, then do your work in `python_execute`.
    **It is also your watcher.** A run that outlasts the call keeps going in the
@@ -166,8 +166,8 @@ do not render; draw them as a flowchart.
 
 Return Markdown, not plain text: headings, lists, tables, fenced code, bold
 labels. The GUI renders it well. Every link is a full clickable URL, so the user
-can open it with one click: `https://github.com/bboxy450/bboxy450-term/commit/<sha>`,
-`https://github.com/bboxy450/bboxy450-term/pull/<n>`, `file:///abs/path`,
+can open it with one click: `https://github.com/bboxy450/bboxy450-singularity/commit/<sha>`,
+`https://github.com/bboxy450/bboxy450-singularity/pull/<n>`, `file:///abs/path`,
 `http://127.0.0.1:<port>/`. Never give a bare ID or relative path where a URL
 exists; write `[label](url)` when the URL is long.
 

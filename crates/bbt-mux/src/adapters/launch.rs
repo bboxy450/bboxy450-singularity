@@ -132,7 +132,7 @@ pub(crate) fn in_login_shell(
     fn wrap(program: &mut String, args: &mut Vec<String>, shell: &str, kind: &str) {
         let executable = std::mem::replace(program, shell.into());
         let original = std::mem::take(args);
-        let missing = "bboxy450-harness is not installed on PATH. In a bboxy450-term checkout run make build-harness, then add target/debug to PATH.";
+        let missing = "bboxy450-harness is not installed on PATH. In a bboxy450-singularity checkout run make build-harness, then add target/debug to PATH.";
         if Path::new(shell)
             .file_name()
             .is_some_and(|name| name == "fish")

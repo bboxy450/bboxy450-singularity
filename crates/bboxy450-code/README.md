@@ -3,7 +3,7 @@
 Bounded, deterministic code reading and search: seven queries as plain functions
 and as a stdio MCP server.
 
-Part of [bboxy450-term](https://github.com/bboxy450/bboxy450-term). The shapes
+Part of [bboxy450-singularity](https://github.com/bboxy450/bboxy450-singularity). The shapes
 come from measured agent use, recorded in that repository's
 `.bboxy/specs/code-query.md`: 105,148 code-reading operations over three weeks,
 58% reads of a line range and 25% searches.

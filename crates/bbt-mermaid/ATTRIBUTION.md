@@ -1,11 +1,12 @@
 # Respectful Slopping — Source Attribution and Reuse
 
-Project: **bboxy450-term**, including the bboxy450 crate suite in this repository.
-Canonical source: https://github.com/bboxy450/bboxy450-term
+Project: **bboxy450-singularity**, including the bboxy450 crate suite in this repository.
+Canonical source: https://github.com/bboxy450/bboxy450-singularity
+Former project name and source origin: bboxy450-term (https://github.com/bboxy450/bboxy450-term)
 Copyright 2026 Boxy (bboxy450) and contributors, for their respective contributions.
 
-Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
-License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
+Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
+License: https://github.com/bboxy450/bboxy450-singularity/blob/main/LICENSE
 
 Runtime app-menu naming is a project-owned contribution; its source header carries
 this policy and origin with extracts.

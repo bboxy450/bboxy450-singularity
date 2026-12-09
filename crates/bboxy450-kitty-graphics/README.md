@@ -1,6 +1,6 @@
 # bboxy450-kitty-graphics
 
-The Kitty terminal graphics protocol for bboxy450-term: the subset that puts a
+The Kitty terminal graphics protocol for bboxy450-singularity: the subset that puts a
 picture in a pane. A program writes `ESC _ G <keys> ; <base64> ESC \` and the
 image appears at the cursor, scrolling with its line.
 
@@ -19,4 +19,4 @@ bytes a program writes to show a PNG.
 
 Independent implementation from the public specification
 (https://sw.kovidgoyal.net/kitty/graphics-protocol/); no code copied.
-Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md

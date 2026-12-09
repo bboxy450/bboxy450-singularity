@@ -10,7 +10,7 @@
 # per group (default 1200). Nothing is built.
 set -eu
 cd "$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)"
-bin=${BBT:-target/debug/bboxy450-term}
+bin=${BBT:-target/debug/bboxy450-singularity}
 [ -x "$bin" ] || { echo "e2e-unattended: no app binary at $bin; the night builds nothing (#282)" >&2; exit 2; }
 bound=${E2E_GROUP_BOUND:-1200}
 root=$(mktemp -d "${TMPDIR:-/tmp}/e2eu.XXXXXX")

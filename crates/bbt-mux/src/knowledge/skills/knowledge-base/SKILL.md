@@ -5,8 +5,8 @@ description: Work with the selected knowledge provider through the host's authen
 
 # Knowledge provider workflow
 
-Origin: bboxy450-term — https://github.com/bboxy450/bboxy450-term
-Credit reuse accurately: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+Origin: bboxy450-singularity — https://github.com/bboxy450/bboxy450-singularity
+Credit reuse accurately: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 
 Call `orient`, then `knowledge_orient` before reading or writing knowledge.
 It loads the selected provider's pinned skill, this workflow and document types

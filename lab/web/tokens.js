@@ -226,7 +226,7 @@ window.STYLE = {
     "appear_ms": 160,
     "ease": "cubic-bezier(.2,.8,.2,1)"
   },
-  "name": "bboxy450-term visual style",
+  "name": "bboxy450-singularity visual style",
   "radius": {
     "badge": 6,
     "card": 12,

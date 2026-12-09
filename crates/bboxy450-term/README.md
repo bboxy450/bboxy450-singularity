@@ -1,4 +1,4 @@
-# bboxy450-term — R2 app shell
+# bboxy450-singularity — R2 app shell
 
 ```sh
 cargo run -p bboxy450-term --locked

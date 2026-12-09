@@ -6,6 +6,8 @@
 # (`ctl app restart`, or "Restart, keep seats" in the palette); this runs the same
 # worker in the foreground so a Make run sees its result.
 set -eu
-BB="${INSTALL_DIR:-$HOME/Applications}/bboxy450-term.app/Contents/MacOS/bboxy450-term"
+bundle_tools="$(dirname "$0")/app-bundle.sh"
+APP=$(sh "$bundle_tools" installed "${INSTALL_DIR:-$HOME/Applications}")
+BB=$(sh "$bundle_tools" executable "$APP")
 RUN="${BBOXY_RUN_DIR:-$HOME/Library/Application Support/bboxy450-term/run}"
 exec "$BB" --restart-recover "$RUN"

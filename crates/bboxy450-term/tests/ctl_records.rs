@@ -52,7 +52,7 @@ fn ctl_record_read_keeps_the_endpoint_exit_when_the_socket_closes_mid_request() 
         );
         // The owner disappears after receiving the request, before returning its result.
     });
-    let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+    let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .args(["ctl", "record", "fetch", "#1", "--endpoint"])
         .arg(endpoint)
         .env("HOME", root.path()).env("BBOXY_RUN_DIR", root.path())
@@ -76,7 +76,7 @@ async fn fixture(root: &Path) -> (Session, PathBuf) {
     std::fs::create_dir_all(root.join("zsh-config")).unwrap();
     let run = root.join("account/run");
     let session = Session::start(Config {
-        executable: env!("CARGO_BIN_EXE_bboxy450-term").into(),
+        executable: env!("CARGO_BIN_EXE_bboxy450-singularity").into(),
         socket: run.join("mux.sock"),
         run_dir: run.clone(),
         repository,
@@ -95,7 +95,7 @@ async fn fixture(root: &Path) -> (Session, PathBuf) {
 }
 
 fn call(root: &Path, run: &Path, args: &[&str]) -> (i32, Vec<Value>) {
-    let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+    let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .arg("ctl")
         .args(args)
         .env("HOME", root)

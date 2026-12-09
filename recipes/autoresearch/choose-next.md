@@ -1,6 +1,6 @@
 <!-- Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
-Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md -->
+Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md -->
 # Choose the next bounded research step
 
 Subrecipe of [Autoresearch](../autoresearch.md). Convert dispositioned evidence

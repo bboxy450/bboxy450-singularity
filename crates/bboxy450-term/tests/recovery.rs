@@ -101,7 +101,7 @@ async fn start(root: &Path) -> Session {
             "#!/bin/sh\nPATH='{}':\"$PATH\" BBOXY_TEST_CUSTODY='fixture:{}' exec '{}' \"$@\"\n",
             root.display(),
             root.join("fixture-custody").display(),
-            env!("CARGO_BIN_EXE_bboxy450-term")
+            env!("CARGO_BIN_EXE_bboxy450-singularity")
         ),
     )
     .await;
@@ -823,7 +823,7 @@ async fn partial_startup_survives_cancelled_poll_and_shutdown_reaps_its_child() 
     // own PID, consumes bootstrap, then holds readiness on the inherited pipe.
     script(&root.path().join("test-app"), format!(
         "#!/bin/sh\nif [ \"$1\" = logic ]; then\n  echo $$ > '{}'\n  read bootstrap\n  read stop\n  exit 0\nfi\nBBOXY_TEST_CUSTODY=memory exec '{}' \"$@\"\n",
-        root.path().join("pending-pid").display(), env!("CARGO_BIN_EXE_bboxy450-term")
+        root.path().join("pending-pid").display(), env!("CARGO_BIN_EXE_bboxy450-singularity")
     )).await;
     session.logic.start_kill().unwrap();
     loop {
@@ -893,7 +893,7 @@ async fn raw_supervisor(root: &Path) -> (tokio::process::Child, bbt_mux::logic::
         socket: std::path::PathBuf,
         capability: [u8; 32],
     }
-    let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+    let mut child = tokio::process::Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .arg("supervisor")
         .env("HOME", root).env("BBOXY_RUN_DIR", root.join("run"))
         .stdin(std::process::Stdio::piped())
@@ -903,7 +903,7 @@ async fn raw_supervisor(root: &Path) -> (tokio::process::Child, bbt_mux::logic::
         .spawn()
         .unwrap();
     let config = Config {
-        executable: env!("CARGO_BIN_EXE_bboxy450-term").into(),
+        executable: env!("CARGO_BIN_EXE_bboxy450-singularity").into(),
         socket: root.join("run/mux.sock"),
         run_dir: root.join("run"),
         repository: root.into(),

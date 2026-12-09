@@ -7,7 +7,7 @@ license-file = "LICENSE"
 repository.workspace = true
 authors.workspace = true
 rust-version.workspace = true
-description = "bboxy450-term: token-resolved UI styles and components"
+description = "bboxy450-singularity: token-resolved UI styles and components"
 
 [dependencies]
 bboxy450-canvas = { version = "0.2.0", path = "../bboxy450-canvas" }

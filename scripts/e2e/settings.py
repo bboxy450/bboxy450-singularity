@@ -1,9 +1,9 @@
 """Named Settings controls and produced-frame assertions for R2/G1/G2.
 
-Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
+Project: bboxy450-singularity — https://github.com/bboxy450/bboxy450-singularity
 SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
 Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
-Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 Named Appearance navigation adapted from parked candidate fd0a8b52971660b30cb4154b278750640e9349e0.
 """
 import json

@@ -28,7 +28,7 @@ async fn start(root: &Path) -> Session {
     // Keep this process fixture off the user's Keychain. A per-child wrapper
     // leaves the environment of parallel Rust tests untouched.
     let executable = root.join("test-app");
-    let binary = env!("CARGO_BIN_EXE_bboxy450-term").replace('\'', "'\\''");
+    let binary = env!("CARGO_BIN_EXE_bboxy450-singularity").replace('\'', "'\\''");
     let custody = root.join("fixture-custody");
     let custody = custody.to_string_lossy().replace('\'', "'\\''");
     let home = root.join("home");

@@ -44,8 +44,8 @@ items:
   -
     context:
       kind: channel
-      value: #bboxy450-term
-    name: #bboxy450-term
+      value: #bboxy450-singularity
+    name: #bboxy450-singularity
     peers:
     wake: true
 

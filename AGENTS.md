@@ -1,4 +1,4 @@
-# bboxy450-term: working instructions
+# bboxy450-singularity: working instructions
 
 Read `~/.agents/AGENTS.md` first. Codex is an Executor. A direct operator request is the brief; implement its scope in your own worktree.
 
@@ -78,7 +78,7 @@ split out of it, carries the `bboxy450-` prefix.
 | Reusable outside the terminal | `bboxy450-<name>`, no `term` | `bboxy450-render` |
 | Platform backend | `<base>-macos`, `-linux`, `-windows` | `bboxy450-keychain-windows` |
 | Test fixture | normal name plus `publish = false` | `bboxy450-term-plugin-fixture` |
-| GitHub repository | `bboxy450/bboxy450-<name>`; a suite crate stays in `bboxy450/bboxy450-term` until it is split out | `bboxy450/bboxy450-harness` |
+| GitHub repository | `bboxy450/bboxy450-<name>`; a suite crate stays in `bboxy450/bboxy450-singularity` until it is split out | `bboxy450/bboxy450-harness` |
 
 The `bbt-*`, `bboxybook` and `bboxy-firehose` directories are legacy: their
 packages already follow the rule. Do not rename them as a side effect, and do

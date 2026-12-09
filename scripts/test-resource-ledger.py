@@ -302,7 +302,7 @@ class InferenceContracts(unittest.TestCase):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
         self.root = Path(temporary.name)
-        self.project = self.root / 'bboxy450-term'
+        self.project = self.root / 'bboxy450-singularity'
         self.codex = self.root / 'codex'
         self.claude = self.root / 'claude'
         self.codex.mkdir()

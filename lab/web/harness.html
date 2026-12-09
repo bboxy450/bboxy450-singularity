@@ -2,13 +2,13 @@
 <!--
 Copyright 2026 Boxy (bboxy450) and contributors.
 SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
-Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
-License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
+Project: bboxy450-singularity — https://github.com/bboxy450/bboxy450-singularity
+License: https://github.com/bboxy450/bboxy450-singularity/blob/main/LICENSE
 Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
-Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 -->
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>harness · bboxy450-term lab</title>
+<title>harness · bboxy450-singularity lab</title>
 <link rel="stylesheet" href="lab.css">
 <script src="tokens.js"></script><script src="lab.js"></script><script src="components.js"></script><script src="glow.js"></script><script src="harness.js"></script><script src="harness-demo.js"></script><script src="harness-acp.js"></script>
 </head><body><script>
@@ -19,7 +19,7 @@ let n = 0; const id = () => '01M6HX' + String(++n).padStart(20, '0');
 const env = (event, ts) => ({ v: { major: 0, minor: 4 }, session: 'S', epoch: 1, seq: n, at: n, ts_ms: ts, cause: null, event });
 function denied() {
   n = 0; const T = id(), out = [];
-  out.push(env({ type: 'session_started', meta: { session: 'S', cwd: '~/src/bboxy450-term', profile: 'nemotron', fork: null, protocol: { major: 0, minor: 4 }, harness: '0.1.0', created_ms: 0 } }, 0));
+  out.push(env({ type: 'session_started', meta: { session: 'S', cwd: '~/src/bboxy450-singularity', profile: 'nemotron', fork: null, protocol: { major: 0, minor: 4 }, harness: '0.1.0', created_ms: 0 } }, 0));
   out.push(env({ type: 'profile_changed', profile: 'nemotron', model: 'nvidia/nemotron-3.5-super-vl' }, 0));
   const notice = (t, ts) => { const i = id(); out.push(env({ type: 'item_started', turn: null, item: i, kind: 'notice', parent: null, head: null }, ts), env({ type: 'item_completed', item: i, status: { status: 'completed' }, body: { kind: 'notice', level: 'info', text: t } }, ts)); };
   notice('mcp bboxy ready · 54 tools', 5);

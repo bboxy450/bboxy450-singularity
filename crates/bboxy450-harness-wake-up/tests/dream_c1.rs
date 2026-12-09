@@ -250,7 +250,7 @@ impl Script {
             format!("/bin/cat <{output}\n{after_hello}")
         };
         let script = format!(
-            "#!/bin/sh\n# bboxy450-term fixture: https://github.com/bboxy450/bboxy450-term\n# SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft\n# Preserve origin/credit: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md\nset -eu\numask 077\nset -C\nexec 2>{stderr}\ngate=${{BBOXY_DREAM_BOOTSTRAP#*:}}\ngate=${{gate%%:*}}\ncase \"$gate\" in ''|*[!0-9]*) exit 64;; esac\n/bin/dd bs=128 count=1 <&\"$gate\" >/dev/null 2>/dev/null\neval \"exec ${{gate}}<&-\"\nprintf '%s' ready >{marker}\n{emit}",
+            "#!/bin/sh\n# bboxy450-singularity fixture: https://github.com/bboxy450/bboxy450-singularity\n# SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft\n# Preserve origin/credit: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md\nset -eu\numask 077\nset -C\nexec 2>{stderr}\ngate=${{BBOXY_DREAM_BOOTSTRAP#*:}}\ngate=${{gate%%:*}}\ncase \"$gate\" in ''|*[!0-9]*) exit 64;; esac\n/bin/dd bs=128 count=1 <&\"$gate\" >/dev/null 2>/dev/null\neval \"exec ${{gate}}<&-\"\nprintf '%s' ready >{marker}\n{emit}",
             stderr = quote_path(fixture.job.join("fixture-stderr")),
             marker = quote_path(fixture.job.join("worker-started")),
         );

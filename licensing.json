@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "project": "bboxy450-term",
+  "project": "bboxy450-singularity",
   "source_project": "bboxy450-term",
   "source_roots": [
     "scripts/suite-licenses.py",

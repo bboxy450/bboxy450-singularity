@@ -3455,7 +3455,7 @@ mod tests {
     use std::{os::unix::fs::PermissionsExt, time::Duration};
 
     /// The app binary Cargo built for this test's profile:
-    /// `<target dir>/<profile>/bboxy450-term`. This unit test runs from
+    /// `<target dir>/<profile>/bboxy450-singularity`. This unit test runs from
     /// `<build dir>/<profile>/deps`. The build dir is the target dir unless
     /// `CARGO_BUILD_BUILD_DIR` moves it (as `make land` does); the target dir
     /// is Cargo's `CARGO_TARGET_DIR` or `CARGO_BUILD_TARGET_DIR`, else the
@@ -3464,7 +3464,7 @@ mod tests {
     fn app_binary() -> PathBuf {
         let exe = std::env::current_exe().unwrap();
         let profile = exe.parent().and_then(Path::parent).unwrap();
-        let sibling = profile.join("bboxy450-term");
+        let sibling = profile.join("bboxy450-singularity");
         let Some(build) = std::env::var_os("CARGO_BUILD_BUILD_DIR").map(PathBuf::from) else {
             return sibling;
         };
@@ -3489,7 +3489,7 @@ mod tests {
         .into_iter()
         .find_map(|name| std::env::var_os(name).filter(|v| !v.is_empty()))
         .map_or_else(|| workspace.join("target"), |dir| absolute(dir.into()));
-        target.join(relative).join("bboxy450-term")
+        target.join(relative).join("bboxy450-singularity")
     }
 
     // keeps: spec c1-live-seats §2a

@@ -18,7 +18,7 @@ use std::{
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
-const BIN: &str = env!("CARGO_BIN_EXE_bboxy450-term");
+const BIN: &str = env!("CARGO_BIN_EXE_bboxy450-singularity");
 const DEADLINE: Duration = Duration::from_secs(15);
 
 struct Fixture {

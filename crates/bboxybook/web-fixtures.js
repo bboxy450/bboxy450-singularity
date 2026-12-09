@@ -46,7 +46,7 @@ function fixture(c) {
     case 'drop_zone':node=C.pane(s,{focused:true,height:100});node.style.width='500px';node.style.position='relative';node.append(el('div',{style:'position:absolute;right:0;top:0;width:50%;height:100%;background:color-mix(in srgb,var(--accent) 22%,transparent)'}));break;
     case 'divider':node=el('div',{style:'display:flex;gap:2px'},el('div',{style:'width:120px;height:80px;background:var(--surface-2)'}),el('div',{style:'width:120px;height:80px;background:var(--surface-2)'}));break;
     case 'cursor':node=el('span',{style:'display:block;width:8px;height:16px;background:var(--fg)'});break;
-    case 'title_bar':node=el('div',{class:'titlebar',style:'display:flex;align-items:center;gap:10px;height:38px;background:var(--surface);padding:0 14px'},icon('sidebarfoxopen'),C.logo(18),'bboxy450-term',el('span',{style:'margin-left:80px;color:var(--fg-dim)'},'swarm / Vesper Greywind'));break;
+    case 'title_bar':node=el('div',{class:'titlebar',style:'display:flex;align-items:center;gap:10px;height:38px;background:var(--surface);padding:0 14px'},icon('sidebarfoxopen'),C.logo(18),'bboxy450-singularity',el('span',{style:'margin-left:80px;color:var(--fg-dim)'},'swarm / Vesper Greywind'));break;
     case 'swarm_card':{const model={spaces:[{name:'term',key:'space-term',tabs:[{name:'core',tree,seats:[s,b,tree.b.b]}]}]};node=C.sidebar(model,{height:c.height-28});node.style.width='300px';break;}
     case 'new_seat_row':node=el('div',{class:'tab-row newseat',style:'width:300px'},el('span',{class:'plus'},'+'),'new seat',el('span',{style:'margin-left:auto'},C.kbd('⌘T')));break;
     case 'closed_strip':node=el('div',{class:'tab-row closed-strip',style:'width:300px'},'Nyx Copperwing · 52s',el('button',{class:'undo'},'undo ⌘Z'));break;

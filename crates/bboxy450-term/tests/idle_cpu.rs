@@ -16,7 +16,7 @@ fn probe(mode: &str, extra: &[&str]) {
     command
         .args(["-I", "-B"])
         .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/idle_cpu.py"))
-        .arg(env!("CARGO_BIN_EXE_bboxy450-term"))
+        .arg(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .args([
             "--mode",
             mode,

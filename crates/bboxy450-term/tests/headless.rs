@@ -16,7 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const BIN: &str = env!("CARGO_BIN_EXE_bboxy450-term");
+const BIN: &str = env!("CARGO_BIN_EXE_bboxy450-singularity");
 
 // keeps: release #54 (Finder launches from / keep real logic alive with file custody).
 #[test]

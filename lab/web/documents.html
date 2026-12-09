@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>documents · bboxy450-term lab</title>
+<title>documents · bboxy450-singularity lab</title>
 <link rel="stylesheet" href="lab.css">
 <script src="tokens.js"></script><script src="lab.js"></script><script src="components.js"></script>
 </head><body><script>
@@ -32,8 +32,8 @@ const D = {
 };
 D['with a diagram'] = { ...D.spec, path: '.bboxy/specs/mux-daemon.md', title: 'Mux daemon: supervisor and logic', body: '## Shape\nThe supervisor holds the PTYs; the logic process may crash and re-attach.\n```mermaid\nflowchart LR\n  gui[GUI] --> logic[mux logic]:::oracle\n  logic --> bus[(events.sqlite)]\n  logic ==> sup[supervisor]:::executor\n  sup --> pty((PTY))\n  sup -.->|re-attach| logic\n  bus -.-> evdoc[[events]]\n```\n- logic restarts never kill a seat\n- see [[storage]] for the ring' };
 // a real .bboxy doc opens with an H1 equal to its title: the header shows it once; a different first heading stays
-D['title in body'] = { ...D.spec, path: '.bboxy/vision.md', title: 'bboxy450-term — vision', body: '# bboxy450-term - vision\n\n## Cockpit first\nReal and local seats, harnesses, messaging, tasks.' };
-D['different first heading'] = { ...D.spec, path: '.bboxy/vision.md', title: 'bboxy450-term — vision', body: '# Why a cockpit\n\n## Cockpit first\nReal and local seats, harnesses, messaging, tasks.' };
+D['title in body'] = { ...D.spec, path: '.bboxy/vision.md', title: 'bboxy450-singularity — vision', body: '# bboxy450-singularity - vision\n\n## Cockpit first\nReal and local seats, harnesses, messaging, tasks.' };
+D['different first heading'] = { ...D.spec, path: '.bboxy/vision.md', title: 'bboxy450-singularity — vision', body: '# Why a cockpit\n\n## Cockpit first\nReal and local seats, harnesses, messaging, tasks.' };
 D['provenance details'] = {
   type: 'task', id: '01JAX5N7P8Q9R0S1T2U3V4W5X6', path: '.bboxy/tasks/2026-10-29-retain-session.md', title: 'Keep work attached when a window closes', status: 'running',
   assignee: 'Rook Ashwhisker', assigneeColor: ROOK, role: 'executor',
@@ -87,7 +87,7 @@ Lab.page({ title: 'documents', wide: true, note: 'The work-item system from work
     }
     if (s === 'as modal' || s === 'modal · plain markdown') {
       const stage = el('div', { style: 'background:var(--navy);padding:28px;border-radius:var(--r-pill);display:flex;justify-content:center;height:720px' });
-      const doc = s === 'as modal' ? { prov: base.prov, ...D['with a diagram'] } : { path: 'README.md', title: 'bboxy450-term', body: 'A GPU terminal emulator in Rust built as a cockpit for swarms of coding agents.\n## Start\n```\ncargo run -p bboxy450-term\n```\n- knowledge base in [[README|.bboxy]]\n- vision in [[vision]]' };
+      const doc = s === 'as modal' ? { prov: base.prov, ...D['with a diagram'] } : { path: 'README.md', title: 'bboxy450-singularity', body: 'A GPU terminal emulator in Rust built as a cockpit for swarms of coding agents.\n## Start\n```\ncargo run -p bboxy450-term\n```\n- knowledge base in [[README|.bboxy]]\n- vision in [[vision]]' };
       stage.append(C.docModal(doc, { seat: { name: 'Nyx Copperwing' }, onFeed: (d, sel) => console.log('feed', d.path, sel ? 'selection' : 'document'), onClose: () => {} }));
       body.append(stage, el('div', { class: 'lab-note', style: 'padding-top:8px' }, '⌘-click a .md path in a pane, a wikilink in the stream, or a work item in the sidebar or Graph opens this. ⏎ feeds the document into the focused seat as a message and closes; ⌘⏎ feeds only the selection; esc closes; focus returns where it was.')); return;
     }

@@ -201,7 +201,7 @@ impl Sidebar {
             paint: ui::Paint::solid(ui::Color::Muted),
         };
         let mut label = match text(
-            "bboxy450-term",
+            "bboxy450-singularity",
             STYLE.r#type.section as f32,
             400,
             false,

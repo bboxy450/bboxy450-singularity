@@ -23,7 +23,7 @@ use std::{
     process::{Child, Command, Output, Stdio},
     time::{Duration, Instant},
 };
-const BIN: &str = env!("CARGO_BIN_EXE_bboxy450-term");
+const BIN: &str = env!("CARGO_BIN_EXE_bboxy450-singularity");
 struct Fixture {
     directory: tempfile::TempDir,
     root: PathBuf,
@@ -85,7 +85,7 @@ impl Fixture {
             seat_runner.is_absolute() && seat_runner.is_file(),
             "missing real source-seat producer"
         );
-        fs::copy(BIN, f.root.join("bin/bboxy450-term")).unwrap();
+        fs::copy(BIN, f.root.join("bin/bboxy450-singularity")).unwrap();
         // C1 starts the exact ordinary worker directly. The scripted managed
         // seat launcher uses PATH separately and never prefixes a C1 birth.
         fs::copy(&runner, f.root.join("bin/bboxy450-harness")).unwrap();
@@ -346,7 +346,7 @@ if args[:2]==['dream','inspect-c1']:
         f
     }
     fn command(&self) -> Command {
-        let private = self.root.join("bin/bboxy450-term");
+        let private = self.root.join("bin/bboxy450-singularity");
         let mut command = Command::new(if private.is_file() {
             private
         } else {

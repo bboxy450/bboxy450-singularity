@@ -26,7 +26,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const BIN: &str = env!("CARGO_BIN_EXE_bboxy450-term");
+const BIN: &str = env!("CARGO_BIN_EXE_bboxy450-singularity");
 const TASK: &str = "GUI retained membership task";
 const MESSAGE: &str = "GUI retained membership message";
 const RETAINED_RECEIPTS: u64 = 348_000;

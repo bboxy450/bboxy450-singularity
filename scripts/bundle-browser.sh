@@ -19,7 +19,7 @@ case "$action" in
     copy|remove)
         rm -rf -- "$framework"
         printf '%s\n' "$helpers" | while IFS= read -r helper; do
-            rm -rf -- "$frameworks/bboxy450-term $helper.app"
+            rm -rf -- "$frameworks/bboxy450-singularity $helper.app"
         done
         rm -f -- "$contents/Resources/CEF-LICENSE.txt" "$contents/Resources/Chromium-CREDITS.html" "$contents/Resources/browser-ATTRIBUTION.md"
         rmdir "$frameworks" 2>/dev/null || true
@@ -59,11 +59,11 @@ case "$action" in
         cp "$distribution/CREDITS.html" "$contents/Resources/Chromium-CREDITS.html"
 
         printf '%s\n' "$helpers" | while IFS= read -r helper; do
-            executable="bboxy450-term $helper"
+            executable="bboxy450-singularity $helper"
             suffix=$(printf '%s' "$helper" | tr -cd '[:alpha:]')
             dir=$frameworks/$executable.app/Contents
             mkdir -p "$dir/MacOS"
-            cp -c "$contents/MacOS/bboxy450-term" "$dir/MacOS/$executable"
+            cp -c "$contents/MacOS/bboxy450-singularity" "$dir/MacOS/$executable"
             plutil -create xml1 "$dir/Info.plist"
             plutil -insert CFBundleExecutable -string "$executable" "$dir/Info.plist"
             plutil -insert CFBundleIdentifier -string "com.bboxy450.term.$suffix" "$dir/Info.plist"
@@ -86,7 +86,7 @@ case "$action" in
         printf '%s\n' "$helpers" | while IFS= read -r helper; do
             codesign --force --sign "$identity" "$@" --timestamp=none \
                 --entitlements packaging/macos/browser-helper.entitlements \
-                "$frameworks/bboxy450-term $helper.app"
+                "$frameworks/bboxy450-singularity $helper.app"
         done
         ;;
     remove) ;;

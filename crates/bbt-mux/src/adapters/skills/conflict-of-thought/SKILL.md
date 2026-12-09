@@ -16,4 +16,4 @@ For example, two seats disagree about whether a setting affects running sessions
 
 Inspired by the Money-Brain collision protocol, the Nexus ensemble notes and the treatment of doubt in *bboxs*. [Money-Brain, Protocol 5](https://github.com/bboxy450/dotagents/blob/f4b35186e9e39b5116a8e26446f6bb0e4d19e2c9/skills/money-brain-analysis/SKILL.md#protocol-5--collision-system) · [Nexus, ensemble subagent](https://github.com/Gonzih/nexus-research/blob/f18a9cd1e2871b70930d827ed70187821cfab3a7/NEXUS.md#integration-with-existing-nexus-architecture) · [bboxs, chapter 51](https://github.com/bboxy450/bboxs/blob/280d253783c87e8e021e78141fde149dec935fc4/books/lies.md#L1268)
 
-Origin: bboxy450-term. [Attribution policy](https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md)
+Origin: bboxy450-singularity. [Attribution policy](https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md)

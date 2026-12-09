@@ -23,7 +23,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let args: Vec<_> = std::env::args().skip(1).collect();
     qos::startup(args.first().map_or("", String::as_str));
     if args == ["--version"] || args == ["-V"] {
-        println!("bboxy450-term {}", env!("CARGO_PKG_VERSION"));
+        println!("bboxy450-singularity {}", env!("CARGO_PKG_VERSION"));
         #[cfg(feature = "browser")]
         println!("browser: cef {}", bboxy450_cef::engine::version());
         return Ok(());

@@ -187,7 +187,7 @@ fn dirty_parent_supervisor_child() {
                     seat: &seat,
                     cwd: root.path(),
                     role_prompt: "fixture",
-                    executable: Path::new(env!("CARGO_BIN_EXE_bboxy450-term")),
+                    executable: Path::new(env!("CARGO_BIN_EXE_bboxy450-singularity")),
                     overlay_parent: root.path(),
                     user_home: Path::new(&std::env::var_os("HOME").unwrap()),
                     user_zdotdir: None,

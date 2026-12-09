@@ -274,7 +274,7 @@ session mapping and retains overlay files through close grace. Actual exit
 retires them; a logic restart preserves the live child's files. Ambiguous spawn
 does not delete an overlay that a possibly running process may still need.
 
-Claude gets an additive role prompt and an absolute `bboxy450-term hook` command
+Claude gets an additive role prompt and an absolute `bboxy450-singularity hook` command
 in a 0600 settings overlay. Codex gets `developer_instructions` and inline hooks,
 with current CamelCase event names (the decoder also accepts the earlier snake
 spellings). No user files, trust hashes or bypass flags change. Hook approval is
@@ -487,7 +487,7 @@ UI, messaging MCP tools, networking, external identity enrollment or multi-accou
 
 ## Read-only MCP control (W2.5a)
 
-`bboxy450-term mcp` returns before window, GPU or runtime setup. It reads
+`bboxy450-singularity mcp` returns before window, GPU or runtime setup. It reads
 `BBOXY_SOCK`, `BBOXY_CAPABILITY_FILE`, `BBOXY_SEAT_ID` and
 `BBOXY_GENERATION` from its launch environment. The value is read on every start
 from the euid-owned 0600 file in its exclusive 0700 launch overlay; symlinks,
@@ -539,7 +539,7 @@ audit seat/generation, and compares the named user config files before/after:
 
 ```sh
 cargo build -p bboxy450-term --locked
-BBOXY_TEST_EXE="$CARGO_TARGET_DIR/debug/bboxy450-term" cargo test -p bboxy450-term-mux --locked --test mcp mcp_installed_claude_and_codex_call_orient -- --ignored --exact --nocapture
+BBOXY_TEST_EXE="$CARGO_TARGET_DIR/debug/bboxy450-singularity" cargo test -p bboxy450-term-mux --locked --test mcp mcp_installed_claude_and_codex_call_orient -- --ignored --exact --nocapture
 ```
 
 Installed Codex forwards the four `BBOXY_*` names through its per-launch

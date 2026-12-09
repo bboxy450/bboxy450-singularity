@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Source-bound R5 input/ingestion evidence; inclusive spans never imply exclusive CPU.
 
-bboxy450-term — https://github.com/bboxy450/bboxy450-term
+bboxy450-singularity — https://github.com/bboxy450/bboxy450-singularity
 LicenseRef-Respectful-Slop-1.0-Draft; retain accurate source credit on reuse.
-Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 """
 import argparse
 import hashlib

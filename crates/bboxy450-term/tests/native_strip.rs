@@ -18,7 +18,7 @@ fn native_window_codex_recording_and_replay_reject_blank_strips() {
         .args(["-I", "-B"])
         .arg(root.join("scripts/e2e/native_strip.py"))
         .arg("--binary")
-        .arg(env!("CARGO_BIN_EXE_bboxy450-term"))
+        .arg(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .arg("--night")
         .stdin(std::process::Stdio::null())
         .output()

@@ -10113,8 +10113,8 @@ pub(crate) mod runner_provision {
         #[test]
         fn native_provision_receipt_uses_bundle_resources_or_plain_sibling() {
             assert_eq!(
-                receipt_path(Path::new("/Applications/bboxy450-term.app/Contents/MacOS/bboxy450-harness")),
-                Path::new("/Applications/bboxy450-term.app/Contents/Resources/bboxy450-harness.dream-c1.json")
+                receipt_path(Path::new("/Applications/bboxy450-singularity.app/Contents/MacOS/bboxy450-harness")),
+                Path::new("/Applications/bboxy450-singularity.app/Contents/Resources/bboxy450-harness.dream-c1.json")
             );
             assert_eq!(
                 receipt_path(Path::new("/tmp/MacOS/worker.test")),

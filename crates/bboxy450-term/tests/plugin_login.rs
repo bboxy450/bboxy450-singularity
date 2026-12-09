@@ -21,7 +21,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const BIN: &str = env!("CARGO_BIN_EXE_bboxy450-term");
+const BIN: &str = env!("CARGO_BIN_EXE_bboxy450-singularity");
 
 // Adapted from crates/bboxy450-term/tests/swarm_workdir.rs `Fixture` (same
 // project): a private HOME, account and run directory, headless with ctl.

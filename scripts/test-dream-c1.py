@@ -3629,12 +3629,12 @@ def main():
         tests("bboxy450-term-mux", ["--lib", "-E", "test(dream_c1) | test(dream_public_) | test(harness_status)", "--", "--nocapture"])
         receipt["admitted_api_witnesses"] = admitted_api_witnesses(receipt["commands"][-1])
         tests("bboxy450-term-mux", ["--test", "it", "-E", "test(/^dream_c1::/)", "--", "--nocapture"])
-        tests("bboxy450-term", ["--lib", "ctl::dream::tests", "--", "--nocapture"])
-        tests("bboxy450-term", ["--bin", "bboxy450-term", "stall::", "--", "--nocapture"])
-        tests("bboxy450-term", ["--test", "it", "-E", "test(/^dream_c1::/)", "--run-ignored", "all", "--", "--nocapture"])
+        tests("bboxy450-singularity", ["--lib", "ctl::dream::tests", "--", "--nocapture"])
+        tests("bboxy450-singularity", ["--bin", "bboxy450-singularity", "stall::", "--", "--nocapture"])
+        tests("bboxy450-singularity", ["--test", "it", "-E", "test(/^dream_c1::/)", "--run-ignored", "all", "--", "--nocapture"])
         # Reuse current compiled private native routing fixture. Its passing exit
         # is not renamed a 240-frame/heap/CPU performance measurement.
-        tests("bboxy450-term", ["--test", "it", "--run-ignored", "only", "-E",
+        tests("bboxy450-singularity", ["--test", "it", "--run-ignored", "only", "-E",
                                "test(=swarm_workdir::rich_detach::rich_app_routes_composer_approval_scroll_and_focus)",
                                "--", "--nocapture"])
         if receipt["source_hashes"] != {name: sha(ROOT / name) for name in source_names}:

@@ -1,6 +1,6 @@
-# bboxy450-term
+# bboxy450-singularity
 
-A GPU terminal emulator in Rust built as a cockpit for swarms of coding agents.
+A GPU terminal in Rust for running coding-agent swarms. Agents can inspect, change, and verify the tools they work with.
 
 Knowledge base and specs live in [`.bboxy/`](.bboxy/README.md). Start at [`.bboxy/vision.md`](.bboxy/vision.md).
 

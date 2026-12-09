@@ -37,7 +37,7 @@ commands = []
 for name, command in [
     ('producer', ['python3', '-I', str(PRODUCER / 'scripts/verify-harness-onboarding.py')]),
     ('shared-menu-semantics', ['cargo', 'nextest', 'run', '--offline', '--locked', '--jobs', '2', '--target-dir', str(TARGET), '-p', 'bboxy450-term-desktop-core', '--lib']),
-    ('strict-consumer', ['cargo', 'clippy', '--offline', '--locked', '--jobs', '2', '--target-dir', str(TARGET), '-p', 'bboxy450-term', '--lib', '--bin', 'bboxy450-term', '--no-deps', '--', '-D', 'warnings']),
+    ('strict-consumer', ['cargo', 'clippy', '--offline', '--locked', '--jobs', '2', '--target-dir', str(TARGET), '-p', 'bboxy450-term', '--lib', '--bin', 'bboxy450-singularity', '--no-deps', '--', '-D', 'warnings']),
     ('parent-license-copies-and-source-notices', ['make', 'check-licenses']),
 ]:
     log = OUT / (name + '.log')

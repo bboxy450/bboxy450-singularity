@@ -55,7 +55,7 @@ only an observed CI failure can justify the brief's environment-variable gate.
 
 Hosted `macos-15` verification passed at renderer commit
 `cd5fa5ffd029483561951bf7e88650653843deb7`:
-<https://github.com/bboxy450/bboxy450-term/actions/runs/39685613972>.
+<https://github.com/bboxy450/bboxy450-singularity/actions/runs/39685613972>.
 Its artifact contains 51 PNGs (48 smoke variants), and the actual downloaded text
 image is upright. The runner resolved SF Mono to Menlo, so its manifest records
 36 distinct image hashes versus 48 locally with SF Mono Terminal available.

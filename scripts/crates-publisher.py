@@ -27,7 +27,7 @@ import tomllib
 import urllib.error
 import urllib.request
 
-USER_AGENT = "bboxy450-term release (https://github.com/bboxy450/bboxy450-term)"
+USER_AGENT = "bboxy450-singularity release (https://github.com/bboxy450/bboxy450-singularity)"
 
 
 def verify_identity(token, receipt):

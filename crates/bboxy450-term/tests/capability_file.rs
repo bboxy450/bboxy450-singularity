@@ -31,7 +31,7 @@ use std::{
     },
     time::{Duration, Instant},
 };
-const APP: &str = env!("CARGO_BIN_EXE_bboxy450-term");
+const APP: &str = env!("CARGO_BIN_EXE_bboxy450-singularity");
 #[track_caller]
 fn wait<T>(mut read: impl FnMut() -> Option<T>) -> T {
     let until = Instant::now() + Duration::from_secs(60);

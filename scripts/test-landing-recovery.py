@@ -826,7 +826,7 @@ args=args[:index]+args[index+2:]
 with (state/'phase-cargo').open('a') as f:f.write(json.dumps(args)+'\\n')
 if args==['build','-p','bboxy450-term','--locked']:
  out=pathlib.Path(os.environ['BBOXY_CARGO_TARGET_DIR'])/'debug';out.mkdir(parents=True,exist_ok=True)
- shutil.copy2(state/'app',out/'bboxy450-term')
+ shutil.copy2(state/'app',out/'bboxy450-singularity')
 ''')
         cargo.chmod(0o700)
         env = dict(self.repo.environment, BBOXY_GATE_SLOT="none")

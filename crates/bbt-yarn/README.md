@@ -396,7 +396,7 @@ real results retain them. No fairness or larger-domain claim is inferred.
 Inspired by [Quint](https://quint.sh/docs/checking-properties) (explicit finite verification scope)
 and [TLA-Verus](https://arxiv.org/abs/2610.14923) (statement
 preservation). Independently implemented; no source copied. Keep the project
-credit and [reuse policy](https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md)
+credit and [reuse policy](https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md)
 with extracts.
 
 ## Generated component cards

@@ -49,7 +49,7 @@ members = [
 [workspace.package]
 version = "0.2.0"
 edition = "2024"
-repository = "https://github.com/bboxy450/bboxy450-term"
+repository = "https://github.com/bboxy450/bboxy450-singularity"
 authors = ["Boxy <bboxy450@gmail.com>"]
 rust-version = "1.100"
 

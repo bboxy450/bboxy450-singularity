@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
 """Private installed Chromium, exercised through authenticated seat MCP.
 
-Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
+Project: bboxy450-singularity — https://github.com/bboxy450/bboxy450-singularity
 SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
-Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 Adapted from the private admission fixture in crates/bboxy450-term/tests/dream_read.rs.
 """
 import base64
@@ -42,7 +42,7 @@ INIT = {
 class PrivateApp:
     def __init__(self, bundle, root):
         self.bundle = bundle
-        self.bin = bundle / "Contents/MacOS/bboxy450-term"
+        self.bin = bundle / "Contents/MacOS/bboxy450-singularity"
         self.root = root
         self.run = root / "run"
         self.work = root / "repository"

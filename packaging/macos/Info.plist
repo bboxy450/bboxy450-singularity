@@ -3,9 +3,9 @@
 <plist version="1.0">
 <dict>
     <key>CFBundleIdentifier</key><string>com.bboxy450.term</string>
-    <key>CFBundleName</key><string>bboxy450-term</string>
-    <key>CFBundleDisplayName</key><string>bboxy450-term</string>
-    <key>CFBundleExecutable</key><string>bboxy450-term</string>
+    <key>CFBundleName</key><string>bboxy450-singularity</string>
+    <key>CFBundleDisplayName</key><string>bboxy450-singularity</string>
+    <key>CFBundleExecutable</key><string>bboxy450-singularity</string>
     <key>CFBundleIconFile</key><string>bboxy.icns</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>0.0.1</string>

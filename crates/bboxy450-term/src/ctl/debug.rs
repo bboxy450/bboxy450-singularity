@@ -287,16 +287,16 @@ pub(super) fn parse(words: &[&str], cx: &super::ParseCx) -> Result<Option<Comman
 
 /// Static harness guidance, available without opening an endpoint or collecting data.
 pub(super) fn report() -> Value {
-    json!({"repository":"bboxy450/bboxy450-term", "hint":r#"Use the gh CLI to report an observed bboxy450-term bug. This command only returns instructions; the harness gathers evidence and submits the issue.
+    json!({"repository":"bboxy450/bboxy450-singularity", "hint":r#"Use the gh CLI to report an observed bboxy450-singularity bug. This command only returns instructions; the harness gathers evidence and submits the issue.
 
 1. Search before filing. Group repeated errors by operation and error kind, count occurrences, and record the time window. Search open AND closed issues:
-   gh issue list --repo bboxy450/bboxy450-term --state all --search '<distinctive error or feature>' --json number,title,state,url
-   gh issue view <number> --repo bboxy450/bboxy450-term --json number,title,state,body,url,comments
+   gh issue list --repo bboxy450/bboxy450-singularity --state all --search '<distinctive error or feature>' --json number,title,state,url
+   gh issue view <number> --repo bboxy450/bboxy450-singularity --json number,title,state,body,url,comments
    Add new evidence to an existing matching issue. File a new issue for a different cause. Keep a bag of bugs in one issue when requested, with separate findings and evidence for each.
 
 2. Establish the environment. Record UTC date, macOS version (sw_vers), architecture (uname -m), harness, affected operation, and observed seat/swarm/run scope. Read the actual installed app's Contents/Info.plist: CFBundleShortVersionString, CFBundleVersion and BBOXYSourceRevision. Hash the affected executable (shasum -a 256). Record git rev-parse HEAD and git status --short for inspected source, and distinguish that checkout from the installed/running build. Do not assume the terminal supports --version or that an installed build proves the running owner's version. Include relevant plugin/backend versions and hashes.
 
-3. Gather bounded diagnostics through authorized interfaces. An outside operator can use bboxy450-term ctl app status, debug errors --since <UNIX_MS> [--seat <ID>], debug logs <app|logic|supervisor> --since <BYTE_OFFSET>, debug metrics, and debug ps, selecting the intended --run-dir. Follow returned cursors and report truncation. An unfiltered debug errors read marks retained errors read. For a retained operation, use debug journal <account/OP|seat/SEAT/OP>; unknown outcomes must be inspected before retrying a mutation. A seat uses only its admitted MCP tools: if diagnostics are unavailable, report that gap and search for an existing issue; never bypass ctl ancestry/grants through sockets, endpoint files or backing stores. Do not change live state merely to collect a report.
+3. Gather bounded diagnostics through authorized interfaces. An outside operator can use bboxy450-singularity ctl app status, debug errors --since <UNIX_MS> [--seat <ID>], debug logs <app|logic|supervisor> --since <BYTE_OFFSET>, debug metrics, and debug ps, selecting the intended --run-dir. Follow returned cursors and report truncation. An unfiltered debug errors read marks retained errors read. For a retained operation, use debug journal <account/OP|seat/SEAT/OP>; unknown outcomes must be inspected before retrying a mutation. A seat uses only its admitted MCP tools: if diagnostics are unavailable, report that gap and search for an existing issue; never bypass ctl ancestry/grants through sockets, endpoint files or backing stores. Do not change live state merely to collect a report.
 
 4. Reproduce only within the authorized scope, using private fixtures where possible. Record exact commands/tool arguments, actual exit codes, relevant error kinds, timestamps, and concise sanitized output. Separate observations, reproduction results, inferred causes and untested claims. A bare exit 0 or harness summary does not prove the requested behavior. Do not claim unseen errors were triaged. Do not attach capabilities, tokens, credentials, full environments, private document bodies or raw transcripts; summarize and redact evidence before upload.
 
@@ -304,9 +304,9 @@ pub(super) fn report() -> Value {
    Problem and user impact; version/build/source and environment; minimal numbered reproduction; expected vs actual behavior; findings with severity, frequency and evidence (file:line plus mechanism or command plus result); related issues; checks that passed/failed; untested scope and proposed next verification. Keep facts sufficient for someone without the local logs to continue. Describe a hypothesis as a hypothesis, and do not mark an issue fixed without verification.
 
 6. Submit the prepared body, preserving literal newlines:
-   gh issue create --repo bboxy450/bboxy450-term --title '<trigger>: <observed failure>' --body-file /absolute/path/report.md
+   gh issue create --repo bboxy450/bboxy450-singularity --title '<trigger>: <observed failure>' --body-file /absolute/path/report.md
    Then verify the returned issue:
-   gh issue view <number> --repo bboxy450/bboxy450-term --json number,title,state,body,url
+   gh issue view <number> --repo bboxy450/bboxy450-singularity --json number,title,state,body,url
    Return the confirmed URL. If submission has an unknown outcome, query for the original issue before creating another. If gh authentication or diagnostics are unavailable, retain the local draft and report the precise blocker."#})
 }
 

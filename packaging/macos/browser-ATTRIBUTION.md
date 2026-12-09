@@ -1,8 +1,8 @@
-# bboxy450-term browser bundle
+# bboxy450-singularity browser bundle
 
-Project: https://github.com/bboxy450/bboxy450-term
+Project: https://github.com/bboxy450/bboxy450-singularity
 
-Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 
 ### Bundled Chromium on macOS
 

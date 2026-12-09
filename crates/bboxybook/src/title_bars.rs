@@ -64,7 +64,7 @@ fn view(f: &Value) -> TitleBar {
         title: o["title"]
             .as_str()
             .filter(|s| !s.is_empty())
-            .unwrap_or("bboxy450-term")
+            .unwrap_or("bboxy450-singularity")
             .into(),
         crumb: o["crumb"].as_str().unwrap_or("").into(),
         sidebar_open: o["sidebarOpen"] != false,

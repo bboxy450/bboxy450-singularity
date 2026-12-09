@@ -20,7 +20,7 @@ Window helpers use the host's raw-window handle. Title-bar double clicks honor
 Fill, Zoom, Minimize or None; Fill restores the previous frame on its next
 invocation. Native probes live in the macOS adapter and inject no desktop input.
 
-Project/source: https://github.com/bboxy450/bboxy450-term
+Project/source: https://github.com/bboxy450/bboxy450-singularity
 License: Respectful Slop License 1.0-Draft; see LICENSE. Applicable upstream terms
 and prior grants remain intact. Attribution policy:
-https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md

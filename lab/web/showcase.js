@@ -117,7 +117,7 @@
   else model.spaces[0].epics.push(
     { id: 'e1', title: 'W3 renderer', open: true, items: [
       { id: 's1', type: 'spec', title: 'renderer.md', status: 'accepted' },
-      { id: 'w31', type: 'task', title: 'W3.1 renderer harness', status: 'reported', assignee: 'Nyx Copperwing', artifacts: [{ kind: 'pr', ref: 'bboxy450-term#14', digest: 'fcc8eca', produced_by: 'Nyx Copperwing', responsible: 'Nyx Copperwing', responsibleColor: '#FF4FA3' }, { kind: 'image', ref: 'target/render/smoke/jetbrains-mono-16px-2x-dark.png', digest: '9b1c2e4', produced_by: 'CI' }] },
+      { id: 'w31', type: 'task', title: 'W3.1 renderer harness', status: 'reported', assignee: 'Nyx Copperwing', artifacts: [{ kind: 'pr', ref: 'bboxy450-singularity#14', digest: 'fcc8eca', produced_by: 'Nyx Copperwing', responsible: 'Nyx Copperwing', responsibleColor: '#FF4FA3' }, { kind: 'image', ref: 'target/render/smoke/jetbrains-mono-16px-2x-dark.png', digest: '9b1c2e4', produced_by: 'CI' }] },
       { id: 'w32', type: 'task', title: 'W3.2 GUI component library', status: 'blocked', waits: 'W3.1' },
       { id: 'w33', type: 'task', title: 'W3.3 showcase parity', status: 'open' } ] },
     { id: 'e2', title: 'W1 term core', open: false, items: [

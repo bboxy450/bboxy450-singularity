@@ -219,7 +219,7 @@ code_mode_prewarm = true
                     env: vec![],
                     cwd: checkout.clone(),
                     role_prompt: "No model turn for this fixture".into(),
-                    executable: PathBuf::from(env!("CARGO_BIN_EXE_bboxy450-term")),
+                    executable: PathBuf::from(env!("CARGO_BIN_EXE_bboxy450-singularity")),
                     user_home: home.clone(),
                     user_zdotdir: None,
                     resume: false,

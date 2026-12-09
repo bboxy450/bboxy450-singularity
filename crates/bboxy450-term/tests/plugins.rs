@@ -17,7 +17,7 @@ fn version_does_not_activate_or_create_an_account() {
     let root = tempfile::tempdir().unwrap();
     let run = root.path().join("run");
     for flag in ["--version", "-V"] {
-        let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+        let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
             .arg(flag)
             .env("BBOXY_RUN_DIR", &run)
             .env("HOME", root.path())
@@ -26,7 +26,7 @@ fn version_does_not_activate_or_create_an_account() {
         assert!(output.status.success());
         assert_eq!(
             String::from_utf8(output.stdout).unwrap(),
-            format!("bboxy450-term {}\n", env!("CARGO_PKG_VERSION"))
+            format!("bboxy450-singularity {}\n", env!("CARGO_PKG_VERSION"))
         );
         assert!(!run.exists());
         assert_eq!(fs::read_dir(root.path()).unwrap().count(), 0);
@@ -47,7 +47,7 @@ fn real_binary_runs_headless_against_a_fixture_without_opening_the_production_ro
         b"production root must stay unchanged",
     )
     .unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+    let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .args(["plugin", "check"])
         .arg(&binary)
         .env("HOME", root.path())
@@ -72,7 +72,7 @@ fn real_binary_runs_headless_against_a_fixture_without_opening_the_production_ro
         fs::read(protected.join("sentinel")).unwrap(),
         b"production root must stay unchanged"
     );
-    let help = Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+    let help = Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .args(["plugin", "--help"])
         .env("HOME", root.path()).env("BBOXY_RUN_DIR", &protected)
         .output()
@@ -83,7 +83,7 @@ fn real_binary_runs_headless_against_a_fixture_without_opening_the_production_ro
     fs::create_dir(&production).unwrap();
     let candidate = production.join(binary.file_name().unwrap());
     fs::copy(&binary, &candidate).unwrap();
-    let refused = Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+    let refused = Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .args(["plugin", "check"])
         .arg(&candidate)
         .env("HOME", root.path())

@@ -26,7 +26,7 @@ pub struct TitleBar {
 impl Default for TitleBar {
     fn default() -> Self {
         Self {
-            title: "bboxy450-term".into(),
+            title: "bboxy450-singularity".into(),
             crumb: String::new(),
             sidebar_open: true,
             blurred: false,

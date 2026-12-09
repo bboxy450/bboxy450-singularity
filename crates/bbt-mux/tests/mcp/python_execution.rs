@@ -702,7 +702,7 @@ fn python_chart_artifact_observed_bytes_survive_harness_cleanup_and_native_resta
     assert_eq!(orientation["ready"], true, "{orientation}");
     assert!(orientation["chart_export_unavailable"].is_null(), "{orientation}");
     assert!(
-        orientation["interpreter"].as_str().unwrap().contains("/bboxy450-term/chart-runtime-"),
+        orientation["interpreter"].as_str().unwrap().contains("/bboxy450-singularity/chart-runtime-"),
         "{orientation}"
     );
     let completed = |run: &Value| {

@@ -218,13 +218,13 @@ impl Tray {
         let mtm = MainThreadMarker::new().ok_or(Error::MainThreadRequired)?;
         let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
             ns_string!("terminal"),
-            Some(ns_string!("bboxy450-term")),
+            Some(ns_string!("bboxy450-singularity")),
         )
         .ok_or_else(|| Error::Native("terminal status symbol unavailable".into()))?;
         image.setTemplate(true);
         image.setSize(NSSize::new(18., 18.));
         let mut native = NativeMenu::new(mtm, callback);
-        let menu = native.build(mtm, "bboxy450-term", &tray_menu());
+        let menu = native.build(mtm, "bboxy450-singularity", &tray_menu());
         let bar = NSStatusBar::systemStatusBar();
         let item = bar.statusItemWithLength(-1.);
         let Some(button) = item.button(mtm) else {
@@ -232,7 +232,7 @@ impl Tray {
             return Err(Error::Native("status item button unavailable".into()));
         };
         button.setImage(Some(&image));
-        button.setToolTip(Some(ns_string!("bboxy450-term — sessions keep running")));
+        button.setToolTip(Some(ns_string!("bboxy450-singularity — sessions keep running")));
         item.setMenu(Some(&menu));
         Ok(Self { item, native })
     }

@@ -527,7 +527,7 @@ def night_all(api, root, arguments):
     sha = resolve(api, root, args.sha)
     if not ancestor(api, root, sha, resolve(api, root, "origin/main")):
         raise api.Refusal("night_source_is_not_on_main")
-    binary = Path(os.environ.get("BBT", root / "target/debug/bboxy450-term")).resolve()
+    binary = Path(os.environ.get("BBT", root / "target/debug/bboxy450-singularity")).resolve()
     if not binary.is_file() or not os.access(binary, os.X_OK):
         raise api.Refusal("night_requires_prebuilt_app: " + str(binary))
     output = output_directory(api, "nights")
@@ -603,7 +603,7 @@ def scale_night(api, root, arguments):
                            CARGO_INCREMENTAL="0", CARGO_PROFILE_RELEASE_DEBUG_ASSERTIONS="true",
                            BBOXY_TEST_CUSTODY="memory", GATE_BUDGET="8.33")
         environment.pop("BBOXY_VERIFY_INPUT", None)
-        binary = target / "release/bboxy450-term"
+        binary = target / "release/bboxy450-singularity"
         def expanded(argv):
             return [v.replace("{output}", str(output)).replace("{tree}", str(tree))
                     .replace("{sha}", sha).replace("{binary}", str(binary)) for v in argv]

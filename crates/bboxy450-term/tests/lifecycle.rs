@@ -35,7 +35,7 @@ async fn start(root: &Path) -> Session {
         &executable,
         format!(
             "#!/bin/sh\nBBOXY_TEST_CUSTODY=memory exec '{}' \"$@\"\n",
-            env!("CARGO_BIN_EXE_bboxy450-term")
+            env!("CARGO_BIN_EXE_bboxy450-singularity")
         ),
     )
     .await

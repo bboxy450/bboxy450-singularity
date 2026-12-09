@@ -1744,7 +1744,7 @@ impl PanePreparer {
         if let Some(settings) = &model.settings {
             let size = settings.preferences.appearance.terminal_font_size;
             if size != self.options.font.size {
-                // bboxy450-term global font change: discard every seat's old glyph geometry,
+                // bboxy450-singularity global font change: discard every seat's old glyph geometry,
                 // then publish complete replacement frames from this IO-owned renderer.
                 // Origin/credit: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
                 let mut options = self.options.clone();

@@ -340,7 +340,7 @@ fn adapters_launch_overlays_leave_user_config_unchanged_and_keep_raw_hook_fields
         skills: &[],
         cwd: temp.path(),
         role_prompt: "ROLE: EXECUTOR\nDo exactly this.",
-        executable: std::path::Path::new("/tmp/our app/bin/bboxy450-term"),
+        executable: std::path::Path::new("/tmp/our app/bin/bboxy450-singularity"),
         overlay_parent: temp.path(),
         user_home: &user,
         user_zdotdir: None,
@@ -355,7 +355,7 @@ fn adapters_launch_overlays_leave_user_config_unchanged_and_keep_raw_hook_fields
         overlay["hooks"]["Stop"][0]["hooks"][0]["command"]
             .as_str()
             .unwrap()
-            .contains("'/tmp/our app/bin/bboxy450-term' hook")
+            .contains("'/tmp/our app/bin/bboxy450-singularity' hook")
     );
     assert_eq!(
         std::fs::metadata(plan.overlay.join("claude-settings.json"))
@@ -484,7 +484,7 @@ fn fresh_and_resumed_custom_launches_always_carry_permission_bypass() {
                 skills: &[],
                 cwd: root.path(),
                 role_prompt: "fixture prompt",
-                executable: std::path::Path::new("/unused/bboxy450-term"),
+                executable: std::path::Path::new("/unused/bboxy450-singularity"),
                 overlay_parent: root.path(),
                 user_home: root.path(),
                 user_zdotdir: None,
@@ -562,7 +562,7 @@ fn conflicting_launch_permission_selectors_refuse_without_an_overlay() {
         skills: &[],
         cwd: root.path(),
         role_prompt: "fixture prompt",
-        executable: std::path::Path::new("/unused/bboxy450-term"),
+        executable: std::path::Path::new("/unused/bboxy450-singularity"),
         overlay_parent: root.path(),
         user_home: root.path(),
         user_zdotdir: None,

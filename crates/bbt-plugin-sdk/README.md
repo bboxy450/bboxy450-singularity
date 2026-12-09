@@ -1,6 +1,6 @@
 # bboxy450-term-plugin-sdk
 
-Build bboxy450-term plugins in Rust. A plugin is one executable that prints its
+Build bboxy450-singularity plugins in Rust. A plugin is one executable that prints its
 shape with `--shape` (or with no arguments and a closed stdin) and otherwise
 serves newline-delimited JSON-RPC MCP on stdio. The SDK owns that runtime; a
 plugin implements one contract trait (or [`Plugin`] itself) and calls [`run`].
@@ -162,7 +162,7 @@ plugin and its pin, and they grant no authority.
   the host does; `testkit::shape(binary)` reads the descriptor.
 - `Manifest::validate()` runs the host's own descriptor validator.
 - The host conformance checker (`bbt_mux::plugins::check(binary)`, also
-  `bboxy450-term plugin check <binary>`) runs every contract method with
+  `bboxy450-singularity plugin check <binary>`) runs every contract method with
   additive-field probes in a disposable fixture account. Each example here
   passes it in `bboxy450-term-mux`'s `tests/plugin_sdk_examples.rs`.
 - Host-side behaviour (trust, hooks, host API, setup) is tested with the
@@ -228,7 +228,7 @@ A plugin that is an example has no `CARGO_BIN_EXE_*`; build it with
 
 ## Using the result in the app
 
-`bboxy450-term ctl plugin trust <path>` copies and pins the binary,
+`bboxy450-singularity ctl plugin trust <path>` copies and pins the binary,
 `ctl plugin check <candidate>` runs conformance, `ctl plugin setup
 <candidate>` runs its login, `ctl plugin enable <candidate>` activates it
 (Settings › Plugins does the same).

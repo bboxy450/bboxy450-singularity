@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>message row · bboxy450-term lab</title>
+<title>message row · bboxy450-singularity lab</title>
 <link rel="stylesheet" href="lab.css">
 <script src="tokens.js"></script><script src="lab.js"></script><script src="components.js"></script><script src="glow.js"></script>
 </head><body><script>
@@ -29,7 +29,7 @@ Lab.page({ title: 'message row', note: '<b>Proposal for role and priority surfac
     if (s === 'priority and issuer') { const w = (p, txt, extra) => ({ ...M[1], replyTo: null, unread: false, priority: p, text: txt, ...(extra || {}) });
       st.append(C.messageRow({ ...M[0], unread: false }), C.messageRow(w(7, 'W1.2 ring is racing the reader under load; need a decision on the cap.')), C.messageRow(w(3, 'adapters compile; wiring the codex hook next.')), C.messageRow(w(3, 'rebuilt on the local-dev issuer while the GPG root is offline.', { issuer_kind: 'local-dev', ts: C.atHM('12:12') }))); }
     // receipts on the operator's own sends (ReceiptSummary): delivered, acked by the harness, held
-    if (s === 'receipts') st.append(C.messageRow({ ...OP, toLabel: 'Nyx Copperwing', receipts: { delivered: 1, acked: 1, held: 0 } }), C.messageRow({ ...OP, ts: C.atHM('14:24'), toLabel: '#bboxy450-term · 5 seats', text: 'freeze pushes until the parity run lands', receipts: { delivered: 5, acked: 3, held: 1 } }));
+    if (s === 'receipts') st.append(C.messageRow({ ...OP, toLabel: 'Nyx Copperwing', receipts: { delivered: 1, acked: 1, held: 0 } }), C.messageRow({ ...OP, ts: C.atHM('14:24'), toLabel: '#bboxy450-singularity · 5 seats', text: 'freeze pushes until the parity run lands', receipts: { delivered: 5, acked: 3, held: 1 } }));
     if (s === 'arrival ripple') { const draw = () => { st.innerHTML = ''; st.append(C.messageRow(M[0], { ripple: true })); }; draw(); st.addEventListener('click', draw); st.append(el('div', { class: 'lab-note', style: 'padding:6px 10px 2px' }, 'click to replay')); }
     body.append(st);
   } });
