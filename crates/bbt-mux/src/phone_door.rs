@@ -31,9 +31,10 @@
 //! phone → {"blob":{"kind":"image"|"file","len":N,"name":…}} + N raw bytes
 //!                                                         mac → {"blob":{"path":…}}
 //! phone → {"transcribe":{"path":…}}                      mac → {"transcribed":{"text":…}}
-//! phone → {"catalog":{}}                                  mac → {"catalog":{harnesses,folders,rename_swarm}}
+//! phone → {"catalog":{}}                                  mac → {"catalog":{harnesses,folders,rename_swarm,profiles,default_profile}}
 //! phone → {"rename":{op_id,swarm,name}}                  mac → {"done":{op_id,result|error}}
-//! phone → {"spawn":{op_id,swarm?,harness,role?,cwd?}}     mac → {"done":{"op_id":…,"seat":…}}
+//! phone → {"spawn":{op_id,swarm?,harness,role?,cwd?,profile?}}
+//!                                                         mac → {"done":{op_id,result|error}}
 //! phone → {"role":{op_id,seat,generation,role}}           mac → {"done":{"op_id":…}}
 //! phone → {"close":{op_id,seat}}                          mac → {"done":{"op_id":…}}
 //! phone → {"archive":{op_id,swarm}}                       mac → {"done":{"op_id":…}}
@@ -155,6 +156,7 @@ enum Request {
         role: Option<String>,
         #[serde(default)]
         cwd: Option<String>,
+        profile: Option<String>,
     },
     Role {
         op_id: Ulid,
@@ -184,6 +186,7 @@ enum Control {
         harness: String,
         role: Option<String>,
         cwd: Option<String>,
+        profile: Option<String>,
     },
     Role {
         seat: Ulid,
@@ -956,7 +959,36 @@ async fn catalog(client: &LogicClient, origin: crate::mcp::Origin) -> Value {
     folders.push(home());
     let mut seen = std::collections::HashSet::new();
     folders.retain(|folder| seen.insert(folder.clone()));
-    json!({"catalog": {"harnesses": harnesses, "folders": folders, "rename_swarm": true}})
+    let (profiles, default) = crate::logic::harness_profiles()
+        .ok()
+        .map(|catalog| phone_profiles(&catalog))
+        .unwrap_or_default();
+    json!({"catalog": {
+        "harnesses": harnesses,
+        "folders": folders,
+        "rename_swarm": true,
+        "profiles": profiles,
+        "default_profile": default,
+    }})
+}
+
+/// Send only selectable names and the selected default across the paired link.
+fn phone_profiles(catalog: &Value) -> (Vec<String>, Option<String>) {
+    use crate::mcp::seats::{DEFAULT_APPROVED_PROFILE, validate_spawn_profiles};
+
+    let names: Vec<_> = catalog["profiles"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|item| item["name"].as_str())
+        .filter(|name| validate_spawn_profiles(DEFAULT_APPROVED_PROFILE, Some(name)).is_ok())
+        .map(str::to_owned)
+        .collect();
+    let default = catalog["default"]
+        .as_str()
+        .filter(|name| names.iter().any(|valid| valid == name))
+        .map(str::to_owned);
+    (names, default)
 }
 
 /// Carry out one swarm-control request through the window's own Mac path.
@@ -973,7 +1005,17 @@ async fn control(
             harness,
             role,
             cwd,
+            profile,
         } => {
+            let env = if let Some(profile) = profile {
+                crate::mcp::seats::validate_spawn_profiles(&harness, Some(&profile))?;
+                crate::logic::spawn_harness_profile_env(&harness, "", Some(profile))
+                    .map_err(error)?
+                    .into_iter()
+                    .collect()
+            } else {
+                Vec::new()
+            };
             let records = swarms(&client, origin.clone()).await;
             let folder = cwd
                 .or_else(|| {
@@ -1000,7 +1042,7 @@ async fn control(
                 placement: None,
                 args: Vec::new(),
                 command: None,
-                env: Vec::new(),
+                env,
             };
             let seat = client
                 .gui_spawn(op, spec.clone(), origin.door)
@@ -1218,7 +1260,7 @@ async fn serve(
                     }
                     Ok(request @ (Request::Spawn { .. } | Request::Role { .. } | Request::Close { .. } | Request::Rename { .. } | Request::Archive { .. })) => {
                         let (op_id, request) = match request {
-                            Request::Spawn { op_id, swarm, harness, role, cwd } => (op_id, Control::Spawn { swarm, harness, role, cwd }),
+                            Request::Spawn { op_id, swarm, harness, role, cwd, profile } => (op_id, Control::Spawn { swarm, harness, role, cwd, profile }),
                             Request::Role { op_id, seat, generation, role } => (op_id, Control::Role { seat, generation, role }),
                             Request::Close { op_id, seat } => (op_id, Control::Close { seat }),
                             Request::Rename { op_id, swarm, name } => (op_id, Control::Rename { swarm, name }),
@@ -1431,14 +1473,15 @@ mod tests {
         let spawn = format!(r#"{{"spawn":{{"op_id":"{id}","harness":"codex"}}}}"#);
         assert!(matches!(
             serde_json::from_str(&spawn).unwrap(),
-            Request::Spawn { swarm: None, role: None, cwd: None, harness, .. } if harness == "codex"
+            Request::Spawn { swarm: None, role: None, cwd: None, profile: None, harness, .. } if harness == "codex"
         ));
         let spawn = format!(
-            r#"{{"spawn":{{"op_id":"{id}","swarm":"{id}","harness":"claude","role":"oracle","cwd":"/tmp"}}}}"#
+            r#"{{"spawn":{{"op_id":"{id}","swarm":"{id}","harness":"bboxy450-harness","role":"oracle","cwd":"/tmp","profile":"claude"}}}}"#
         );
         assert!(matches!(
             serde_json::from_str(&spawn).unwrap(),
-            Request::Spawn { swarm: Some(_), role: Some(role), cwd: Some(_), .. } if role == "oracle"
+            Request::Spawn { swarm: Some(_), role: Some(role), cwd: Some(_), profile: Some(profile), .. }
+                if role == "oracle" && profile == "claude"
         ));
         let role =
             format!(r#"{{"role":{{"op_id":"{id}","seat":"{id}","generation":3,"role":"qa"}}}}"#);
@@ -1473,6 +1516,22 @@ mod tests {
                 "{other} is not reachable"
             );
         }
+    }
+
+    #[test]
+    fn profile_catalog_keeps_only_valid_names_and_their_default() {
+        let catalog = json!({
+            "profiles": [{"name":"claude","agent_command":["private"]}, {"name":"codex"}, {"name":"unusable name"}],
+            "default": "codex",
+        });
+        assert_eq!(
+            phone_profiles(&catalog),
+            (vec!["claude".into(), "codex".into()], Some("codex".into()))
+        );
+        assert_eq!(
+            phone_profiles(&json!({"default": "removed"})),
+            (vec![], None)
+        );
     }
 
     #[test]

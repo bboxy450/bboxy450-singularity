@@ -14663,7 +14663,7 @@ mod native_hook_tests {
 mod plugin_transport;
 
 // Both MCP spawn paths use the profile of the resolved role and the same file check.
-fn spawn_harness_profile_env(
+pub(crate) fn spawn_harness_profile_env(
     kind: &str,
     role: &str,
     explicit: Option<String>,
@@ -14755,7 +14755,7 @@ mod usage_snapshot_tests {
         assert!(super::usage_snapshot(dir.path()).is_err());
     }
 }
-fn harness_profiles() -> std::result::Result<serde_json::Value, String> {
+pub(crate) fn harness_profiles() -> std::result::Result<serde_json::Value, String> {
     use serde_json::{Value, json};
     let dir = harness_profile_dir().map_err(|e| e.to_string())?;
     let mut out = vec![];

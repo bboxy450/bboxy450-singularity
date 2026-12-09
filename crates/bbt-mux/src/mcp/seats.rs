@@ -96,7 +96,7 @@ pub(super) fn spawn_profile_properties(mut properties: Value) -> Value {
     properties
 }
 
-pub(super) fn validate_spawn_profiles(approved: &str, profile: Option<&str>) -> Result<(), String> {
+pub(crate) fn validate_spawn_profiles(approved: &str, profile: Option<&str>) -> Result<(), String> {
     if !APPROVED_PROFILES.contains(&approved) {
         return Err("unapproved spawn profile".into());
     }
