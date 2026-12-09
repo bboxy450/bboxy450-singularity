@@ -31,7 +31,8 @@
 //! phone → {"blob":{"kind":"image"|"file","len":N,"name":…}} + N raw bytes
 //!                                                         mac → {"blob":{"path":…}}
 //! phone → {"transcribe":{"path":…}}                      mac → {"transcribed":{"text":…}}
-//! phone → {"catalog":{}}                                  mac → {"catalog":{harnesses,folders}}
+//! phone → {"catalog":{}}                                  mac → {"catalog":{harnesses,folders,rename_swarm}}
+//! phone → {"rename":{op_id,swarm,name}}                  mac → {"done":{op_id,result|error}}
 //! phone → {"spawn":{op_id,swarm?,harness,role?,cwd?}}     mac → {"done":{"op_id":…,"seat":…}}
 //! phone → {"role":{op_id,seat,generation,role}}           mac → {"done":{"op_id":…}}
 //! phone → {"close":{op_id,seat}}                          mac → {"done":{"op_id":…}}
@@ -165,6 +166,11 @@ enum Request {
         op_id: Ulid,
         seat: Ulid,
     },
+    Rename {
+        op_id: Ulid,
+        swarm: Ulid,
+        name: String,
+    },
     Archive {
         op_id: Ulid,
         swarm: Ulid,
@@ -186,6 +192,10 @@ enum Control {
     },
     Close {
         seat: Ulid,
+    },
+    Rename {
+        swarm: Ulid,
+        name: String,
     },
     Archive {
         swarm: Ulid,
@@ -946,7 +956,7 @@ async fn catalog(client: &LogicClient, origin: crate::mcp::Origin) -> Value {
     folders.push(home());
     let mut seen = std::collections::HashSet::new();
     folders.retain(|folder| seen.insert(folder.clone()));
-    json!({"catalog": {"harnesses": harnesses, "folders": folders}})
+    json!({"catalog": {"harnesses": harnesses, "folders": folders, "rename_swarm": true}})
 }
 
 /// Carry out one swarm-control request through the window's own Mac path.
@@ -1027,6 +1037,11 @@ async fn control(
                 .map_err(error)?;
             Ok(json!({}))
         }
+        Control::Rename { swarm, name } => client
+            .gui_swarm(bbt_proto::GuiAction::SwarmRename { id: op, swarm, name }, origin)
+            .await
+            .map(|_| json!({}))
+            .map_err(error),
         Control::Archive { swarm } => {
             let open: Vec<Ulid> = client
                 .gui_seats()
@@ -1201,11 +1216,12 @@ async fn serve(
                     Ok(Request::Catalog {}) => {
                         send(&mut write, &catalog(&client, origin.clone()).await).await?;
                     }
-                    Ok(request @ (Request::Spawn { .. } | Request::Role { .. } | Request::Close { .. } | Request::Archive { .. })) => {
+                    Ok(request @ (Request::Spawn { .. } | Request::Role { .. } | Request::Close { .. } | Request::Rename { .. } | Request::Archive { .. })) => {
                         let (op_id, request) = match request {
                             Request::Spawn { op_id, swarm, harness, role, cwd } => (op_id, Control::Spawn { swarm, harness, role, cwd }),
                             Request::Role { op_id, seat, generation, role } => (op_id, Control::Role { seat, generation, role }),
                             Request::Close { op_id, seat } => (op_id, Control::Close { seat }),
+                            Request::Rename { op_id, swarm, name } => (op_id, Control::Rename { swarm, name }),
                             Request::Archive { op_id, swarm } => (op_id, Control::Archive { swarm }),
                             _ => unreachable!("matched above"),
                         };
@@ -1434,6 +1450,11 @@ mod tests {
         assert!(matches!(
             serde_json::from_str(&close).unwrap(),
             Request::Close { .. }
+        ));
+        let rename = format!(r#"{{"rename":{{"op_id":"{id}","swarm":"{id}","name":"Builds"}}}}"#);
+        assert!(matches!(
+            serde_json::from_str(&rename).unwrap(),
+            Request::Rename { name, .. } if name == "Builds"
         ));
         let archive = format!(r#"{{"archive":{{"op_id":"{id}","swarm":"{id}"}}}}"#);
         assert!(matches!(
