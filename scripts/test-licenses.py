@@ -1,6 +1,6 @@
 """Unattended package-license fixtures; fake Cargo never builds or publishes."""
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
-# SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+# SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 # Copyright (c) 2026 Boxy (bboxy450). Retain credit on reuse:
 # https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 # https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
@@ -59,7 +59,7 @@ class PackageLicenses(unittest.TestCase):
         mapfile = self.root / '.bboxy/specs/licensing.md'
         mapfile.parent.mkdir(parents=True)
         mapfile.write_text('| Crate | Publishes as | License | Why |\n|---|---|---|---|\n' + ''.join(
-            f'| `{directory}` | `{name}` | Respectful Slop License 1.0-Draft + upstream terms and prior grants retained | fixture |\n'
+            f'| `{directory}` | `{name}` | bboxy450 Software License 1.0-Draft + upstream terms and prior grants retained | fixture |\n'
             for name, directory in MEMBERS.items()))
         binary = self.root / 'bin'
         binary.mkdir()
@@ -97,6 +97,32 @@ else:
         calls = [json.loads(line) for line in (self.root / 'calls.jsonl').read_text().splitlines()]
         self.assertEqual([call[-1] for call in calls if call[0] == 'package'], ['bboxy450-ui'])
         self.run_check(1, 'unknown workspace package', '--packages', '--package', 'missing')
+
+    def test_embedded_harness_requires_the_exact_grant_and_matching_notice(self):
+        path = self.root.resolve() / 'crates/bboxy450-harness'
+        self.root.joinpath('licensing.json').write_bytes((SOURCE / 'licensing.json').read_bytes())
+        path.mkdir(parents=True)
+        manifest = path / 'Cargo.toml'
+        name = 'bboxy450-harness'
+        manifest.write_text(f'[package]\nname="{name}"\nversion="0.0.0"\nlicense-file="LICENSE"\n')
+        self.data['workspace_members'].append(name)
+        self.data['packages'].append({'id': name, 'name': name, 'manifest_path': str(manifest),
+                                      'license': None, 'license_file': str(path / 'LICENSE')})
+        license_file = path / 'LICENSE'
+        notice = path / 'NOTICE'
+        (path / 'ATTRIBUTION.md').write_text('https://github.com/bboxy450/bboxy450-harness')
+        current = (self.root / 'LICENSE').read_bytes()
+        license_file.write_bytes(current)
+        notice.write_text('bboxy450 Software License 1.0-Draft')
+        self.run_check()
+        previous = current.replace(b'bboxy450 Software License', b'Respectful Slop License').replace(
+            b'LicenseRef-bboxy450-Software-License-1.0-Draft', b'LicenseRef-Respectful-Slop-1.0-Draft')
+        license_file.write_bytes(previous)
+        self.run_check(1, 'harness: controlling license notice is missing')
+        notice.write_text('Respectful Slop License 1.0-Draft')
+        self.run_check()
+        license_file.write_bytes(previous + b'changed')
+        self.run_check(1, 'harness: license differs from the agreed custom policy')
 
     def test_missing_empty_symlink_and_stale_policy_copies_refuse(self):
         for filename in ('LICENSE', 'NOTICE', 'ATTRIBUTION.md', 'LICENSE-MIT'):
@@ -139,7 +165,7 @@ else:
         manifest.write_text(original)
         mapfile = self.root / '.bboxy/specs/licensing.md'
         original = mapfile.read_text()
-        mapfile.write_text(original.replace('Respectful Slop License 1.0-Draft + upstream terms and prior grants retained', 'MIT OR Apache-2.0', 1))
+        mapfile.write_text(original.replace('bboxy450 Software License 1.0-Draft + upstream terms and prior grants retained', 'MIT OR Apache-2.0', 1))
         self.run_check(1, 'retained upstream/prior')
         mapfile.write_text(original.replace('`bbt-ui`', '`unmapped`', 1))
         self.run_check(1, 'missing from the licensing map')
@@ -148,7 +174,7 @@ else:
         mapfile.write_text(original.replace('fixture |', r'[[decision\|alias]] and [[another\|more\|aliases]] |'))
         self.run_check()
         aliased = mapfile.read_text()
-        mapfile.write_text(aliased.replace('Respectful Slop License 1.0-Draft + upstream terms and prior grants retained', 'MIT OR Apache-2.0', 1))
+        mapfile.write_text(aliased.replace('bboxy450 Software License 1.0-Draft + upstream terms and prior grants retained', 'MIT OR Apache-2.0', 1))
         self.run_check(1, 'retained upstream/prior')
         mapfile.write_text(original)
         self.data['workspace_members'].append('absent')

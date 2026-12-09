@@ -9,7 +9,7 @@ invariant LicensesPresent {
     # Every workspace crate carries its declared licence files
 
     **Property.** Every actual workspace member follows [[licensing]]: local
-    `license-file = "LICENSE"`, the complete Respectful Slop License 1.0-Draft,
+    `license-file = "LICENSE"`, the complete bboxy450 Software License 1.0-Draft,
     byte-identical `NOTICE` and `ATTRIBUTION.md` copies, and retained original
     MIT/Apache texts. The map explicitly preserves upstream terms and prior grants.
     Alacritty/vte, Yarn, Mermaid fixtures, xterm reference assets and the JetBrains

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # bboxy450-term — https://github.com/bboxy450/bboxy450-term
-# LicenseRef-Respectful-Slop-1.0-Draft; keep accurate source credit on reuse.
+# LicenseRef-bboxy450-Software-License-1.0-Draft; keep accurate source credit on reuse.
 # Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 """Night-selector migration and the public shell dispatch contract (#327)."""
 from collections import Counter

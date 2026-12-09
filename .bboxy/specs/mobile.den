@@ -99,7 +99,7 @@ spec Mobile {
       ```
 
       - `make test` runs the app crate's host tests and a headless render of each screen on the host to PNG. `make ios-smoke` and `make android-smoke` boot, install, launch and screenshot, unattended (round 4 §6).
-      - The repo carries the suite's rules: Respectful Slop license and ATTRIBUTION, signed commits, `AGENTS.md` pointing at `bboxy450-term/AGENTS.md`, a `verification/coverage.toml` entry per crate, and formal models for stateful code.
+      - The repo carries the suite's rules: bboxy450 Software License and ATTRIBUTION, signed commits, `AGENTS.md` pointing at `bboxy450-term/AGENTS.md`, a `verification/coverage.toml` entry per crate, and formal models for stateful code.
     - **One client core.** The mesh client, seat keys, protocol and model live in one crate, `bboxy450-client`, which the desktop UI and the phone both use. Today the desktop's client is `bboxy450-term/src/live.rs`. That code moves into the crate rather than being copied.
 
     ## 6a. Distribution: TestFlight on the existing account (postponed)

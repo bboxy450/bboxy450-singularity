@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -345,7 +345,7 @@ fn rich_actor_forwards_composer_stop_approval_and_detaches_without_close() {
     .unwrap();
     let script = root.path().join("peer.py");
     std::fs::write(&script,r#"# Copyright 2026 Boxy (bboxy450) and contributors.
-# SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+# SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 # License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 # Credit copied/adapted/translated reuse accurately; keep the credit attached.

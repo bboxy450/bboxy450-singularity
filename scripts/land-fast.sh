@@ -1,6 +1,6 @@
 #!/bin/sh
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
-# LicenseRef-Respectful-Slop-1.0-Draft; credit copied/adapted/translated reuse.
+# LicenseRef-bboxy450-Software-License-1.0-Draft; credit copied/adapted/translated reuse.
 # Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 # Lean landing (LAND.md), the default: rebase, lint and test the crates the diff
 # touches (their lib/bin tests, plus each changed integration-test file), compile-

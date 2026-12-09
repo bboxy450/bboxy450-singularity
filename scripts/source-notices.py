@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 Boxy (bboxy450) and contributors.
-# SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+# SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 # License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 # Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -16,7 +16,7 @@ import sys
 PROJECT = "https://github.com/bboxy450/bboxy450-term"
 POLICY = PROJECT + "/blob/main/ATTRIBUTION.md"
 LICENSE = PROJECT + "/blob/main/LICENSE"
-SPDX = "LicenseRef-Respectful-Slop-1.0-Draft"
+SPDX = "LicenseRef-bboxy450-Software-License-1.0-Draft"
 YARN_SOURCE = "https://github.com/Gonzih/kittens-old/tree/293e134526bb2deee96f1197d6268aee64495482"
 SOURCE_SUFFIXES = {".rs", ".wgsl", ".py", ".sh", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".css", ".html", ".c", ".h", ".cc", ".cpp", ".m", ".mm"}
 UPSTREAM_PREFIXES = (

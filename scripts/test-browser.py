@@ -2,7 +2,7 @@
 """Private installed Chromium, exercised through authenticated seat MCP.
 
 Project: bboxy450-singularity — https://github.com/bboxy450/bboxy450-singularity
-SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 Adapted from the private admission fixture in crates/bboxy450-term/tests/dream_read.rs.
 """

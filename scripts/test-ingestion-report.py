@@ -1,7 +1,7 @@
 """Refusal controls for the R5 ingestion evidence reader.
 
 bboxy450-singularity — https://github.com/bboxy450/bboxy450-singularity
-LicenseRef-Respectful-Slop-1.0-Draft; retain accurate source credit on reuse.
+LicenseRef-bboxy450-Software-License-1.0-Draft; retain accurate source credit on reuse.
 Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 """
 import copy

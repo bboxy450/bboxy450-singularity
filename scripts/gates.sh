@@ -1,6 +1,6 @@
 #!/bin/sh
 # bboxy450-term — https://github.com/bboxy450/bboxy450-term
-# LicenseRef-Respectful-Slop-1.0-Draft; retain accurate source credit on reuse.
+# LicenseRef-bboxy450-Software-License-1.0-Draft; retain accurate source credit on reuse.
 # Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 # C1d 1000-seat gates (.bboxy/specs/c1-live-seats.md §5, decision #10).
 # Usage: [GATE_BUDGET=N] sh scripts/gates.sh memory|bus|poller|frame

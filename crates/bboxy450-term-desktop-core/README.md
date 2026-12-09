@@ -11,6 +11,6 @@ a nonblocking native-loop event; `stop()` invokes it at most once across clones.
 native failure through its stop handle and final result.
 
 Project/source: https://github.com/bboxy450/bboxy450-singularity
-License: Respectful Slop License 1.0-Draft; see LICENSE. Applicable upstream terms
+License: bboxy450 Software License 1.0-Draft; see LICENSE. Applicable upstream terms
 and prior grants remain intact. Attribution policy:
 https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md

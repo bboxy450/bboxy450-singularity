@@ -1,7 +1,7 @@
 """Run exactly R2/G1/G2 with fresh private apps; individual scripts decide verdicts.
 
 Project: bboxy450-singularity — https://github.com/bboxy450/bboxy450-singularity
-SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 Private environment/readiness contract adapted from bboxy450-singularity src/e2e_night.rs.

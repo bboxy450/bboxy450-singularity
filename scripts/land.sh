@@ -1,6 +1,6 @@
 #!/bin/sh
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
-# LicenseRef-Respectful-Slop-1.0-Draft; credit copied/adapted/translated reuse.
+# LicenseRef-bboxy450-Software-License-1.0-Draft; credit copied/adapted/translated reuse.
 # Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 # #323 §5. The implementation never forces a push or signs somebody else's cut.
 # Usage: sh scripts/land.sh [--full | --gate-log PATH]

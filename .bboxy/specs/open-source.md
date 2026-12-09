@@ -65,7 +65,7 @@ Every public crate:
 **Velocity first (operator, 2026-10-22):** releasing must never slow the build. No release cycle runs inside the build loop; the Oracle publishes a crate only when it reaches a natural plateau where its API has stopped moving. Until then, keep the public/private boundary (§1) and the docs standard (§2) in mind while building, so a release is a small step when it comes.
 
 One crate at a time, when its docs meet §2, its tests pass and its API is one we are willing to keep. Version 0.1.0.
-- Public repo `github.com/bboxy450/<crate>`. The monorepo stays private; each release is one signed snapshot commit of the crate directory plus `LICENSE`, `NOTICE`, `ATTRIBUTION.md` and retained upstream license files. The 2026-10-28 operator adoption uses Respectful Slop License 1.0-Draft for bboxy450-owned contributions, preserving upstream terms and prior grants; the per-crate map and package checks are [[licensing]].
+- Public repo `github.com/bboxy450/<crate>`. The monorepo stays private; each release is one signed snapshot commit of the crate directory plus `LICENSE`, `NOTICE`, `ATTRIBUTION.md` and retained upstream license files. The 2026-10-28 operator adoption uses bboxy450 Software License 1.0-Draft for bboxy450-owned contributions, preserving upstream terms and prior grants; the per-crate map and package checks are [[licensing]].
 - The signing, publishing and announcing order is the one in `~/.agents/AGENTS.md`: `cargo package`, detached `gpg` signature of the `.crate`, signed tag, `cargo publish` as bboxy450, push tags, `gh release` with the `.crate` and `.asc`, announce on `#bboxy450-crates`.
 - The Oracle runs the publish; an Executor prepares the crate.
 

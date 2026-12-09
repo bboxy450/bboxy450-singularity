@@ -3,7 +3,7 @@ name: gitkb
 description: Work with a swarm's selected GitKB documents and tasks through the host's knowledge tools.
 ---
 <!-- Copyright 2026 Boxy (bboxy450) and contributors.
-SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 Project: bboxy450-singularity — https://github.com/bboxy450/bboxy450-singularity
 License: https://github.com/bboxy450/bboxy450-singularity/blob/main/LICENSE
 Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.

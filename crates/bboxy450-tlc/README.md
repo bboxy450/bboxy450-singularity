@@ -97,7 +97,7 @@ Never ship credentials, raw private process traces or downloaded runtime binarie
 ## License and respectful slopping
 
 Copyright 2026 Boxy (bboxy450) and contributors. Project-owned code uses
-[Respectful Slop License 1.0-Draft](LICENSE), a custom license (not an SPDX/OSI
+[bboxy450 Software License 1.0-Draft](LICENSE), a custom license (not an SPDX/OSI
 approval claim). Keep attribution attached: accurately mark protected reuse as
 “Copied from”, “Adapted from” or “Translated from”; independent conceptual
 inspiration credit remains a request. See [ATTRIBUTION.md](ATTRIBUTION.md) and

@@ -1,6 +1,6 @@
 #!/bin/sh
 # bboxy450-term — https://github.com/bboxy450/bboxy450-term
-# LicenseRef-Respectful-Slop-1.0-Draft; keep accurate source credit on reuse.
+# LicenseRef-bboxy450-Software-License-1.0-Draft; keep accurate source credit on reuse.
 # Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 # Local CI: the same gates as .github/workflows/ci.yml, run before every handoff and acceptance.
 # Run it in a clean worktree of the commit being handed off, never in the shared tree:

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 Boxy (bboxy450) and contributors.
-# SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+# SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 # License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 # Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -82,6 +82,24 @@ class LicensePolicy(unittest.TestCase):
         with (self.root / "src/check.py").open("a") as f:
             f.write("answer = 43\n")
         self.fails("shared license checker")
+
+    def test_only_the_configured_package_can_keep_its_exact_prior_license(self):
+        member = self.root / "crates/bboxy450-harness"
+        member.mkdir(parents=True)
+        self.root.joinpath("Cargo.toml").write_text('[workspace]\nmembers=["crates/bboxy450-harness"]\n')
+        member.joinpath("Cargo.toml").write_text('[package]\nname="bboxy450-harness"\nlicense-file="LICENSE"\n')
+        prior = b"Exact previously distributed license bytes\n"
+        member.joinpath("LICENSE").write_bytes(prior)
+        for name in ("NOTICE", "ATTRIBUTION.md"):
+            member.joinpath(name).write_text("Independent package notice")
+        self.fails("package LICENSE differs")
+        profile = self.root / "licensing.json"
+        config = json.loads(profile.read_text())
+        config["prior_package_licenses"] = {"crates/bboxy450-harness/LICENSE": policy.digest(prior)}
+        profile.write_text(json.dumps(config))
+        policy.check(self.root)
+        member.joinpath("LICENSE").write_bytes(prior + b"changed")
+        self.fails("package LICENSE differs")
 
     def test_package_missing_notice_is_rejected(self):
         (self.root / "Cargo.toml").write_text('[package]\nname="bboxy450-fixture"\nlicense-file="LICENSE"\n')

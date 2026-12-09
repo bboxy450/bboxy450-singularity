@@ -14,6 +14,6 @@ geometry on each window. The `native_probe` example uses owned windows and nativ
 menu activation to verify behavior without desktop input or operator identity.
 
 Project/source: https://github.com/bboxy450/bboxy450-singularity
-License: Respectful Slop License 1.0-Draft; see LICENSE. Applicable upstream terms
+License: bboxy450 Software License 1.0-Draft; see LICENSE. Applicable upstream terms
 and prior grants remain intact. Attribution policy:
 https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md

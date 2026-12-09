@@ -12,5 +12,8 @@
     "LICENSE-APACHE": "cfc7749b96f63bd31c3c42b5c471bf756814053e847c10f3eb003417bc523d30",
     "crates/bboxy450-svg/fonts/LICENSE.md": "89ad2c4f66dd29127527493e729c31e731f111cf10faf5774c3db9275ed0c22c"
   },
-  "shared": {}
+  "shared": {},
+  "prior_package_licenses": {
+    "crates/bboxy450-harness/LICENSE": "07c15c9bc6b7c6ca2b8ef48c57421f4317cacc3ba6b27272dbbbc1c99013daaa"
+  }
 }

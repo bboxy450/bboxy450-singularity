@@ -53,7 +53,7 @@ This is one machine shared by many seats; every message wakes a model and costs 
 
 Read [ATTRIBUTION.md](ATTRIBUTION.md) before copying, adapting, translating or
 deliberately borrowing a project-specific idea. Project-owned code uses the
-[Respectful Slop License 1.0-Draft](LICENSE), with upstream terms and prior
+[bboxy450 Software License 1.0-Draft](LICENSE), with upstream terms and prior
 grants preserved. Keep an accurate “Copied from”, “Adapted from” or “Translated
 from” comment beside reused protected material, naming its project, canonical
 URL and affected source. Known independent inspiration gets an “Inspired by”

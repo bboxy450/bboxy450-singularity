@@ -27,7 +27,7 @@ provenance:
 ---
 # bboxy450-build-store (spike, design only)
 
-Crate `bboxy450-build-store`, dir `crates/bboxy450-build-store`, Respectful Slop License like the workspace. It starts with Rust/Cargo and stays open to other toolchains. **Nothing gets built until the gate in §5 passes.**
+Crate `bboxy450-build-store`, dir `crates/bboxy450-build-store`, bboxy450 Software License like the workspace. It starts with Rust/Cargo and stays open to other toolchains. **Nothing gets built until the gate in §5 passes.**
 
 ## 1. Problem, measured 2026-11-03
 

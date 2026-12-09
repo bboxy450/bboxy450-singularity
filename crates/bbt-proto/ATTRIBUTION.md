@@ -23,11 +23,11 @@ instructions that the next reader may never load.
 
 ## Terms and adoption
 
-On 2026-10-28 the operator adopted **Respectful Slop License 1.0-Draft** for
+On 2026-10-28 the operator adopted **bboxy450 Software License 1.0-Draft** for
 bboxy450-owned code and subsequent contributions in this repository. The complete
 supplied draft, including its explanatory appendix, is in [LICENSE](LICENSE).
 Its local source-header identifier is
-`LicenseRef-Respectful-Slop-1.0-Draft`; this is a custom draft, not an SPDX-listed
+`LicenseRef-bboxy450-Software-License-1.0-Draft`; this is a custom draft, not an SPDX-listed
 license or a claim of OSI approval. Cargo packages use `license-file = "LICENSE"`.
 
 Sections 10(a)–(e) make accurate attribution a condition when reusing protected
@@ -91,10 +91,10 @@ their own licenses and are not relicensed by this document.
 
 | Material | Origin and retained terms |
 |---|---|
-| Project-authored source, tests, examples, manifests and design data in `crates/`, except the boundaries below | bboxy450-term; Respectful Slop License 1.0-Draft for bboxy450-owned contributions, with prior grants preserved. Headers identify source files; this row also identifies commentless JSON schemas, goldens and configuration data. |
-| `verification/`, `scripts/formal.py`, and the new Yarn native model checker/exporter | bboxy450-term, project-owned contributions under Respectful Slop License 1.0-Draft. Independently implemented using TLA state-machine/fairness concepts (Leslie Lamport, https://lamport.azurewebsites.net/tla/high-level-view.html). No TLC implementation source copied. Downloaded TLC/Temurin tools retain their own licenses and stay outside source/binary packages. |
-| `crates/bboxy450-tlc/src/lean.rs`, `scripts/lean.py`, the Den and Yarn Lean printers and the `.lean` proofs | bboxy450-term, project-owned contributions under Respectful Slop License 1.0-Draft. Inspired by Veil's embedding of transition systems in Lean 4 (https://github.com/verse-lab/veil) and by TLA+ reachability; independently implemented, no source copied, and the output needs only Lean's core library. The downloaded Lean 4 toolchain (Apache-2.0, https://github.com/leanprover/lean4) keeps its own license and stays outside source and binary packages. |
-| Byte-bounded task summary paging in `crates/bbt-mux/src/mcp/work_items.rs` and its `TaskBytePage` contract/witnesses | bboxy450-term, project-owned implementation under Respectful Slop License 1.0-Draft; canonical source and reuse policy above apply. |
+| Project-authored source, tests, examples, manifests and design data in `crates/`, except the boundaries below | bboxy450-term; bboxy450 Software License 1.0-Draft for bboxy450-owned contributions, with prior grants preserved. Headers identify source files; this row also identifies commentless JSON schemas, goldens and configuration data. |
+| `verification/`, `scripts/formal.py`, and the new Yarn native model checker/exporter | bboxy450-term, project-owned contributions under bboxy450 Software License 1.0-Draft. Independently implemented using TLA state-machine/fairness concepts (Leslie Lamport, https://lamport.azurewebsites.net/tla/high-level-view.html). No TLC implementation source copied. Downloaded TLC/Temurin tools retain their own licenses and stay outside source/binary packages. |
+| `crates/bboxy450-tlc/src/lean.rs`, `scripts/lean.py`, the Den and Yarn Lean printers and the `.lean` proofs | bboxy450-term, project-owned contributions under bboxy450 Software License 1.0-Draft. Inspired by Veil's embedding of transition systems in Lean 4 (https://github.com/verse-lab/veil) and by TLA+ reachability; independently implemented, no source copied, and the output needs only Lean's core library. The downloaded Lean 4 toolchain (Apache-2.0, https://github.com/leanprover/lean4) keeps its own license and stays outside source and binary packages. |
+| Byte-bounded task summary paging in `crates/bbt-mux/src/mcp/work_items.rs` and its `TaskBytePage` contract/witnesses | bboxy450-term, project-owned implementation under bboxy450 Software License 1.0-Draft; canonical source and reuse policy above apply. |
 | Project-authored launcher/design reference in `lab/web/` and repository scripts | bboxy450-term, same owned-contribution terms. Generated/mirrored files retain their generator origin; regenerate/synchronize rather than changing their content independently. |
 | `crates/bbt-core/src/vendor/alacritty/` and `crates/bbt-core/src/keyboard.rs` | Alacritty, Apache-2.0; revisions, original notices and local changes in `bbt-core/VENDOR.md` and source headers. |
 | Other pre-adoption `crates/bbt-core/` source | Retained Apache-2.0 fork terms; project attribution requests do not amend that grant. New separately identified bboxy450 contributions may use the new license. |

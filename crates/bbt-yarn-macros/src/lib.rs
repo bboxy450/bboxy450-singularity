@@ -38,7 +38,7 @@ pub fn verify(input: TokenStream) -> TokenStream {
     verify::verify(input.into()).into()
 }
 
-// New bboxy450 protocol frontend; Respectful Slop License 1.0-Draft applies.
+// New bboxy450 protocol frontend; bboxy450 Software License 1.0-Draft applies.
 /// Generates a pure finite reducer and, with Yarn's `model` feature, its model.
 #[proc_macro]
 #[cfg(not(test))]
@@ -90,7 +90,7 @@ pub fn reactor_tokio_slots(input: TokenStream) -> TokenStream {
     expand_input(input.into(), Backend::Tokio, Transfer::Slots).into()
 }
 
-// New bboxy450 model integration; Respectful Slop License 1.0-Draft applies to this addition.
+// New bboxy450 model integration; bboxy450 Software License 1.0-Draft applies to this addition.
 // https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 /// Projects reactor declarations to the native finite model and TLA+ backend.
 /// Handler bodies remain opaque; arbitrary Rust is never claimed as verified.

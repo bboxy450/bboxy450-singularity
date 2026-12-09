@@ -4,7 +4,7 @@ A GPU terminal in Rust for running coding-agent swarms. Agents can inspect, chan
 
 Knowledge base and specs live in [`.bboxy/`](.bboxy/README.md). Start at [`.bboxy/vision.md`](.bboxy/vision.md).
 
-Project-owned contributions use the [Respectful Slop License 1.0-Draft](LICENSE).
+Project-owned contributions use the [bboxy450 Software License 1.0-Draft](LICENSE).
 Slop respectfully. Keep the credit attached: [attribution and reuse](ATTRIBUTION.md).
 Upstream terms and earlier MIT/Apache grants remain intact; see [NOTICE](NOTICE).
 

@@ -1,5 +1,5 @@
 <!-- Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
-SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md -->
 # Evaluate retained experiment evidence
 

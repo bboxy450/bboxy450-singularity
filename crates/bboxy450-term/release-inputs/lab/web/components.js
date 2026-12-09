@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -1083,7 +1083,7 @@
     return pill;
   }
 
-  // New utility accordion: Copyright 2026 Boxy; LicenseRef-Respectful-Slop-1.0-Draft.
+  // New utility accordion: Copyright 2026 Boxy; LicenseRef-bboxy450-Software-License-1.0-Draft.
   // Same band/card/bumper as a swarm; state and content remain caller-owned.
   // Origin: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
   function utilityAccordion(title, opts) {

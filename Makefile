@@ -1,6 +1,6 @@
 # Canonical build/test/install/release interface. See `make help`.
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
-# SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+# SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 # https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 # Retain accurate source credit on reuse:
 # https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md

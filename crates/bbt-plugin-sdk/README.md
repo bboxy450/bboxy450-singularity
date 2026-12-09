@@ -233,7 +233,7 @@ A plugin that is an example has no `CARGO_BIN_EXE_*`; build it with
 <candidate>` runs its login, `ctl plugin enable <candidate>` activates it
 (Settings › Plugins does the same).
 
-Project-owned contributions use the [Respectful Slop License 1.0-Draft](LICENSE);
+Project-owned contributions use the [bboxy450 Software License 1.0-Draft](LICENSE);
 see [ATTRIBUTION.md](ATTRIBUTION.md) and [NOTICE](NOTICE).
 
 Transport parameters are declared with `Manifest::transport_field(name, label, default)`.

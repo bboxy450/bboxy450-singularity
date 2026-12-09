@@ -1,7 +1,7 @@
 #!/bin/sh
 # Source after entering the worktree. Cache availability never gates compilation.
 # bboxy450-term — https://github.com/bboxy450/bboxy450-term
-# LicenseRef-Respectful-Slop-1.0-Draft; retain accurate source credit on reuse.
+# LicenseRef-bboxy450-Software-License-1.0-Draft; retain accurate source credit on reuse.
 # Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 bboxy_never_index() {
     [ -f "$1/.metadata_never_index" ] || (
