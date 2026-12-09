@@ -71,9 +71,11 @@
 //! swarm's open seats, then deletes the swarm once their undo windows have passed (at
 //! most two minutes). Terminal input, settings, tasks and messaging stay on the Mac.
 
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use bbt_proto::{GuiSeat, gui::WindowSwarm, registry::SwarmRecord};
 use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::io::{AsyncBufReadExt, AsyncReadExt, AsyncWriteExt, BufReader};
@@ -450,6 +452,45 @@ async fn seat_rows(client: &LogicClient) -> Result<Value, String> {
         issued_by: Some("phone".into()),
     };
     let swarms = swarms(client, origin).await;
+    let window = client
+        .window_journal
+        .as_ref()
+        .and_then(|journal| journal.latest());
+    let order = window
+        .as_ref()
+        .map_or(&[][..], |window| window.swarms.as_slice());
+    Ok(seat_message(seats, swarms, order))
+}
+
+fn seat_message(
+    mut seats: Vec<GuiSeat>,
+    mut swarms: Vec<SwarmRecord>,
+    order: &[WindowSwarm],
+) -> Value {
+    // These vectors are the order the desktop sidebar draws. Newly registered
+    // rows follow in registry order until the window places them.
+    if !order.is_empty() {
+        let swarm_order: HashMap<_, _> = order
+            .iter()
+            .enumerate()
+            .map(|(rank, swarm)| (swarm.id, rank))
+            .collect();
+        let seat_order: HashMap<_, _> = order
+            .iter()
+            .flat_map(|swarm| {
+                swarm.tabs
+                    .iter()
+                    .flat_map(|tab| tab.seats.iter())
+                    .map(|seat| (swarm.id, *seat))
+            })
+            .enumerate()
+            .map(|(rank, key)| (key, rank))
+            .collect();
+        swarms.sort_by_key(|swarm| swarm_order.get(&swarm.id).copied().unwrap_or(usize::MAX));
+        seats.sort_by_key(|seat| {
+            seat_order.get(&(seat.record.swarm, seat.record.id)).copied().unwrap_or(usize::MAX)
+        });
+    }
     let swarm_name = |id: Ulid| {
         swarms
             .iter()
@@ -482,7 +523,7 @@ async fn seat_rows(client: &LogicClient) -> Result<Value, String> {
             })
         })
         .collect();
-    Ok(json!({"seats": rows, "swarms": listed}))
+    json!({"seats": rows, "swarms": listed})
 }
 
 /// The `board` message: a swarm's tasks and its recent chat as the desktop's Tasks
@@ -869,7 +910,7 @@ async fn pipe_harness(
 async fn swarms(
     client: &LogicClient,
     origin: crate::mcp::Origin,
-) -> Vec<bbt_proto::registry::SwarmRecord> {
+) -> Vec<SwarmRecord> {
     match client
         .gui_swarm(bbt_proto::GuiAction::SwarmList { id: Ulid::new() }, origin)
         .await
@@ -1240,6 +1281,55 @@ async fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn phone_rows_follow_saved_swarm_and_tab_order() {
+        use bbt_proto::{Activity, Grade, ProcessStatus, SeatState, registry::SeatRecord};
+
+        let first = Ulid(2);
+        let next = Ulid(1);
+        let unplaced = Ulid(3);
+        let seat = |number, swarm| GuiSeat {
+            record: SeatRecord::new(Ulid(number), swarm, "Seat", "bboxy450-harness"),
+            state: SeatState {
+                generation: 1,
+                process: ProcessStatus::Running { pid: 1 },
+                activity: Activity::Idle,
+                grade: Grade::Reported,
+                title: String::new(),
+                detail: None,
+                stale: false,
+                turn_open: false,
+                observed_ms: 0,
+                subagents: vec![],
+            },
+            rich_socket: None,
+            attention: None,
+            notification_episode: None,
+        };
+        let tab = |id, seat| json!({
+            "id": Ulid(id), "name": "Seat", "shortcut": null, "expanded": true,
+            "seats": [Ulid(seat)], "tree": {"kind": "seat", "id": Ulid(seat)}
+        });
+        let order: Vec<WindowSwarm> = serde_json::from_value(json!([
+            {"id": first, "tabs": [tab(30, 9), tab(31, 7), tab(32, 8)]},
+            {"id": next, "tabs": []}
+        ])).unwrap();
+        // Seat 8 has moved since the snapshot. Seat 6 has yet to be placed.
+        let seats = vec![seat(6, first), seat(7, first), seat(8, next), seat(9, first)];
+        let swarms = vec![SwarmRecord::new(next), SwarmRecord::new(first), SwarmRecord::new(unplaced)];
+        let ids = |rows: &Value| {
+            rows.as_array().unwrap().iter()
+                .map(|row| serde_json::from_value::<Ulid>(row["id"].clone()).unwrap())
+                .collect::<Vec<_>>()
+        };
+        let unsaved = seat_message(seats.clone(), swarms.clone(), &[]);
+        assert_eq!(ids(&unsaved["swarms"]), [next, first, unplaced]);
+        assert_eq!(ids(&unsaved["seats"]), [Ulid(6), Ulid(7), Ulid(8), Ulid(9)]);
+        let saved = seat_message(seats, swarms, &order);
+        assert_eq!(ids(&saved["swarms"]), [first, next, unplaced]);
+        assert_eq!(ids(&saved["seats"]), [Ulid(9), Ulid(7), Ulid(6), Ulid(8)]);
+    }
 
     #[test]
     fn board_and_say_requests_parse() {
