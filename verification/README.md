@@ -184,6 +184,34 @@ still required: Lean adds strength, it does not replace the reference checker.
 Den also checks conformance: `bboxy450-den replay SPEC TRACE` replays a run recorded from
 an implementation and refuses the first step the spec decides differently.
 
+## Rust implementation proof with Anneal
+
+Anneal captures the Rust predicate used by the remote frame reader and writer.
+The proof checks that it terminates and returns true exactly for byte counts
+at or below 1 MiB for every x86-64 `usize`. The same proof must reject a copy
+of the production source with the inclusive comparison changed to strict.
+The frame test exercises the exact boundary through the wire reader. The
+Anneal scope ends at the predicate and excludes stream I/O, JSON decoding and
+the remote delivery model.
+
+Run on x86-64 Linux with the pinned `cargo-anneal` alpha and its toolchain:
+
+```sh
+export XDG_CACHE_HOME="$PWD/target/anneal-tools/cache"
+cargo install --locked --debug --root "$PWD/target/anneal-tools" --version '=0.2.0-alpha.16' cargo-anneal
+target/anneal-tools/bin/cargo-anneal setup
+make test-anneal ANNEAL="$PWD/target/anneal-tools/bin/cargo-anneal"
+```
+
+`target/anneal/` holds the selected-unit and broken-control receipts. The target
+requires a verified selected unit and a proof failure for the control, with
+the corresponding exit codes. The default requires Anneal's own Lean sandbox.
+An isolated Linux container with no network or host mounts can explicitly set
+`ANNEAL_EXTERNAL_CONTAINMENT=1` when emulation prevents nested containment.
+That run requires the receipt to carry exactly Anneal's `unsandboxed_elaboration`
+taint. [Pinned Anneal release](https://github.com/google/anneal/releases/tag/anneal-v0.2.0-alpha.16)
+
+
 ## Project contracts
 
 Yarn's `requirements!` / `verify!` contract gate is

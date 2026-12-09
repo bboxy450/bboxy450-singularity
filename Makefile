@@ -221,6 +221,7 @@ help:
 	  'make prune-formal-evidence      Archive cold receipts (KEEP=10 DRY_RUN=1)' \
 	  'make test-formal-contracts      Project contracts and real API witnesses (native)' \
 	  'make test-lean                  Den and Yarn theorems proved for every domain size (pinned Lean 4)' \
+	  'make test-anneal                Prove the remote frame length guard with Anneal on x86-64 Linux' \
 	  'make test-yarn-model            Native checker, exporter and strict Rust lint' \
 	  'make build-remote               Build the remote supervisor CLI' \
 	  'make build-remote-linux         Linux payloads a machine seat installs (container build; the bundle carries them)' \
@@ -2115,6 +2116,13 @@ test-lean:
 	den --expect-fail --out "$$out/controls" crates/bboxy450-den/tests/unproved; \
 	cargo run --locked -q -p bboxy450-yarn --features model --example yarn_lean --target-dir '$(TARGET_DIR)' -- "$$out/yarn" "$$out/yarn-controls"; \
 	for set in specs fixtures controls yarn yarn-controls; do python3 -I scripts/lean.py --check "$$out/$$set"; done
+
+.PHONY: test-anneal
+ANNEAL ?= cargo-anneal
+ANNEAL_EXTERNAL_CONTAINMENT ?= 0
+test-anneal:
+	@python3 -I scripts/test-anneal.py --anneal '$(ANNEAL)' --out '$(TARGET_ABS)/anneal' \
+	  $(if $(filter 1,$(ANNEAL_EXTERNAL_CONTAINMENT)),--external-containment)
 
 .PHONY: test-yarn-kani
 test-yarn-kani:

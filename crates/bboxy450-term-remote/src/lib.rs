@@ -18,6 +18,7 @@ pub mod client;
 pub mod delivery;
 pub mod fly;
 pub mod frame;
+mod frame_limit;
 pub mod install;
 pub mod link;
 pub mod resume;

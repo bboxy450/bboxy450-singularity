@@ -42,8 +42,8 @@ pub fn expect_magic(r: &mut impl Read) -> io::Result<()> {
     ))
 }
 
-/// Largest frame body; the IR caps one envelope at 256 KiB.
-pub const MAX_FRAME: usize = 1024 * 1024;
+pub use crate::frame_limit::MAX_FRAME;
+use crate::frame_limit::frame_length_allowed;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "type", rename_all = "snake_case")]
@@ -116,7 +116,7 @@ pub enum Frame {
 
 pub fn write(w: &mut impl Write, frame: &Frame) -> io::Result<()> {
     let body = serde_json::to_vec(frame)?;
-    if body.len() > MAX_FRAME {
+    if !frame_length_allowed(body.len()) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidInput,
             "frame exceeds MAX_FRAME",
@@ -136,7 +136,7 @@ pub fn read(r: &mut impl Read) -> io::Result<Option<Frame>> {
         Err(e) => return Err(e),
     }
     let len = u32::from_be_bytes(len) as usize;
-    if len > MAX_FRAME {
+    if !frame_length_allowed(len) {
         return Err(io::Error::new(
             io::ErrorKind::InvalidData,
             "frame exceeds MAX_FRAME",
@@ -182,7 +182,14 @@ mod tests {
             read(&mut wire.as_slice()).unwrap(),
             Some(Frame::Unknown)
         ));
+        wire[..4].copy_from_slice(&(MAX_FRAME as u32).to_be_bytes());
+        wire.resize(4 + MAX_FRAME, b' ');
+        assert!(matches!(
+            read(&mut wire.as_slice()).unwrap(),
+            Some(Frame::Unknown)
+        ));
         let huge = ((MAX_FRAME + 1) as u32).to_be_bytes();
-        assert!(read(&mut huge.as_slice()).is_err());
+        let error = read(&mut huge.as_slice()).unwrap_err();
+        assert_eq!(error.kind(), io::ErrorKind::InvalidData);
     }
 }
