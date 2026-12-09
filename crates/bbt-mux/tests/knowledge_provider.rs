@@ -140,6 +140,14 @@ async fn admitted_root_swap_serves_gui_mcp_and_graph_reads_and_fences_a_changed_
     launch.seat = seat.id;
     launch.generation = seat.generation;
     logic.client.spawn(seat, launch).await.unwrap();
+    fn skill_names(skills: &[Value]) -> Vec<&str> {
+        let mut names: Vec<_> = skills
+            .iter()
+            .map(|skill| skill["name"].as_str().unwrap())
+            .collect();
+        names.sort_unstable();
+        names
+    }
     let fixture_names = |reply: &Value| {
         reply["structuredContent"]["skills"]
             .as_array()
@@ -267,7 +275,10 @@ async fn admitted_root_swap_serves_gui_mcp_and_graph_reads_and_fences_a_changed_
     let selected_skills = selected_skills["structuredContent"]["skills"]
         .as_array()
         .unwrap();
-    assert_eq!(selected_skills.len(), 4);
+    assert_eq!(
+        skill_names(selected_skills),
+        ["bboxy450", "conflict-of-thought", "knowledge-base", "root-fixture"]
+    );
     let fixture_skill = selected_skills
         .iter()
         .find(|skill| skill["name"] == "root-fixture")
@@ -444,13 +455,9 @@ async fn admitted_root_swap_serves_gui_mcp_and_graph_reads_and_fences_a_changed_
     let reset_skills = tool(&logic.client, seat_id, "skill_list", json!({})).await;
     assert_eq!(reset_skills["isError"], false);
     assert_eq!(
-        reset_skills["structuredContent"]["skills"]
-            .as_array()
-            .unwrap()
-            .len(),
-        4
+        skill_names(reset_skills["structuredContent"]["skills"].as_array().unwrap()),
+        ["bboxy450", "knowledge-base", "root-fixture"]
     );
-    assert_eq!(fixture_names(&reset_skills), 1);
     let still = tool(
         &logic.client,
         seat_id,
@@ -469,13 +476,9 @@ async fn admitted_root_swap_serves_gui_mcp_and_graph_reads_and_fences_a_changed_
     let failed = tool(&logic.client, seat_id, "skill_list", json!({})).await;
     fs::set_permissions(&copy, fs::Permissions::from_mode(0o500)).unwrap();
     assert_eq!(failed["isError"], false);
-    assert_eq!(fixture_names(&failed), 0);
     assert_eq!(
-        failed["structuredContent"]["skills"]
-            .as_array()
-            .unwrap()
-            .len(),
-        3
+        skill_names(failed["structuredContent"]["skills"].as_array().unwrap()),
+        ["bboxy450", "knowledge-base"]
     );
     assert_eq!(
         failed["structuredContent"]["provider_error"],
@@ -508,11 +511,8 @@ async fn admitted_root_swap_serves_gui_mcp_and_graph_reads_and_fences_a_changed_
     let disabled_skills = tool(&logic.client, seat_id, "skill_list", json!({})).await;
     assert_eq!(disabled_skills["isError"], false);
     assert_eq!(
-        disabled_skills["structuredContent"]["skills"]
-            .as_array()
-            .unwrap()
-            .len(),
-        3
+        skill_names(disabled_skills["structuredContent"]["skills"].as_array().unwrap()),
+        ["bboxy450", "knowledge-base"]
     );
     let old_skill = tool(
         &logic.client,
