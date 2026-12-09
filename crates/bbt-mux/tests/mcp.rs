@@ -9861,7 +9861,7 @@ fn builtin_conflict_of_thought_loads_on_request_in_a_fresh_workspace() {
     let f = Fixture::new();
     let found = data(f.call(f.oracle.id, Ulid::new(), "skill_search", json!({"query":"conflict-of-thought"})));
     let skill = &found["skills"][0];
-    assert_eq!(skill["origin"], "bboxy450-singularity/conflict-of-thought");
+    assert_eq!(skill["origin"], "bboxy450-term/conflict-of-thought");
     let read = data(f.call(f.oracle.id, Ulid::new(), "skill_read", json!({"uri":skill["uri"]})));
     assert_eq!(read["skill"]["content"], include_str!("../src/adapters/skills/conflict-of-thought/SKILL.md"));
     for seat in [f.oracle.id, f.own.id] {
@@ -9890,7 +9890,7 @@ fn kb_skills_are_selected_by_role() {
     let names = |seat| {
         let list = data(f.call(seat, Ulid::new(), "skill_list", json!({})));
         let mut names: Vec<String> = list["skills"].as_array().unwrap().iter()
-            .filter(|s| s["origin"] == "bboxy450-singularity/kb")
+            .filter(|s| s["origin"] == "bboxy450-term/kb")
             .map(|s| s["name"].as_str().unwrap().to_owned()).collect();
         names.sort();
         names
@@ -9919,7 +9919,7 @@ fn kb_skills_are_listed_searched_and_read_with_kb_origin() {
         .as_array()
         .unwrap()
         .iter()
-        .filter(|s| s["origin"] == "bboxy450-singularity/kb")
+        .filter(|s| s["origin"] == "bboxy450-term/kb")
         .collect();
     assert_eq!(kb.len(), 1, "{list}");
     assert_eq!(kb[0]["name"], "land-cut");
