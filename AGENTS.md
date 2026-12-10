@@ -116,7 +116,7 @@ authorized release brief.
 | `make release` | Identity-signed macOS ZIP, SHA256 and detached GPG signature |
 | `make package-crate CRATE=name` | Package/sign one crate without publishing |
 | `make publish-release` | Signed tag and GitHub app release; only on an authorized release brief |
-| `make land` = `make push` | **Lean land, the default for code changes** (see “Be smart” under Scope and evidence). `scripts/land-fast.sh`: rebase, signed-commit check, clippy and the lib/bin tests of the crates the diff touches plus each changed integration-test file, `cargo check` of their dependents, push. `LAND_MODE=wide` also tests every dependent. Only when push is authorized. **Read [LAND.md](LAND.md) first** |
+| `make land` = `make push` | **Lean land, the default for code changes** (see “Smart landing”). `scripts/land-fast.sh`: rebase, signed-commit check, clippy and the lib/bin tests of the crates the diff touches plus each changed integration-test file, `cargo check` of their dependents, push. `LAND_MODE=wide` also tests every dependent. Only when push is authorized. **Read [LAND.md](LAND.md) first** |
 | KB records only (`.bboxy/` and nothing else) | **No `make land`, no CI.** The bboxy KB MCP is the gate: `knowledge_write` checks Den on write, and `knowledge_commit` checkpoints. Then `git add -f` the exact record paths, make a signed commit, `git pull --rebase`, `git push origin HEAD:main`. Push KB changes often |
 | `make land-full` | Full signed gate (`make test` + formal receipt) in a warm, queued gate slot; on a release, toolchain or explicit brief |
 | `make tools` | Install cargo-nextest and kache once per machine |
@@ -174,7 +174,7 @@ keep a landing to one pass.
 
 - Read the task, `.bboxy/vision.md`, relevant specs/decisions/interfaces and the source/Git state before editing. `.bboxy/tasks/README.md` is the historical task board; GitHub issues track current release findings.
 - One writing worktree per Executor. Do not edit the shared checkout, stage broadly, stash, reset, or change someone else's work. Stage exact paths. Every commit is signed with its author's exact approved key and identity from `.bboxy/invariants/signed-main.den`; Boxy and Maksim are approved.
-- **Be smart, stay lean.** Our builds are heavy on disk, CPU and memory. When a change is not code (Markdown, prompt or skill text, docs) or is urgent, skip `make land`: run by hand only the specific tests the diff can affect, if any, then make the signed commit, `git pull --rebase` and `git push origin HEAD:main`. Say in the report which tests you ran and what you skipped.
+- **Smart landing.** Work smart, not hard; builds are heavy. Not code, urgent or a small code change: skip `make land`, run only the checks the change needs, then a signed commit and `git push origin HEAD:main`.
 - Run the Make targets appropriate to the change. A KB-only change skips every Make target and pushes directly (table above). Otherwise, before a code push, `make land` runs the lean gate on the exact rebased source; do not run a wider suite first; run the full `make test` only for a release, a toolchain or `Cargo.lock` change, or when the brief asks. A real process-boundary change also runs `make test-boundaries`; UI geometry/reference changes require the existing parity check.
 - Use the push gate to inspect and reuse source-bound verification already completed. Run only a missing or stale required check once; do not run the entire suite separately and repeat it for the push. Report the actual coverage and any operator-authorized exception accurately.
 - **CPU is shared and scarce** (operator, 2026-11-01: several swarms and many workers on one machine). While iterating, run only the targeted tests for the crates you touch. When a full `make test` is required, run it once, on the final committed source. Before starting it, count active runs with `pgrep -f ci-local.sh`, and start only when three or fewer are running. Recheck every few minutes. This is a cap, not a queue: nobody waits on a single holder. Verifiers reuse the author's exact-HEAD CI log instead of rerunning the suite.
@@ -188,7 +188,7 @@ keep a landing to one pass.
 
 Operator, 2026-11-02: "yes land it just merge it, auto merge, work autonomously, dont ask me for permissions". The same rule holds in bboxy450-harness.
 
-Never ask for permission. Verified work is landed (`make land`, or the lean path under Scope and evidence), merged and deployed by the agent that did it, then reported. Verification still decides: signed commits, the gates above, unattended tests. A red gate is fixed or reported, never bypassed. Ask only for what is physical or irreversible, say why, and keep everything else moving.
+Never ask for permission. Verified work is landed (`make land`, or “Smart landing”), merged and deployed by the agent that did it, then reported. Verification still decides: signed commits, the gates above, unattended tests. A red gate is fixed or reported, never bypassed. Ask only for what is physical or irreversible, say why, and keep everything else moving.
 
 ## Unattended operation
 
