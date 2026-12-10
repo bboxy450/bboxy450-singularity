@@ -157,25 +157,30 @@ fn wasm_artifacts_paint_documents_canvases_and_exports() {
     capture("wasm-artifact-preview", &[RED]);
 
     f.ctl(&["ui", "open", "docs", "notes/wasm-failures.md"]);
-    wait(|| {
-        let frame = layout();
-        let observed = &frame["document_observation"];
-        let texts = observed["texts"].as_array()?;
-        let fallback = texts
-            .iter()
-            .filter_map(|span| span["text"].as_str())
-            .collect::<Vec<_>>()
-            .join(" ");
-        (observed["source"]["path"] == "notes/wasm-failures.md"
-            && observed["frame_seq"] == frame["frame_seq"]
-            && fallback.matches("[image:").count() == 3
-            && stored["failed"]
-                .as_array()?
+    // Both builds must paint healthy siblings after the three failed images.
+    capture("wasm-document-failures", &[RED, BLUE]);
+    // Exact document text is a private debug-only observation. The installed
+    // release keeps that diagnostic closed even in a headless test account.
+    if f.binary.is_none() || !layout()["document_observation"].is_null() {
+        wait(|| {
+            let frame = layout();
+            let observed = &frame["document_observation"];
+            let texts = observed["texts"].as_array()?;
+            let fallback = texts
                 .iter()
-                .all(|artifact| fallback.contains(artifact["id"].as_str().unwrap())))
-        .then_some(())
-    });
-    capture("wasm-document-failures", &[]);
+                .filter_map(|span| span["text"].as_str())
+                .collect::<Vec<_>>()
+                .join(" ");
+            (observed["source"]["path"] == "notes/wasm-failures.md"
+                && observed["frame_seq"] == frame["frame_seq"]
+                && fallback.matches("[image:").count() == 3
+                && stored["failed"]
+                    .as_array()?
+                    .iter()
+                    .all(|artifact| fallback.contains(artifact["id"].as_str().unwrap())))
+            .then_some(())
+        });
+    }
     f.ctl(&["ui", "key", "esc"]);
 
     let drawing = canvas("open", &json!({"title":"Private WASM images"}));

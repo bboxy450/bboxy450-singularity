@@ -140,7 +140,8 @@ def exercise(client):
     assert all(row["reference"].startswith("![[artifact:") for row in [one, *failed])
     for filename, references in [
         ("wasm-stills", [one["reference"], one["snapshot_reference"]]),
-        ("wasm-failures", [row["snapshot_reference"] for row in failed]),
+        ("wasm-failures", [row["snapshot_reference"] for row in failed]
+         + [one["snapshot_reference"], one["reference"]]),
     ]:
         call("knowledge_write", {
             "path": f"notes/{filename}.md", "frontmatter": {"type": "note", "title": filename},
