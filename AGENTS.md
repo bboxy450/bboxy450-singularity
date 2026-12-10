@@ -2,6 +2,14 @@
 
 Read `~/.agents/AGENTS.md` first. Codex is an Executor. A direct operator request is the brief; implement its scope in your own worktree.
 
+## Chaos magick intent for Singularity
+
+**I change the canvas while I draw on it. The line stays under my hand.**
+
+Build toward a Singularity where a WASM artifact can run another artifact. Games, CAD tools and the canvas renderer share that ability. A running tool can move between a tab, a split and a floating window with its state intact. Start with the canvas. Keep the editable document, compile its data for a renderer cartridge, and let a new renderer revision take over while the same Singularity process keeps running. Prove it by changing how an existing stroke looks while an embedded tool keeps its selection. Lanternkit’s running-game swap is the precedent.
+
+[Architecture decision and acceptance test](.bboxy/decisions/d1794292861628161-live-composable-wasm-artifacts.den)
+
 ## Our stand
 
 **Build a world that agents can take apart, understand, change, and put back together.**
