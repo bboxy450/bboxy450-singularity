@@ -2515,3 +2515,38 @@ expected = "pass"
 name = "BrokenPhoneDoor"
 frontend = "project"
 expected = "safety"
+
+[[model]]
+name = "WasmCartridge"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenWasmMatchingSwap"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWasmFailedSwap"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWasmRewind"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "ArtifactPaneReload"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenArtifactPaneRevision"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenArtifactPaneInstance"
+expected = "safety"
+frontend = "project"

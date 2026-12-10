@@ -181,6 +181,7 @@ help:
 	  'make role-outcomes [SINCE=date] Tasks accepted, finished by another, rejected and live per role and harness' \
 	  'make test-python-execute         Real CPython/MCP/command, cancellation and recovery checks' \
 	  'make test-chart-artifacts        Private installed chart runtime, artifact pins and native painting' \
+	  'make test-wasm-artifacts         Private headless WASM previews, splits and canvas exports' \
 	  'make build / build-release       Build the app (debug / optimized)' \
 	  'make build-node                  Build the headless node into TARGET_DIR/node/debug' \
 	  'make test-node                   Build and smoke-test the host node' \
@@ -3054,6 +3055,14 @@ test-python-execute-native: init-submodules
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo build --locked -p bboxy450-term --example python_execute_fixture --target-dir '$(TARGET_DIR)'; \
 	BBOXY_PYTHON_EXECUTE_FIXTURE='$(abspath $(TARGET_DIR))/debug/examples/python_execute_fixture' cargo nextest run --locked -p bboxy450-term-mux --test it --target-dir '$(TARGET_DIR)' -E '(binary(it)&test(/^(mcp)::/))&(test(python_))&!test(python_chart_artifact)' --run-ignored all
+
+.PHONY: test-wasm-artifacts
+test-wasm-artifacts:
+	@set -eu; . ./scripts/cache-env.sh; \
+	BBOXY_WASM_TEST_EVIDENCE='$(TARGET_ABS)/wasm-artifacts' \
+	  cargo nextest run --locked -p $(APP_PACKAGE) --test it --target-dir '$(TARGET_DIR)' \
+	    -E 'test(=swarm_workdir::wasm_artifacts::wasm_artifacts_paint_documents_canvases_and_exports)' \
+	    --run-ignored only --retries 0 --no-capture
 
 .PHONY: test-chart-artifacts
 test-chart-artifacts: init-submodules

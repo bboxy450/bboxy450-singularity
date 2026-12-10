@@ -284,3 +284,33 @@ fn selected_question_answer_models() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::write(root.join("manifest.tsv"), manifest)?;
     Ok(())
 }
+
+
+#[test]
+fn selected_wasm_cartridge_models() -> Result<(), Box<dyn std::error::Error>> {
+    let temporary = tempfile::tempdir()?;
+    let output = std::env::var_os("BBOXY_WASM_CARTRIDGE_MODELS");
+    let root = output.as_ref().map_or(temporary.path(), Path::new);
+    std::fs::create_dir_all(root)?;
+    let names = [
+        "WasmCartridge",
+        "BrokenWasmMatchingSwap",
+        "BrokenWasmFailedSwap",
+        "BrokenWasmRewind",
+        "ArtifactPaneReload",
+        "BrokenArtifactPaneRevision",
+        "BrokenArtifactPaneInstance",
+    ];
+    let mut manifest = String::new();
+    let mut count = 0;
+    for (m, expected) in models::cases()
+        .into_iter()
+        .filter(|(m, _)| names.contains(&m.name.as_str()))
+    {
+        export(m, expected, root, &mut manifest)?;
+        count += 1;
+    }
+    assert_eq!(count, names.len());
+    std::fs::write(root.join("manifest.tsv"), manifest)?;
+    Ok(())
+}

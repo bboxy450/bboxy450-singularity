@@ -78,6 +78,14 @@ pub enum UiMsg {
     CloseCanvas {
         pane: bbt_proto::SeatId,
     },
+    OpenArtifact {
+        pane: bbt_proto::SeatId,
+        source: crate::artifact_pane::Source,
+        placement: bbt_ui_model::Placement,
+    },
+    CloseArtifact {
+        pane: bbt_proto::SeatId,
+    },
     /// Undo of a canvas close within its grace: the pane returns and the
     /// store brings the record back from `closed/`.
     RestoreCanvas {

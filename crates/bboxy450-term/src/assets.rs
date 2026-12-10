@@ -48,13 +48,13 @@ pub fn images() -> Result<Assets, String> {
         rgba,
     });
     let mut assets = Assets::with_svgs(images, BAKED_ICONS);
-    // A kept canvas uses the suite's existing document mark.
+    // Stored canvases and artifacts use the suite's document mark.
     let (_, book) = assets
         .svgs
         .iter()
         .find(|(name, _)| name == "book")
         .ok_or("missing document mark")?;
-    assets.svgs.push(("canvas".into(), book.clone()));
+    assets.svgs.extend([("canvas".into(), book.clone()), ("artifact".into(), book.clone())]);
     #[cfg(all(feature = "browser", target_os = "macos"))]
     {
         let (_, open) = assets.svgs.iter().find(|(name, _)| name == "open")

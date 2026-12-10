@@ -8,6 +8,7 @@
 mod animation_clock;
 #[cfg(all(feature = "browser", target_os = "macos"))]
 mod app_browser;
+mod app_artifact;
 mod app_canvas;
 mod app_overlays;
 mod app_inbox;
@@ -651,7 +652,7 @@ fn pane_controls(
     let mut watched: Vec<_> = bounds
         .iter()
         .filter_map(|(id, _)| {
-            if model.canvas_sources.contains_key(id) || model.browser_panes.contains_key(id) {
+            if model.canvas_sources.contains_key(id) || model.browser_panes.contains_key(id) || model.artifact_panes.contains_key(id) {
                 return None;
             }
             let generation = model.ui.seats.get(id)?.process_generation;
@@ -670,7 +671,7 @@ fn pane_controls(
     watched.sort_by_key(|(id, _)| Some(*id) != focused);
     let mut sizes = Vec::new();
     for (id, rect) in bounds {
-        if model.canvas_sources.contains_key(id) || model.browser_panes.contains_key(id) {
+        if model.canvas_sources.contains_key(id) || model.browser_panes.contains_key(id) || model.artifact_panes.contains_key(id) {
             continue;
         }
         let Some(metadata) = model.ui.seats.get(id) else {
@@ -955,6 +956,8 @@ enum UiEffect {
     Scroll(bbt_mux::Ulid, SeatId),
     Lifecycle(bboxy450_term::close_frame::Target),
     Document,
+    Artifact(SeatId),
+    ArtifactClosed(SeatId),
     Graph,
     Preferences {
         saved: bool,
@@ -2288,6 +2291,7 @@ struct App {
     canvas_observation: BTreeMap<bbt_mux::Ulid, bbt_proto::gui::UiCanvasView>,
     canvas_roots: Vec<(bbt_ui_model::SwarmId, Option<String>)>,
     canvas_pending: Option<bbt_proto::gui::UiCanvasSource>,
+    artifact_pending: Option<SeatId>,
     rich_panes: BTreeMap<SeatId, bboxy450_term::rich_pane::Pane>,
     rich_drafts: BTreeMap<SeatId, bboxy450_term::rich_pane::Draft>,
     rich_focused: BTreeMap<SeatId, bool>,
@@ -2531,6 +2535,7 @@ impl App {
             canvas_observation: BTreeMap::new(),
             canvas_roots: vec![],
             canvas_pending: None,
+            artifact_pending: None,
             rich_panes: BTreeMap::new(),
             rich_drafts: BTreeMap::new(),
             rich_focused: BTreeMap::new(),
@@ -5347,6 +5352,14 @@ impl App {
     }
 
     fn close_seat(&mut self, seat: SeatId, id: bbt_mux::Ulid, undo: bool) {
+        if self.live_state.as_ref().is_some_and(|m| m.artifact_panes.contains_key(&seat)) {
+            if !undo && self.try_queue(live::UiMsg::CloseArtifact {pane:seat}) {
+                if let Some(effects) = &mut self.ui_collect {
+                    effects.push(UiEffect::ArtifactClosed(seat));
+                }
+            }
+            return;
+        }
         if self.live_state.as_ref().is_some_and(|m| m.browser_panes.contains_key(&seat)) {
             if !undo {
                 self.queue(live::UiMsg::BrowserWindow(bbt_proto::gui::BrowserWindow::Close {
@@ -6223,6 +6236,11 @@ impl App {
                 self.canvas_roots = roots;
                 self.refresh_canvases(None);
             }
+            if let Some(pane) = self.artifact_pending
+                && self.live_state.as_ref().is_some_and(|m| m.artifact_panes.contains_key(&pane)) {
+                self.artifact_pending = None;
+                self.focus_action(FocusAction::Activate(pane, FocusOrigin::Row));
+            }
             if let Some(id) = self.canvas_pending.as_ref().and_then(|source| {
                 self.live_state
                     .as_ref()?
@@ -6765,6 +6783,10 @@ impl App {
             UiEffect::Document => {
                 Ok(self.document.prepared.is_some() || self.document.error.is_some())
             }
+            UiEffect::Artifact(pane) => Ok(model.artifact_panes.get(pane)
+                .is_some_and(|view| view.view.picture.is_some() || view.view.error.is_some())
+                && self.pane_bounds.iter().any(|(id, _)| id == pane)),
+            UiEffect::ArtifactClosed(pane) => Ok(!model.artifact_panes.contains_key(pane)),
             UiEffect::Graph => Ok(self.workspace_scope().is_err()
                 || (self.graph_scope.is_some()
                     && model.e2e.is_some()
@@ -7746,6 +7768,7 @@ impl App {
             UiRequest::Open(UiTarget::Graph) => self.open_graph(),
             UiRequest::Open(UiTarget::Settings) => self.open_settings("Account"),
             UiRequest::Open(UiTarget::Docs(path)) => self.open_document(path),
+            UiRequest::Open(UiTarget::Artifact {id,revision,place}) => self.open_artifact_pane(id,revision,place)?,
             UiRequest::Open(UiTarget::Browser(url)) => self.open_browser_pane(None, url)?,
             UiRequest::Key(keys) => {
                 for (applied, key) in keys.into_iter().enumerate() {
@@ -7968,6 +7991,7 @@ impl App {
         );
         let layout = UiLayout {
             canvases: self.canvas_observation.clone(),
+            artifacts: self.artifact_observation(),
             sidebar_sections: self.sidebar_section_positions(),
             notification_frontmost: self
                 .notification_foreground_allowed()
@@ -8290,7 +8314,7 @@ impl App {
     fn window_restore_waits(&self) -> bool {
         self.live_state.as_ref().is_some_and(|model| {
             self.pane_bounds.iter().any(|(id, _)| {
-                if model.canvas_sources.contains_key(id) || model.browser_panes.contains_key(id) {return false;}
+                if model.canvas_sources.contains_key(id) || model.browser_panes.contains_key(id) || model.artifact_panes.contains_key(id) {return false;}
                 model.window_waiting.contains(id)
                     || (self.window_first_frame && !model.frames.contains_key(id))
             })
@@ -8473,11 +8497,11 @@ impl App {
                 .install_document_images(&pane.snapshot.images)?;
         }
         let layouts = self.solve_ui(logical)?;
-        let canvas_rasters = self.canvas_rasters();
+        let pane_rasters = self.pane_rasters();
         self.gpu
             .as_mut()
             .unwrap()
-            .install_document_images(&canvas_rasters)?;
+            .install_document_images(&pane_rasters)?;
         self.attention_origins = self.scene.attention_frame_origins(&layouts);
         let bounds = self.pane_bounds.clone();
         self.focus_layout_ready();
@@ -8565,6 +8589,7 @@ impl App {
         pane_overlay.extend(self.paint_terminal_selection());
         pane_overlay.extend(self.rich_paints());
         pane_overlay.extend(self.canvas_paints());
+        pane_overlay.extend(self.artifact_paints());
         #[cfg(all(feature = "browser", target_os = "macos"))]
         let browser_frames = {
             let (toolbar, frames) = self.browser_present(scale);
@@ -8622,7 +8647,7 @@ impl App {
                     && !self
                         .live_state
                         .as_ref()
-                        .is_some_and(|m| m.canvas_sources.contains_key(id) || m.browser_panes.contains_key(id))
+                        .is_some_and(|m| m.canvas_sources.contains_key(id) || m.browser_panes.contains_key(id) || m.artifact_panes.contains_key(id))
             })
             .copied()
             .collect();
@@ -11951,6 +11976,8 @@ mod input_tests {
                 | live::UiMsg::ConsumeDocument { .. } => {}
                 live::UiMsg::BrowserWindow(_)
                 | live::UiMsg::CloseCanvas { .. }
+                | live::UiMsg::OpenArtifact { .. }
+                | live::UiMsg::CloseArtifact { .. }
                 | live::UiMsg::RestoreCanvas { .. }
                 | live::UiMsg::Canvas { .. }
                 | live::UiMsg::CanvasRefresh { .. }

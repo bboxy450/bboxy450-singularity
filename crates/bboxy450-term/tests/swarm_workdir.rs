@@ -4724,3 +4724,6 @@ fn ui_selection_copies_read_only_settings_text_through_native_copy() {
 mod rich_detach;
 #[path = "swarm_workdir/launch_context.rs"]
 mod launch_context;
+
+#[path = "swarm_workdir/wasm_artifacts.rs"]
+mod wasm_artifacts;

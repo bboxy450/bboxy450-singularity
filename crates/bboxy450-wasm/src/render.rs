@@ -312,13 +312,38 @@ impl Renderer {
     /// Draw `draws` into `view`, which is `w` by `h` pixels; `scale` is pixels per point.
     /// The view's format must be the one this renderer was made for.
     pub fn draw(&mut self, view: &wgpu::TextureView, w: u32, h: u32, draws: &[Draw], scale: f32) {
+        let mut encoder = self
+            .device
+            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+        self.encode(&mut encoder, view, [w, h], draws, scale);
+        self.queue.submit([encoder.finish()]);
+    }
+
+    /// Encode the cartridge's pass into a host frame on the same device.
+    /// Use one renderer per pane, with at most one encode per submission:
+    /// the renderer reuses its pane's uniform and instance storage.
+    pub fn encode(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &wgpu::TextureView,
+        [w, h]: [u32; 2],
+        draws: &[Draw],
+        scale: f32,
+    ) {
         let mut scene = std::mem::replace(&mut self.scene, Scene::new());
         scene.build(draws, scale);
-        self.paint(view, w, h, &scene);
+        self.paint(encoder, view, w, h, &scene);
         self.scene = scene;
     }
 
-    fn paint(&mut self, view: &wgpu::TextureView, w: u32, h: u32, scene: &Scene) {
+    fn paint(
+        &mut self,
+        encoder: &mut wgpu::CommandEncoder,
+        view: &wgpu::TextureView,
+        w: u32,
+        h: u32,
+        scene: &Scene,
+    ) {
         if self.targets.as_ref().is_none_or(|t| t.0 != w || t.1 != h) {
             let tex = |format, usage| {
                 self.device
@@ -393,12 +418,9 @@ impl Renderer {
             self.queue.write_buffer(inst, bb.len() as u64, rb);
         }
         let (_, _, msaa, depth) = self.targets.as_ref().unwrap();
-        let mut enc = self
-            .device
-            .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
         {
             let s = scene.sky;
-            let mut pass = enc.begin_render_pass(&wgpu::RenderPassDescriptor {
+            let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
                 label: Some("frame"),
                 color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                     view: msaa,
@@ -441,7 +463,6 @@ impl Renderer {
                 pass.draw(0..6, 0..scene.rects.len() as u32);
             }
         }
-        self.queue.submit([enc.finish()]);
     }
 }
 
@@ -580,7 +601,6 @@ impl Renderer {
             usage: wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_SRC,
             view_formats: &[],
         });
-        gpu.draw(&tex.create_view(&Default::default()), w, h, draws, scale);
         let row = w * 4;
         let padded =
             row.div_ceil(wgpu::COPY_BYTES_PER_ROW_ALIGNMENT) * wgpu::COPY_BYTES_PER_ROW_ALIGNMENT;
@@ -593,6 +613,13 @@ impl Renderer {
         let mut enc = gpu
             .device
             .create_command_encoder(&wgpu::CommandEncoderDescriptor { label: None });
+        gpu.encode(
+            &mut enc,
+            &tex.create_view(&Default::default()),
+            [w, h],
+            draws,
+            scale,
+        );
         enc.copy_texture_to_buffer(
             wgpu::TexelCopyTextureInfo {
                 texture: &tex,
@@ -646,6 +673,11 @@ pub fn still(
     h: u32,
     frames: u32,
 ) -> Result<Vec<u8>, String> {
+    renderer.snapshot(w, h, &still_draws(wasm, w, h, frames)?, 1.)
+}
+
+/// Run an isolated cartridge to the frame used for its still image.
+pub fn still_draws(wasm: &[u8], w: u32, h: u32, frames: u32) -> Result<Vec<Draw>, String> {
     let mut cart =
         crate::Cart::new(wasm, &[], crate::Limits::default()).map_err(|e| e.to_string())?;
     cart.init().map_err(|e| e.to_string())?;
@@ -662,5 +694,5 @@ pub fn still(
             .map_err(|e| e.to_string())?
             .to_vec();
     }
-    renderer.snapshot(w, h, &draws, 1.)
+    Ok(draws)
 }

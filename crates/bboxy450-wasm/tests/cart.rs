@@ -376,3 +376,105 @@ fn the_artifact_says_what_it_is_in_its_bboxy_section() {
     assert_eq!(meta(&cart("")), Default::default(), "no section, no claims");
     assert_eq!(meta(b"not wasm"), Default::default());
 }
+
+#[test]
+fn an_init_trap_does_not_consume_the_running_world_or_port_queues() {
+    let mut running = Cart::new(&counter(1, ""), &["acp"], Limits::default()).unwrap();
+    running.init().unwrap();
+    run(&mut running, 2);
+    let world = running.state().unwrap();
+    let port = running.port("acp").unwrap();
+    port.inbox.push_back(b"pending input".to_vec());
+    port.outbox.push_back(b"pending reply".to_vec());
+    let replacement = cart(
+        r#"
+        (data (i32.const 16) "acp")
+        (data (i32.const 32) "x")
+        (func (export "init")
+          (drop (call $recv (i32.const 16) (i32.const 3) (i32.const 2048) (i32.const 1024)))
+          (drop (call $send (i32.const 16) (i32.const 3) (i32.const 32) (i32.const 1)))
+          unreachable)
+        (func (export "frame") (param f32))"#,
+    );
+    assert!(matches!(running.swap(&replacement), Err(Error::Trap(_))));
+    assert_eq!(running.state().unwrap(), world);
+    let port = running.port("acp").unwrap();
+    assert_eq!(
+        port.inbox.pop_front().as_deref(),
+        Some(&b"pending input"[..])
+    );
+    assert_eq!(
+        port.outbox.pop_front().as_deref(),
+        Some(&b"pending reply"[..])
+    );
+    assert!(port.inbox.is_empty() && port.outbox.is_empty());
+    run(&mut running, 1);
+    assert_eq!(count(&running), 3);
+}
+
+#[test]
+fn a_candidate_that_traps_on_its_first_frame_leaves_the_running_cartridge() {
+    let mut running = Cart::new(&counter(1, ""), &["workspace"], Limits::default()).unwrap();
+    running.init().unwrap();
+    run(&mut running, 2);
+    running
+        .port("workspace")
+        .unwrap()
+        .inbox
+        .push_back(b"pending".to_vec());
+    let code = cart(
+        r#"
+        (func (export "state") (result i32) i32.const 1024)
+        (func (export "state_size") (result i32) i32.const 8)
+        (func (export "frame") (param f32) unreachable)"#,
+    );
+    let (mut candidate, policy) = running.replacement(&code).unwrap();
+    assert_eq!(policy, Swap::Kept);
+    assert_eq!(candidate.state(), running.state());
+    assert!(matches!(
+        candidate.frame(0.016, &Input::default()),
+        Err(Error::Trap(_))
+    ));
+    assert_eq!(count(&running), 2);
+    assert_eq!(
+        running
+            .port("workspace")
+            .unwrap()
+            .inbox
+            .front()
+            .map(Vec::as_slice),
+        Some(&b"pending"[..])
+    );
+    run(&mut running, 1);
+    assert_eq!(count(&running), 3);
+}
+
+#[test]
+fn cartridge_ports_bound_messages_and_keep_an_unread_reply() {
+    let code = cart(
+        r#"
+        (data (i32.const 16) "workspace")
+        (data (i32.const 32) "request")
+        (func (export "frame") (param f32)
+          (if (i32.ne
+                (call $send (i32.const 16) (i32.const 9) (i32.const 0) (i32.const 65537))
+                (i32.const -3))
+            (then unreachable))
+          (drop (call $send (i32.const 16) (i32.const 9) (i32.const 32) (i32.const 7)))
+          (if (i32.ne
+                (call $recv (i32.const 16) (i32.const 9) (i32.const 65535) (i32.const 100))
+                (i32.const -1))
+            (then unreachable)))"#,
+    );
+    let mut cartridge = Cart::new(&code, &["workspace"], Limits::default()).unwrap();
+    cartridge
+        .port("workspace")
+        .unwrap()
+        .inbox
+        .push_back(b"reply".to_vec());
+    run(&mut cartridge, 1);
+    let port = cartridge.port("workspace").unwrap();
+    assert_eq!(port.outbox.pop_front().as_deref(), Some(&b"request"[..]));
+    assert_eq!(port.inbox.pop_front().as_deref(), Some(&b"reply"[..]));
+    assert!(port.outbox.is_empty() && port.inbox.is_empty());
+}

@@ -96,6 +96,8 @@ pub struct Cart {
 }
 
 const TICK: Duration = Duration::from_millis(5);
+const MAX_PORT_MESSAGE: u32 = 64 * 1024;
+const MAX_PORT_NAME: u32 = 64;
 
 /// One engine per process, and one thread that advances its epoch: a call's deadline is a
 /// number of ticks, so a runaway loop is stopped without counting instructions.
@@ -261,15 +263,27 @@ fn linker() -> Linker<Host> {
         c.data().input.keys.contains(&code) as u32
     })
     .expect(ok);
-    // send(port, msg) -> 0 sent, -1 port not granted, -2 its outbox is full
+    // send(port, msg) -> 0 sent, -1 invalid or ungranted, -2 full, -3 message too large
     l.func_wrap(
         "bboxy",
         "send",
         |mut c: Caller<'_, Host>, pp: u32, pl: u32, mp: u32, ml: u32| -> i32 {
-            let (Some(name), Some(mem)) = (
-                text(&mut c, pp, pl),
-                c.get_export("memory").and_then(|e| e.into_memory()),
-            ) else {
+            if pl > MAX_PORT_NAME {
+                return -1;
+            }
+            let Some(name) = text(&mut c, pp, pl) else {
+                return -1;
+            };
+            let Some(port) = c.data().ports.get(&name) else {
+                return -1;
+            };
+            if port.outbox.len() >= c.data().queue {
+                return -2;
+            }
+            if ml > MAX_PORT_MESSAGE {
+                return -3;
+            }
+            let Some(mem) = c.get_export("memory").and_then(|e| e.into_memory()) else {
                 return -1;
             };
             let Some(msg) = mem
@@ -279,15 +293,13 @@ fn linker() -> Linker<Host> {
             else {
                 return -1;
             };
-            let queue = c.data().queue;
-            match c.data_mut().ports.get_mut(&name) {
-                None => -1,
-                Some(p) if p.outbox.len() >= queue => -2,
-                Some(p) => {
-                    p.outbox.push_back(msg);
-                    0
-                }
-            }
+            c.data_mut()
+                .ports
+                .get_mut(&name)
+                .expect("grant checked")
+                .outbox
+                .push_back(msg);
+            0
         },
     )
     .expect(ok);
@@ -296,6 +308,9 @@ fn linker() -> Linker<Host> {
         "bboxy",
         "recv",
         |mut c: Caller<'_, Host>, pp: u32, pl: u32, bp: u32, cap: u32| -> i32 {
+            if pl > MAX_PORT_NAME {
+                return -1;
+            }
             let (Some(name), Some(mem)) = (
                 text(&mut c, pp, pl),
                 c.get_export("memory").and_then(|e| e.into_memory()),
@@ -311,8 +326,14 @@ fn linker() -> Linker<Host> {
             if msg.len() > cap as usize {
                 return -3 - msg.len().min(i32::MAX as usize - 3) as i32;
             }
-            let msg = port.inbox.pop_front().unwrap_or_default();
+            let msg = port.inbox.pop_front().expect("message checked");
             if mem.write(&mut c, bp as usize, &msg).is_err() {
+                c.data_mut()
+                    .ports
+                    .get_mut(&name)
+                    .expect("grant checked")
+                    .inbox
+                    .push_front(msg);
                 return -1;
             }
             msg.len() as i32
@@ -456,6 +477,14 @@ impl Cart {
     /// the log; it takes the old state when the size and tag match, and otherwise runs `init()`.
     /// If the new code does not load, the old one keeps running and the error comes back.
     pub fn swap(&mut self, wasm: &[u8]) -> Result<Swap, Error> {
+        let (next, result) = self.replacement(wasm)?;
+        *self = next;
+        Ok(result)
+    }
+
+    /// Build a candidate without disturbing the running cartridge. A host can
+    /// check its first frame before it installs the candidate.
+    pub fn replacement(&self, wasm: &[u8]) -> Result<(Self, Swap), Error> {
         let world = self.state();
         let h = self.store.data();
         let host = Host {
@@ -474,11 +503,18 @@ impl Cart {
         if !kept {
             next.init()?;
         }
-        let mut log = std::mem::take(&mut self.store.data_mut().log);
+        let mut log = h.log.clone();
         log.append(&mut next.store.data_mut().log);
         next.store.data_mut().log = log;
-        *self = next;
-        Ok(if kept { Swap::Kept } else { Swap::Fresh })
+        Ok((next, if kept { Swap::Kept } else { Swap::Fresh }))
+    }
+
+    /// Whether this granted port can take one more reply from its host.
+    pub fn can_receive(&self, name: &str) -> bool {
+        let host = self.store.data();
+        host.ports
+            .get(name)
+            .is_some_and(|port| port.inbox.len() < host.queue)
     }
 
     /// A granted port, to plumb: drain its outbox, fill its inbox.

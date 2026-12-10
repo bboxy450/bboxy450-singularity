@@ -31,8 +31,7 @@ fn request<'a>(
     Write {
         operation: op,
         request_digest: format!("fixture-{op}"),
-        expected,
-        media_type: media,
+        target: expected.map_or_else(|| Target::Create(media.to_owned()), Target::Update),
         inputs,
         execution: None,
         reader: Some(owner),

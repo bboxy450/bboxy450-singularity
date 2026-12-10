@@ -244,6 +244,7 @@ impl App {
             id,
             Ok(bbt_proto::gui::UiLayout {
                 canvases: Default::default(),
+                artifacts: Default::default(),
                 notification_frontmost: None,
                 regions: Default::default(),
                 test_clipboard: None,

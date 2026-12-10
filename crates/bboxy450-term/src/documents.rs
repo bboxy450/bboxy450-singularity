@@ -219,7 +219,7 @@ fn artifact_preview(
         .ok_or_else(|| invalid("artifact preview requires a bound workspace"))?;
     let mut body = format!("# {path}\n\n{} · {} bytes\n", found.media_type, found.bytes);
     let mut images = Images::default();
-    let image = matches!(found.media_type.as_str(), "image/png" | "image/svg+xml");
+    let image = found.is_display_image();
     if image {
         body.push_str(&format!("\n![[{path}]]\n"));
     }

@@ -149,10 +149,9 @@ pub(crate) fn summary(envelope: &Envelope) -> Result<ActivitySummary> {
     };
     if envelope.event.source == "artifact/content" {
         let revision = &payload["revision"];
-        result.action = if matches!(
-            revision["media_type"].as_str(),
-            Some("image/svg+xml" | "image/png" | "application/wasm")
-        ) {
+        result.action = if revision["media_type"]
+            .as_str()
+            .is_some_and(crate::provenance::stored::is_display_image) {
             "image_revision"
         } else {
             "stored_revision"

@@ -59,6 +59,9 @@ impl Resolved {
     pub fn reference(&self) -> String {
         format!("artifact:{}:{}", self.id, self.revision)
     }
+    pub fn is_display_image(&self) -> bool {
+        crate::provenance::stored::is_display_image(&self.media_type)
+    }
     pub fn bytes(&self, runtime: &Path) -> Result<Vec<u8>> {
         if self.root.len() != 64
             || !self
@@ -213,13 +216,14 @@ fn still_size(meta: &bboxy450_wasm::Meta, remaining: u64) -> Result<(u32, u32)> 
 fn still(wasm: &[u8], width: u32, height: u32) -> Result<Vec<u8>> {
     static RENDERER: std::sync::Mutex<Option<bboxy450_wasm::render::Renderer>> =
         std::sync::Mutex::new(None);
+    let draws = bboxy450_wasm::render::still_draws(wasm, width, height, 30)
+        .map_err(|reason| invalid(format!("wasm artifact did not draw: {reason}")))?;
     let mut slot = RENDERER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if slot.is_none() {
         *slot = Some(bboxy450_wasm::render::Renderer::headless().map_err(invalid)?);
     }
     let renderer = slot.as_mut().ok_or_else(|| invalid("no wasm renderer"))?;
-    bboxy450_wasm::render::still(renderer, wasm, width, height, 30)
-        .map_err(|reason| invalid(format!("wasm artifact did not draw: {reason}")))
+    renderer.snapshot(width, height, &draws, 1.).map_err(invalid)
 }
 
 #[cfg(feature = "canvas-image")]

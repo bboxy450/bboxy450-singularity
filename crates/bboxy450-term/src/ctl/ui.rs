@@ -269,12 +269,27 @@ pub(super) fn parse(words: &[&str], cx: &super::ParseCx) -> Result<Option<Comman
             "browser" => bbt_proto::gui::UiTarget::Browser("about:blank".into()),
             _ => {
                 return Err(format!(
-                    "{USAGE_PREFIX}ui open graph|settings|launcher|docs <path>|browser [url]"
+                    "{USAGE_PREFIX}ui open graph|settings|launcher|docs <path>|browser [url]|artifact <id[:revision]> [tab|right|down]"
                 ));
             }
         })),
         ["ui", "open", "browser", url] => {
             let request = bbt_proto::gui::UiRequest::Open(bbt_proto::gui::UiTarget::Browser(url.into()));
+            request.validate().map_err(|e| format!("{USAGE_PREFIX}{e}"))?;
+            Command::Ui(request)
+        }
+        ["ui", "open", "artifact", address, ref placement @ ..] => {
+            use bbt_proto::gui::{SpawnPlace, UiRequest, UiTarget};
+            let address = address.strip_prefix("artifact:").unwrap_or(address);
+            let (id, revision) = bboxy450_canvas::artifact_address(address)
+                .ok_or_else(|| format!("{USAGE_PREFIX}ui open artifact <id[:revision]> [tab|right|down]"))?;
+            let place = match placement {
+                [] | ["tab"] => SpawnPlace::Tab,
+                ["right"] => SpawnPlace::Right,
+                ["down"] => SpawnPlace::Down,
+                _ => return Err(format!("{USAGE_PREFIX}artifact placement must be tab, right, or down")),
+            };
+            let request = UiRequest::Open(UiTarget::Artifact { id, revision, place });
             request.validate().map_err(|e| format!("{USAGE_PREFIX}{e}"))?;
             Command::Ui(request)
         }

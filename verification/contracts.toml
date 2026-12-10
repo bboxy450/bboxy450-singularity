@@ -2282,3 +2282,25 @@ implementation_tests = ["crates/bbt-mux/src/phone_door.rs", "crates/bboxy450-ter
 assumptions = "One token file with three values (absent, A, B) and at most three changes by Settings or the operator; one door; a phone that may present A or B at any moment. Changing the file, the door's look at it (rebind and republish, or stop) and a hello are separate atomic actions and interleave freely. The door's look is weakly fair: it runs every two seconds while the file and the listener disagree. Already admitted connections, the tailnet bind, the eight-connection limit and the wire after admission are implementation coverage."
 property = "A hello is admitted only with the token the file holds at that moment, so replacing or deleting the token unpairs every phone at its next connection even before the door has looked; the published pairing link always names the token the listener was opened for; the door eventually agrees with the file. The broken control compares a hello with the token captured when the listener opened and admits a replaced token."
 checks = ["make test-formal", "make test"]
+
+[[contract]]
+name = "WasmCartridge"
+title = "A cartridge replaces or restores its world under one owner"
+models = ["WasmCartridge", "BrokenWasmMatchingSwap", "BrokenWasmFailedSwap", "BrokenWasmRewind"]
+controls = [{ name = "BrokenWasmMatchingSwap", expected = "safety" }, { name = "BrokenWasmFailedSwap", expected = "safety" }, { name = "BrokenWasmRewind", expected = "safety" }]
+sources = ["verification/wasm_cart_model.rs", "crates/bboxy450-wasm/src/host.rs"]
+implementation_tests = ["crates/bboxy450-wasm/tests/cart.rs"]
+assumptions = "One cartridge owner executes each operation atomically. Four code identities use two widths and two state tags. Three abstract values represent distinct exact byte strings at either width. The rewind ring has two entries. One representative message each may be queued inbound or outbound. No scheduling fairness is needed for these synchronous safety properties. Memory validity, byte offsets, port IO, failure recovery and real time remain implementation checks."
+property = "A compatible swap retains its exact world across A to B to A. A different size or state tag starts fresh. Failure to load or initialize preserves the current cartridge and its world and queued port messages. Rewind restores the newest saved value only if its size matches, and popping a wrong-sized value leaves the world intact."
+checks = ["make test-formal", "cargo nextest run -p bboxy450-wasm --test cart", "cargo nextest run -p bboxy450-wasm --features pulley --test cart"]
+
+[[contract]]
+name = "ArtifactPaneReload"
+title = "An open artifact follows its registered revision in place"
+models = ["ArtifactPaneReload", "BrokenArtifactPaneRevision", "BrokenArtifactPaneInstance"]
+controls = [{ name = "BrokenArtifactPaneRevision", expected = "safety" }, { name = "BrokenArtifactPaneInstance", expected = "safety" }]
+sources = ["verification/artifact_pane_model.rs", "crates/bboxy450-term/src/artifact_pane.rs", "crates/bboxy450-term/src/live.rs"]
+implementation_tests = ["crates/bboxy450-term/tests/swarm_workdir/wasm_artifacts.rs"]
+assumptions = "One split slot, two distinct pane instances, three revisions and one outstanding worker. The final revision is readable, immutable and valid. Continuously enabled request and completion are weakly fair. Scope changes, pixels, pinned artifacts and physical refresh timing remain implementation checks."
+property = "Only the current pane instance and requested revision may replace the displayed image. Closing clears the displayed image. A stable valid final revision in a reopened pane eventually displays or the pane closes."
+checks = ["make test-formal", "make test-wasm-artifacts"]

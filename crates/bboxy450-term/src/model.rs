@@ -507,6 +507,7 @@ pub struct Model {
     pub gui_seats: Arc<[GuiSeat]>,
     /// Presentation leaves only: these keys never identify registry seats or processes.
     pub canvas_sources: BTreeMap<SeatId, bbt_proto::gui::UiCanvasSource>,
+    pub artifact_panes: BTreeMap<SeatId, crate::artifact_pane::Pane>,
     pub browser_panes: BTreeMap<SeatId, bbt_proto::gui::BrowserPane>,
     pub canvas_catalog: BTreeMap<(ui::SwarmId, String), Arc<Vec<crate::canvas_host::Row>>>,
     pub messaging_deferred: BTreeMap<SeatId, bbt_ui::modules::seat_row::Deferred>,
@@ -564,6 +565,39 @@ pub struct Model {
 }
 
 impl Model {
+    pub fn open_artifact(
+        &mut self,
+        id: SeatId,
+        source: crate::artifact_pane::Source,
+        placement: ui::Placement,
+    ) -> Result<(), ui::EditError> {
+        if self.ui.seats.contains_key(&id) {
+            return Err(ui::EditError::DuplicateId);
+        }
+        let pane = crate::artifact_pane::Pane { source, view: Default::default() };
+        self.ui.seats.insert(id, pane.presentation(id));
+        match ui::place(&self.ui, id, placement) {
+            Ok(next) => {
+                self.ui = next;
+                self.artifact_panes.insert(id, pane);
+                Ok(())
+            }
+            Err(error) => {
+                self.ui.seats.remove(&id);
+                Err(error)
+            }
+        }
+    }
+
+    pub fn close_artifact(&mut self, id: SeatId) {
+        if self.artifact_panes.remove(&id).is_some() {
+            if let Ok(next) = ui::detach(&self.ui, id) {
+                self.ui = next;
+            }
+            self.ui.seats.remove(&id);
+        }
+    }
+
     /// Open beside the caller's tab, reusing the existing tab/split presentation.
     /// Canvas pane keys are private UI identities, never the canvas or seat ID.
     pub fn open_canvas(
@@ -782,6 +816,7 @@ impl Default for Model {
             launch_directory: String::new(),
             gui_seats: Arc::default(),
             canvas_sources: BTreeMap::new(),
+            artifact_panes: BTreeMap::new(),
             browser_panes: BTreeMap::new(),
             canvas_catalog: BTreeMap::new(),
             messaging_deferred: BTreeMap::new(),
@@ -1365,6 +1400,9 @@ fn build_with_clock(
             (id, seat)
         })
         .collect();
+    for (id, pane) in &previous.artifact_panes {
+        metadata.entry(*id).or_insert_with(|| pane.presentation(*id));
+    }
     for (id, source) in &previous.canvas_sources {
         metadata
             .entry(*id)
@@ -1609,6 +1647,7 @@ fn build_with_clock(
         launch_directory: previous.launch_directory.clone(),
         gui_seats: previous.gui_seats.clone(),
         canvas_sources: previous.canvas_sources.clone(),
+        artifact_panes: previous.artifact_panes.clone(),
         browser_panes: previous.browser_panes.clone(),
         canvas_catalog: previous.canvas_catalog.clone(),
         messaging_deferred: previous.messaging_deferred.clone(),

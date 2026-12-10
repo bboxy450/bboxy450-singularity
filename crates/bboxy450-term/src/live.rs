@@ -1160,6 +1160,28 @@ async fn run(
     .await
 }
 
+type ArtifactCompletion = (
+    bbt_proto::SeatId,
+    bboxy450_term::artifact_pane::Source,
+    u64,
+    std::result::Result<bboxy450_term::artifact_pane::Picture, String>,
+);
+
+fn schedule_artifact_read(
+    model: &mut Arc<Model>,
+    jobs: &mut tokio::task::JoinSet<ArtifactCompletion>,
+    id: bbt_proto::SeatId,
+) {
+    let Some(port) = model.artifact_images.clone() else { return };
+    let Some(pane) = Arc::make_mut(model).artifact_panes.get_mut(&id) else { return };
+    let Some(ticket) = pane.view.begin() else { return };
+    let source = pane.source.clone();
+    jobs.spawn_blocking(move || {
+        let result = bboxy450_term::artifact_pane::prepare(&port, &source);
+        (id, source, ticket, result)
+    });
+}
+
 fn schedule_canvas_read(
     model: &Model,
     reads: &mut bboxy450_term::canvas_host::Reads,
@@ -1318,6 +1340,7 @@ async fn run_with_control(
     let mut action_replies = ActionReplies::default();
     let mut swarm_mutations = SwarmMutations::default();
     let mut seat_drops: BTreeMap<SeatId, Option<SeatId>> = BTreeMap::new();
+    let mut artifact_jobs = tokio::task::JoinSet::<ArtifactCompletion>::new();
     let mut canvas_reads = bboxy450_term::canvas_host::Reads::default();
     let mut canvas_jobs: tokio::task::JoinSet<bboxy450_term::canvas_host::Completion> =
         tokio::task::JoinSet::new();
@@ -1507,6 +1530,23 @@ async fn run_with_control(
                         }
                     }
                 },
+                artifact=artifact_jobs.join_next(), if !artifact_jobs.is_empty()=> {
+                    if let Some(Ok((id, source, ticket, result)))=artifact {
+                        let swarm=bbt_ui_model::SwarmId::from_u128(source.scope.swarm.0);
+                        let current_scope=model.swarm_scope(swarm);
+                        if let Some(pane)=Arc::make_mut(&mut model).artifact_panes.get_mut(&id)
+                            && pane.source==source {
+                            if current_scope==Ok(source.scope) {
+                                pane.view.complete(ticket,result);
+                                schedule_artifact_read(&mut model,&mut artifact_jobs,id);
+                            } else {
+                                pane.view = Default::default();
+                                pane.view.error=Some("Artifact workspace changed".into());
+                            }
+                            updates.publish(model.clone());
+                        }
+                    }
+                },
                 canvas=canvas_jobs.join_next(), if !canvas_jobs.is_empty()=> {
                     if let Some(Ok((swarm,root,generation,stamp,result)))=canvas
                         && canvas_reads.current(swarm,&root,generation)
@@ -1638,6 +1678,22 @@ async fn run_with_control(
                             row.recent_directories.retain(|p|p!=directory); row.recent_directories.insert(0,directory.clone()); row.recent_directories.truncate(6);
                             publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?;
                         }
+                    },
+                    UiMsg::OpenArtifact {pane,source,placement}=> {
+                        let swarm=bbt_ui_model::SwarmId::from_u128(source.scope.swarm.0);
+                        if model.swarm_scope(swarm)==Ok(source.scope) {
+                            match Arc::make_mut(&mut model).open_artifact(*pane,source.clone(),placement.clone()) {
+                                Ok(())=>{
+                                    schedule_artifact_read(&mut model,&mut artifact_jobs,*pane);
+                                    publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?;
+                                },
+                                Err(reason)=>logger.write(format!("artifact pane refused: {reason:?}")),
+                            }
+                        }
+                    },
+                    UiMsg::CloseArtifact {pane}=> {
+                        Arc::make_mut(&mut model).close_artifact(*pane);
+                        publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?;
                     },
                     UiMsg::CloseCanvas {pane}=> {
                         // Archive with a grace, like a seat close: the record moves to
@@ -1852,9 +1908,21 @@ async fn run_with_control(
                                 Ok(action)=>ack=action,
                                 Err(error)=> {logger.write(format!("event rejected (no ACK): {error}"));return Ok(());}
                             }
-                            if matches!(&payload, GuiEventPayload::Activity {summary} if summary.action=="image_revision") {
+                            if let GuiEventPayload::Activity {summary} = &payload
+                                && summary.action == "image_revision" {
                                 let current=Arc::make_mut(&mut model);
                                 current.artifact_epoch=current.artifact_epoch.wrapping_add(1);
+                                if let Some(artifact)=summary.id {
+                                    let affected: Vec<_> = current.artifact_panes.iter_mut()
+                                        .filter(|(_, pane)| pane.source.artifact==artifact && pane.source.revision.is_none())
+                                        .map(|(id,pane)| {
+                                            pane.view.changed(&pane.source,artifact);
+                                            *id
+                                        }).collect();
+                                    for id in affected {
+                                        schedule_artifact_read(&mut model,&mut artifact_jobs,id);
+                                    }
+                                }
                                 updates.publish(model.clone());
                                 let open: std::collections::BTreeSet<_> = model.canvas_sources.values()
                                     .map(|source| (source.swarm, bboxy450_term::canvas_host::normalize_root(&source.root)))

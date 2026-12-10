@@ -67,6 +67,10 @@ mod usage_models;
 mod phone_door_model;
 #[path = "../../../../verification/question_answer_model.rs"]
 mod question_answer_model;
+#[path = "../../../../verification/wasm_cart_model.rs"]
+mod wasm_cart_model;
+#[path = "../../../../verification/artifact_pane_model.rs"]
+mod artifact_pane_model;
 
 #[path = "gitkb_models.rs"]
 mod gitkb_models;
@@ -1941,6 +1945,8 @@ pub fn cases() -> Vec<(Model, &'static str)> {
     cases.extend(usage_models::cases());
     cases.extend(phone_door_model::cases());
     cases.extend(question_answer_model::cases());
+    cases.extend(wasm_cart_model::cases());
+    cases.extend(artifact_pane_model::cases());
     cases.extend(rich_host::cases());
     cases.extend(gui_replacement::cases());
     cases.extend(launch_environment::cases());

@@ -434,6 +434,7 @@ mod tests {
                 id,
                 Ok(UiLayout {
                     canvases: Default::default(),
+                    artifacts: Default::default(),
                     notification_frontmost: None,
                     regions: Default::default(),
                     test_clipboard: None,

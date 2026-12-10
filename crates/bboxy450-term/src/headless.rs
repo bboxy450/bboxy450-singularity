@@ -550,7 +550,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                         gpu.install_document_images(&pane.snapshot.images)?;
                     }
                     let layouts = app.solve_ui(size)?;
-                    gpu.install_document_images(&app.canvas_rasters())?;
+                    gpu.install_document_images(&app.pane_rasters())?;
                     app.focus_layout_ready();
                     let (next, changed) = crate::pane_controls(
                         &model,
@@ -604,7 +604,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                             rims,
                         );
                         foreground.splice(0..0, app.rich_paints());
-                        foreground.splice(0..0, app.canvas_paints());
+                        foreground.splice(0..0, app.canvas_paints().into_iter().chain(app.artifact_paints()));
                         #[cfg(all(feature = "browser", target_os = "macos"))]
                         let browser_frames = {
                             let (toolbar, frames) = app.browser_present(1.);

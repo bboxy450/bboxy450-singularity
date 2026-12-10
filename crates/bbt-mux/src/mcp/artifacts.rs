@@ -6,7 +6,7 @@
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 use crate::{
     Ulid,
-    provenance::stored::{Address, MAX_FILE, MAX_INLINE, MAX_PINS, Revision},
+    provenance::stored::{Address, MAX_FILE, MAX_INLINE, MAX_PINS, Revision, Target},
     store::{Result, digest, invalid},
 };
 use serde::Deserialize;
@@ -114,7 +114,7 @@ pub(crate) fn catalogue() -> Vec<Value> {
     };
     [
         ("artifact_store", "Store bytes in your current native root as an artifact at revision 1. Declare exact revision input pins.", properties(json!({"media_type":{"type":"string","minLength":3,"maxLength":127}})), json!(["media_type"])),
-        ("artifact_update", "Update a stored SVG at its expected current revision. Supply the full set of declared input pins for the new revision.", properties(json!({"id":id,"expected_revision":revision})), json!(["id","expected_revision"])),
+        ("artifact_update", "Update a stored SVG or WASM artifact at its expected current revision. Supply the full set of declared input pins for the new revision.", properties(json!({"id":id,"expected_revision":revision})), json!(["id","expected_revision"])),
         ("artifact_read", "Read the latest or exact retained stored artifact revision with its input pins. Binary and large results return a resource link.", json!({"id":id,"revision":revision}), json!(["id"])),
     ].into_iter().map(|(name, description, properties, required)| {
         let read = !mutation(name);
@@ -183,8 +183,7 @@ pub(crate) struct Prepared {
 }
 
 pub(crate) struct Write {
-    pub(crate) expected: Option<Address>,
-    pub(crate) media_type: String,
+    pub(crate) target: Target,
     pub(crate) inputs: Vec<Address>,
     pub(crate) payload: Payload,
     pub(crate) fingerprint: String,
@@ -211,8 +210,7 @@ impl Write {
     #[cfg(all(feature = "browser", target_os = "macos"))]
     pub(crate) fn browser(call: &super::Call) -> Result<Self> {
         Ok(Self {
-            expected: None,
-            media_type: "image/png".into(),
+            target: Target::Create("image/png".into()),
             inputs: Vec::new(),
             payload: Payload::Browser,
             fingerprint: Self::fingerprint(call)?,
@@ -249,7 +247,7 @@ impl Write {
         for input in &inputs {
             input.validate()?;
         }
-        let (expected, media_type) = if call.tool == "artifact_update" {
+        let target = if call.tool == "artifact_update" {
             let id = args.remove("id").ok_or_else(|| invalid("id is required"))?;
             let revision = args
                 .remove("expected_revision")
@@ -259,25 +257,21 @@ impl Write {
                 revision: serde_json::from_value(revision)?,
             };
             address.validate()?;
-            (Some(address), crate::provenance::stored::SVG.to_owned())
+            Target::Update(address)
         } else {
             let name = args
                 .remove("media_type")
                 .ok_or_else(|| invalid("media_type is required"))?;
-            (
-                None,
-                media_type(
-                    name.as_str()
-                        .ok_or_else(|| invalid("media_type must be text"))?,
-                )?,
-            )
+            Target::Create(media_type(
+                name.as_str()
+                    .ok_or_else(|| invalid("media_type must be text"))?,
+            )?)
         };
         if !args.is_empty() {
             return Err(invalid("unknown artifact arguments"));
         }
         Ok(Self {
-            expected,
-            media_type,
+            target,
             inputs,
             payload,
             fingerprint: Self::fingerprint(call)?,

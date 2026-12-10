@@ -955,6 +955,7 @@ async fn ctl_capture_is_answered_by_the_window() {
                         id: op,
                         result: Box::new(Ok(bbt_proto::gui::UiLayout {
                             canvases: Default::default(),
+                            artifacts: Default::default(),
                             notification_frontmost: None,
                             regions: Default::default(),
                             test_clipboard: None,
@@ -1749,6 +1750,7 @@ async fn ctl_gui_seats(
                     id: op,
                     result: Box::new(Ok(bbt_proto::gui::UiLayout {
                         canvases: Default::default(),
+                        artifacts: Default::default(),
                         notification_frontmost: None,
                         regions: Default::default(),
                         test_clipboard: None,

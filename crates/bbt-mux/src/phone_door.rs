@@ -31,6 +31,8 @@
 //! phone → {"blob":{"kind":"image"|"file","len":N,"name":…}} + N raw bytes
 //!                                                         mac → {"blob":{"path":…}}
 //! phone → {"transcribe":{"path":…}}                      mac → {"transcribed":{"text":…}}
+//! phone → {"artifact":{"swarm":…,"id":…,"revision":N?,"known":N?,"root":…?}} on its own connection
+//!                                                         mac → {"artifact":{id,revision,root,digest,len}} + len raw WASM bytes (zero when unchanged)
 //! phone → {"catalog":{}}                                  mac → {"catalog":{harnesses,folders,rename_swarm,profiles,default_profile}}
 //! phone → {"rename":{op_id,swarm,name}}                  mac → {"done":{op_id,result|error}}
 //! phone → {"spawn":{op_id,swarm?,harness,role?,cwd?,profile?}}
@@ -110,6 +112,13 @@ enum Request {
     Hello {
         token: String,
         device: String,
+    },
+    Artifact {
+        swarm: Ulid,
+        id: Ulid,
+        revision: Option<u64>,
+        known: Option<u64>,
+        root: Option<String>,
     },
     Questions {},
     Seats {},
@@ -885,6 +894,71 @@ async fn receive_blob(
 }
 
 /// Become a byte pipe between the phone and one seat's harness socket.
+/// Read the same signed, scoped descriptor that feeds native panes. A phone
+/// uses a separate connection for the binary reply, keeping chat responsive.
+async fn phone_artifact(
+    client: &LogicClient,
+    origin: crate::mcp::Origin,
+    run_dir: &Path,
+    swarm: Ulid,
+    id: Ulid,
+    revision: Option<u64>,
+    known: Option<u64>,
+    root: Option<&str>,
+) -> Result<(Value, Vec<u8>), String> {
+    let record = match client
+        .gui_swarm(
+            bbt_proto::GuiAction::SwarmGet {
+                id: Ulid::new(),
+                swarm,
+            },
+            origin,
+        )
+        .await
+    {
+        Ok(bbt_proto::GuiReply::Swarm {
+            record: Some(record),
+            ..
+        }) if !record.archived => record,
+        _ => return Err("artifact workspace unavailable".into()),
+    };
+    let value = client
+        .gui_knowledge_scoped(
+            "artifact_image".into(),
+            json!({"id":id,"revision":revision}),
+            Some(bbt_proto::gui::SwarmScope {
+                swarm,
+                revision: record.revision,
+            }),
+        )
+        .await
+        .map_err(|e| e.to_string())?
+        .map_err(|e| e.to_string())?;
+    let found: crate::artifact_images::Resolved =
+        serde_json::from_value(value).map_err(|e| e.to_string())?;
+    if found.id != id
+        || revision.is_some_and(|rev| rev != found.revision)
+        || root.is_some_and(|expected| expected != found.root)
+        || found.media_type != crate::provenance::stored::WASM
+        || found.bytes == 0
+        || found.bytes > crate::provenance::stored::MAX_FILE
+    {
+        return Err("artifact unavailable in this workspace".into());
+    }
+    let unchanged = known == Some(found.revision) && root == Some(found.root.as_str());
+    let header = json!({"artifact":{"id":id,"revision":found.revision,"root":found.root,
+        "digest":found.digest,"len":if unchanged {0} else {found.bytes}}});
+    let bytes = if unchanged {
+        Vec::new()
+    } else {
+        let runtime = run_dir.to_owned();
+        tokio::task::spawn_blocking(move || found.bytes(&runtime).map_err(|e| e.to_string()))
+            .await
+            .map_err(|e| e.to_string())??
+    };
+    Ok((header, bytes))
+}
+
 async fn pipe_harness(
     mut read: BufReader<tokio::net::tcp::OwnedReadHalf>,
     mut write: tokio::net::tcp::OwnedWriteHalf,
@@ -1243,6 +1317,16 @@ async fn serve(
                             let request = crate::logic::inbox::AnswerRequest { seat, generation, item, op: op_id, reply, by };
                             (op_id, client.gui_answer(request).await)
                         });
+                    }
+                    Ok(Request::Artifact { swarm,id,revision,known,root }) => {
+                        let reply=phone_artifact(&client, origin.clone(), run_dir, swarm,id,revision,known,root.as_deref()).await;
+                        return match reply {
+                            Ok((header,bytes)) => {
+                                send(&mut write,&header).await?;
+                                write.write_all(&bytes).await
+                            }
+                            Err(error) => send(&mut write,&json!({"artifact":{"error":error}})).await,
+                        };
                     }
                     Ok(Request::Harness { seat }) => {
                         return pipe_harness(read, write, &client, seat).await;
