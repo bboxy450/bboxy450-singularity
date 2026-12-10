@@ -2304,3 +2304,14 @@ implementation_tests = ["crates/bboxy450-term/tests/swarm_workdir/wasm_artifacts
 assumptions = "One split slot, two distinct pane instances, three revisions and one outstanding worker. The final revision is readable, immutable and valid. Continuously enabled request and completion are weakly fair. Scope changes, pixels, pinned artifacts and physical refresh timing remain implementation checks."
 property = "Only the current pane instance and requested revision may replace the displayed image. Closing clears the displayed image. A stable valid final revision in a reopened pane eventually displays or the pane closes."
 checks = ["make test-formal", "make test-wasm-artifacts"]
+
+[[contract]]
+name = "WalletAllowance"
+title = "A swarm never spends past its delegated wallet allowance"
+models = ["WalletAllowance", "BrokenWalletUnlockedCharge", "BrokenWalletRefundUnknown", "BrokenWalletReplayResend"]
+controls = [{ name = "BrokenWalletUnlockedCharge", expected = "safety" }, { name = "BrokenWalletRefundUnknown", expected = "safety" }, { name = "BrokenWalletReplayResend", expected = "safety" }]
+sources = ["verification/wallet_allowance_model.rs", "crates/bboxy450-wallet/src/lib.rs"]
+implementation_tests = ["crates/bboxy450-wallet/src/tests.rs", "crates/bbt-mux/src/cartridge_tools.rs"]
+assumptions = "Two spenders with one operation each against a budget of one spend; the wallet lock makes check-and-charge one atomic step and holds through signing and broadcast. A broadcast ends accepted, rejected by the node, lost (outcome unknown), or the process crashes after the charge. Amounts, gas pricing, nonces, RPC behaviour and chain finality are implementation coverage; the live Base Sepolia witness shows a real node recovers our signer."
+property = "Every transaction that may have left the machine is charged, and the charge never exceeds the budget: out <= charged <= budget in every reachable state. Only a node rejection refunds. A retried operation returns its recorded outcome and never broadcasts again. The broken controls check without the lock, refund a lost reply, and resend on retry; each must violate safety."
+checks = ["make test-formal", "cargo nextest run -p bboxy450-wallet"]

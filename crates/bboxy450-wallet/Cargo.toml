@@ -1,0 +1,23 @@
+[package]
+name = "bboxy450-wallet"
+version.workspace = true
+edition.workspace = true
+license-file = "LICENSE"
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+description = "Wallets a swarm spends from inside a delegated allowance: Base and EVM chains, an append-only ledger, keys in file custody"
+readme = "README.md"
+
+[dependencies]
+bboxy450-keychain = { package = "bboxy450-keychain", version = "0.2.0", path = "../bboxy450-keychain" }
+getrandom = "0.3"
+hex = "0.4"
+k256 = { version = "0.13", features = ["ecdsa"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha3 = "0.10"
+ureq = { version = "3", features = ["json"] }
+
+[dev-dependencies]
+tempfile = "3"

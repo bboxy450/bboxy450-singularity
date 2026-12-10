@@ -7218,6 +7218,46 @@ fn mcp_seat_diagnostics_is_paginated_redacted_own_only_and_preserves_operator_ma
         "diagnostics_unavailable",
     );
 }
+#[test]
+fn wallet_tools_delegate_to_the_swarm_and_spend_without_asking() {
+    let f = Fixture::new();
+    refused(
+        f.call(f.own.id, Ulid::new(), "wallet_create", json!({"wallet":"ops"})),
+        "forbidden",
+    );
+    let made = data(f.call(f.oracle.id, Ulid::new(), "wallet_create", json!({"wallet":"ops"})));
+    assert!(made["address"].as_str().unwrap().starts_with("0x"));
+    refused(
+        f.call(f.oracle.id, Ulid::new(), "wallet_create", json!({"wallet":"visa","kind":"card"})),
+        "no_adapter",
+    );
+    // The grant defaults to the Oracle's own swarm; native decimals need no chain read.
+    let allowance = data(f.call(
+        f.oracle.id,
+        Ulid::new(),
+        "wallet_allow",
+        json!({"wallet":"ops","chain":"base","asset":"native","budget":"0.01","per_tx":"0.005"}),
+    ));
+    assert_eq!(allowance["remaining"], "0.01");
+    let spend = json!({"wallet":"ops","chain":"base","asset":"native",
+        "to":"0x000000000000000000000000000000000000dEaD","amount":"0.001","dry_run":true,
+        "nonce":0,"gas":21000,"max_fee":"1000000000","tip":"1000000"});
+    let signed = data(f.call(f.own.id, Ulid::new(), "wallet_send", spend.clone()));
+    assert_eq!(signed["dry_run"], true);
+    assert!(signed["raw"].as_str().unwrap().starts_with("0x02"));
+    refused(
+        f.call(f.outside.id, Ulid::new(), "wallet_send", spend),
+        "no_allowance",
+    );
+    let listed = data(f.call(f.own.id, Ulid::new(), "wallet_list", json!({})));
+    assert_eq!(listed["wallets"][0]["allowances"][0]["yours"], true);
+    let ledger = data(f.call(f.own.id, Ulid::new(), "wallet_ledger", json!({"wallet":"ops"})));
+    assert_eq!(ledger["total"], 1, "a dry run writes nothing");
+    assert!(
+        f.config.run_dir.join("wallets/keys").is_dir(),
+        "the key is in file custody under the run directory"
+    );
+}
 fn knowledge_denied(value: Value, code: &str) {
     assert_eq!(value["isError"], true, "{value}");
     assert_eq!(value["structuredContent"]["error"]["code"], code, "{value}");

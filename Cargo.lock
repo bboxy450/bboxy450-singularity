@@ -734,6 +734,7 @@ dependencies = [
  "bboxy450-ui",
  "bboxy450-ui-core",
  "bboxy450-usage",
+ "bboxy450-wallet",
  "block2 0.6.2",
  "ed25519-dalek 3.0.0",
  "jiff",
@@ -850,6 +851,7 @@ dependencies = [
  "bboxy450-tlc",
  "bboxy450-ui",
  "bboxy450-ui-core",
+ "bboxy450-wallet",
  "bboxy450-wasm",
  "core-foundation 0.10.1",
  "ed25519-dalek 3.0.0",
@@ -966,6 +968,21 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tokio",
+]
+
+[[package]]
+name = "bboxy450-wallet"
+version = "0.2.0"
+dependencies = [
+ "bboxy450-keychain",
+ "getrandom 0.3.4",
+ "hex",
+ "k256",
+ "serde",
+ "serde_json",
+ "sha3",
+ "tempfile",
+ "ureq",
 ]
 
 [[package]]

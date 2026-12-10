@@ -101,6 +101,8 @@ pub struct UsageStrip {
     pub machine: Vec<UsageMetric>,
     /// Missing installations have no entry.
     pub providers: Vec<UsageMetric>,
+    /// Swarm wallets: name and a short balance line, e.g. `0.042 ETH · 12.5 USDC`.
+    pub wallets: Vec<(String, String)>,
 }
 impl UsageStrip {
     pub fn accessible_label(&self) -> String {
@@ -118,6 +120,11 @@ impl UsageStrip {
                     .collect::<Vec<_>>()
                     .join(" · ")
             })
+            .chain(
+                self.wallets
+                    .iter()
+                    .map(|(name, balance)| format!("{name} {balance}")),
+            )
             .collect()
     }
 }

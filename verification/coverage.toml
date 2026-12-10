@@ -359,6 +359,15 @@ bounds = "Twelve WAT cartridges, each run on both backends; one 64-KiB page coun
 broken_control = "Swapping in a world one word wider, or with a different state_tag, must start fresh; a 7-byte world must be refused; a send on an ungranted port must log its refusal; growing past the cap must return -1."
 
 [[crate]]
+name = "bboxy450-wallet"
+status = "contract-model"
+models = ["WalletAllowance", "BrokenWalletUnlockedCharge", "BrokenWalletRefundUnknown", "BrokenWalletReplayResend"]
+sources = ["verification/wallet_allowance_model.rs", "crates/bboxy450-wallet/src/lib.rs", "crates/bboxy450-wallet/src/evm.rs", "crates/bboxy450-wallet/src/tests.rs"]
+scope = "The allowance protocol is the stateful contract: one lock per wallet serializes check, charge, nonce and broadcast; the charge is durable before broadcast; only a node rejection refunds; one op ID has one outcome. The model covers concurrent spenders, rejection, lost replies, crashes and retries. Implementation witnesses: eight threads racing one budget send exactly the spends that fit; replay never rebroadcasts; rejection refunds and a lost reply stays charged; revocation and expiry refuse; USDC moves by ERC-20 transfer; signatures recover to the wallet address; RLP, Keccak and address vectors; and, ignored by default, live Base and Base Sepolia nodes. Gas markets, chain reorgs and finality remain unmodeled."
+bounds = "Two spenders, one operation each, a budget of one spend; at most four transactions out (two spends, two resends)."
+broken_control = "Checking the budget without holding the lock, refunding a lost reply, or rebroadcasting a retried operation must each violate NothingLeavesUncharged."
+
+[[crate]]
 name = "bboxy450-svg"
 status = "implementation-tests"
 models = []

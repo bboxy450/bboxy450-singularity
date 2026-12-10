@@ -4411,6 +4411,38 @@ impl Worker {
     ) {
         self.start_knowledge_read_at(id, generation, call, reply, None);
     }
+    /// Wallet calls sign and talk to chain RPC: run them on a blocking worker and answer
+    /// from there. The wallet ledger, not the journal, holds their one-op-one-outcome rule.
+    fn start_wallet_call(
+        &mut self,
+        id: Ulid,
+        generation: u64,
+        call: crate::mcp::Call,
+        reply: oneshot::Sender<Result<serde_json::Value>>,
+    ) {
+        let actor = match self
+            .control_actor(id, generation)
+            .and_then(|(actor, _)| call.validate().map(|()| actor))
+        {
+            Ok(actor) => actor,
+            Err(error) => {
+                let _ = reply.send(Err(error));
+                return;
+            }
+        };
+        let dir = crate::mcp::wallet::dir(&self.config.run_dir);
+        let op = call.op_id;
+        self.handle.spawn(async move {
+            let value = tokio::task::spawn_blocking(move || {
+                crate::mcp::wallet::run(&dir, &actor, &call)
+            })
+            .await
+            .unwrap_or_else(|_| {
+                crate::mcp::error(op, "wallet_unavailable", "wallet worker interrupted")
+            });
+            let _ = reply.send(Ok(value));
+        });
+    }
     fn start_diagnostic_read(
         &mut self,
         id: Ulid,
@@ -12269,6 +12301,8 @@ impl Worker {
                             self.start_control_history(id, generation, call, reply);
                         } else if call.tool == "diagnostic_errors" {
                             self.start_diagnostic_read(id, generation, call, reply);
+                        } else if crate::mcp::wallet::handles(&call.tool) {
+                            self.start_wallet_call(id, generation, call, reply);
                         } else if call.tool == "task_import" {
                             self.start_seat_task_import(id, generation, call, reply);
                         } else if crate::knowledge::seat_reads::handles(&call) {

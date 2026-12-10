@@ -18,6 +18,7 @@ members = [
   "crates/bboxy450-keychain-windows",
   "crates/bboxy450-keychain-file",
   "crates/bboxy450-keychain",
+  "crates/bboxy450-wallet",
   "crates/bboxy450-desktop-notifications-macos",
   "crates/bboxy450-desktop-notifications-windows",
   "crates/bboxy450-desktop-notifications-linux",

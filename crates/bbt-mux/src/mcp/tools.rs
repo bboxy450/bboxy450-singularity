@@ -90,6 +90,7 @@ pub(crate) fn catalogue(actor: &Actor, plugins: Vec<Value>) -> Value {
     tools.extend(super::browser::catalogue());
     tools.extend(super::skills::catalogue());
     tools.extend(super::canvas::catalogue());
+    tools.extend(super::wallet::catalogue());
     tools.push(super::recovery::catalogue());
     tools.push(super::diagnostics::catalogue());
     tools.extend(plugins);

@@ -52,6 +52,10 @@ fn main() -> bboxybook::Result<()> {
     );
     std::fs::create_dir_all(&out)?;
     let usage = UsageStrip {
+        wallets: vec![
+            ("ops".into(), "0.042 ETH · 12.5 USDC".into()),
+            ("market · base-sepolia".into(), "1.2 ETH".into()),
+        ],
         machine: vec![
             metric("CPU", 68, None, vec![], None),
             metric("MEM", 75, None, vec![], None),

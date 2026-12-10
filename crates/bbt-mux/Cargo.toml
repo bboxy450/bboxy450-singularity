@@ -23,6 +23,7 @@ bbt-render = { workspace = true, optional = true }
 bbt-ui-model.workspace = true
 png = { version = "0.18", optional = true }
 bboxy450-keychain = { package = "bboxy450-keychain", version = "0.2.0", path = "../bboxy450-keychain" }
+bboxy450-wallet = { version = "0.2.0", path = "../bboxy450-wallet" }
 bboxy450-harness-wake-up = { workspace = true, features = ["runtime-assertions"] }
 bbt-plugin = { package = "bboxy450-plugin", version = "0.2.0", path = "../bbt-plugin" }
 bboxy450-tlc = { version = "0.2.0", path = "../bboxy450-tlc", optional = true }

@@ -48,6 +48,7 @@ bboxy450-cef = { version = "0.2.0", path = "../bboxy450-cef", optional = true }
 bboxy450-code = { version = "0.2.0", path = "../bboxy450-code" }
 bboxy450-harness = { version = "0.2.0", path = "../bboxy450-harness", default-features = false, features = ["embedded"], optional = true }
 bboxy450-usage = { version = "0.2.0", path = "../bboxy450-usage" }
+bboxy450-wallet = { version = "0.2.0", path = "../bboxy450-wallet" }
 bboxy450-term-desktop = { version = "0.2.0", path = "../bboxy450-term-desktop", optional = true }
 shell-words = "1.1.0"
 jiff = "0.2.38"

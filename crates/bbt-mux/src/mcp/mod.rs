@@ -30,6 +30,7 @@ pub(crate) mod seats;
 pub(crate) mod skills;
 pub(crate) mod sudo;
 pub(crate) mod tools;
+pub(crate) mod wallet;
 pub(crate) mod work_items;
 pub(crate) mod workspaces;
 

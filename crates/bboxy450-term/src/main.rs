@@ -93,6 +93,8 @@ use winit::{
 pub enum UiEvent {
     Inbox(app_inbox::Event),
     Usage(bboxy450_usage::poller::Update),
+    /// Wallet names and short balance lines for the usage popover.
+    Wallets(Vec<(String, String)>),
     DocumentRetry(u64),
     TaskRetry(u64),
     TaskPanelTick(u64),
@@ -8903,6 +8905,10 @@ impl ApplicationHandler<UiEvent> for App {
                 self.scene.apply_usage(update);
                 self.request_redraw();
             }
+            UiEvent::Wallets(lines) => {
+                self.scene.apply_wallets(lines);
+                self.request_redraw();
+            }
             UiEvent::SeatTaskRetry(op) => {
                 self.retry_seat_tasks(op);
             }
@@ -10772,6 +10778,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .is_ok_and(|account| account.is_none())
     {
         app.start_usage();
+        app.start_wallets();
     }
     if let Some(pair) = args.windows(2).find(|pair| pair[0] == "--settings") {
         app.open_settings(&pair[1]);

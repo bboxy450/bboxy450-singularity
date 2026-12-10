@@ -51,6 +51,7 @@ fn usage_strip_renders_snapshot_hides_absent_accounts_and_retains_error_reason()
         reason: None,
     };
     let mut strip = UsageStrip {
+        wallets: vec![("ops".into(), "0.042 ETH · 12.5 USDC".into())],
         machine: vec![
             metric("CPU", Some(42)),
             metric("MEM", Some(80)),
@@ -145,7 +146,7 @@ fn usage_strip_renders_snapshot_hides_absent_accounts_and_retains_error_reason()
         .layout(Rect::new(0., 0., 300., 0.), context(), &Metrics)
         .unwrap();
     let text = format!("{breakdown:?}");
-    for want in ["Claude", "Weekly", "Resets Fri 8:00 AM", "40% Used", "At this pace, ~91% by reset", "Click to refresh accounts"] {
+    for want in ["Claude", "Weekly", "Resets Fri 8:00 AM", "40% Used", "At this pace, ~91% by reset", "ops", "USDC", "Click to refresh accounts"] {
         assert!(text.contains(want), "{want}");
     }
 }
@@ -247,6 +248,7 @@ fn breakdown_rows_span_the_width() {
     use bbt_ui_model::usage::{UsageMetric, UsageStrip, UsageWindow};
     let strip = UsageStrip {
         machine: vec![],
+        wallets: vec![("ops".into(), "0.042 ETH · 12.5 USDC".into())],
         providers: vec![UsageMetric {
             label: "claude".into(),
             percent: Some(40),
@@ -273,4 +275,8 @@ fn breakdown_rows_span_the_width() {
     }
     let right = text_right(&l, "Resets Fri 8:00 AM").unwrap();
     assert!((right - 300.).abs() < 1., "resets ends at {right}");
+    // A wallet is one row: its balance flush right too.
+    let right = text_right(&l, "USDC").unwrap();
+    assert!((right - 300.).abs() < 1., "wallet balance ends at {right}");
+    assert!(format!("{l:?}").contains("usage/wallets"));
 }

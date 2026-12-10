@@ -39,6 +39,36 @@ impl crate::App {
     }
 }
 
+impl crate::App {
+    /// Every wallet's balance for the usage popover, read every two minutes off the UI thread.
+    /// Nothing is polled until a wallet directory exists.
+    pub(super) fn start_wallets(&mut self) {
+        let Some(dir) = run_dir().map(|dir| dir.join(bboxy450_wallet::DIR)) else {
+            return;
+        };
+        let proxy = self.proxy.clone();
+        bbt_rt::handle().spawn(async move {
+            loop {
+                let read = dir.clone();
+                let lines = tokio::task::spawn_blocking(move || {
+                    if !read.is_dir() {
+                        return Vec::new();
+                    }
+                    bboxy450_wallet::Wallets::open(&read)
+                        .and_then(|wallets| wallets.summary())
+                        .unwrap_or_default()
+                })
+                .await
+                .unwrap_or_default();
+                if proxy.send_event(crate::UiEvent::Wallets(lines)).is_err() {
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(120)).await;
+            }
+        });
+    }
+}
+
 /// File name of the usage snapshot in the run directory.
 pub const USAGE_SNAPSHOT: &str = "usage.json";
 
@@ -253,6 +283,9 @@ mod tests {
             reading: None,
         });
         assert_eq!(scene.usage.providers.len(), 0);
+        scene.apply_wallets(vec![("ops".into(), "0.042 ETH · 12.5 USDC".into())]);
+        let label = scene.usage.accessible_label();
+        assert!(label.contains("ops 0.042 ETH · 12.5 USDC"), "{label}");
         let mut prepared = crate::scene::Scene::live();
         let _ = prepared.layout([1600., 900.], false).unwrap();
         prepared.inherit_usage(&mut scene);
@@ -260,6 +293,7 @@ mod tests {
         assert!(prepared.usage.accessible_label().contains("CPU 42%"));
         let installed = prepared.layout([1600., 900.], false).unwrap();
         assert!(format!("{installed:?}").contains("CPU 42%"));
+        assert_eq!(prepared.usage.wallets.len(), 1, "wallets survive");
     }
 
     #[test]

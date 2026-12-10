@@ -17,6 +17,10 @@ contributions; their source headers carry this policy and origin with extracts.
 The WASM cartridge host, artifact panes and workspace port are project-owned
 contributions. The renderer was adapted from the bboxy450 Lanternkit game engine.
 
+The wallet crate (allowance ledger, EVM signing, wallet tools and cartridge port) is a
+project-owned contribution. Its EIP-1559 and RLP encodings follow the public Ethereum
+specifications (https://eips.ethereum.org/EIPS/eip-1559); no code was copied.
+
 **Slop respectfully. Keep the credit attached.**
 
 Read this policy when studying, copying, adapting, translating or deliberately

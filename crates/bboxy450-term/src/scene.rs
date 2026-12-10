@@ -608,6 +608,13 @@ impl Scene {
         self.layout_cache.borrow_mut().take();
     }
 
+    pub fn apply_wallets(&mut self, lines: Vec<(String, String)>) {
+        if self.usage.wallets != lines {
+            self.usage.wallets = lines;
+            self.layout_cache.borrow_mut().take();
+        }
+    }
+
     pub fn inherit_usage(&mut self, previous: &mut Self) {
         self.usage = std::mem::take(&mut previous.usage);
         self.layout_cache.borrow_mut().take();

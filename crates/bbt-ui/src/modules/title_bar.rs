@@ -640,5 +640,23 @@ fn usage_sections(usage: &UsageStrip, width: f32) -> Vec<c::Item> {
         }
         sections.push(column(6., rows).into());
     }
+    // Wallets: one row each, name left, balances right. Every pixel matters.
+    if !usage.wallets.is_empty() {
+        if !sections.is_empty() {
+            sections.push(rule(width).into());
+        }
+        let rows = usage
+            .wallets
+            .iter()
+            .map(|(name, balance)| {
+                spread(
+                    caption(name.clone(), 11., 600, fg, 0.9),
+                    Some(caption(balance.clone(), 11., 500, fg, 0.7)),
+                )
+                .into()
+            })
+            .collect();
+        sections.push(named("usage/wallets", column(3., rows)).into());
+    }
     sections
 }
