@@ -1141,7 +1141,12 @@ impl LogicClient {
     fn record_exit(&self, cause: String, log: bool) {
         if self.exit_cause.set(cause).is_ok() {
             if log {
-                eprintln!("logic worker exited: {}", self.exit_cause.get().unwrap());
+                use std::io::Write as _;
+                let _ = writeln!(
+                    std::io::stderr().lock(),
+                    "logic worker exited: {}",
+                    self.exit_cause.get().unwrap()
+                );
             }
             bbt_rt::error_journal::report(bbt_rt::error_journal::Failure::new(
                 "logic",

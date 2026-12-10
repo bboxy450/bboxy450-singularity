@@ -97,7 +97,9 @@ impl Snapshot {
         }
         self.value["sampled_at"] = json!(bboxy450_usage::now() as i64);
         if let Err(error) = self.write() {
-            eprintln!("usage snapshot: {error}");
+            use std::io::Write as _;
+            // The snapshot and redirected stderr can be on the same full disk.
+            let _ = writeln!(std::io::stderr().lock(), "usage snapshot: {error}");
         }
     }
     #[allow(clippy::disallowed_methods)] // A small atomic file write on the poller's runtime thread.
@@ -155,6 +157,65 @@ mod tests {
     }
 
     use bboxy450_usage::{Reading, machine::Machine, poller::Update};
+
+    #[test]
+    fn snapshot_failure_with_unwritable_stderr_keeps_the_reading() {
+        // Run the witness in a child because the file-size limit and stderr are process-wide.
+        use std::os::unix::process::CommandExt as _;
+        use std::process::{Command, Stdio};
+
+        const CHILD: &str = "BBOXY_USAGE_SNAPSHOT_FAILURE_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            let dir = tempfile::tempdir().unwrap();
+            let mut snapshot = super::Snapshot {
+                path: dir.path().join(super::USAGE_SNAPSHOT),
+                value: serde_json::json!({}),
+            };
+            snapshot.record(&Update::Machine(Machine {
+                cpu: None,
+                memory: None,
+                disk: Some(100),
+                reason: None,
+            }));
+            assert_eq!(snapshot.value["machine"]["disk"], 100);
+            assert!(!snapshot.path.exists());
+            return;
+        }
+
+        let log = tempfile::tempfile().unwrap();
+        let mut child = Command::new(std::env::current_exe().unwrap());
+        child
+            .args([
+                "--exact",
+                "usage_strip::tests::snapshot_failure_with_unwritable_stderr_keeps_the_reading",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .stderr(Stdio::from(log))
+            .stdout(Stdio::piped());
+        // SAFETY: These async-signal-safe calls only change the forked child's settings.
+        unsafe {
+            child.pre_exec(|| {
+                let limit = libc::rlimit {
+                    rlim_cur: 0,
+                    rlim_max: 0,
+                };
+                if libc::signal(libc::SIGXFSZ, libc::SIG_IGN) == libc::SIG_ERR
+                    || libc::setrlimit(libc::RLIMIT_FSIZE, &limit) != 0
+                {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        let result = child.output().unwrap();
+        let stdout = String::from_utf8_lossy(&result.stdout);
+        assert!(
+            result.status.success() && stdout.contains("1 passed"),
+            "{stdout}"
+        );
+    }
+
     #[test]
     fn machine_and_provider_events_update_only_the_last_view() {
         let mut scene = crate::scene::Scene::live();
