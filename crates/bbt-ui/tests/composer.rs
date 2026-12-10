@@ -68,6 +68,32 @@ fn sidebar_footer_keeps_send_delegate_and_kind_controls_inside_its_width() {
             }
         }
     }
+
+    let view = Composer {
+        to: vec![address("Mica")],
+        focus: true,
+        body_height: Some(44.),
+        ..Default::default()
+    };
+    let width = 236.;
+    let layout = view
+        .element_for_recipient(ctx, width, &Metrics)
+        .unwrap()
+        .layout(Rect::new(0., 0., width, 0.), ctx, &Metrics)
+        .unwrap();
+    let hits = Regions::new(&layout).unwrap();
+    for rect in [hits.send_rect(), hits.cancel_rect().unwrap()] {
+        assert!(rect.x >= 0. && rect.right() <= width && rect.h >= 44.);
+    }
+    for desktop_only in [
+        "composer/address/a0/x",
+        "composer/attach",
+        "composer/priority",
+        "composer/kind",
+        "composer/send/kbd",
+    ] {
+        assert!(find(&layout, desktop_only).is_none(), "{desktop_only}");
+    }
 }
 
 fn address(id: &str) -> Address {

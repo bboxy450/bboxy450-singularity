@@ -41,9 +41,10 @@ pub struct Regions {
     choices: Vec<Rect>,
     removes: Vec<Rect>,
     send: Rect,
-    priority: Rect,
+    cancel: Option<Rect>,
+    priority: Option<Rect>,
     kind: Option<Rect>,
-    attach: Rect,
+    attach: Option<Rect>,
 }
 fn contains(r: Rect, at: [f32; 2]) -> bool {
     at[0] >= r.x && at[0] < r.right() && at[1] >= r.y && at[1] < r.bottom()
@@ -115,11 +116,20 @@ impl Regions {
             choices,
             removes,
             send: rect("composer/send")?,
-            priority: rect("composer/priority")?,
+            cancel: find(layout, "composer/cancel").map(|n| n.rect),
+            priority: find(layout, "composer/priority").map(|n| n.rect),
             kind: find(layout, "composer/kind").map(|n| n.rect),
-            attach: rect("composer/attach")?,
+            attach: find(layout, "composer/attach").map(|n| n.rect),
         })
     }
+    pub fn send_rect(&self) -> Rect {
+        self.send
+    }
+
+    pub fn cancel_rect(&self) -> Option<Rect> {
+        self.cancel
+    }
+
     pub fn contains(&self, at: [f32; 2]) -> bool {
         contains(self.panel, at)
             || self.picker.is_some_and(|r| contains(r, at))
@@ -144,13 +154,13 @@ impl Regions {
         if let Some(i) = self.choices.iter().position(|r| contains(*r, at)) {
             return Some(Hit::Choose(i));
         }
-        if contains(self.priority, at) {
+        if self.priority.is_some_and(|r| contains(r, at)) {
             return Some(Hit::Priority);
         }
         if contains(self.send, at) {
             return Some(Hit::Send);
         }
-        if contains(self.attach, at) {
+        if self.attach.is_some_and(|r| contains(r, at)) {
             return Some(Hit::Attach);
         }
         if self.kind.is_some_and(|r| contains(r, at)) {
