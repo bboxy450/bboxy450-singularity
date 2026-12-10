@@ -14,6 +14,9 @@ this policy and origin with extracts.
 Event-log checkpoint verification and its bounded formal model are project-owned
 contributions; their source headers carry this policy and origin with extracts.
 
+The WASM cartridge host, artifact panes and workspace port are project-owned
+contributions. The renderer was adapted from the bboxy450 Lanternkit game engine.
+
 **Slop respectfully. Keep the credit attached.**
 
 Read this policy when studying, copying, adapting, translating or deliberately
