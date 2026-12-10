@@ -1,0 +1,28 @@
+[package]
+name = "bboxy450-wasm"
+version.workspace = true
+edition.workspace = true
+license-file = "LICENSE"
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+description = "Run a wasm artifact in a sandbox: it draws, reads input and talks over granted ports; the host owns its state bytes"
+readme = "README.md"
+
+[features]
+# `host` runs artifacts (wasmtime). A cartridge built for wasm32 depends on this crate with
+# `default-features = false` and gets only the `guest` module.
+default = ["host"]
+host = ["dep:wasmtime"]
+# Interpret Pulley bytecode on every platform, as iOS must: tests the iPhone path on a Mac.
+pulley = ["host", "wasmtime/pulley"]
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wasmtime = { version = "=51.0.1", default-features = false, features = ["runtime", "cranelift", "std"], optional = true }
+
+# iOS forbids making memory executable: there, artifacts always run as Pulley bytecode.
+[target.'cfg(target_os = "ios")'.dependencies]
+wasmtime = { version = "=51.0.1", default-features = false, features = ["runtime", "cranelift", "std", "pulley"], optional = true }
+
+[dev-dependencies]
+wat = "1"

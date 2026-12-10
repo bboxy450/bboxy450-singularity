@@ -3,6 +3,7 @@ resolver = "3"
 members = [
   "crates/bboxy450-canvas",
   "crates/bboxy450-svg",
+  "crates/bboxy450-wasm",
   "crates/bboxy450-code",
   "crates/bboxy450-kitty-graphics",
   "crates/bboxy450-cef",
