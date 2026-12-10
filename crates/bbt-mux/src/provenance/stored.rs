@@ -26,6 +26,8 @@ pub(crate) const MAX_FILE: usize = 16_777_216;
 pub(crate) const MAX_PINS: usize = 32;
 pub(crate) const SVG: &str = "image/svg+xml";
 pub(crate) const PNG: &str = "image/png";
+/// A bboxy450-wasm artifact: shown as the picture it draws.
+pub(crate) const WASM: &str = "application/wasm";
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]
 pub(crate) struct Address {
@@ -118,7 +120,7 @@ impl Revision {
 
     pub(crate) fn value(&self, write: bool) -> Value {
         let Address { id, revision } = self.address;
-        let image = matches!(self.media_type.as_str(), SVG | PNG);
+        let image = matches!(self.media_type.as_str(), SVG | PNG | WASM);
         let prefix = if image { "!" } else { "" };
         let reference = format!("{prefix}[[artifact:{id}]]");
         let snapshot = format!("{prefix}[[artifact:{id}:{revision}]]");

@@ -16,9 +16,20 @@ default = ["host"]
 host = ["dep:wasmtime"]
 # Interpret Pulley bytecode on every platform, as iOS must: tests the iPhone path on a Mac.
 pulley = ["host", "wasmtime/pulley"]
+# `render` draws what an artifact draws with wgpu: to a window, a texture or an RGBA picture.
+render = ["host", "dep:wgpu", "dep:bytemuck", "dep:pollster"]
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wasmtime = { version = "=51.0.1", default-features = false, features = ["runtime", "cranelift", "std"], optional = true }
+bytemuck = { version = "1.25", features = ["derive"], optional = true }
+pollster = { version = "0.4", optional = true }
+wgpu = { version = "=30.0.1", default-features = false, features = ["std", "wgsl"], optional = true }
+
+[target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
+wgpu = { version = "=30.0.1", default-features = false, features = ["vulkan", "gles"], optional = true }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+wgpu = { version = "=30.0.1", default-features = false, features = ["metal"], optional = true }
 
 # iOS forbids making memory executable: there, artifacts always run as Pulley bytecode.
 [target.'cfg(target_os = "ios")'.dependencies]

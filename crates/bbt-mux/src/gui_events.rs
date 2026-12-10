@@ -151,7 +151,7 @@ pub(crate) fn summary(envelope: &Envelope) -> Result<ActivitySummary> {
         let revision = &payload["revision"];
         result.action = if matches!(
             revision["media_type"].as_str(),
-            Some("image/svg+xml" | "image/png")
+            Some("image/svg+xml" | "image/png" | "application/wasm")
         ) {
             "image_revision"
         } else {

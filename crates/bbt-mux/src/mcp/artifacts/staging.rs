@@ -6,7 +6,7 @@
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 use crate::{
     knowledge::BboxySource,
-    provenance::stored::{MAX_FILE, PNG, SVG},
+    provenance::stored::{MAX_FILE, PNG, SVG, WASM},
     store::{Result, invalid},
 };
 use std::{io::Read, os::unix::fs::MetadataExt, path::Path};
@@ -83,6 +83,9 @@ pub(crate) fn validate_image(media_type: &str, bytes: &[u8]) -> Result<()> {
         PNG => bbt_render::image::decode_png(bytes, MAX_IMAGE_PIXELS)
             .map(|_| ())
             .map_err(|reason| invalid(format!("artifact_image_refused: {reason}"))),
+        WASM => bboxy450_wasm::Cart::new(bytes, &[], bboxy450_wasm::Limits::default())
+            .map(|_| ())
+            .map_err(|reason| invalid(format!("artifact_image_refused: {reason}"))),
         _ => Ok(()),
     }
 }
@@ -90,7 +93,7 @@ pub(crate) fn validate_image(media_type: &str, bytes: &[u8]) -> Result<()> {
 #[cfg(not(feature = "canvas-image"))]
 pub(crate) fn validate_image(media_type: &str, _bytes: &[u8]) -> Result<()> {
     match media_type {
-        PNG | SVG => Err(invalid(
+        PNG | SVG | WASM => Err(invalid(
             "artifact_image_refused: image validation requires the desktop build",
         )),
         _ => Ok(()),

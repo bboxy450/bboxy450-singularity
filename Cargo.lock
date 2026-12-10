@@ -850,6 +850,7 @@ dependencies = [
  "bboxy450-tlc",
  "bboxy450-ui",
  "bboxy450-ui-core",
+ "bboxy450-wasm",
  "core-foundation 0.10.1",
  "ed25519-dalek 3.0.0",
  "futures-util",
@@ -874,6 +875,7 @@ dependencies = [
  "tokio-tungstenite",
  "toml 0.9.12+spec-1.1.0",
  "ulid",
+ "wat",
  "zeroize",
 ]
 
@@ -970,8 +972,11 @@ dependencies = [
 name = "bboxy450-wasm"
 version = "0.2.0"
 dependencies = [
+ "bytemuck",
+ "pollster",
  "wasmtime",
  "wat",
+ "wgpu",
 ]
 
 [[package]]

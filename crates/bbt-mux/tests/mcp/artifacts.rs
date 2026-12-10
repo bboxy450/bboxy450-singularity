@@ -340,6 +340,27 @@ fn artifact_mcp_bounds_and_missing_observed_source_refuse_before_revision() {
         )),
         "artifact_image_refused"
     );
+    // A wasm artifact is a display image: it loads before it is admitted, and shows as a still.
+    let cartridge = wat::parse_str(
+        r#"(module (memory (export "memory") 1) (func (export "frame") (param f32)))"#,
+    )
+    .unwrap();
+    std::fs::write(f.config.repository.join("cart.wasm"), cartridge).unwrap();
+    let cart = data(write(
+        &f,
+        "artifact_store",
+        json!({"media_type":"application/wasm","source_path":"cart.wasm"}),
+    ));
+    assert!(cart["reference"].as_str().unwrap().starts_with("![[artifact:"));
+    std::fs::write(f.config.repository.join("broken.wasm"), b"\0asm broken").unwrap();
+    assert_eq!(
+        code(&write(
+            &f,
+            "artifact_store",
+            json!({"media_type":"application/wasm","source_path":"broken.wasm"})
+        )),
+        "artifact_image_refused"
+    );
     // Hand-written SVG without a font-set identity is admitted (permissive renderer).
     let hand_written = r##"<svg xmlns="http://www.w3.org/2000/svg" width="96" height="64"><circle cx="20" cy="20" r="10" fill="#1e90ff"/><rect x="40" y="10" width="40" height="20" rx="6"/></svg>"##;
     assert!(

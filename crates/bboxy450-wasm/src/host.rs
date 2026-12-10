@@ -14,7 +14,10 @@ use std::{
     sync::OnceLock,
     time::Duration,
 };
-use wasmtime::{Caller, Config, Engine, Instance, Linker, Memory, Module, Store, StoreLimits, StoreLimitsBuilder};
+use wasmtime::{
+    Caller, Config, Engine, Instance, Linker, Memory, Module, Store, StoreLimits,
+    StoreLimitsBuilder,
+};
 
 /// What a cartridge may use.
 #[derive(Clone, Debug)]
@@ -27,12 +30,21 @@ pub struct Limits {
     pub queue: usize,
 }
 impl Default for Limits {
-    fn default() -> Self { Limits { memory: 64 << 20, call: Duration::from_millis(250), queue: 256 } }
+    fn default() -> Self {
+        Limits {
+            memory: 64 << 20,
+            call: Duration::from_millis(250),
+            queue: 256,
+        }
+    }
 }
 
 /// A port: byte messages in both directions. The host drains `outbox` and fills `inbox`.
 #[derive(Clone, Debug, Default)]
-pub struct Port { pub inbox: VecDeque<Vec<u8>>, pub outbox: VecDeque<Vec<u8>> }
+pub struct Port {
+    pub inbox: VecDeque<Vec<u8>>,
+    pub outbox: VecDeque<Vec<u8>>,
+}
 
 /// Why a cartridge did not load or a call did not finish.
 #[derive(Clone, Debug, PartialEq)]
@@ -104,10 +116,12 @@ fn engine() -> &'static Engine {
         std::thread::Builder::new()
             .name("bboxy450-wasm epoch".into())
             // Its own thread, never the UI's: sleeping is all it does between ticks.
-            .spawn(move || loop {
-                #[allow(clippy::disallowed_methods)]
-                std::thread::sleep(TICK);
-                ticker.increment_epoch();
+            .spawn(move || {
+                loop {
+                    #[allow(clippy::disallowed_methods)]
+                    std::thread::sleep(TICK);
+                    ticker.increment_epoch();
+                }
             })
             .expect("epoch thread");
         engine
@@ -116,73 +130,227 @@ fn engine() -> &'static Engine {
 
 fn text(caller: &mut Caller<'_, Host>, ptr: u32, len: u32) -> Option<String> {
     let mem = caller.get_export("memory")?.into_memory()?;
-    let bytes = mem.data(&caller).get(ptr as usize..(ptr as usize).checked_add(len as usize)?)?;
+    let bytes = mem
+        .data(&caller)
+        .get(ptr as usize..(ptr as usize).checked_add(len as usize)?)?;
     Some(String::from_utf8_lossy(bytes).into_owned())
 }
 
 fn linker() -> Linker<Host> {
     let mut l = Linker::new(engine());
     let ok = "bboxy imports are well-typed";
-    l.func_wrap("bboxy", "box", |mut c: Caller<'_, Host>, x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, rgb: u32, glow: f32| {
-        c.data_mut().draws.push(Draw::Box { pos: [x, y, z], size: [w, h, d], rgb, glow });
-    }).expect(ok);
-    l.func_wrap("bboxy", "rect", |mut c: Caller<'_, Host>, x: f32, y: f32, w: f32, h: f32, rgb: u32, alpha: f32| {
-        c.data_mut().draws.push(Draw::Rect { x, y, w, h, rgb, alpha });
-    }).expect(ok);
-    l.func_wrap("bboxy", "text", |mut c: Caller<'_, Host>, x: f32, y: f32, ptr: u32, len: u32, size: f32, rgb: u32, alpha: f32| {
-        if let Some(text) = text(&mut c, ptr, len) { c.data_mut().draws.push(Draw::Text { x, y, text, size, rgb, alpha }); }
-    }).expect(ok);
-    l.func_wrap("bboxy", "camera", |mut c: Caller<'_, Host>, x: f32, y: f32, z: f32, yaw: f32, pitch: f32, dist: f32, fov: f32| {
-        c.data_mut().draws.push(Draw::Camera { target: [x, y, z], yaw, pitch, dist, fov });
-    }).expect(ok);
-    l.func_wrap("bboxy", "sky", |mut c: Caller<'_, Host>, rgb: u32| { c.data_mut().draws.push(Draw::Sky { rgb }); }).expect(ok);
-    l.func_wrap("bboxy", "log", |mut c: Caller<'_, Host>, ptr: u32, len: u32| {
-        if let Some(t) = text(&mut c, ptr, len) { c.data_mut().log.push(t); }
-    }).expect(ok);
+    l.func_wrap(
+        "bboxy",
+        "box",
+        |mut c: Caller<'_, Host>,
+         x: f32,
+         y: f32,
+         z: f32,
+         w: f32,
+         h: f32,
+         d: f32,
+         rgb: u32,
+         glow: f32| {
+            c.data_mut().draws.push(Draw::Box {
+                pos: [x, y, z],
+                size: [w, h, d],
+                rgb,
+                glow,
+            });
+        },
+    )
+    .expect(ok);
+    l.func_wrap(
+        "bboxy",
+        "rect",
+        |mut c: Caller<'_, Host>, x: f32, y: f32, w: f32, h: f32, rgb: u32, alpha: f32| {
+            c.data_mut().draws.push(Draw::Rect {
+                x,
+                y,
+                w,
+                h,
+                rgb,
+                alpha,
+            });
+        },
+    )
+    .expect(ok);
+    l.func_wrap(
+        "bboxy",
+        "text",
+        |mut c: Caller<'_, Host>,
+         x: f32,
+         y: f32,
+         ptr: u32,
+         len: u32,
+         size: f32,
+         rgb: u32,
+         alpha: f32| {
+            if let Some(text) = text(&mut c, ptr, len) {
+                c.data_mut().draws.push(Draw::Text {
+                    x,
+                    y,
+                    text,
+                    size,
+                    rgb,
+                    alpha,
+                });
+            }
+        },
+    )
+    .expect(ok);
+    l.func_wrap(
+        "bboxy",
+        "camera",
+        |mut c: Caller<'_, Host>,
+         x: f32,
+         y: f32,
+         z: f32,
+         yaw: f32,
+         pitch: f32,
+         dist: f32,
+         fov: f32| {
+            c.data_mut().draws.push(Draw::Camera {
+                target: [x, y, z],
+                yaw,
+                pitch,
+                dist,
+                fov,
+            });
+        },
+    )
+    .expect(ok);
+    l.func_wrap("bboxy", "sky", |mut c: Caller<'_, Host>, rgb: u32| {
+        c.data_mut().draws.push(Draw::Sky { rgb });
+    })
+    .expect(ok);
+    l.func_wrap(
+        "bboxy",
+        "log",
+        |mut c: Caller<'_, Host>, ptr: u32, len: u32| {
+            if let Some(t) = text(&mut c, ptr, len) {
+                c.data_mut().log.push(t);
+            }
+        },
+    )
+    .expect(ok);
     l.func_wrap("bboxy", "input", |mut c: Caller<'_, Host>, ptr: u32| {
         let i = &c.data().input;
-        let raw = RawInput { t: i.t, w: i.w, h: i.h, x: i.x, y: i.y, down: i.down as u32, tap: i.tap as u32 };
+        let raw = RawInput {
+            t: i.t,
+            w: i.w,
+            h: i.h,
+            x: i.x,
+            y: i.y,
+            down: i.down as u32,
+            tap: i.tap as u32,
+        };
         let mut bytes = [0u8; 32];
         bytes[0..8].copy_from_slice(&raw.t.to_le_bytes());
-        for (n, v) in [raw.w, raw.h, raw.x, raw.y].iter().enumerate() { bytes[8 + n * 4..12 + n * 4].copy_from_slice(&v.to_le_bytes()); }
+        for (n, v) in [raw.w, raw.h, raw.x, raw.y].iter().enumerate() {
+            bytes[8 + n * 4..12 + n * 4].copy_from_slice(&v.to_le_bytes());
+        }
         bytes[24..28].copy_from_slice(&raw.down.to_le_bytes());
         bytes[28..32].copy_from_slice(&raw.tap.to_le_bytes());
-        if let Some(mem) = c.get_export("memory").and_then(|e| e.into_memory()) { let _ = mem.write(&mut c, ptr as usize, &bytes); }
-    }).expect(ok);
-    l.func_wrap("bboxy", "key", |c: Caller<'_, Host>, code: u32| -> u32 { c.data().input.keys.contains(&code) as u32 }).expect(ok);
-    // send(port, msg) -> 0 sent, -1 port not granted, -2 its outbox is full
-    l.func_wrap("bboxy", "send", |mut c: Caller<'_, Host>, pp: u32, pl: u32, mp: u32, ml: u32| -> i32 {
-        let (Some(name), Some(mem)) = (text(&mut c, pp, pl), c.get_export("memory").and_then(|e| e.into_memory())) else { return -1 };
-        let Some(msg) = mem.data(&c).get(mp as usize..(mp as usize).saturating_add(ml as usize)).map(<[u8]>::to_vec) else { return -1 };
-        let queue = c.data().queue;
-        match c.data_mut().ports.get_mut(&name) {
-            None => -1,
-            Some(p) if p.outbox.len() >= queue => -2,
-            Some(p) => { p.outbox.push_back(msg); 0 }
+        if let Some(mem) = c.get_export("memory").and_then(|e| e.into_memory()) {
+            let _ = mem.write(&mut c, ptr as usize, &bytes);
         }
-    }).expect(ok);
+    })
+    .expect(ok);
+    l.func_wrap("bboxy", "key", |c: Caller<'_, Host>, code: u32| -> u32 {
+        c.data().input.keys.contains(&code) as u32
+    })
+    .expect(ok);
+    // send(port, msg) -> 0 sent, -1 port not granted, -2 its outbox is full
+    l.func_wrap(
+        "bboxy",
+        "send",
+        |mut c: Caller<'_, Host>, pp: u32, pl: u32, mp: u32, ml: u32| -> i32 {
+            let (Some(name), Some(mem)) = (
+                text(&mut c, pp, pl),
+                c.get_export("memory").and_then(|e| e.into_memory()),
+            ) else {
+                return -1;
+            };
+            let Some(msg) = mem
+                .data(&c)
+                .get(mp as usize..(mp as usize).saturating_add(ml as usize))
+                .map(<[u8]>::to_vec)
+            else {
+                return -1;
+            };
+            let queue = c.data().queue;
+            match c.data_mut().ports.get_mut(&name) {
+                None => -1,
+                Some(p) if p.outbox.len() >= queue => -2,
+                Some(p) => {
+                    p.outbox.push_back(msg);
+                    0
+                }
+            }
+        },
+    )
+    .expect(ok);
     // recv(port, buf, cap) -> length taken, -1 port not granted, -2 nothing waiting, -3-n: needs n bytes (kept)
-    l.func_wrap("bboxy", "recv", |mut c: Caller<'_, Host>, pp: u32, pl: u32, bp: u32, cap: u32| -> i32 {
-        let (Some(name), Some(mem)) = (text(&mut c, pp, pl), c.get_export("memory").and_then(|e| e.into_memory())) else { return -1 };
-        let Some(port) = c.data_mut().ports.get_mut(&name) else { return -1 };
-        let Some(msg) = port.inbox.front() else { return -2 };
-        if msg.len() > cap as usize { return -3 - msg.len().min(i32::MAX as usize - 3) as i32; }
-        let msg = port.inbox.pop_front().unwrap_or_default();
-        if mem.write(&mut c, bp as usize, &msg).is_err() { return -1; }
-        msg.len() as i32
-    }).expect(ok);
+    l.func_wrap(
+        "bboxy",
+        "recv",
+        |mut c: Caller<'_, Host>, pp: u32, pl: u32, bp: u32, cap: u32| -> i32 {
+            let (Some(name), Some(mem)) = (
+                text(&mut c, pp, pl),
+                c.get_export("memory").and_then(|e| e.into_memory()),
+            ) else {
+                return -1;
+            };
+            let Some(port) = c.data_mut().ports.get_mut(&name) else {
+                return -1;
+            };
+            let Some(msg) = port.inbox.front() else {
+                return -2;
+            };
+            if msg.len() > cap as usize {
+                return -3 - msg.len().min(i32::MAX as usize - 3) as i32;
+            }
+            let msg = port.inbox.pop_front().unwrap_or_default();
+            if mem.write(&mut c, bp as usize, &msg).is_err() {
+                return -1;
+            }
+            msg.len() as i32
+        },
+    )
+    .expect(ok);
     l
 }
 
 fn trap(e: wasmtime::Error) -> Error {
-    if matches!(e.downcast_ref::<wasmtime::Trap>(), Some(wasmtime::Trap::Interrupt)) { Error::Timeout } else { Error::Trap(format!("{e:#}")) }
+    if matches!(
+        e.downcast_ref::<wasmtime::Trap>(),
+        Some(wasmtime::Trap::Interrupt)
+    ) {
+        Error::Timeout
+    } else {
+        Error::Trap(format!("{e:#}"))
+    }
 }
 
 impl Cart {
     /// Load and start an artifact. Only the ports named in `grants` exist for it.
     pub fn new(wasm: &[u8], grants: &[&str], limits: Limits) -> Result<Cart, Error> {
-        let ports = grants.iter().map(|g| (g.to_string(), Port::default())).collect();
-        let host = Host { draws: vec![], input: Input::default(), ports, log: vec![], limits: StoreLimitsBuilder::new().memory_size(limits.memory).instances(1).build(), queue: limits.queue };
+        let ports = grants
+            .iter()
+            .map(|g| (g.to_string(), Port::default()))
+            .collect();
+        let host = Host {
+            draws: vec![],
+            input: Input::default(),
+            ports,
+            log: vec![],
+            limits: StoreLimitsBuilder::new()
+                .memory_size(limits.memory)
+                .instances(1)
+                .build(),
+            queue: limits.queue,
+        };
         Cart::start(wasm, host, limits)
     }
 
@@ -192,9 +360,21 @@ impl Cart {
         store.limiter(|h| &mut h.limits);
         store.epoch_deadline_trap();
         store.set_epoch_deadline(ticks(limits.call));
-        let instance = linker().instantiate(&mut store, &module).map_err(|e| match trap(e) { Error::Trap(t) => Error::Load(t), other => other })?;
+        let instance = linker()
+            .instantiate(&mut store, &module)
+            .map_err(|e| match trap(e) {
+                Error::Trap(t) => Error::Load(t),
+                other => other,
+            })?;
         let memory = instance.get_memory(&mut store, "memory");
-        let mut cart = Cart { store, instance, memory, state: None, tag: None, limits };
+        let mut cart = Cart {
+            store,
+            instance,
+            memory,
+            state: None,
+            tag: None,
+            limits,
+        };
         cart.state = cart.locate()?;
         cart.tag = cart.call_i64("state_tag")?;
         Ok(cart)
@@ -202,7 +382,9 @@ impl Cart {
 
     /// Where the state bytes are, if the cartridge exports `state` and `state_size` and they fit its memory.
     fn locate(&mut self) -> Result<Option<(usize, usize)>, Error> {
-        let (Some(at), Some(len)) = (self.call_i64("state")?, self.call_i64("state_size")?) else { return Ok(None) };
+        let (Some(at), Some(len)) = (self.call_i64("state")?, self.call_i64("state_size")?) else {
+            return Ok(None);
+        };
         let (at, len) = (at as u32 as usize, len as u32 as usize);
         let size = self.memory.map_or(0, |m| m.data_size(&self.store));
         Ok((at.checked_add(len).is_some_and(|e| e <= size) && len > 0).then_some((at, len)))
@@ -210,8 +392,21 @@ impl Cart {
 
     fn call_i64(&mut self, name: &str) -> Result<Option<i64>, Error> {
         self.store.set_epoch_deadline(ticks(self.limits.call));
-        if let Ok(f) = self.instance.get_typed_func::<(), i32>(&mut self.store, name) { return f.call(&mut self.store, ()).map(|v| Some(v as i64)).map_err(trap); }
-        if let Ok(f) = self.instance.get_typed_func::<(), i64>(&mut self.store, name) { return f.call(&mut self.store, ()).map(Some).map_err(trap); }
+        if let Ok(f) = self
+            .instance
+            .get_typed_func::<(), i32>(&mut self.store, name)
+        {
+            return f
+                .call(&mut self.store, ())
+                .map(|v| Some(v as i64))
+                .map_err(trap);
+        }
+        if let Ok(f) = self
+            .instance
+            .get_typed_func::<(), i64>(&mut self.store, name)
+        {
+            return f.call(&mut self.store, ()).map(Some).map_err(trap);
+        }
         Ok(None)
     }
 
@@ -219,7 +414,10 @@ impl Cart {
     /// to hand it saved state with [`Cart::set_state`].
     pub fn init(&mut self) -> Result<(), Error> {
         self.store.set_epoch_deadline(ticks(self.limits.call));
-        match self.instance.get_typed_func::<(), ()>(&mut self.store, "init") {
+        match self
+            .instance
+            .get_typed_func::<(), ()>(&mut self.store, "init")
+        {
             Ok(f) => f.call(&mut self.store, ()).map_err(trap),
             Err(_) => Ok(()),
         }
@@ -231,7 +429,10 @@ impl Cart {
         self.store.data_mut().draws.clear();
         self.store.data_mut().input = input.clone();
         self.store.set_epoch_deadline(ticks(self.limits.call));
-        let f = self.instance.get_typed_func::<f32, ()>(&mut self.store, "frame").map_err(|e| Error::Load(format!("no frame(dt: f32): {e:#}")))?;
+        let f = self
+            .instance
+            .get_typed_func::<f32, ()>(&mut self.store, "frame")
+            .map_err(|e| Error::Load(format!("no frame(dt: f32): {e:#}")))?;
         let r = f.call(&mut self.store, dt).map_err(trap);
         self.store.data_mut().input.tap = false;
         r.map(|_| self.store.data().draws.as_slice())
@@ -245,7 +446,9 @@ impl Cart {
 
     /// Put a world back. Refused (false) unless the bytes are exactly the state's size.
     pub fn set_state(&mut self, bytes: &[u8]) -> bool {
-        let (Some((at, len)), Some(mem)) = (self.state, self.memory) else { return false };
+        let (Some((at, len)), Some(mem)) = (self.state, self.memory) else {
+            return false;
+        };
         bytes.len() == len && mem.write(&mut self.store, at, bytes).is_ok()
     }
 
@@ -255,10 +458,22 @@ impl Cart {
     pub fn swap(&mut self, wasm: &[u8]) -> Result<Swap, Error> {
         let world = self.state();
         let h = self.store.data();
-        let host = Host { draws: vec![], input: h.input.clone(), ports: h.ports.clone(), log: vec![], limits: StoreLimitsBuilder::new().memory_size(self.limits.memory).instances(1).build(), queue: h.queue };
+        let host = Host {
+            draws: vec![],
+            input: h.input.clone(),
+            ports: h.ports.clone(),
+            log: vec![],
+            limits: StoreLimitsBuilder::new()
+                .memory_size(self.limits.memory)
+                .instances(1)
+                .build(),
+            queue: h.queue,
+        };
         let mut next = Cart::start(wasm, host, self.limits.clone())?;
         let kept = matches!(&world, Some(bytes) if self.tag == next.tag && next.set_state(bytes));
-        if !kept { next.init()?; }
+        if !kept {
+            next.init()?;
+        }
         let mut log = std::mem::take(&mut self.store.data_mut().log);
         log.append(&mut next.store.data_mut().log);
         next.store.data_mut().log = log;
@@ -267,25 +482,47 @@ impl Cart {
     }
 
     /// A granted port, to plumb: drain its outbox, fill its inbox.
-    pub fn port(&mut self, name: &str) -> Option<&mut Port> { self.store.data_mut().ports.get_mut(name) }
+    pub fn port(&mut self, name: &str) -> Option<&mut Port> {
+        self.store.data_mut().ports.get_mut(name)
+    }
 
     /// Lines the cartridge logged since the last call.
-    pub fn take_log(&mut self) -> Vec<String> { std::mem::take(&mut self.store.data_mut().log) }
+    pub fn take_log(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.store.data_mut().log)
+    }
 }
 
-fn ticks(d: Duration) -> u64 { (d.as_millis() / TICK.as_millis()).max(1) as u64 + 1 }
+fn ticks(d: Duration) -> u64 {
+    (d.as_millis() / TICK.as_millis()).max(1) as u64 + 1
+}
 
 /// The last `cap` worlds, oldest first: push one every frame (or every few) and step back through them.
 #[derive(Clone, Debug)]
-pub struct Rewind { worlds: VecDeque<Vec<u8>>, cap: usize }
+pub struct Rewind {
+    worlds: VecDeque<Vec<u8>>,
+    cap: usize,
+}
 impl Rewind {
-    pub fn new(cap: usize) -> Self { Rewind { worlds: VecDeque::new(), cap: cap.max(1) } }
+    pub fn new(cap: usize) -> Self {
+        Rewind {
+            worlds: VecDeque::new(),
+            cap: cap.max(1),
+        }
+    }
     pub fn push(&mut self, world: Vec<u8>) {
-        if self.worlds.len() == self.cap { self.worlds.pop_front(); }
+        if self.worlds.len() == self.cap {
+            self.worlds.pop_front();
+        }
         self.worlds.push_back(world);
     }
     /// Take the newest world off, going back one step. None when there is nothing left.
-    pub fn back(&mut self) -> Option<Vec<u8>> { self.worlds.pop_back() }
-    pub fn len(&self) -> usize { self.worlds.len() }
-    pub fn is_empty(&self) -> bool { self.worlds.is_empty() }
+    pub fn back(&mut self) -> Option<Vec<u8>> {
+        self.worlds.pop_back()
+    }
+    pub fn len(&self) -> usize {
+        self.worlds.len()
+    }
+    pub fn is_empty(&self) -> bool {
+        self.worlds.is_empty()
+    }
 }

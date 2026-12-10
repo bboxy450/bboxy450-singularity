@@ -17,6 +17,7 @@ toml = "0.9"
 bboxy450-canvas = { version = "0.2.0", path = "../bboxy450-canvas" }
 bboxy450-audio = { version = "0.2.0", path = "../bboxy450-audio" }
 bboxy450-svg = { version = "0.2.0", path = "../bboxy450-svg", optional = true }
+bboxy450-wasm = { version = "0.2.0", path = "../bboxy450-wasm", features = ["render"], optional = true }
 bbt-ui = { package = "bboxy450-ui", version = "0.2.0", path = "../bbt-ui", optional = true }
 bbt-render = { workspace = true, optional = true }
 bbt-ui-model.workspace = true
@@ -54,7 +55,7 @@ zeroize = "1"
 [features]
 browser = ["dep:bboxy450-cef"]
 default = ["canvas-image"]
-canvas-image = ["dep:bboxy450-svg", "dep:bbt-ui", "dep:bbt-render", "dep:png"]
+canvas-image = ["dep:bboxy450-svg", "dep:bboxy450-wasm", "dep:bbt-ui", "dep:bbt-render", "dep:png"]
 # The shipped TLA+ host plugin models (models/*.tla) as bboxy450-tlc builders.
 model = ["dep:bboxy450-tlc"]
 
@@ -67,6 +68,7 @@ security-framework-sys = "=2.17.0"
 bboxy450-kitty-graphics = { version = "0.2.0", path = "../bboxy450-kitty-graphics" }
 bbt-plugin-fixture = { package = "bboxy450-term-plugin-fixture", path = "../bbt-plugin-fixture" }
 futures-util = { version = "0.3", features = ["sink"] }
+wat = "1"
 tokio-tungstenite = { version = "=0.30.0", default-features = false, features = ["handshake"] }
 tempfile = "3"
 tokio = { version = "1", features = ["rt-multi-thread", "test-util"] }

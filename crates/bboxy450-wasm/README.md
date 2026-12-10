@@ -14,9 +14,15 @@ talks over the ports its host grants; the host owns its state bytes.
   swap new code under a running world.
 - **Bounded.** Memory is capped, and a call that runs too long is stopped (epoch deadline); the
   host stays responsive.
+- **One picture everywhere.** Feature `render` adds `render::Renderer`: wgpu draws a frame's
+  `Draw`s in one pass (lit, fogged boxes with depth; rectangles and 5x7 text on top; 4x
+  multisampled) into a window, a texture or an RGBA picture. `render::still` runs an artifact
+  with no ports for a few frames and returns its picture: an `application/wasm` artifact in a
+  bboxy document shows as that still.
 - **Everywhere.** On macOS wasmtime compiles the artifact to machine code with Cranelift. On iOS,
   where apps may not make memory executable, it compiles to Pulley bytecode and interprets it.
 
 The ABI is the table at the top of `src/lib.rs`. A Rust cartridge depends on this crate with
 `default-features = false`, builds for `wasm32-unknown-unknown`, and uses `bboxy450_wasm::guest`.
-`cargo nextest run -p bboxy450-wasm` runs the host against hand-written WAT cartridges.
+`cargo nextest run -p bboxy450-wasm` runs the host against hand-written WAT cartridges;
+`--features render` adds the renderer's pixel checks (they say SKIPPED on a machine with no GPU).
