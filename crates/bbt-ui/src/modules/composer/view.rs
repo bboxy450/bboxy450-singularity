@@ -272,10 +272,6 @@ pub(super) fn notice_line(key: &str, n: &Notice, report: bool) -> c::Element {
 }
 impl Address {
     pub fn element(&self, key: &str) -> c::Element {
-        self.chip(key, true)
-    }
-
-    fn chip(&self, key: &str, removable: bool) -> c::Element {
         let sp = &STYLE.spacing;
         let caption = STYLE.r#type.caption as f32;
         let mut cells = vec![];
@@ -327,31 +323,29 @@ impl Address {
                 .into(),
             );
         }
-        if removable {
-            cells.push(
-                row(
-                    format!("{key}/x"),
-                    plain(None, [0., 2., 0., 2.], 0.),
-                    0.,
-                    c::Alignment::Center,
-                    vec![
-                        label(
-                            format!("{key}/x/text"),
-                            "×",
-                            text_style(
-                                STYLE.r#type.small as f32,
-                                400,
-                                self.kind == "channel",
-                                ui::Color::Muted,
-                            ),
-                            false,
-                        )
-                        .into(),
-                    ],
-                )
-                .into(),
-            );
-        }
+        cells.push(
+            row(
+                format!("{key}/x"),
+                plain(None, [0., 2., 0., 2.], 0.),
+                0.,
+                c::Alignment::Center,
+                vec![
+                    label(
+                        format!("{key}/x/text"),
+                        "×",
+                        text_style(
+                            STYLE.r#type.small as f32,
+                            400,
+                            self.kind == "channel",
+                            ui::Color::Muted,
+                        ),
+                        false,
+                    )
+                    .into(),
+                ],
+            )
+            .into(),
+        );
         let mut s = plain(
             Some(20.),
             [0., sp.s2 as f32, 0., sp.s3 as f32],
@@ -447,30 +441,10 @@ impl Composer {
         width: f32,
         m: &dyn c::Measure,
     ) -> ui::style::Result<c::Element> {
-        self.message_view(ctx, width, m, false)
-    }
-
-    /// Compose a message for a recipient already selected by the host.
-    pub fn element_for_recipient(
-        &self,
-        ctx: ui::Context,
-        width: f32,
-        m: &dyn c::Measure,
-    ) -> ui::style::Result<c::Element> {
-        self.message_view(ctx, width, m, true)
-    }
-
-    fn message_view(
-        &self,
-        ctx: ui::Context,
-        width: f32,
-        m: &dyn c::Measure,
-        fixed_recipient: bool,
-    ) -> ui::style::Result<c::Element> {
         let sp = &STYLE.spacing;
         let t = &STYLE.r#type;
         let inner = (width - 2. * sp.s4 as f32).max(1.);
-        let delegate = !fixed_recipient && self.mode == "delegate";
+        let delegate = self.mode == "delegate";
         let accent = if delegate {
             role_color("executor")
         } else {
@@ -498,21 +472,21 @@ impl Composer {
             )
             .into(),
         ];
-        cells.extend(self.to.iter().enumerate().map(|(i, a)| {
-            a.chip(&format!("composer/address/a{i}"), !fixed_recipient)
-                .into()
-        }));
-        if !fixed_recipient {
-            cells.push(
-                label(
-                    "composer/address/typed",
-                    &self.typed,
-                    text_style(t.caption as f32, 400, true, ui::Color::Foreground),
-                    false,
-                )
-                .into(),
-            );
-        }
+        cells.extend(
+            self.to
+                .iter()
+                .enumerate()
+                .map(|(i, a)| a.element(&format!("composer/address/a{i}")).into()),
+        );
+        cells.push(
+            label(
+                "composer/address/typed",
+                &self.typed,
+                text_style(t.caption as f32, 400, true, ui::Color::Foreground),
+                false,
+            )
+            .into(),
+        );
         let flow = c::Element::Flow(c::Flow {
             children: cells,
             wrap: true,
@@ -601,175 +575,6 @@ impl Composer {
             }))
         } else { body };
         children.push(body.into());
-        let mut send_style = plain(
-            fixed_recipient.then_some(44.),
-            [3., sp.s4 as f32, 3., sp.s4 as f32],
-            STYLE.radius.pill as f32,
-        );
-        send_style.overrides.fill = Some(ui::Paint::solid(accent));
-        let mut send_contents = vec![
-            label(
-                "composer/send/text",
-                if delegate { "Delegate" } else { "Send" },
-                text_style(t.caption as f32, 600, false, ui::Color::OnAccent),
-                false,
-            )
-            .into(),
-        ];
-        if !fixed_recipient {
-            send_contents.push(
-                row(
-                    "composer/send/kbd",
-                    {
-                        let mut style = plain(None, [1., 5., 1., 5.], STYLE.radius.tag as f32);
-                        style.overrides.fill = Some(ui::Paint {
-                            color: ui::Color::Foreground,
-                            alpha: ui::Alpha::Badge,
-                        });
-                        style.overrides.opacity = Some(0.75);
-                        style
-                    },
-                    0.,
-                    c::Alignment::Center,
-                    vec![
-                        label(
-                            "composer/send/kbd/text",
-                            "↵",
-                            ui::Text {
-                                line_height: 14. / t.micro as f32,
-                                ..text_style(t.micro as f32, 600, true, ui::Color::OnAccent)
-                            },
-                            false,
-                        )
-                        .into(),
-                    ],
-                )
-                .into(),
-            );
-        }
-        let send = row(
-            "composer/send",
-            send_style,
-            sp.s2 as f32,
-            c::Alignment::Center,
-            send_contents,
-        );
-        let kind = if self.kind.is_empty() {
-            "text"
-        } else {
-            &self.kind
-        };
-        let footer = if fixed_recipient {
-            let cancel = row(
-                "composer/cancel",
-                plain(
-                    Some(44.),
-                    [0., sp.s3 as f32, 0., sp.s3 as f32],
-                    STYLE.radius.pill as f32,
-                ),
-                0.,
-                c::Alignment::Center,
-                vec![
-                    label(
-                        "composer/cancel/text",
-                        "Cancel",
-                        text_style(t.caption as f32, 500, false, ui::Color::Muted),
-                        false,
-                    )
-                    .into(),
-                ],
-            );
-            row(
-                "composer/foot",
-                plain(None, [0.; 4], 0.),
-                sp.s3 as f32,
-                c::Alignment::Center,
-                vec![cancel.into(), spacer(), send.into()],
-            )
-        } else {
-            self.sidebar_footer(send, ctx, inner, m, kind)?
-        };
-        children.push(footer.into());
-        let mut s = plain(
-            None,
-            [sp.s3 as f32, sp.s4 as f32, sp.s3 as f32, sp.s4 as f32],
-            STYLE.radius.card as f32,
-        );
-        s.overrides.width = Some(ui::Length::Px(width));
-        s.overrides.fill = Some(tint(ui::Color::Surface, STYLE.material.card_alpha as f32));
-        s.overrides.border = Some(ui::Border {
-            width: ui::Length::Hairline,
-            paint: if self.focus {
-                ui::Paint::solid(accent)
-            } else {
-                ui::Paint {
-                    color: ui::Color::Line,
-                    alpha: ui::Alpha::Hairline,
-                }
-            },
-            outside: true,
-        });
-        if self.focus {
-            s.overrides.rings = Some(vec![ui::Border {
-                width: ui::Length::Px(3.),
-                paint: tint(accent, 0.22),
-                outside: true,
-            }]);
-        }
-        let panel = stack("composer", s, Axis::Column, sp.s3 as f32, children);
-        let panel = if fixed_recipient
-            || self.pick.is_empty() && !self.kind_menu && self.attach_pick.is_none()
-        {
-            panel
-        } else {
-            let height = panel.layout(Rect::new(0., 0., width, 0.), ctx, m)?.rect.h;
-            let overlay = if let Some(p) = &self.attach_pick {
-                c::Placed {
-                    content: p.element(
-                        "composer/attach-pick",
-                        ctx,
-                        width - 2. * sp.s4 as f32,
-                        m,
-                    )?,
-                    left: sp.s4 as f32,
-                    bottom: height + 6.,
-                }
-            } else if self.kind_menu {
-                let (menu, menu_width) = kind_menu(kind, width - 2. * sp.s4 as f32, m);
-                c::Placed {
-                    content: menu,
-                    left: width - sp.s4 as f32 - menu_width,
-                    bottom: height + 6.,
-                }
-            } else {
-                c::Placed {
-                    content: self.picker(ctx, width),
-                    left: 0.,
-                    bottom: height + sp.s3 as f32,
-                }
-            };
-            c::Element::Layers {
-                base: Box::new(panel),
-                overlays: vec![overlay],
-            }
-        };
-        // Margin belongs to the constructor so both inline hosts agree.
-        Ok(column(
-            "composer-margin",
-            plain(None, [sp.s3 as f32, 0., 0., 0.], 0.),
-            vec![panel.into()],
-        ))
-    }
-    fn sidebar_footer(
-        &self,
-        send: c::Element,
-        ctx: ui::Context,
-        inner: f32,
-        m: &dyn c::Measure,
-        kind: &str,
-    ) -> ui::style::Result<c::Element> {
-        let sp = &STYLE.spacing;
-        let t = &STYLE.r#type;
         let icon = row(
             "composer/attach",
             plain(None, [3.; 4], STYLE.radius.tag as f32),
@@ -806,6 +611,11 @@ impl Composer {
             },
             spacer(),
         ];
+        let kind = if self.kind.is_empty() {
+            "text"
+        } else {
+            &self.kind
+        };
         foot.push(named("composer/kpick", kind_chip("composer/kind", kind, true)).into());
         // Priority is a separate, quiet control, rather than an unexplained
         // red number embedded inside the primary send action.
@@ -829,6 +639,54 @@ impl Composer {
                     format!("Priority {}", self.priority),
                     text_style(t.micro as f32, 500, true, ui::Color::Muted),
                     false,
+                )
+                .into(),
+            ],
+        );
+        let mut send_style = plain(
+            None,
+            [3., sp.s4 as f32, 3., sp.s4 as f32],
+            STYLE.radius.pill as f32,
+        );
+        send_style.overrides.fill = Some(ui::Paint::solid(accent));
+        let send = row(
+            "composer/send",
+            send_style,
+            sp.s2 as f32,
+            c::Alignment::Center,
+            vec![
+                label(
+                    "composer/send/text",
+                    if delegate { "Delegate" } else { "Send" },
+                    text_style(t.caption as f32, 600, false, ui::Color::OnAccent),
+                    false,
+                )
+                .into(),
+                row(
+                    "composer/send/kbd",
+                    {
+                        let mut style = plain(None, [1., 5., 1., 5.], STYLE.radius.tag as f32);
+                        style.overrides.fill = Some(ui::Paint {
+                            color: ui::Color::Foreground,
+                            alpha: ui::Alpha::Badge,
+                        });
+                        style.overrides.opacity = Some(0.75);
+                        style
+                    },
+                    0.,
+                    c::Alignment::Center,
+                    vec![
+                        label(
+                            "composer/send/kbd/text",
+                            "↵",
+                            ui::Text {
+                                line_height: 14. / t.micro as f32,
+                                ..text_style(t.micro as f32, 600, true, ui::Color::OnAccent)
+                            },
+                            false,
+                        )
+                        .into(),
+                    ],
                 )
                 .into(),
             ],
@@ -871,7 +729,7 @@ impl Composer {
                     })
             },
         )?;
-        Ok(if fixed_width > inner {
+        let footer = if fixed_width > inner {
             // Keep every action reachable in a minimum-width sidebar.
             let actions = foot.pop().expect("footer has its primary actions");
             stack(
@@ -906,7 +764,75 @@ impl Composer {
                 c::Alignment::Center,
                 foot,
             )
-        })
+        };
+        children.push(footer.into());
+        let mut s = plain(
+            None,
+            [sp.s3 as f32, sp.s4 as f32, sp.s3 as f32, sp.s4 as f32],
+            STYLE.radius.card as f32,
+        );
+        s.overrides.width = Some(ui::Length::Px(width));
+        s.overrides.fill = Some(tint(ui::Color::Surface, STYLE.material.card_alpha as f32));
+        s.overrides.border = Some(ui::Border {
+            width: ui::Length::Hairline,
+            paint: if self.focus {
+                ui::Paint::solid(accent)
+            } else {
+                ui::Paint {
+                    color: ui::Color::Line,
+                    alpha: ui::Alpha::Hairline,
+                }
+            },
+            outside: true,
+        });
+        if self.focus {
+            s.overrides.rings = Some(vec![ui::Border {
+                width: ui::Length::Px(3.),
+                paint: tint(accent, 0.22),
+                outside: true,
+            }]);
+        }
+        let panel = stack("composer", s, Axis::Column, sp.s3 as f32, children);
+        let panel = if self.pick.is_empty() && !self.kind_menu && self.attach_pick.is_none() {
+            panel
+        } else {
+            let height = panel.layout(Rect::new(0., 0., width, 0.), ctx, m)?.rect.h;
+            let overlay = if let Some(p) = &self.attach_pick {
+                c::Placed {
+                    content: p.element(
+                        "composer/attach-pick",
+                        ctx,
+                        width - 2. * sp.s4 as f32,
+                        m,
+                    )?,
+                    left: sp.s4 as f32,
+                    bottom: height + 6.,
+                }
+            } else if self.kind_menu {
+                let (menu, menu_width) = kind_menu(kind, width - 2. * sp.s4 as f32, m);
+                c::Placed {
+                    content: menu,
+                    left: width - sp.s4 as f32 - menu_width,
+                    bottom: height + 6.,
+                }
+            } else {
+                c::Placed {
+                    content: self.picker(ctx, width),
+                    left: 0.,
+                    bottom: height + sp.s3 as f32,
+                }
+            };
+            c::Element::Layers {
+                base: Box::new(panel),
+                overlays: vec![overlay],
+            }
+        };
+        // Margin belongs to the constructor so both inline hosts agree.
+        Ok(column(
+            "composer-margin",
+            plain(None, [sp.s3 as f32, 0., 0., 0.], 0.),
+            vec![panel.into()],
+        ))
     }
     fn picker(&self, _ctx: ui::Context, width: f32) -> c::Element {
         let sp = &STYLE.spacing;
