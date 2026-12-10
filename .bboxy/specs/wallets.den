@@ -1,0 +1,66 @@
+module specs.`wallets`
+
+spec Wallets {
+  title "Wallets a swarm spends from without asking"
+  intent "Give swarms and WASM cartridges native money: delegated wallet allowances, Base and EVM first, cards and fiat as later adapters"
+  status accepted
+  acceptance "An Oracle creates an EVM wallet whose key stays in owner-only file custody and never appears in a tool reply, file or log",
+             "An Oracle delegates a wallet to a swarm as an allowance: budget of one asset on one chain, optional per-transaction cap and expiry; regranting replaces, budget 0 revokes",
+             "Any seat or granted cartridge of that swarm spends inside the allowance with no approval step; other swarms are refused no_allowance",
+             "A spend is charged to the allowance before broadcast and refunded only on node rejection, so out <= charged <= budget under concurrent spenders (WalletAllowance model and its three broken controls)",
+             "One op ID has one outcome: a retry returns the recorded spend and never broadcasts again",
+             "Transactions are EIP-1559, signed with secp256k1; a live Base Sepolia node recovers the wallet address from the signature",
+             "Python reaches every tool as bboxy.wallet_*; cartridges reach list, balance and send on the granted wallet port"
+  body """
+    # Wallets
+
+    Operator request 2026-12-10: an internal notion of a wallet (fiat, card, crypto, many adapters), delegated to a swarm YOLO-style so swarms operate on the market natively; WASM artifacts get wallets too; Base and EVM chains first.
+
+    ## How agents pay today, and what we took
+
+    - **x402** (Coinbase, now the x402 Foundation under the Linux Foundation, 2026): HTTP 402 with a price, the agent pays USDC on Base and retries. The wallet primitive it needs is exactly ours: a funded EVM key with spend limits. An x402 client is a natural next layer (EIP-3009 typed-data signing).
+    - **Session keys and agentic wallets** (Coinbase Agentic Wallets, EIP-7702 session keys): per-session caps and per-transaction limits enforced by infrastructure. Our allowance is the same shape, enforced by our ledger instead of a contract.
+    - **Card rails** (Stripe Link / Shared Payment Tokens, Visa and Mastercard agent programs) and **AP2 mandates** (Google): scoped, expiring, amount-bound credentials. Our allowance is a mandate a swarm holds; `card` and `fiat` are named kinds whose adapters come next.
+
+    We chose no per-spend approval: delegation happens once, when the allowance is granted. The budget is the safety, not a human in the loop.
+
+    ## Shape
+
+    One crate, `crates/bboxy450-wallet`, and three files per wallet under `<run>/wallets/`:
+
+    | file | holds |
+    |---|---|
+    | `<name>.json` | name, kind, address, creator |
+    | `keys/wallet-<name>` | the secp256k1 secret, owner-only file custody (`bboxy450-keychain`) |
+    | `<name>.ledger` | append-only JSON lines: `allow`, `spend`, `settle` |
+    | `chains.json` | optional: add or override chains `{name:{id,rpc,native,usdc}}` |
+
+    Allowances and spent totals are derived from the ledger; nothing else stores them. Built-in chains: base, base-sepolia, ethereum, sepolia, optimism, arbitrum, polygon. Assets: `native`, `usdc` or an ERC-20 address. Native spends charge value plus gas limit times max fee; token spends charge the token amount.
+
+    ## Surfaces
+
+    - MCP: `wallet_list`, `wallet_create` (Oracle), `wallet_allow` (Oracle), `wallet_balance`, `wallet_send`, `wallet_ledger`. The spender's swarm comes from admission. Calls run on a blocking worker (`logic.rs` `start_wallet_call`). The MCP op ID is the spend's op ID.
+    - Python: the same tools as `bboxy.wallet_*` inside `python_execute`; no harness change.
+    - Usage popover: one row per wallet and chain, name left, balances right (`Wallets::summary`, polled every two minutes off the UI thread).
+- WASM: `cartridge_tools::WalletPort`, port name `wallet`, versioned JSON requests `list`, `balance`, `send` (optional `op` for retries). The pane owner grants the port for one swarm.
+
+    ## Gaps, next
+
+    - x402 client and EIP-712 / EIP-3009 signing.
+    - `card` (Stripe shared payment tokens or virtual cards) and `fiat` adapters.
+    - Key import and export are deliberately absent: tool arguments are journaled.
+    - Gas on token spends is not charged to any allowance.
+    - The pane host that owns live cartridges must call `WalletPort::serve_one` beside the workspace port when the operator grants `wallet`.
+  """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"3anJD4fzv8SemXa4W/VS/+rVAUAAhBD6WrnOrwAXps8=\",\"signer\":\"seat:01M9GS2ARNTW8MT6DB9QAADPC1\"}"
+    created = json"\"2026-12-10T20:22:19.551Z\""
+    created_by = json"\"seat:01M9GS2ARNTW8MT6DB9QAADPC1\""
+    id = json"\"01M9GSXZC7FQWBCD2PHP5W7BAM\""
+    number = json"1794292861628165"
+    updated = json"\"2026-12-10T21:32:06.197Z\""
+    updated_by = json"\"seat:01M9GS2ARNTW8MT6DB9QAADPC1\""
+    provenance = json"{\"digest\":\"sha256:c706a3cb666a5cdead7ed282303af09a3bdfdb1a8e4fb49e1d258d71dcefd8ae\",\"frontmatter_digest\":\"sha256:e7a3ba5953c86676338efff2cf9264261b3eaa23391821827600874ad4e90bc7\",\"signer\":\"seat:01M9GS2ARNTW8MT6DB9QAADPC1\",\"sig\":\"R43XwnT5tEUizc1DxZW08IEhJD/BGcm2Dt+qVZuWJVjj4Ad1WwxXmNv/KYvXbjNSIzsPCAVAOOe6SyOrNzMNAA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5221\",\"event\":{\"id\":\"01M9GXXR9901F9WWKA8S51V6EX\",\"sequence\":5221,\"hash\":\"8115043709ff0e8aa4340ee345b338f609644e0c14383aff17293a89bdab6c38\"}}"
+  }
+}
