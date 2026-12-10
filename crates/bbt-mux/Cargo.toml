@@ -60,6 +60,8 @@ canvas-image = ["dep:bboxy450-svg", "dep:bboxy450-wasm", "dep:bbt-ui", "dep:bbt-
 model = ["dep:bboxy450-tlc"]
 
 [target.'cfg(target_os = "macos")'.dependencies]
+# The signed desktop app runs artifacts without allocating executable JIT pages.
+bboxy450-wasm = { version = "0.2.0", path = "../bboxy450-wasm", features = ["pulley"], optional = true }
 core-foundation = "=0.10.1"
 security-framework = { version = "=3.7.0", default-features = false, features = ["OSX_10_15"] }
 security-framework-sys = "=2.17.0"
