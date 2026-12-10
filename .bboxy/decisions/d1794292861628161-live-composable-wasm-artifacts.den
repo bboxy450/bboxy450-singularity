@@ -7,6 +7,12 @@ decision D1794292861628161LiveComposableWasmArtifacts {
 
     I will be able to change the program I am standing in while it runs. In bboxy450 Singularity, the canvas itself is a WASM artifact. I can open a CAD tool inside it, let that tool run another artifact, move it into a floating window, and change its renderer while my drawing stays under my hand. That is the test of this intent.
 
+    ## WASM servitors
+
+    The operator calls these artifacts **WASM servitors**, borrowing the idea from chaos magick. Give an intent a name and a working form, set it to its task, and decide when its work ends. In Singularity the form is a cartridge. Its name lets a later Python session find the running instance. Its job determines what input it receives, which host operations it can call, and what result a person can observe.
+
+    The canvas renderer has one charge: draw this document revision and respond as I draw. A CAD tool it hosts can have its own name and lifetime. I can inspect the renderer, replace its code while the tool keeps its selection, or dismiss it and reopen the drawing. Express that lifecycle through the existing artifact ID, revision, grants and running instance.
+
     ## Decision
 
     Make runnable WebAssembly artifacts the default unit of customization and interactivity. A game, a CAD editor and a canvas renderer use the same cartridge interface. An artifact can run another artifact and compose its output and input surface into its own. Tabs, split panes and floating windows are placements of the same running instance. Moving it preserves its state, focus and artifact identity.
@@ -42,8 +48,8 @@ decision D1794292861628161LiveComposableWasmArtifacts {
     created_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
     id = json"\"01M9GJCY46D12H7HTT9CG8CA51\""
     number = json"1794292861628161"
-    updated = json"\"2026-12-10T18:14:35.395Z\""
+    updated = json"\"2026-12-10T20:05:01.442Z\""
     updated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
-    provenance = json"{\"digest\":\"sha256:c9e19b28286b6d321e2f12a2eb23e3468ed27dbd5cd071a87376157d26904943\",\"frontmatter_digest\":\"sha256:3dc00d2ee9243aa1fcba148741371e1f7770795805668c95c4c356377c9de56f\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"AlmoASnLjCsC+biqhxTSGnkpoBhTE94PfYQKhbu3PQyaiKP1pjZjcizwpBfr8cO5boG0SKBOB9YVJ60jQttuBg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5209\",\"event\":{\"id\":\"01M9GJM37C70Z0DF3BR90XWBEA\",\"sequence\":5209,\"hash\":\"9fb2a9e8248da814f9f3b31dc286bc8085cc3e8a4ce8f7fde2304eb5832ff578\"}}"
+    provenance = json"{\"digest\":\"sha256:a12d0cbef2b75e2fe034743e18d42f323fadcf048c8672914faf3e1200cf5536\",\"frontmatter_digest\":\"sha256:249874c36229e95e37e3d57298b9376037ff792e117de582fa1cf9768423c824\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"9jEbYYAY0vdZedPnAbMGRim+iiTKEmjbt5tSCnhu30WPC+gJ630EfajG2Us5zsC7ZlhijALm/xCuc03Hj6mnDg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5214\",\"event\":{\"id\":\"01M9GRY9ZJ6QND7FP4HEJNDX8D\",\"sequence\":5214,\"hash\":\"25686dc3be28d408139e2f66b04b0a733bcd3ffd62430b0a3433b6adfdee55d9\"}}"
   }
 }
