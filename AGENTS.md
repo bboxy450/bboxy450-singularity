@@ -8,6 +8,8 @@ Read `~/.agents/AGENTS.md` first. Codex is an Executor. A direct operator reques
 
 Build toward a Singularity where a WASM artifact can run another artifact. Games, CAD tools and the canvas renderer share that ability. A running tool can move between a tab, a split and a floating window with its state intact. Start with the canvas. Keep the editable document, compile its data for a renderer cartridge, and let a new renderer revision take over while the same Singularity process keeps running. Prove it by changing how an existing stroke looks while an embedded tool keeps its selection. Lanternkit’s running-game swap is the precedent.
 
+Keep the original standard of simplicity. The operator’s touchstones are Terry Davis, Smalltalk, Emacs and DOS. Give agents direct access through Python to every operation their grants allow. Group discoverable names by convention and reuse the same operations the UI calls. An agent can craft and launch a WASM artifact, end its Python session, then return from a new session and find the same running artifact by name.
+
 [Architecture decision and acceptance test](.bboxy/decisions/d1794292861628161-live-composable-wasm-artifacts.den)
 
 ## Our stand

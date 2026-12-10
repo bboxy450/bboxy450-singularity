@@ -13,6 +13,16 @@ decision D1794292861628161LiveComposableWasmArtifacts {
 
     Keep platform windows, input dispatch, scheduling, persistence and permission enforcement in the native host. A parent asks the host to run a child and passes only the capabilities and resources that child needs. A failed child can be replaced without taking its parent or neighboring windows down.
 
+    ## Direct access is still the point
+
+    The operator names Terry Davis, Smalltalk, Emacs and DOS as touchstones for the original Singularity stand. Judge the system by how quickly someone can inspect a running thing, change it and see the result. Use fewer abstractions. Give each operation and live object one discoverable name. Group names by convention so a person or an agent can list a namespace, inspect an entry and call it directly.
+
+    Python is the agent’s control surface for the whole system. Every operation the agent has authority to perform should be discoverable and callable there, including operations exposed in the UI. Reuse the underlying operation and its authority checks. A new name should be enough to expose an operation through an existing namespace.
+
+    WASM is where the artifact lives. An agent uses Python to write a cartridge, build it, publish a revision, start an instance and inspect it by name. The host then delivers frames, input and granted services directly to the cartridge. The creating call can return and the authoring session can end. The artifact keeps running according to its own lifetime.
+
+    Extend the canvas witness by ending the authoring session. Send input to the floating child and observe it respond. From a fresh Python session, find the same instance by name and replace its renderer. Verify the drawing and child state survive.
+
     ## Start with the canvas
 
     Keep the editable canvas document as the source of truth. Compile a document revision into versioned scene data and hand those bytes to a renderer cartridge. Route pointer and keyboard events back through the same surface. Change the renderer source, rebuild it and publish a revision to the same artifact ID. A live view adopts a compatible revision in place. A pinned view keeps its selected revision. If the candidate fails, keep the working renderer and the drawing. Keep document data recoverable across an incompatible renderer-state change.
@@ -32,8 +42,8 @@ decision D1794292861628161LiveComposableWasmArtifacts {
     created_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
     id = json"\"01M9GJCY46D12H7HTT9CG8CA51\""
     number = json"1794292861628161"
-    updated = json"\"2026-12-10T18:10:41.229Z\""
+    updated = json"\"2026-12-10T18:14:35.395Z\""
     updated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
-    provenance = json"{\"digest\":\"sha256:71f65cff8e1f12e7910632ae1f4b863beddbef2fcf9154b863018268b80c9e00\",\"frontmatter_digest\":\"sha256:1b0ab6f46d2303e09acc2384ded4952e1a0f3f69b35c8b77874b797c7dc5a09e\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"HEPiUYLxGgSYdDnWZDpQCydvXcwc8CB7i12Zw+UaXtSoYNJjtnPfRqL/WR7wq/C3PHoZZkig0cpMukYGLEQ5Bg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5204\",\"event\":{\"id\":\"01M9GJD4KQBR4YP5S5SAT80C0X\",\"sequence\":5204,\"hash\":\"1f0e3348c0e6c31f38c8f0d4aabb6106151a94a7d44819441d9a16b1159ba2aa\"}}"
+    provenance = json"{\"digest\":\"sha256:c9e19b28286b6d321e2f12a2eb23e3468ed27dbd5cd071a87376157d26904943\",\"frontmatter_digest\":\"sha256:3dc00d2ee9243aa1fcba148741371e1f7770795805668c95c4c356377c9de56f\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"AlmoASnLjCsC+biqhxTSGnkpoBhTE94PfYQKhbu3PQyaiKP1pjZjcizwpBfr8cO5boG0SKBOB9YVJ60jQttuBg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5209\",\"event\":{\"id\":\"01M9GJM37C70Z0DF3BR90XWBEA\",\"sequence\":5209,\"hash\":\"9fb2a9e8248da814f9f3b31dc286bc8085cc3e8a4ce8f7fde2304eb5832ff578\"}}"
   }
 }
