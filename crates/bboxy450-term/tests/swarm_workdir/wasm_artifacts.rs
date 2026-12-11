@@ -215,16 +215,6 @@ fn wasm_artifacts_paint_documents_canvases_and_exports() {
                     .is_none_or(|panes| panes.is_empty())
             );
         };
-        f.ctl(&["ui", "open", "docs", "notes/play-inline.md"]);
-        play_inline("document");
-        // The mouse leaves the game before Escape closes the document.
-        f.ctl(&[
-            "ui",
-            "input",
-            &json!({"kind":"click","x":2,"y":2}).to_string(),
-        ]);
-        f.ctl(&["ui", "key", "esc"]);
-
         let tag = format!(
             "[Play](artifact:{})",
             stored["interactive"]["id"].as_str().unwrap()
@@ -237,6 +227,8 @@ fn wasm_artifacts_paint_documents_canvases_and_exports() {
         super::rich_detach::submit(&f, "Play the inline cartridge.");
         play_inline("reply");
         f.ctl(&["seat", "focus", &terminal]);
+        f.ctl(&["ui", "open", "docs", "notes/play-inline.md"]);
+        play_inline("document");
     }
     f.ctl(&["ui", "open", "docs", "notes/wasm-stills.md"]);
     capture("wasm-document-original", &[RED]);
