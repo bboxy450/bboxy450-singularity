@@ -176,3 +176,8 @@ stores the chart, and `![[artifact:ID]]` embeds it (`[[artifact:ID]]` links it,
 `:N` pins a revision) in a reply, document or canvas
 ([[specs/python-charts]]). Use them once the artifact tools appear in your
 catalogue; until then, keep a chart as a Mermaid block or a file path.
+
+Something interactive, or something that should keep working after you leave, is a
+servitor: a WASM artifact with one named job. Build one to embed a live element in
+a reply or document, or to use an outside machine. Say its job, how to watch it and
+how to dismiss it. `artifact_wasm_orient` holds the design rules and the example.

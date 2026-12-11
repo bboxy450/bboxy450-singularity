@@ -3,6 +3,10 @@
 Run a wasm artifact ("cartridge") in a sandbox, one frame at a time. It draws, reads input and
 talks over the ports its host grants; the host owns its state bytes.
 
+- **A cartridge is a servitor.** One named job that keeps working after its maker leaves:
+  an interactive element embedded in a reply or document, or a worker on an outside machine.
+  Its operating system is the import table, so one file runs in a pane, a process, or a
+  bootable image (`make test-servitor`, `lab/servitor/`).
 - **Play in Markdown.** Store the cartridge in the reply's workspace and print the returned
   playable link as ordinary Markdown. The harness and document viewer share the resolver and
   the native player. See the [artifact guide](../bbt-mux/src/mcp/artifacts/orient.md) and
