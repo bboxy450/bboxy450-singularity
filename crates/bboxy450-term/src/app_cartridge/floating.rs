@@ -112,7 +112,7 @@ impl Floating {
             scale,
         );
         self.context.queue.submit([encoder.finish()]);
-        surface.present();
+        self.context.queue.present(surface);
     }
 }
 
