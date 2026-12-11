@@ -75,6 +75,13 @@ svg-exporters:
 	@test -x '$(TARGET_DIR)/svg-loop/venv/bin/python' || uv venv --python python3.12 '$(TARGET_DIR)/svg-loop/venv'
 	@uv pip sync --python '$(TARGET_DIR)/svg-loop/venv/bin/python' --require-hashes crates/bboxy450-svg/requirements.lock
 
+.PHONY: test-servitor
+# Bootable WASM servitor spike: a cartridge in a UEFI image under headless QEMU must compute
+# the same world as the native Pulley and Cranelift bodies. Needs qemu; CART picks the cartridge.
+SERVITOR_CART ?= $(HOME)/mydev/bboxy450-games/lanternkit/docs/carts/lanterndelve2.wasm
+test-servitor:
+	@sh lab/servitor/run.sh '$(SERVITOR_CART)' '$(TARGET_DIR)/servitor'
+
 .PHONY: test-svg-policy
 test-svg-policy:
 	@set -eu; . scripts/cache-env.sh; \
@@ -177,6 +184,7 @@ role-outcomes:
 help:
 	@printf '%s\n' \
 	  'make svg-loop                   Pinned SVG corpus and native renderer verification' \
+	  'make test-servitor [SERVITOR_CART=x.wasm] Boot a cartridge in a UEFI image under QEMU; its world must match native' \
 	  'make tool-usage [DAYS=n]        Shell programs and MCP tools from bboxy Python and Codex' \
 	  'make role-outcomes [SINCE=date] Tasks accepted, finished by another, rejected and live per role and harness' \
 	  'make test-python-execute         Real CPython/MCP/command, cancellation and recovery checks' \

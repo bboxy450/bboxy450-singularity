@@ -1,0 +1,16 @@
+[package]
+name = "servitor-uefi"
+version = "0.0.0"
+edition = "2024"
+publish = false
+license-file = "../../../LICENSE"
+[dependencies]
+uefi = { version = "0.42", features = ["alloc", "global_allocator", "panic_handler"] }
+wasmtime = { version = "=51.0.1", default-features = false, features = ["runtime", "pulley"] }
+[profile.release]
+opt-level = 3
+lto = true
+panic = "abort"
+[profile.dev]
+panic = "abort"
+[workspace]
