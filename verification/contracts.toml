@@ -2292,7 +2292,9 @@ sources = ["verification/wasm_cart_model.rs", "crates/bboxy450-wasm/src/host.rs"
 implementation_tests = ["crates/bboxy450-wasm/tests/cart.rs"]
 assumptions = "One cartridge owner executes each operation atomically. Four code identities use two widths and two state tags. Three abstract values represent distinct exact byte strings at either width. The rewind ring has two entries. One representative message each may be queued inbound or outbound. No scheduling fairness is needed for these synchronous safety properties. Memory validity, byte offsets, port IO, failure recovery and real time remain implementation checks."
 property = "A compatible swap retains its exact world across A to B to A. A different size or state tag starts fresh. Failure to load or initialize preserves the current cartridge and its world and queued port messages. Rewind restores the newest saved value only if its size matches, and popping a wrong-sized value leaves the world intact."
-checks = ["make test-formal", "cargo nextest run -p bboxy450-wasm --test cart", "cargo nextest run -p bboxy450-wasm --features pulley --test cart"]
+# Focused witness: cargo nextest run -p bboxy450-wasm --test cart
+# Focused witness: cargo nextest run -p bboxy450-wasm --features pulley --test cart
+checks = ["make test-formal", "make test"]
 
 [[contract]]
 name = "ArtifactPaneReload"
@@ -2303,7 +2305,8 @@ sources = ["verification/artifact_pane_model.rs", "crates/bboxy450-term/src/arti
 implementation_tests = ["crates/bboxy450-term/tests/swarm_workdir/wasm_artifacts.rs"]
 assumptions = "One display site (artifact pane, transcript embed or document embed), two owner instances, three revisions, one outstanding worker request, and binary visibility/key focus. A Markdown site is visible only inside its host and scroll clip. Hide clears focus. A hidden pane may have an earlier request in flight, but does not ask for more frames. An admitted key belongs to the currently focused visible pane. The final revision is readable, immutable and valid. Continuously enabled request and completion are weakly fair. Scope changes, clip geometry, composed GPU pixels, held and released keys, pinned artifacts and physical refresh timing remain implementation checks. The private app test sends identical Markdown through a scripted assistant reply and a document, clicks the rendered cartridge and asserts press and release colors in each host."
 property = "Only the current pane instance and requested revision may replace the displayed image. Closing clears the displayed image. A stable valid final revision in a reopened pane eventually displays or the pane closes."
-checks = ["make test-formal", "make test-wasm-artifacts"]
+# Focused witness: make test-wasm-artifacts
+checks = ["make test-formal", "make test"]
 
 [[contract]]
 name = "WalletAllowance"
@@ -2314,4 +2317,5 @@ sources = ["verification/wallet_allowance_model.rs", "crates/bboxy450-wallet/src
 implementation_tests = ["crates/bboxy450-wallet/src/tests.rs", "crates/bbt-mux/src/cartridge_tools.rs"]
 assumptions = "Two spenders with one operation each against a budget of one spend; the wallet lock makes check-and-charge one atomic step and holds through signing and broadcast. A broadcast ends accepted, rejected by the node, lost (outcome unknown), or the process crashes after the charge. Amounts, gas pricing, nonces, RPC behaviour and chain finality are implementation coverage; the live Base Sepolia witness shows a real node recovers our signer."
 property = "Every transaction that may have left the machine is charged, and the charge never exceeds the budget: out <= charged <= budget in every reachable state. Only a node rejection refunds. A retried operation returns its recorded outcome and never broadcasts again. The broken controls check without the lock, refund a lost reply, and resend on retry; each must violate safety."
-checks = ["make test-formal", "cargo nextest run -p bboxy450-wallet"]
+# Focused witness: cargo nextest run -p bboxy450-wallet
+checks = ["make test-formal", "make test"]

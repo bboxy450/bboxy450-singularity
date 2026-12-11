@@ -300,6 +300,8 @@ fn selected_wasm_cartridge_models() -> Result<(), Box<dyn std::error::Error>> {
         "ArtifactPaneReload",
         "BrokenArtifactPaneRevision",
         "BrokenArtifactPaneInstance",
+        "BrokenArtifactPaneVisibility",
+        "BrokenArtifactPaneInputFocus",
     ];
     let mut manifest = String::new();
     let mut count = 0;

@@ -2550,3 +2550,33 @@ frontend = "project"
 name = "BrokenArtifactPaneInstance"
 expected = "safety"
 frontend = "project"
+
+[[model]]
+name = "BrokenArtifactPaneVisibility"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenArtifactPaneInputFocus"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "WalletAllowance"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenWalletUnlockedCharge"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWalletRefundUnknown"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWalletReplayResend"
+expected = "safety"
+frontend = "project"
