@@ -13,4 +13,6 @@ Use `[Play](artifact:ID:REVISION)` to pin a version. A link with just the ID fol
 
 Choose **Zoom** on the player to fill the current transcript panel or document viewport. **Restore** returns the game to its inline size. **Float** moves the running player into a movable, resizable native window. The transcript window carries its source pane title. A document window carries the document path. Use **Show** on the inline frame to raise its window. Choose **Dock** in the source or close the floating window to resume inline when the source is visible. A floating player stays open when its source view closes. The stored cartridge remains available by ID.
 
+On a paired iPhone, tap the task in **Tasks** to read the document and run the embedded cartridge. Tap the game to direct touch and hardware keyboard input to it. **Done** returns to the list. The paired Mac supplies both the task body and the requested artifact revision.
+
 The guest exports `frame(dt: f32)` and can export `init()`. It imports the Bboxy guest ABI for drawing, keyboard and pointer input. Inline players run with no granted ports. A cartridge using unsupported imports is refused. On `artifact_image_refused`, read the returned import or trap message and check the installed host against the cartridge ABI. For revision conflicts and reads, use `artifact_orient`.
