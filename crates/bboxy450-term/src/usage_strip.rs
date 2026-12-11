@@ -238,6 +238,10 @@ mod tests {
                 Ok(())
             });
         }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the test worker waits for its own child with isolated stderr and file-size limit"
+        )]
         let result = child.output().unwrap();
         let stdout = String::from_utf8_lossy(&result.stdout);
         assert!(
