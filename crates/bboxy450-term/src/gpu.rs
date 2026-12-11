@@ -1044,15 +1044,17 @@ impl InlineTexture {
                     y as f32 - (bounds.y * scale).floor(),
                 ];
                 let [sx, sy] = offset.map(|v| v.max(0.) as u32);
+                let mut guard = match cache.try_lock() {
+                    Ok(guard) => guard,
+                    Err(std::sync::TryLockError::Poisoned(err)) => err.into_inner(),
+                    Err(std::sync::TryLockError::WouldBlock) => return Ok(()),
+                };
                 chrome.paint_image_region(
                     placement.region,
                     placement.opacity,
                     target,
                     encoder,
                     |chrome, layer, encoder| {
-                        let mut guard = cache
-                            .lock()
-                            .unwrap_or_else(std::sync::PoisonError::into_inner);
                         let entry = guard
                             .get_or_insert_with(|| CartridgeTexture::new(&chrome.context, size));
                         entry.render(

@@ -1682,7 +1682,7 @@ async fn run_with_control(
                     UiMsg::OpenArtifact {pane,source,placement}=> {
                         let swarm=bbt_ui_model::SwarmId::from_u128(source.scope.swarm.0);
                         if model.swarm_scope(swarm)==Ok(source.scope) {
-                            match Arc::make_mut(&mut model).open_artifact(*pane,source.clone(),placement.clone()) {
+                            match Arc::make_mut(&mut model).open_artifact(*pane,source.clone(),*placement) {
                                 Ok(())=>{
                                     schedule_artifact_read(&mut model,&mut artifact_jobs,*pane);
                                     publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?;

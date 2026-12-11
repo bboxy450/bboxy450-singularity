@@ -5361,10 +5361,11 @@ impl App {
 
     fn close_seat(&mut self, seat: SeatId, id: bbt_mux::Ulid, undo: bool) {
         if self.live_state.as_ref().is_some_and(|m| m.artifact_panes.contains_key(&seat)) {
-            if !undo && self.try_queue(live::UiMsg::CloseArtifact {pane:seat}) {
-                if let Some(effects) = &mut self.ui_collect {
-                    effects.push(UiEffect::ArtifactClosed(seat));
-                }
+            if !undo
+                && self.try_queue(live::UiMsg::CloseArtifact { pane: seat })
+                && let Some(effects) = &mut self.ui_collect
+            {
+                effects.push(UiEffect::ArtifactClosed(seat));
             }
             return;
         }
