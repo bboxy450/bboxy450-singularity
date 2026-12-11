@@ -78,7 +78,9 @@ impl App {
             };
             let swarm = bbt_ui_model::SwarmId::from_u128(pane.source.scope.swarm.0);
             let current = model.swarm_scope(swarm) == Ok(pane.source.scope);
-            if current && let Some(picture) = &pane.view.picture {
+            let player = current.then(|| self.cartridges.get(id)).flatten();
+            let running = player.and_then(|player| player.frame.as_ref()).is_some();
+            if current && !running && let Some(picture) = &pane.view.picture {
                 let [w, h] = picture.asset.size();
                 let scale = (rect.w / w).min(rect.h / h);
                 let (w, h) = (w * scale, h * scale);
@@ -90,7 +92,7 @@ impl App {
             }
             let notice = if !current {
                 Some("Artifact workspace changed")
-            } else if let Some(reason) = pane.view.error.as_deref() {
+            } else if let Some(reason) = pane.view.error.as_deref().or_else(|| player.and_then(|player| player.error.as_deref())) {
                 Some(reason)
             } else if pane.view.picture.is_none() {
                 Some("Loading artifact…")

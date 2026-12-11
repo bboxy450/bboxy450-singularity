@@ -297,6 +297,7 @@ pub fn run() -> Result<serde_json::Value, String> {
         let encode = gpu.draw_layers_notifying(
             ops,
             crate::gpu::Panes {
+                cartridges: &[],
                 model: &sample.model,
                 bounds: &bounds,
                 #[cfg(all(feature = "browser", target_os = "macos"))]

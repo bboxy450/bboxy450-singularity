@@ -19,6 +19,8 @@ compile_error!("bbt-mux currently requires Unix PTYs and Unix sockets");
 pub mod adapters;
 pub mod artifact_images;
 #[cfg(feature = "canvas-image")]
+pub use bboxy450_wasm as cartridge;
+#[cfg(feature = "canvas-image")]
 pub mod cartridge_tools;
 mod attention_observer;
 pub mod bus;

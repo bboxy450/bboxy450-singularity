@@ -4,6 +4,7 @@
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+// Adapted from bboxy450-wasm: https://github.com/bboxy450/bboxy450-wasm/blob/641fdadfc52e69be8355a1bd021d3b2b7d6cba17/tests/cart.rs
 //! The host against hand-written cartridges: every row of the ABI table, and every way out.
 
 use bboxy450_wasm::{Cart, Draw, Error, Input, Limits, Rewind, Swap, key, meta};
@@ -74,7 +75,8 @@ fn a_frame_returns_what_it_drew() {
                 pos: [0., 0., 0.],
                 size: [1., 2., 1.],
                 rgb: 0xff8a3a,
-                glow: 0.
+                glow: 0.,
+                yaw: 0.
             },
             Draw::Rect {
                 x: 10.,

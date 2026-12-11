@@ -3,6 +3,9 @@
 Run a wasm artifact ("cartridge") in a sandbox, one frame at a time. It draws, reads input and
 talks over the ports its host grants; the host owns its state bytes.
 
+- **Play in a native artifact pane.** Store a cartridge as `application/wasm` and open it
+  with `bboxy450-singularity ctl ui open artifact <id> tab`. The focused pane passes keys
+  and pointer input to the cartridge. Documents and canvas images use still frames.
 - **Draws data, not pixels.** A frame returns a list of [`Draw`]s (boxes in a lit world,
   rectangles and text on the screen, a camera, a sky). Any renderer can draw it: a game engine
   on wgpu, a block in the bboxy harness transcript.

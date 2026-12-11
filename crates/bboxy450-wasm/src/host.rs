@@ -4,6 +4,7 @@
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+// Adapted from bboxy450-wasm: https://github.com/bboxy450/bboxy450-wasm/blob/641fdadfc52e69be8355a1bd021d3b2b7d6cba17/src/host.rs
 //! The host side: one [`Cart`] is one running artifact in its own wasmtime store.
 //! On macOS wasmtime compiles the artifact to machine code (Cranelift); on iOS, where an app may
 //! not make memory executable, it compiles to Pulley bytecode and interprets it.
@@ -138,6 +139,25 @@ fn text(caller: &mut Caller<'_, Host>, ptr: u32, len: u32) -> Option<String> {
     Some(String::from_utf8_lossy(bytes).into_owned())
 }
 
+/// A [`Look`] from the cartridge's memory: as many of its f32 fields as `len` covers, the rest default.
+fn look(caller: &mut Caller<'_, Host>, ptr: u32, len: u32) -> Option<crate::Look> {
+    let mem = caller.get_export("memory")?.into_memory()?;
+    let n = (len as usize).min(size_of::<crate::Look>()) / 4;
+    let bytes = mem
+        .data(&caller)
+        .get(ptr as usize..(ptr as usize).checked_add(n * 4)?)?;
+    let mut f = [0f32; size_of::<crate::Look>() / 4];
+    let d = crate::Look::default();
+    // SAFETY: Look is repr(C) and all f32, so it is exactly these floats.
+    let dv: &[f32; size_of::<crate::Look>() / 4] = unsafe { &*(&d as *const crate::Look).cast() };
+    f.copy_from_slice(dv);
+    for (k, c) in bytes.as_chunks::<4>().0.iter().enumerate() {
+        f[k] = f32::from_le_bytes(*c);
+    }
+    // SAFETY: as above.
+    Some(unsafe { std::mem::transmute::<[f32; size_of::<crate::Look>() / 4], crate::Look>(f) })
+}
+
 fn linker() -> Linker<Host> {
     let mut l = Linker::new(engine());
     let ok = "bboxy imports are well-typed";
@@ -158,7 +178,62 @@ fn linker() -> Linker<Host> {
                 size: [w, h, d],
                 rgb,
                 glow,
+                yaw: 0.,
             });
+        },
+    )
+    .expect(ok);
+    l.func_wrap(
+        "bboxy",
+        "box_yaw",
+        |mut c: Caller<'_, Host>,
+         x: f32,
+         y: f32,
+         z: f32,
+         w: f32,
+         h: f32,
+         d: f32,
+         rgb: u32,
+         glow: f32,
+         yaw: f32| {
+            c.data_mut().draws.push(Draw::Box {
+                pos: [x, y, z],
+                size: [w, h, d],
+                rgb,
+                glow,
+                yaw,
+            });
+        },
+    )
+    .expect(ok);
+    l.func_wrap(
+        "bboxy",
+        "light",
+        |mut c: Caller<'_, Host>,
+         x: f32,
+         y: f32,
+         z: f32,
+         rgb: u32,
+         power: f32,
+         range: f32,
+         decay: f32| {
+            c.data_mut().draws.push(Draw::Light {
+                pos: [x, y, z],
+                rgb,
+                power,
+                range,
+                decay,
+            });
+        },
+    )
+    .expect(ok);
+    l.func_wrap(
+        "bboxy",
+        "look",
+        |mut c: Caller<'_, Host>, ptr: u32, len: u32| {
+            if let Some(l) = look(&mut c, ptr, len) {
+                c.data_mut().draws.push(Draw::Look(l));
+            }
         },
     )
     .expect(ok);

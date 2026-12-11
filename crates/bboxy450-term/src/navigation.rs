@@ -134,6 +134,9 @@ impl App {
     }
     /// Complete the same pointer gesture for native input and private ctl clicks.
     pub(super) fn pointer_released(&mut self) {
+        for player in self.cartridges.values_mut() {
+            player.release_pointer();
+        }
         #[cfg(all(feature = "browser", target_os = "macos"))]
         if self.browser_click(self.pointer, 0, false) {
             return;
@@ -454,6 +457,9 @@ impl App {
         }) {
             let id = *id;
             self.focus_action(FocusAction::Activate(id, FocusOrigin::Pane));
+            if self.cartridge_pointer(id, at) {
+                return;
+            }
             if self.modifiers.super_key() && self.open_terminal_link(id, at) {
                 return;
             }

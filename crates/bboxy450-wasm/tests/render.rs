@@ -4,6 +4,7 @@
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+// Adapted from bboxy450-wasm: https://github.com/bboxy450/bboxy450-wasm/blob/641fdadfc52e69be8355a1bd021d3b2b7d6cba17/tests/render.rs
 //! The renderer against a cartridge whose picture is known: a red sky, a green rectangle in the
 //! top left quarter, white text and a glowing box in the middle of the world.
 #![cfg(feature = "render")]
@@ -96,4 +97,93 @@ fn a_broken_artifact_gives_an_error_not_a_picture() {
     )
     .unwrap();
     assert!(still(&mut r, &trap, 8, 8, 1).is_err());
+}
+
+/// A Look with the sun low enough to throw a pillar's shadow onto a slab, seen from above.
+fn pillar(shadow: f32, ground: f32) -> Vec<Draw> {
+    let look = bboxy450_wasm::Look {
+        lines: 96.,
+        bloom: 0.,
+        blur: 0.,
+        vignette: 0.,
+        film: 0.,
+        grain: 0.,
+        levels: 255.,
+        shadow,
+        ..Default::default()
+    };
+    vec![
+        Draw::Sky { rgb: 0 },
+        Draw::Camera {
+            target: [0., 0., 0.],
+            yaw: 0.,
+            pitch: 1.2,
+            dist: 12.,
+            fov: 0.,
+        },
+        Draw::Look(look),
+        Draw::Box {
+            pos: [0., -0.4, 0.],
+            size: [12., 0.4, 12.],
+            rgb: 0x808080,
+            glow: ground,
+            yaw: 0.,
+        },
+        Draw::Box {
+            pos: [0., 0., 0.],
+            size: [1., 5., 1.],
+            rgb: 0x808080,
+            glow: ground,
+            yaw: 0.,
+        },
+    ]
+}
+fn sum(rgba: &[u8]) -> u64 {
+    rgba.chunks(4)
+        .map(|p| p[0] as u64 + p[1] as u64 + p[2] as u64)
+        .sum()
+}
+
+#[test]
+fn the_sun_casts_shadows_away_from_itself() {
+    let Some(mut r) = renderer() else { return };
+    let (w, h) = (96, 96);
+    let lit = r.snapshot(w, h, &pillar(0., 0.), 1.).unwrap();
+    let shaded = r.snapshot(w, h, &pillar(20., 0.), 1.).unwrap();
+    assert!(
+        sum(&shaded) < sum(&lit) * 995 / 1000,
+        "a shadow darkens the picture: {} vs {}",
+        sum(&shaded),
+        sum(&lit)
+    );
+    // the sun stands toward -x and +z: the darkening falls toward +x (right on screen)
+    let (mut right, mut left) = (0i64, 0i64);
+    for y in 0..h {
+        for x in 0..w {
+            let d = (sum(&lit[((y * w + x) * 4) as usize..][..4]) as i64)
+                - (sum(&shaded[((y * w + x) * 4) as usize..][..4]) as i64);
+            if x > w / 2 {
+                right += d;
+            } else {
+                left += d;
+            }
+        }
+    }
+    assert!(
+        right > left * 3 && right > 0,
+        "the shadow lies on the side away from the sun: right {right}, left {left}"
+    );
+}
+
+#[test]
+fn ground_boxes_are_lit_as_their_top_on_every_side() {
+    let Some(mut r) = renderer() else { return };
+    let plain = r.snapshot(96, 96, &pillar(0., 0.), 1.).unwrap();
+    let ground = r.snapshot(96, 96, &pillar(0., -1.), 1.).unwrap();
+    assert!(
+        sum(&ground) > sum(&plain),
+        "sides no longer darker than the top: {} vs {}",
+        sum(&ground),
+        sum(&plain)
+    );
 }

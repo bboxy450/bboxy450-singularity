@@ -371,6 +371,7 @@ fn replay(control: Control, scale: u32) -> Result<(usize, usize), String> {
                         &mut renderer,
                         &target,
                         &Panes {
+                            cartridges: &[],
                             model: &model,
                             #[cfg(all(feature = "browser", target_os = "macos"))]
                             browser: &[],

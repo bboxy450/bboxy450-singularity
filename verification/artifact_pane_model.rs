@@ -16,6 +16,8 @@ enum Fault {
     None,
     IgnoreRevision,
     IgnoreInstance,
+    IgnoreVisibility,
+    IgnoreInputFocus,
 }
 
 fn artifact_pane(fault: Fault) -> Model {
@@ -27,10 +29,16 @@ fn artifact_pane(fault: Fault) -> Model {
     const PRESENTED: usize = 5;
     const PRESENTED_REV: usize = 6;
     const INVALID: usize = 7;
+    const VISIBLE: usize = 8;
+    const FOCUSED: usize = 9;
+    const INPUT_WRONG: usize = 10;
+    const HIDDEN_REQUEST: usize = 11;
     let name = match fault {
         Fault::None => "ArtifactPaneReload",
         Fault::IgnoreRevision => "ArtifactPaneRevision",
         Fault::IgnoreInstance => "ArtifactPaneInstance",
+        Fault::IgnoreVisibility => "ArtifactPaneVisibility",
+        Fault::IgnoreInputFocus => "ArtifactPaneInputFocus",
     };
     let mut m = model(
         name,
@@ -44,6 +52,10 @@ fn artifact_pane(fault: Fault) -> Model {
             ("presented", 2, 0),
             ("presentedRevision", 3, 0),
             ("invalid", 1, 0),
+            ("visible", 1, 1),
+            ("focused", 1, 0),
+            ("inputWrong", 1, 0),
+            ("hiddenRequest", 1, 0),
         ],
     );
 
@@ -53,12 +65,55 @@ fn artifact_pane(fault: Fault) -> Model {
         Var(DESIRED).lt(Int(3)),
         &[(DESIRED, Var(DESIRED).plus(Int(1)))],
     );
+    action(
+        &mut m,
+        "Hide",
+        eq(ACTIVE, 1).and(eq(VISIBLE, 1)),
+        &[(VISIBLE, Int(0)), (FOCUSED, Int(0))],
+    );
+    action(
+        &mut m,
+        "Show",
+        eq(ACTIVE, 1).and(eq(VISIBLE, 0)),
+        &[(VISIBLE, Int(1))],
+    );
+    action(
+        &mut m,
+        "Focus",
+        eq(ACTIVE, 1).and(eq(VISIBLE, 1)).and(eq(FOCUSED, 0)),
+        &[(FOCUSED, Int(1))],
+    );
+    action(&mut m, "Blur", eq(FOCUSED, 1), &[(FOCUSED, Int(0))]);
+    let focused = eq(VISIBLE, 1).and(eq(FOCUSED, 1));
+    action(
+        &mut m,
+        "SendInput",
+        eq(ACTIVE, 1).and(if fault == Fault::IgnoreInputFocus {
+            eq(VISIBLE, 1)
+        } else {
+            focused.clone()
+        }),
+        &[(INPUT_WRONG, focused.negate().ite(Int(1), Var(INPUT_WRONG)))],
+    );
     let request = m.actions.len();
     action(
         &mut m,
         "Request",
-        eq(ACTIVE, 1).and(eq(JOB, 0)),
-        &[(JOB, Var(PANE)), (JOB_REV, Var(DESIRED))],
+        eq(ACTIVE, 1)
+            .and(eq(JOB, 0))
+            .and(if fault == Fault::IgnoreVisibility {
+                Int(0).eq(Int(0))
+            } else {
+                eq(VISIBLE, 1)
+            }),
+        &[
+            (JOB, Var(PANE)),
+            (JOB_REV, Var(DESIRED)),
+            (
+                HIDDEN_REQUEST,
+                eq(VISIBLE, 0).ite(Int(1), Var(HIDDEN_REQUEST)),
+            ),
+        ],
     );
     action(
         &mut m,
@@ -66,6 +121,8 @@ fn artifact_pane(fault: Fault) -> Model {
         eq(ACTIVE, 1),
         &[
             (ACTIVE, Int(0)),
+            (VISIBLE, Int(0)),
+            (FOCUSED, Int(0)),
             (PRESENTED, Int(0)),
             (PRESENTED_REV, Int(0)),
         ],
@@ -74,7 +131,7 @@ fn artifact_pane(fault: Fault) -> Model {
         &mut m,
         "Reopen",
         eq(ACTIVE, 0).and(eq(PANE, 1)),
-        &[(ACTIVE, Int(1)), (PANE, Int(2))],
+        &[(ACTIVE, Int(1)), (VISIBLE, Int(1)), (PANE, Int(2))],
     );
 
     let current_instance = Var(JOB).eq(Var(PANE));
@@ -83,7 +140,7 @@ fn artifact_pane(fault: Fault) -> Model {
         .and(current_instance.clone())
         .and(current_revision.clone());
     let admit = match fault {
-        Fault::None => correct.clone(),
+        Fault::None | Fault::IgnoreVisibility | Fault::IgnoreInputFocus => correct.clone(),
         Fault::IgnoreRevision => eq(ACTIVE, 1).and(current_instance),
         Fault::IgnoreInstance => eq(ACTIVE, 1).and(current_revision),
     };
@@ -115,6 +172,12 @@ fn artifact_pane(fault: Fault) -> Model {
     safe(&mut m, "NoStaleFrameInstalled", eq(INVALID, 0));
     safe(
         &mut m,
+        "HiddenPanesDoNotRequestFrames",
+        eq(HIDDEN_REQUEST, 0),
+    );
+    safe(&mut m, "OnlyFocusedPanesAcceptInput", eq(INPUT_WRONG, 0));
+    safe(
+        &mut m,
         "PictureBelongsToItsPane",
         implies(
             Int(0).lt(Var(PRESENTED)),
@@ -126,8 +189,13 @@ fn artifact_pane(fault: Fault) -> Model {
     m.weak_fair.push(vec![complete]);
     m.responses.push(Response {
         name: "StableValidRevisionPresentedOrPaneClosed".into(),
-        request: eq(ACTIVE, 1).and(eq(PANE, 2)).and(eq(DESIRED, 3)),
-        response: eq(ACTIVE, 0).or(eq(PRESENTED, 2).and(eq(PRESENTED_REV, 3))),
+        request: eq(ACTIVE, 1)
+            .and(eq(VISIBLE, 1))
+            .and(eq(PANE, 2))
+            .and(eq(DESIRED, 3)),
+        response: eq(ACTIVE, 0)
+            .or(eq(VISIBLE, 0))
+            .or(eq(PRESENTED, 2).and(eq(PRESENTED_REV, 3))),
     });
     m
 }
@@ -137,5 +205,7 @@ pub fn cases() -> Vec<(Model, &'static str)> {
         (artifact_pane(Fault::None), "pass"),
         (artifact_pane(Fault::IgnoreRevision), "safety"),
         (artifact_pane(Fault::IgnoreInstance), "safety"),
+        (artifact_pane(Fault::IgnoreVisibility), "safety"),
+        (artifact_pane(Fault::IgnoreInputFocus), "safety"),
     ]
 }

@@ -9,6 +9,7 @@ mod animation_clock;
 #[cfg(all(feature = "browser", target_os = "macos"))]
 mod app_browser;
 mod app_artifact;
+mod app_cartridge;
 mod app_canvas;
 mod app_overlays;
 mod app_inbox;
@@ -91,6 +92,7 @@ use winit::{
 
 #[derive(Debug)]
 pub enum UiEvent {
+    ArtifactFrame,
     Inbox(app_inbox::Event),
     Usage(bboxy450_usage::poller::Update),
     /// Wallet names and short balance lines for the usage popover.
@@ -2294,6 +2296,7 @@ struct App {
     canvas_roots: Vec<(bbt_ui_model::SwarmId, Option<String>)>,
     canvas_pending: Option<bbt_proto::gui::UiCanvasSource>,
     artifact_pending: Option<SeatId>,
+    cartridges: BTreeMap<SeatId, app_cartridge::Player>,
     rich_panes: BTreeMap<SeatId, bboxy450_term::rich_pane::Pane>,
     rich_drafts: BTreeMap<SeatId, bboxy450_term::rich_pane::Draft>,
     rich_focused: BTreeMap<SeatId, bool>,
@@ -2538,6 +2541,7 @@ impl App {
             canvas_roots: vec![],
             canvas_pending: None,
             artifact_pending: None,
+            cartridges: BTreeMap::new(),
             rich_panes: BTreeMap::new(),
             rich_drafts: BTreeMap::new(),
             rich_focused: BTreeMap::new(),
@@ -7468,6 +7472,10 @@ impl App {
             self.keyboard.consumed(input.physical_key, input.state);
             return None;
         }
+        if self.cartridge_key(input) {
+            self.keyboard.consumed(input.physical_key, input.state);
+            return None;
+        }
         if input.state.is_pressed() {
             self.focus.controller.key_pressed(Instant::now());
         }
@@ -8591,6 +8599,7 @@ impl App {
         pane_overlay.extend(self.paint_terminal_selection());
         pane_overlay.extend(self.rich_paints());
         pane_overlay.extend(self.canvas_paints());
+        let cartridge_frames = self.cartridge_frames();
         pane_overlay.extend(self.artifact_paints());
         #[cfg(all(feature = "browser", target_os = "macos"))]
         let browser_frames = {
@@ -8667,6 +8676,7 @@ impl App {
             self.live_state.as_ref().map(|model| gpu::Panes {
                 model,
                 bounds: &terminal_bounds,
+                cartridges: &cartridge_frames,
                 #[cfg(all(feature = "browser", target_os = "macos"))]
                 browser: &browser_frames,
                 focused: self.scene.focused(),
@@ -9173,6 +9183,7 @@ impl ApplicationHandler<UiEvent> for App {
                 self.error = Some(error);
                 self.request_close(event_loop);
             }
+            UiEvent::ArtifactFrame => self.request_redraw(),
             UiEvent::Wake => {
                 let sources = self.inbox.dirty.drain();
                 self.wake_counters.borrow_mut().wake(&sources);
@@ -9447,6 +9458,9 @@ impl ApplicationHandler<UiEvent> for App {
             WindowEvent::Focused(focused) => {
                 if !focused {
                     self.pointer_released();
+                    for player in self.cartridges.values_mut() {
+                        player.clear_input();
+                    }
                 }
                 self.set_frontmost(focused);
                 if focused {

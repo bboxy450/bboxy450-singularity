@@ -214,6 +214,12 @@ impl Port {
         done.blocking_recv()
             .map_err(|_| invalid("artifact reader detached"))?
     }
+    pub fn artifact_bytes(
+        &self,
+        found: &bbt_mux::artifact_images::Resolved,
+    ) -> bbt_mux::store::Result<Vec<u8>> {
+        found.bytes(&self.runtime)
+    }
     pub fn prepare(
         &self,
         found: &bbt_mux::artifact_images::Resolved,

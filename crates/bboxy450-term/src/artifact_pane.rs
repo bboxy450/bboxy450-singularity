@@ -31,6 +31,7 @@ impl Source {
 #[derive(Debug)]
 pub struct Picture {
     pub revision: u64,
+    pub wasm: Option<Arc<[u8]>>,
     pub asset: ImageAsset,
     pub rasters: Vec<Arc<Image>>,
 }
@@ -98,8 +99,14 @@ pub fn prepare(port: &Port, source: &Source) -> Result<Picture, String> {
                 .inspect_err(|reason| error = Some(reason.to_string()))
         })
         .ok_or_else(|| error.unwrap_or_else(|| "artifact image budget exhausted".into()))?;
+    let wasm = (found.media_type == "application/wasm")
+        .then(|| port.artifact_bytes(&found))
+        .transpose()
+        .map_err(|error| error.to_string())?
+        .map(Arc::from);
     Ok(Picture {
         revision: found.revision,
+        wasm,
         asset,
         rasters: images.into_rasters(),
     })

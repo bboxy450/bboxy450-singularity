@@ -33,11 +33,11 @@ def cartridge(frame, width=80, height=40):
 
     body = bytes([0]) + frame + bytes([0x0b])
     return b"\0asm\x01\0\0\0" + b"".join([
-        section(1, [2, 0x60, 1, 0x7f, 0, 0x60, 1, 0x7d, 0]),
-        section(2, b"\x01\x05bboxy\x03sky\x00\x00"),
+        section(1, [3, 0x60, 1, 0x7f, 0, 0x60, 1, 0x7d, 0, 0x60, 1, 0x7f, 1, 0x7f]),
+        section(2, b"\x02\x05bboxy\x03sky\x00\x00\x05bboxy\x03key\x00\x02"),
         section(3, [1, 1]),
         section(5, [1, 0, 1]),
-        section(7, b"\x02\x06memory\x02\x00\x05frame\x00\x01"),
+        section(7, b"\x02\x06memory\x02\x00\x05frame\x00\x02"),
         section(10, bytes([1, len(body)]) + body),
         section(0, b"\x05bboxy" + json.dumps({"w": width, "h": height}).encode()),
     ])
@@ -147,7 +147,9 @@ def exercise(client):
             "path": f"notes/{filename}.md", "frontmatter": {"type": "note", "title": filename},
             "body": "# Cartridge frames\n\n" + "\n\n".join(references) + "\n",
         })
-    publish(root / "wasm-ready.json", {"one": one, "failed": failed})
+    # Hold Enter to paint blue. A static preview can only paint red.
+    interactive = store("interactive", cartridge(bytes.fromhex("41 0d 10 01 04 40") + blue + bytes([5]) + red + bytes([11])))
+    publish(root / "wasm-ready.json", {"one": one, "failed": failed, "interactive": interactive})
     wait_for(root / "wasm-update")
     (repository / "updated.wasm").write_bytes(cartridge(blue))
     call("artifact_update", {

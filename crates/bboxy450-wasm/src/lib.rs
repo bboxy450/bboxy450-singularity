@@ -4,13 +4,14 @@
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+// Adapted from bboxy450-wasm: https://github.com/bboxy450/bboxy450-wasm/blob/641fdadfc52e69be8355a1bd021d3b2b7d6cba17/src/lib.rs
 //! A wasm artifact ("cartridge") is a sandboxed program a host runs frame by frame.
 //!
 //! What crosses the boundary is the whole interface, and it is small:
 //!
 //! | direction | name | meaning |
 //! |---|---|---|
-//! | cartridge → host | `bboxy.box`, `rect`, `text`, `camera`, `sky` | the frame's draw list ([`Draw`]): data, no renderer |
+//! | cartridge → host | `bboxy.box`, `box_yaw`, `light`, `look`, `rect`, `text`, `camera`, `sky` | the frame's draw list ([`Draw`]): data, no renderer |
 //! | cartridge → host | `bboxy.log` | a line for the host's log |
 //! | cartridge → host | `bboxy.input`, `bboxy.key` | pointer, size, time and keys ([`Input`]) |
 //! | both ways | `bboxy.send`, `bboxy.recv` | byte messages on a named **port**; the host grants ports and plumbs them (ACP to another harness, a network, a file) |
@@ -39,13 +40,28 @@ pub mod render;
 /// world units are whatever the cartridge likes, with y up.
 #[derive(Clone, Debug, PartialEq)]
 pub enum Draw {
-    /// A box centred on x and z, standing on y. `glow` > 0 is unlit and that much brighter.
+    /// A box centred on x and z, standing on y, turned by `yaw` (radians, about y). `glow` > 0 is unlit
+    /// and that much brighter: `1 + glow` times its colour, or `glow` times under a [`Look`]. `glow` < 0 is
+    /// ground: every side is lit as its top (and its grain is laid in world space), so a field of columns
+    /// reads as one surface whose slopes the cartridge has shaded into the colours.
     Box {
         pos: [f32; 3],
         size: [f32; 3],
         rgb: u32,
         glow: f32,
+        yaw: f32,
     },
+    /// A point light (only under a [`Look`]; at most [`MAX_LIGHTS`] a frame). It falls off as
+    /// `power / dist^decay` and is gone at `range`.
+    Light {
+        pos: [f32; 3],
+        rgb: u32,
+        power: f32,
+        range: f32,
+        decay: f32,
+    },
+    /// How the world is lit and finished; see [`Look`].
+    Look(Look),
     Rect {
         x: f32,
         y: f32,
@@ -64,6 +80,7 @@ pub enum Draw {
         alpha: f32,
     },
     /// Look at `target` from `dist` away, turned by `yaw` and looking down by `pitch` (radians).
+    /// `fov` 0 is orthographic, and `dist` is then the height of the view in world units.
     Camera {
         target: [f32; 3],
         yaw: f32,
@@ -73,6 +90,77 @@ pub enum Draw {
     },
     /// Clear the frame (and fog the world) with this colour.
     Sky { rgb: u32 },
+}
+
+/// The most point lights a frame lights the world with.
+pub const MAX_LIGHTS: usize = 16;
+
+/// The "3D pixel art" finish: the world drawn small in high dynamic range, lit by a hemisphere, a sun
+/// and point lights; then blurred out of focus (tilt-shift), bloomed, tone-mapped and snapped to a few
+/// colour levels with an ordered dither, and scaled up with hard pixels. Rectangles and text stay sharp
+/// on top. `lines` 0 (the default) is the plain picture: one fixed sun, distance fog, no finishing.
+/// Colours are `0xRRGGBB` held in an f32 (exact up to 2^24).
+/// Adapted from Lanterndelve's gfx.js (https://github.com/bboxy450/lanterndelve).
+#[repr(C)]
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Look {
+    /// Rows of big pixels the world is drawn at (a pixel is never under 2 screen pixels). 0: plain.
+    pub lines: f32,
+    pub exposure: f32,
+    pub saturation: f32,
+    /// How dark the corners go, 0 to 1.
+    pub vignette: f32,
+    /// Colour levels a channel is snapped to.
+    pub levels: f32,
+    /// 1 is the original's bloom.
+    pub bloom: f32,
+    /// Tilt-shift: 1 is the original's blur; `focus` is how far (world units, in depth) from the
+    /// camera's target stays sharp.
+    pub blur: f32,
+    pub focus: f32,
+    /// A blocky brightness pattern on every face: how strong, and cells per world unit.
+    pub grain: f32,
+    pub grain_cells: f32,
+    /// Film grain on the final picture.
+    pub film: f32,
+    /// 1: faces are shaded by which way they face in the box (top bright, bottom dark), as voxel art is.
+    pub faces: f32,
+    pub sky_rgb: f32,
+    pub ground_rgb: f32,
+    /// The hemisphere light: sky colour from above, ground colour from below.
+    pub hemi: f32,
+    pub sun_rgb: f32,
+    pub sun: f32,
+    /// Toward the sun.
+    pub sun_dir: [f32; 3],
+    /// Shadows from the sun: half the width (world units) of the square around the camera's target that
+    /// casts them, the sun standing 34 units off toward `sun_dir` (as the original's moon). 0: none.
+    pub shadow: f32,
+}
+impl Default for Look {
+    fn default() -> Self {
+        Look {
+            lines: 0.,
+            exposure: 1.,
+            saturation: 1.08,
+            vignette: 0.5,
+            levels: 20.,
+            bloom: 1.,
+            blur: 1.,
+            focus: 4.8,
+            grain: 0.2,
+            grain_cells: 16.,
+            film: 0.028,
+            faces: 1.,
+            sky_rgb: 0x7890d8 as f32,
+            ground_rgb: 0x1c1826 as f32,
+            hemi: 0.8,
+            sun_rgb: 0xa9bcff as f32,
+            sun: 1.5,
+            sun_dir: [-0.42, 0.9, 0.27],
+            shadow: 0.,
+        }
+    }
 }
 
 /// What the player is doing. `tap` is true on the frame the pointer goes down.
@@ -238,6 +326,12 @@ pub mod guest {
     unsafe extern "C" {
         #[link_name = "box"]
         fn box_(x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, rgb: u32, glow: f32);
+        #[link_name = "box_yaw"]
+        fn box_yaw_(x: f32, y: f32, z: f32, w: f32, h: f32, d: f32, rgb: u32, glow: f32, yaw: f32);
+        #[link_name = "light"]
+        fn light_(x: f32, y: f32, z: f32, rgb: u32, power: f32, range: f32, decay: f32);
+        #[link_name = "look"]
+        fn look_(ptr: *const crate::Look, len: usize);
         #[link_name = "rect"]
         fn rect_(x: f32, y: f32, w: f32, h: f32, rgb: u32, alpha: f32);
         #[link_name = "text"]
@@ -259,6 +353,22 @@ pub mod guest {
     }
     pub fn box3(pos: [f32; 3], size: [f32; 3], rgb: u32, glow: f32) {
         unsafe { box_(pos[0], pos[1], pos[2], size[0], size[1], size[2], rgb, glow) }
+    }
+    /// A box turned by `yaw` radians about its centre line (y).
+    pub fn box_yaw(pos: [f32; 3], size: [f32; 3], rgb: u32, glow: f32, yaw: f32) {
+        unsafe {
+            box_yaw_(
+                pos[0], pos[1], pos[2], size[0], size[1], size[2], rgb, glow, yaw,
+            )
+        }
+    }
+    /// A point light for this frame (under a [`crate::Look`]).
+    pub fn light(pos: [f32; 3], rgb: u32, power: f32, range: f32, decay: f32) {
+        unsafe { light_(pos[0], pos[1], pos[2], rgb, power, range, decay) }
+    }
+    /// Finish this frame with `l` (see [`crate::Look`]).
+    pub fn look(l: &crate::Look) {
+        unsafe { look_(l, core::mem::size_of::<crate::Look>()) }
     }
     pub fn rect(x: f32, y: f32, w: f32, h: f32, rgb: u32, alpha: f32) {
         unsafe { rect_(x, y, w, h, rgb, alpha) }

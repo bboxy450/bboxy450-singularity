@@ -268,6 +268,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                         }
                     }
                     UiEvent::Wake => capacity_wait = false,
+                    UiEvent::ArtifactFrame => dirty = true,
                     UiEvent::CommandsReady(ready) => app.commands_ready(ready),
                     UiEvent::BackendInfo {
                         generation: value,
@@ -604,6 +605,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                             rims,
                         );
                         foreground.splice(0..0, app.rich_paints());
+                        let cartridge_frames = app.cartridge_frames();
                         foreground.splice(0..0, app.canvas_paints().into_iter().chain(app.artifact_paints()));
                         #[cfg(all(feature = "browser", target_os = "macos"))]
                         let browser_frames = {
@@ -626,7 +628,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                             .pane_bounds
                             .iter()
                             .filter(|(id, _)| {
-                                !app.rich_face(*id) && !model.canvas_sources.contains_key(id) && !model.browser_panes.contains_key(id)
+                                !app.rich_face(*id) && !model.canvas_sources.contains_key(id) && !model.browser_panes.contains_key(id) && !model.artifact_panes.contains_key(id)
                             })
                             .copied()
                             .collect();
@@ -635,6 +637,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                             crate::gpu::Panes {
                                 model: &model,
                                 bounds: &terminal_bounds,
+                                cartridges: &cartridge_frames,
                                 #[cfg(all(feature = "browser", target_os = "macos"))]
                                 browser: &browser_frames,
                                 focused: app.scene.focused(),

@@ -251,4 +251,23 @@ fn wasm_artifacts_paint_documents_canvases_and_exports() {
         });
         capture(&format!("wasm-after-{checkpoint}"), &[RED]);
     }
+
+    let interactive = stored["interactive"]["id"].as_str().unwrap();
+    let opened = f.ctl(&["ui", "open", "artifact", interactive, "tab"]);
+    assert_eq!(
+        opened["artifacts"][opened["focused"].as_str().unwrap()]["revision"],
+        1
+    );
+    capture("wasm-native-idle", &[RED]);
+    for (event, label, color) in [
+        ("press", "wasm-native-key-press", BLUE),
+        ("release", "wasm-native-key-release", RED),
+    ] {
+        let key = json!({
+            "kind": "key", "event": event, "logical": "Enter",
+            "unmodified": "Enter", "physical": "Enter"
+        });
+        f.ctl(&["ui", "input", &key.to_string()]);
+        capture(label, &[color]);
+    }
 }

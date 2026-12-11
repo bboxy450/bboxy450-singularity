@@ -862,6 +862,7 @@ mod verification {
         gpu.draw_layers_notifying(
             ops,
             crate::gpu::Panes {
+                cartridges: &[],
                 model: &model,
                 bounds: &[],
                 #[cfg(all(feature = "browser", target_os = "macos"))]

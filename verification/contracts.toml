@@ -2297,11 +2297,11 @@ checks = ["make test-formal", "cargo nextest run -p bboxy450-wasm --test cart", 
 [[contract]]
 name = "ArtifactPaneReload"
 title = "An open artifact follows its registered revision in place"
-models = ["ArtifactPaneReload", "BrokenArtifactPaneRevision", "BrokenArtifactPaneInstance"]
-controls = [{ name = "BrokenArtifactPaneRevision", expected = "safety" }, { name = "BrokenArtifactPaneInstance", expected = "safety" }]
-sources = ["verification/artifact_pane_model.rs", "crates/bboxy450-term/src/artifact_pane.rs", "crates/bboxy450-term/src/live.rs"]
+models = ["ArtifactPaneReload", "BrokenArtifactPaneRevision", "BrokenArtifactPaneInstance", "BrokenArtifactPaneVisibility", "BrokenArtifactPaneInputFocus"]
+controls = [{ name = "BrokenArtifactPaneRevision", expected = "safety" }, { name = "BrokenArtifactPaneInstance", expected = "safety" }, { name = "BrokenArtifactPaneVisibility", expected = "safety" }, { name = "BrokenArtifactPaneInputFocus", expected = "safety" }]
+sources = ["verification/artifact_pane_model.rs", "crates/bboxy450-term/src/artifact_pane.rs", "crates/bboxy450-term/src/app_cartridge.rs", "crates/bboxy450-term/src/live.rs"]
 implementation_tests = ["crates/bboxy450-term/tests/swarm_workdir/wasm_artifacts.rs"]
-assumptions = "One split slot, two distinct pane instances, three revisions and one outstanding worker. The final revision is readable, immutable and valid. Continuously enabled request and completion are weakly fair. Scope changes, pixels, pinned artifacts and physical refresh timing remain implementation checks."
+assumptions = "One split slot, two pane instances, three revisions, one outstanding worker request, and binary visibility/key focus. Hide clears focus. A hidden pane may have an earlier request in flight, but does not ask for more frames. An admitted key belongs to the currently focused visible pane. The final revision is readable, immutable and valid. Continuously enabled request and completion are weakly fair. Scope changes, composed GPU pixels, held and released keys, pinned artifacts and physical refresh timing remain implementation checks."
 property = "Only the current pane instance and requested revision may replace the displayed image. Closing clears the displayed image. A stable valid final revision in a reopened pane eventually displays or the pane closes."
 checks = ["make test-formal", "make test-wasm-artifacts"]
 
