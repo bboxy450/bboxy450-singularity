@@ -214,11 +214,13 @@ fn artifact_preview(
     if !preview {
         return Ok(Response::Resolved(reference));
     }
-    let (port, _) = host
+    let (port, scope) = host
         .and_then(|host| host.artifacts.as_ref())
         .ok_or_else(|| invalid("artifact preview requires a bound workspace"))?;
     let mut body = format!("# {path}\n\n{} · {} bytes\n", found.media_type, found.bytes);
     let mut images = Images::default();
+    let mut embedded_images = Vec::new();
+    let mut follows_artifact = revision.is_none();
     let image = found.is_display_image();
     if image {
         body.push_str(&format!("\n![[{path}]]\n"));
@@ -226,7 +228,7 @@ fn artifact_preview(
     let mut markdown = bbt_doc::parse(&body);
     if image {
         images::load_targets(&mut markdown, |target| {
-            images.prepare(target, |remaining| port.prepare(&found, remaining))
+            images.prepare(target, |remaining| port.markdown_image(&found, *scope, target, remaining))
         });
     } else if found.bytes <= d::MAX_PAGE_BYTES
         && (found.media_type.starts_with("text/") || found.media_type == "application/json")
@@ -234,7 +236,15 @@ fn artifact_preview(
         let bytes = port
             .bytes(&found)
             .map_err(|error| d::CommandError::new("artifact_unavailable", error.to_string()))?;
-        if let Ok(code) = String::from_utf8(bytes) {
+        if found.media_type.split(';').next() == Some("text/markdown") {
+            let source = std::str::from_utf8(&bytes).map_err(|_| invalid("invalid UTF-8 Markdown"))?;
+            markdown = bbt_doc::parse(source);
+            if let Some(host) = host {
+                let (rasters, follows) = host.load(&mut markdown);
+                embedded_images = rasters;
+                follows_artifact |= follows;
+            }
+        } else if let Ok(code) = String::from_utf8(bytes) {
             let end = markdown.source.len();
             markdown.blocks.push(bbt_doc::Block {
                 source: end..end,
@@ -247,14 +257,16 @@ fn artifact_preview(
     }
     let mut document = markdown.document(&path);
     document.prov.digest = found.digest;
+    embedded_images.extend(images.into_rasters());
+    let targets = markdown.link_targets();
     Ok(Response::Fetched(Arc::new(Prepared {
         reference,
         etag: None,
         markdown,
         document,
-        targets: Vec::new(),
-        follows_artifact: revision.is_none(),
-        images: images.into_rasters(),
+        targets,
+        follows_artifact,
+        images: embedded_images,
     })))
 }
 

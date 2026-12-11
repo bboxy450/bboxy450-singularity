@@ -595,6 +595,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                         if let Some(page) = &app.local_page_layout {
                             base.extend(page.paint());
                         }
+                        app.embeds.begin();
                         let (document_paints, document_observation) = app.document_paint(submitted);
                         let mut foreground = app.scene.foreground_with_document(
                             size,
@@ -605,6 +606,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                             rims,
                         );
                         foreground.splice(0..0, app.rich_paints());
+                        app.embeds.finish();
                         let cartridge_frames = app.cartridge_frames();
                         foreground.splice(0..0, app.canvas_paints().into_iter().chain(app.artifact_paints()));
                         #[cfg(all(feature = "browser", target_os = "macos"))]

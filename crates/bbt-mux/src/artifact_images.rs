@@ -132,6 +132,9 @@ pub struct Prepared {
 
 #[cfg(feature = "canvas-image")]
 impl Prepared {
+    pub fn asset_mut(&mut self) -> &mut ImageAsset {
+        &mut self.asset
+    }
     pub fn raster(raster: Image) -> Self {
         let asset = ImageAsset {
             key: raster.name.clone(),

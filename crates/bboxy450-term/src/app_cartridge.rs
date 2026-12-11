@@ -122,14 +122,14 @@ fn play(work: Receiver<Step>, done: SyncSender<Reply>, proxy: UiProxy) {
             let wasm = picture.wasm.as_deref().expect("only WASM reaches a player");
             let next = match &cart {
                 Some(current) => current.replacement(wasm).map(|(next, _)| next),
-                None => Cart::new(wasm, &[], Limits::default()).and_then(|mut next| {
+                None => Cart::new(wasm, &[], Limits::display_worker()).and_then(|mut next| {
                     next.init()?;
                     Ok(next)
                 }),
             };
             [input.w, input.h] = candidate_size;
             match next.and_then(|mut next| {
-                let draws = next.frame(dt.as_secs_f32(), &input)?;
+                let draws = next.frame(dt.as_secs_f32(), &input)?.to_vec();
                 Ok((next, draws))
             }) {
                 Ok((next, draws)) => {
@@ -147,7 +147,12 @@ fn play(work: Receiver<Step>, done: SyncSender<Reply>, proxy: UiProxy) {
         {
             [input.w, input.h] = size;
             match cart.frame(dt.as_secs_f32(), &input) {
-                Ok(draws) => frame = Some(Arc::new(Frame { size, draws })),
+                Ok(draws) => {
+                    frame = Some(Arc::new(Frame {
+                        size,
+                        draws: draws.to_vec(),
+                    }))
+                }
                 Err(error) => {
                     failure = Some(error.to_string());
                     stopped = true;
@@ -250,6 +255,12 @@ impl App {
         else {
             return false;
         };
+        player.key(input)
+    }
+}
+
+impl Player {
+    fn key(&mut self, input: &keyboard::Input<'_>) -> bool {
         let code = match &input.logical_key {
             Key::Named(NamedKey::Enter) => key::ENTER,
             Key::Named(NamedKey::Escape) => key::ESCAPE,
@@ -267,15 +278,16 @@ impl App {
             _ => return false,
         };
         if input.state.is_pressed() {
-            player.input.keys.insert(code);
-            player.pressed.insert(code);
+            self.input.keys.insert(code);
+            self.pressed.insert(code);
         } else {
-            player.input.keys.remove(&code);
+            self.input.keys.remove(&code);
         }
-        self.request_redraw();
         true
     }
+}
 
+impl App {
     pub(super) fn cartridge_pointer(&mut self, id: SeatId, at: [f32; 2]) -> bool {
         let Some(player) = self.cartridges.get_mut(&id) else {
             return false;
@@ -294,5 +306,226 @@ impl App {
         player.input.tap = true;
         self.request_redraw();
         true
+    }
+}
+
+/// The same Markdown image command hosts a running cartridge in a reply or document.
+#[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) enum Host {
+    Transcript(SeatId),
+    Document(String),
+}
+type Site = (Host, String, usize);
+struct Embed {
+    player: Player,
+    texture: gpu::InlineTexture,
+    bounds: Rect,
+    visible: Rect,
+    seen: bool,
+    owner: std::sync::Weak<Picture>,
+}
+#[derive(Default)]
+pub(super) struct Embeds {
+    sites: BTreeMap<Site, Embed>,
+    focus: Option<Site>,
+}
+impl Embeds {
+    pub fn begin(&mut self) {
+        for entry in self.sites.values_mut() {
+            entry.seen = false;
+        }
+    }
+    pub fn finish(&mut self) {
+        self.sites
+            .retain(|_, e| e.seen || e.owner.strong_count() > 0);
+        if self
+            .focus
+            .as_ref()
+            .is_some_and(|k| !self.sites.get(k).is_some_and(|e| e.seen))
+        {
+            self.blur();
+        }
+    }
+    pub fn blur(&mut self) {
+        if let Some(site) = self.focus.take()
+            && let Some(e) = self.sites.get_mut(&site)
+        {
+            e.player.clear_input();
+        }
+    }
+    pub fn release(&mut self) {
+        for e in self.sites.values_mut() {
+            e.player.release_pointer();
+        }
+    }
+
+    pub fn paint(
+        &mut self,
+        host: Host,
+        ops: &mut [bbt_ui::components::Paint],
+        viewport: Rect,
+        proxy: &UiProxy,
+        pointer: [f32; 2],
+    ) {
+        let mut counts = BTreeMap::new();
+        visit_images(ops, viewport, &mut |rect, clip, image| {
+            let Some((retained, opacity)) = image.picture() else {
+                return;
+            };
+            let Some(source) =
+                retained.payload::<bboxy450_term::documents::images::InlineCartridge>()
+            else {
+                return;
+            };
+            let count = counts.entry(source.address.clone()).or_insert(0);
+            let site = (host.clone(), source.address.clone(), *count);
+            *count += 1;
+            let visible = intersection(rect, clip);
+            let picture = source.picture.clone();
+            *image = picture.asset.source().with_opacity(opacity);
+            if visible.w <= 0. || visible.h <= 0. {
+                return;
+            }
+            let focused = self.focus.as_ref() == Some(&site);
+            let embed = self.sites.entry(site).or_insert_with(|| Embed {
+                player: Player::new(proxy.clone()),
+                texture: Default::default(),
+                bounds: rect,
+                visible,
+                seen: true,
+                owner: Arc::downgrade(&picture),
+            });
+            embed.owner = Arc::downgrade(&picture);
+            embed.bounds = rect;
+            embed.visible = visible;
+            embed.seen = true;
+            if focused {
+                let size = picture.asset.size();
+                embed.player.input.x = (pointer[0] - rect.x) * size[0] / rect.w;
+                embed.player.input.y = (pointer[1] - rect.y) * size[1] / rect.h;
+            } else {
+                embed.player.clear_input();
+                embed.player.input.x = -1.;
+                embed.player.input.y = -1.;
+            }
+            embed.player.advance(picture.clone());
+            if let Some(frame) = &embed.player.frame {
+                let mut asset = picture.asset.clone();
+                asset.retained = Some(embed.texture.picture(frame.clone()));
+                *image = asset.source().with_opacity(opacity);
+            }
+        });
+    }
+}
+fn intersection(a: Rect, b: Rect) -> Rect {
+    let (x, y) = (a.x.max(b.x), a.y.max(b.y));
+    Rect::new(
+        x,
+        y,
+        (a.right().min(b.right()) - x).max(0.),
+        (a.bottom().min(b.bottom()) - y).max(0.),
+    )
+}
+fn visit_images(
+    ops: &mut [bbt_ui::components::Paint],
+    viewport: Rect,
+    visit: &mut impl FnMut(Rect, Rect, &mut bbt_ui_model::draw::ImageSource),
+) {
+    use bbt_ui::components::Paint;
+    use bbt_ui_model::draw::Prim;
+    fn list(
+        ops: &mut [Prim],
+        viewport: Rect,
+        visit: &mut impl FnMut(Rect, Rect, &mut bbt_ui_model::draw::ImageSource),
+    ) {
+        let mut clips = vec![viewport];
+        for op in ops {
+            let clip = *clips.last().unwrap_or(&viewport);
+            match op {
+                Prim::Group { primitives, .. } => list(primitives, clip, visit),
+                Prim::Clip { rect, .. } => clips.push(intersection(clip, *rect)),
+                Prim::Unclip => {
+                    clips.pop();
+                }
+                Prim::Image { rect, image, .. } => visit(*rect, clip, image),
+                _ => {}
+            }
+        }
+    }
+    for op in ops {
+        match op {
+            Paint::Group { ops, .. } => visit_images(ops, viewport, visit),
+            Paint::Draw(draw) | Paint::Underlay(draw) => {
+                list(&mut draw.primitives, viewport, visit)
+            }
+            _ => {}
+        }
+    }
+}
+
+impl App {
+    fn active_embed_host(&self, host: &Host) -> bool {
+        if self.app_overlays.open() || self.launcher.is_some() || self.local_tab.is_some() {
+            return false;
+        }
+        match host {
+            Host::Document(id) => {
+                self.document.open
+                    && self
+                        .document
+                        .prepared
+                        .as_ref()
+                        .is_some_and(|doc| &doc.reference.id == id)
+            }
+            Host::Transcript(id) => !self.document.open && self.rich_face(*id),
+        }
+    }
+    pub(super) fn inline_pointer(&mut self, at: [f32; 2]) -> bool {
+        self.embeds.blur();
+        let Some(site) = self.embeds.sites.iter().find_map(|(site, e)| {
+            (e.seen
+                && self.active_embed_host(&site.0)
+                && at[0] >= e.visible.x
+                && at[0] < e.visible.right()
+                && at[1] >= e.visible.y
+                && at[1] < e.visible.bottom())
+            .then(|| site.clone())
+        }) else {
+            return false;
+        };
+        if let Host::Transcript(id) = &site.0 {
+            self.focus_action(FocusAction::Activate(*id, FocusOrigin::Pane));
+        }
+        let player = &mut self.embeds.sites.get_mut(&site).unwrap().player;
+        player.input.down = true;
+        player.input.tap = true;
+        self.embeds.focus = Some(site);
+        self.request_redraw();
+        true
+    }
+    pub(super) fn inline_focused(&self) -> bool {
+        self.embeds.focus.as_ref().is_some_and(|site| {
+            self.active_embed_host(&site.0)
+                && !matches!(site.0, Host::Transcript(id) if self.rich_target()!=Some(id))
+        })
+    }
+
+    pub(super) fn inline_key(&mut self, input: &keyboard::Input<'_>) -> bool {
+        let Some(site) = self.embeds.focus.as_ref() else {
+            return false;
+        };
+        if !self.active_embed_host(&site.0)
+            || matches!(site.0,Host::Transcript(id) if self.rich_target()!=Some(id))
+        {
+            self.embeds.blur();
+            return false;
+        }
+        if input.modifiers.state.super_key() {
+            return false;
+        }
+        self.embeds
+            .sites
+            .get_mut(site)
+            .is_some_and(|e| e.player.key(input))
     }
 }

@@ -134,6 +134,7 @@ impl App {
     }
     /// Complete the same pointer gesture for native input and private ctl clicks.
     pub(super) fn pointer_released(&mut self) {
+        self.embeds.release();
         for player in self.cartridges.values_mut() {
             player.release_pointer();
         }
@@ -165,7 +166,7 @@ impl App {
             self.request_redraw();
         }
         self.ui_selection.clear();
-        if self.rich_pointer(at) { return; }
+        if self.inline_pointer(at) || self.rich_pointer(at) { return; }
         if self.overlay_pointer(at) {
             return;
         }

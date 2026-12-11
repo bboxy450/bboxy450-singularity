@@ -1236,7 +1236,12 @@ impl Render<'_> {
                         lines.push(Self::flow(key, std::mem::take(&mut children)));
                     }
                     let name = format!("{key}/image{i}");
-                    let size = asset.size();
+                    let mut size = asset.size();
+                    if asset.retained.as_ref().is_some_and(|picture| picture.fits_width())
+                        && size[0] > self.width && self.width > 0.
+                    {
+                        size = [self.width, size[1] * self.width / size[0]];
+                    }
                     let image = c::Element::ImageRect {
                         asset: asset.source(),
                         size,

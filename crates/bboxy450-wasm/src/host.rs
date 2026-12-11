@@ -40,6 +40,14 @@ impl Default for Limits {
     }
 }
 
+impl Limits {
+    /// A game builds a scene on its own worker. Startup and scene transitions
+    /// may take longer than a normal tick, including under the Pulley interpreter.
+    pub fn display_worker() -> Self {
+        Self { call: Duration::from_secs(2), ..Self::default() }
+    }
+}
+
 /// A port: byte messages in both directions. The host drains `outbox` and fills `inbox`.
 #[derive(Clone, Debug, Default)]
 pub struct Port {

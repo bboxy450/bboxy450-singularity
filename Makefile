@@ -3059,6 +3059,8 @@ test-python-execute-native: init-submodules
 .PHONY: test-wasm-artifacts
 test-wasm-artifacts:
 	@set -eu; . ./scripts/cache-env.sh; \
+	cargo build --locked -p bboxy450-harness --bin bboxy450-harness --target-dir '$(TARGET_DIR)'; \
+	BBOXY_HARNESS_TEST_BIN='$(TARGET_ABS)/debug/bboxy450-harness' \
 	BBOXY_WASM_TEST_EVIDENCE='$(TARGET_ABS)/wasm-artifacts' \
 	  cargo nextest run --locked -p $(APP_PACKAGE) --test it --target-dir '$(TARGET_DIR)' \
 	    -E 'test(=swarm_workdir::wasm_artifacts::wasm_artifacts_paint_documents_canvases_and_exports)' \

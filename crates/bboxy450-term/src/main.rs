@@ -2296,6 +2296,7 @@ struct App {
     canvas_roots: Vec<(bbt_ui_model::SwarmId, Option<String>)>,
     canvas_pending: Option<bbt_proto::gui::UiCanvasSource>,
     artifact_pending: Option<SeatId>,
+    embeds: app_cartridge::Embeds,
     cartridges: BTreeMap<SeatId, app_cartridge::Player>,
     rich_panes: BTreeMap<SeatId, bboxy450_term::rich_pane::Pane>,
     rich_drafts: BTreeMap<SeatId, bboxy450_term::rich_pane::Draft>,
@@ -2541,6 +2542,7 @@ impl App {
             canvas_roots: vec![],
             canvas_pending: None,
             artifact_pending: None,
+            embeds: Default::default(),
             cartridges: BTreeMap::new(),
             rich_panes: BTreeMap::new(),
             rich_drafts: BTreeMap::new(),
@@ -7359,7 +7361,7 @@ impl App {
     }
     // Shared by the winit callback and the private ctl normalized-input seam.
     fn ime_input(&mut self, event: Ime) {
-        if self.startup.visible || self.rich_ime(&event) {
+        if self.startup.visible || self.inline_focused() || self.rich_ime(&event) {
             return;
         }
         #[cfg(all(feature = "browser", target_os = "macos"))]
@@ -7460,7 +7462,7 @@ impl App {
             self.keyboard.consumed(input.physical_key, input.state);
             return None;
         }
-        if self.rich_key(input) {
+        if self.inline_key(input) || self.rich_key(input) {
             self.keyboard.consumed(input.physical_key, input.state);
             return None;
         }
@@ -7856,13 +7858,13 @@ impl App {
     }
     /// Inspect the exact document paint vector that the caller submits once.
     fn document_paint(
-        &self,
+        &mut self,
         frame: u64,
     ) -> (
         Option<Vec<bbt_ui::components::Paint>>,
         Option<bbt_proto::gui::UiDocumentObservation>,
     ) {
-        let document_paints = self
+        let mut document_paints = self
             .document_layout
             .as_ref()
             .map(scene::DocumentLayout::paint);
@@ -7888,6 +7890,10 @@ impl App {
                     frame,
                 )
             });
+        if let (Some(paints), Some(doc)) = (&mut document_paints, &self.document.prepared) {
+            self.embeds.paint(app_cartridge::Host::Document(doc.reference.id.clone()), paints,
+                Rect::new(0.,0.,self.solved_size[0],self.solved_size[1]), &self.proxy,self.pointer);
+        }
         (document_paints, document_observation)
     }
     fn ui_layout(
@@ -8597,6 +8603,7 @@ impl App {
             vec![]
         };
         pane_overlay.extend(self.paint_terminal_selection());
+        self.embeds.begin();
         pane_overlay.extend(self.rich_paints());
         pane_overlay.extend(self.canvas_paints());
         let cartridge_frames = self.cartridge_frames();
@@ -8609,6 +8616,7 @@ impl App {
         };
         let (document_paints, document_observation) =
             self.document_paint(self.meter.total_frames() + 1);
+        self.embeds.finish();
         // The conversation dock is painted between the pane foreground and the
         // rims; it travels as its own retained list so the GPU can keep it in
         // a layer while it is unchanged (gpu::draw_overlay).

@@ -4,7 +4,8 @@
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
-//! One split slot across close/reopen, with a delayed artifact preparation.
+//! One native presentation site across close/reopen, with delayed artifact preparation.
+//! Hide includes scrolling an inline game out of view or covering its host.
 use super::{action, eq, implies, model, safe};
 use bboxy450_tlc::{
     Expr::{Int, Var},

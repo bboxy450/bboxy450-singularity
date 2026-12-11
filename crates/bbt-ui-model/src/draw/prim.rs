@@ -246,6 +246,7 @@ impl TextShadow {
 /// A prepared image owned by its draw command. The payload is process-local.
 #[derive(Clone)]
 pub struct RetainedImage {
+    fit_width: bool,
     size: [f32; 2],
     payload: Arc<dyn std::any::Any + Send + Sync>,
 }
@@ -253,11 +254,20 @@ impl RetainedImage {
     pub fn new<T: Send + Sync + 'static>(size: [f32; 2], payload: T) -> Self {
         Self {
             size,
+            fit_width: false,
             payload: Arc::new(payload),
         }
     }
     pub fn size(&self) -> [f32; 2] {
         self.size
+    }
+    /// Fit an interactive viewport to its Markdown column without cropping its controls.
+    pub fn fitting_width(mut self) -> Self {
+        self.fit_width = true;
+        self
+    }
+    pub fn fits_width(&self) -> bool {
+        self.fit_width
     }
     pub fn payload<T: 'static>(&self) -> Option<&T> {
         self.payload.downcast_ref()
@@ -272,7 +282,7 @@ impl std::fmt::Debug for RetainedImage {
 }
 impl PartialEq for RetainedImage {
     fn eq(&self, other: &Self) -> bool {
-        Arc::ptr_eq(&self.payload, &other.payload)
+        Arc::ptr_eq(&self.payload, &other.payload) && self.fit_width == other.fit_width
             && self.size.map(f32::to_bits) == other.size.map(f32::to_bits)
     }
 }

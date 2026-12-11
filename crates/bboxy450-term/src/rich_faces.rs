@@ -276,7 +276,7 @@ impl App {
             self.rich_round = (self.rich_round + 1) % ids.len();
         }
     }
-    pub(super) fn rich_paints(&self) -> Vec<bbt_ui::components::Paint> {
+    pub(super) fn rich_paints(&mut self) -> Vec<bbt_ui::components::Paint> {
         let mut ops = Vec::new();
         for (id, rect) in &self.pane_bounds {
             if !self.rich_face(*id) {
@@ -285,7 +285,10 @@ impl App {
             if let Some(pane) = self.rich_panes.get(id)
                 && !pane.painted().is_empty()
             {
-                let paints = pane.painted().to_vec();
+                let mut paints = pane.painted().to_vec();
+                let viewport = if self.document.open || self.local_tab.is_some() { Rect::default() } else { *rect };
+                self.embeds.paint(app_cartridge::Host::Transcript(*id), &mut paints, viewport,
+                    &self.proxy, self.pointer);
                 if self.scene.focused() == Some(*id) {
                     ops.extend(paints);
                 } else {

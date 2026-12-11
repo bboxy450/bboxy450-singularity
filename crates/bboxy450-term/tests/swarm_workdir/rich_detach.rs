@@ -68,7 +68,7 @@ fn events(path: &Path) -> Vec<Value> {
         .map(|l| serde_json::from_str(l).unwrap())
         .collect()
 }
-fn submit(f: &Fixture, text: &str) {
+pub(super) fn submit(f: &Fixture, text: &str) {
     f.ctl(&[
         "ui",
         "input",

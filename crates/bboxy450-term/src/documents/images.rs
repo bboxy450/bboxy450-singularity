@@ -24,7 +24,7 @@ fn visit(values: &mut [Inline], load: &mut impl FnMut(&str) -> Option<ImageAsset
                 let local = normalized.strip_prefix("images/");
                 *asset = if local.is_some_and(|name| name.contains(['/', '\\'])) {
                     None // the folder form names one file in the folder
-                } else if *wiki || local.is_some() {
+                } else if *wiki || local.is_some() || target.starts_with("artifact:") {
                     load(local.unwrap_or(normalized))
                 } else if remote(target) {
                     None
@@ -34,6 +34,19 @@ fn visit(values: &mut [Inline], load: &mut impl FnMut(&str) -> Option<ImageAsset
                     // A bare name is the images folder's form; this one is a file path.
                     load(&format!("./{target}"))
                 };
+            }
+            Inline::Link { target, content, .. } if target.starts_with("artifact:") => {
+                if let Some(asset) = load(target)
+                    && asset.retained.as_ref().and_then(|p| p.payload::<InlineCartridge>()).is_some()
+                {
+                    let alt = content.iter().filter_map(|v| match v {
+                        Inline::Text(t) | Inline::Code(t) => Some(t.as_str()),
+                        _ => None,
+                    }).collect::<String>();
+                    *value = Inline::Image { target: target.clone(), alt, wiki: false, asset: Some(asset) };
+                } else {
+                    visit(content, load);
+                }
             }
             Inline::Emphasis(v)
             | Inline::Strong(v)
@@ -119,6 +132,12 @@ pub fn load_with_artifacts(
     load_for_host(markdown, root, artifacts).0
 }
 
+/// Executable content admitted by the same scoped resolver in every Markdown host.
+pub struct InlineCartridge {
+    pub address: String,
+    pub picture: Arc<crate::artifact_pane::Picture>,
+}
+
 pub(crate) fn load_for_host(
     markdown: &mut Markdown,
     root: &Path,
@@ -137,7 +156,8 @@ pub(crate) fn load_for_host(
             if target.starts_with("artifact:") {
                 let (port, scope) = artifacts
                     .ok_or_else(|| bbt_mux::store::invalid("artifact host unavailable"))?;
-                port.image(target, scope, remaining)
+                let found = port.resolve(target, scope)?;
+                port.markdown_image(&found, scope, target, remaining)
             } else {
                 decode(root, target, remaining)
                     .map(Prepared::raster)
@@ -214,12 +234,6 @@ impl Port {
         done.blocking_recv()
             .map_err(|_| invalid("artifact reader detached"))?
     }
-    pub fn artifact_bytes(
-        &self,
-        found: &bbt_mux::artifact_images::Resolved,
-    ) -> bbt_mux::store::Result<Vec<u8>> {
-        found.bytes(&self.runtime)
-    }
     pub fn prepare(
         &self,
         found: &bbt_mux::artifact_images::Resolved,
@@ -237,6 +251,31 @@ impl Port {
         found: &bbt_mux::artifact_images::Resolved,
     ) -> bbt_mux::store::Result<Vec<u8>> {
         found.bytes(&self.runtime)
+    }
+    pub fn markdown_image(
+        &self,
+        found: &bbt_mux::artifact_images::Resolved,
+        scope: bbt_proto::gui::SwarmScope,
+        target: &str,
+        remaining: u64,
+    ) -> bbt_mux::store::Result<bbt_mux::artifact_images::Prepared> {
+        let mut prepared = self.prepare(found, remaining)?;
+        if found.media_type == "application/wasm" {
+            let asset = prepared.asset_mut();
+            let cartridge = InlineCartridge {
+                address: format!("{}/{:?}/{target}", found.root, scope),
+                picture: Arc::new(crate::artifact_pane::Picture {
+                    revision: found.revision,
+                    wasm: Some(self.bytes(found)?.into()),
+                    asset: asset.clone(),
+                    rasters: Vec::new(),
+                }),
+            };
+            asset.retained = Some(
+                bbt_ui_model::draw::RetainedImage::new(asset.size(), cartridge).fitting_width(),
+            );
+        }
+        Ok(prepared)
     }
     pub fn image(
         &self,

@@ -978,6 +978,113 @@ struct CartridgeTexture {
     frame: Option<Arc<crate::app_cartridge::Frame>>,
 }
 
+impl CartridgeTexture {
+    fn new(context: &DeviceContext, size: [u32; 2]) -> Self {
+        Self {
+            renderer: bbt_mux::cartridge::render::Renderer::new(
+                context.device.clone(),
+                context.queue.clone(),
+                FORMAT.add_srgb_suffix(),
+            ),
+            texture: texture(&context.device, size),
+            frame: None,
+        }
+    }
+
+    fn render(
+        &mut self,
+        context: &DeviceContext,
+        [w, h]: [u32; 2],
+        scale: f32,
+        frame: &Arc<crate::app_cartridge::Frame>,
+        encoder: &mut wgpu::CommandEncoder,
+    ) {
+        if self.texture.width() != w || self.texture.height() != h {
+            self.texture = texture(&context.device, [w, h]);
+            self.frame = None;
+        }
+        if self
+            .frame
+            .as_ref()
+            .is_none_or(|prior| !Arc::ptr_eq(prior, frame))
+        {
+            let view = self.texture.create_view(&wgpu::TextureViewDescriptor {
+                format: Some(FORMAT.add_srgb_suffix()),
+                ..Default::default()
+            });
+            self.renderer
+                .encode(encoder, &view, [w, h], &frame.draws, scale);
+            self.frame = Some(frame.clone());
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+pub(super) struct InlineTexture(std::sync::Arc<std::sync::Mutex<Option<CartridgeTexture>>>);
+impl InlineTexture {
+    pub fn picture(
+        &self,
+        frame: Arc<crate::app_cartridge::Frame>,
+    ) -> bbt_ui_model::draw::RetainedImage {
+        let cache = self.0.clone();
+        bbt_render::chrome::retained_picture(
+            frame.size,
+            move |chrome, target, encoder, placement| {
+                let scale = target.scale;
+                let bounds = placement.bounds;
+                let size = [bounds.w, bounds.h].map(|n| (n * scale).ceil().max(1.) as u32);
+                if size.iter().any(|n| *n > 4096)
+                    || u64::from(size[0]) * u64::from(size[1]) > 4_000_000
+                {
+                    return Err("cartridge exceeds the visible image budget".into());
+                }
+                let [x, y, width, height] = placement.region.pixels;
+                let offset = [
+                    x as f32 - (bounds.x * scale).floor(),
+                    y as f32 - (bounds.y * scale).floor(),
+                ];
+                let [sx, sy] = offset.map(|v| v.max(0.) as u32);
+                chrome.paint_image_region(
+                    placement.region,
+                    placement.opacity,
+                    target,
+                    encoder,
+                    |chrome, layer, encoder| {
+                        let mut guard = cache
+                            .lock()
+                            .unwrap_or_else(std::sync::PoisonError::into_inner);
+                        let entry = guard
+                            .get_or_insert_with(|| CartridgeTexture::new(&chrome.context, size));
+                        entry.render(
+                            &chrome.context,
+                            size,
+                            bounds.w / frame.size[0] * scale,
+                            &frame,
+                            encoder,
+                        );
+                        let extent = wgpu::Extent3d {
+                            width: width.min(size[0].saturating_sub(sx)),
+                            height: height.min(size[1].saturating_sub(sy)),
+                            depth_or_array_layers: 1,
+                        };
+                        if extent.width > 0 && extent.height > 0 {
+                            encoder.copy_texture_to_texture(
+                                wgpu::TexelCopyTextureInfo {
+                                    origin: wgpu::Origin3d { x: sx, y: sy, z: 0 },
+                                    ..entry.texture.as_image_copy()
+                                },
+                                layer.view.texture().as_image_copy(),
+                                extent,
+                            );
+                        }
+                        Ok(())
+                    },
+                )
+            },
+        )
+    }
+}
+
 impl CartridgeTextures {
     fn draw(
         &mut self,
@@ -997,27 +1104,8 @@ impl CartridgeTextures {
             if w == 0 || h == 0 {
                 continue;
             }
-            let entry = self.0.entry(*id).or_insert_with(|| CartridgeTexture {
-                renderer: bbt_mux::cartridge::render::Renderer::new(
-                    context.device.clone(),
-                    context.queue.clone(),
-                    FORMAT.add_srgb_suffix(),
-                ),
-                texture: texture(&context.device, [w, h]),
-                frame: None,
-            });
-            if entry.texture.width() != w || entry.texture.height() != h {
-                entry.texture = texture(&context.device, [w, h]);
-                entry.frame = None;
-            }
-            if entry.frame.as_ref().is_none_or(|previous| !Arc::ptr_eq(previous, frame)) {
-                let view = entry.texture.create_view(&wgpu::TextureViewDescriptor {
-                    format: Some(FORMAT.add_srgb_suffix()),
-                    ..Default::default()
-                });
-                entry.renderer.encode(encoder, &view, [w, h], &frame.draws, raster_scale * scale);
-                entry.frame = Some(frame.clone());
-            }
+            let entry = self.0.entry(*id).or_insert_with(|| CartridgeTexture::new(context, [w, h]));
+            entry.render(context, [w, h], raster_scale * scale, frame, encoder);
             encoder.copy_texture_to_texture(
                 entry.texture.as_image_copy(),
                 wgpu::TexelCopyTextureInfo {

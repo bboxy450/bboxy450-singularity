@@ -40,6 +40,41 @@ fn paint_counts(path: &Path, colors: &[[u8; 3]]) -> Option<([u32; 2], Vec<usize>
     Some(([info.width, info.height], counts))
 }
 
+/// Find a point well inside the cartridge's solid test frame, in window coordinates.
+fn frame_point(path: &Path, color: [u8; 3]) -> Option<[u32; 2]> {
+    let mut reader = png::Decoder::new(std::io::BufReader::new(fs::File::open(path).ok()?))
+        .read_info()
+        .ok()?;
+    let mut bytes = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut bytes).ok()?;
+    let channels = match info.color_type {
+        png::ColorType::Rgb => 3,
+        png::ColorType::Rgba => 4,
+        _ => return None,
+    };
+    for (y, row) in bytes[..info.buffer_size()]
+        .chunks_exact(info.width as usize * channels)
+        .enumerate()
+    {
+        let mut run = 0;
+        for (x, pixel) in row.chunks_exact(channels).enumerate() {
+            if pixel[..3]
+                .iter()
+                .zip(color)
+                .all(|(p, c)| p.abs_diff(c) <= 3)
+            {
+                run += 1;
+            } else {
+                run = 0;
+            }
+            if run >= 32 {
+                return Some([x as u32 - 16, y as u32 + 2]);
+            }
+        }
+    }
+    None
+}
+
 #[test]
 #[ignore = "real offscreen App and GPU; make test-wasm-artifacts"]
 fn wasm_artifacts_paint_documents_canvases_and_exports() {
@@ -54,10 +89,34 @@ fn wasm_artifacts_paint_documents_canvases_and_exports() {
     fs::write(&shim, include_str!("wasm_artifacts.py")).unwrap();
     fs::set_permissions(shim, fs::Permissions::from_mode(0o700)).unwrap();
     fs::create_dir_all(f.root.join("repository/.bboxy/notes")).unwrap();
+    // The native launcher resolves the harness beside its executable before PATH.
+    if f.binary.is_none() {
+        fs::copy(BIN, f.root.join("bin/bboxy450-singularity")).unwrap();
+    }
+    let harness = PathBuf::from(std::env::var_os("BBOXY_HARNESS_TEST_BIN").unwrap());
+    let response = f.root.join("inline-game.sse");
+    let quote = |path: &Path| format!("'{}'", path.to_str().unwrap().replace('\'', "'\\''"));
+    let shim = f.root.join("bin/bboxy450-harness");
+    fs::write(
+        &shim,
+        format!(
+            "#!/bin/sh\nexec {} \"$@\" --scripted {} --yolo\n",
+            quote(&harness),
+            quote(&response)
+        ),
+    )
+    .unwrap();
+    fs::set_permissions(&shim, fs::Permissions::from_mode(0o700)).unwrap();
     f.start();
     let layout = || f.ctl(&["ui", "layout"]);
     let initial_frame = layout();
     let swarm = initial_frame["swarm"].as_str().unwrap();
+    f.ctl(&[
+        "ui",
+        "swarm-workdir",
+        swarm,
+        f.root.join("repository").to_str().unwrap(),
+    ]);
     let terminal = f.spawn("claude", swarm, Some(&f.root.join("repository")));
     let evidence = std::env::var_os("BBOXY_WASM_TEST_EVIDENCE").map(PathBuf::from);
     if let Some(dir) = &evidence {
@@ -101,6 +160,84 @@ fn wasm_artifacts_paint_documents_canvases_and_exports() {
     let stored = receipt("wasm-ready.json");
     let live = stored["one"]["id"].as_str().unwrap();
     let pinned = format!("{live}:1");
+    // Native input is debug-only. A supplied release app still exercises storage,
+    // revision tracking, document pixels, pane rendering and export below.
+    let scripted_input = if f.binary.is_none() {
+        true
+    } else {
+        let probe = f
+            .command()
+            .args([
+                "ctl",
+                "ui",
+                "input",
+                r#"{"kind":"cancel_composition"}"#,
+                "--run-dir",
+            ])
+            .arg(f.root.join("run"))
+            .output()
+            .unwrap();
+        let result: Value = serde_json::from_slice(&probe.stdout).unwrap();
+        if !probe.status.success() {
+            assert!(
+                result["error"]["message"]
+                    .as_str()
+                    .unwrap()
+                    .contains("test_account_required"),
+                "{result}"
+            );
+        }
+        probe.status.success()
+    };
+    if scripted_input {
+        let play_inline = |host: &str| {
+            let idle = format!("wasm-inline-{host}-idle");
+            capture(&idle, &[RED]);
+            let [x, y] = frame_point(&f.root.join(format!("{idle}.png")), RED).unwrap();
+            f.ctl(&[
+                "ui",
+                "input",
+                &json!({"kind":"click","x":x,"y":y}).to_string(),
+            ]);
+            for (event, color) in [("press", BLUE), ("release", RED)] {
+                f.ctl(&[
+                    "ui",
+                    "input",
+                    &json!({"kind":"key","event":event,"logical":"Enter",
+                "unmodified":"Enter","physical":"Enter"})
+                    .to_string(),
+                ]);
+                capture(&format!("wasm-inline-{host}-{event}"), &[color]);
+            }
+            assert!(
+                layout()["artifacts"]
+                    .as_object()
+                    .is_none_or(|panes| panes.is_empty())
+            );
+        };
+        f.ctl(&["ui", "open", "docs", "notes/play-inline.md"]);
+        play_inline("document");
+        // The mouse leaves the game before Escape closes the document.
+        f.ctl(&[
+            "ui",
+            "input",
+            &json!({"kind":"click","x":2,"y":2}).to_string(),
+        ]);
+        f.ctl(&["ui", "key", "esc"]);
+
+        let tag = format!(
+            "[Play](artifact:{})",
+            stored["interactive"]["id"].as_str().unwrap()
+        );
+        let delta = json!({"choices":[{"index":0,"delta":{"content":tag},"finish_reason":"stop"}]});
+        fs::write(&response, format!("data: {delta}\n\ndata: [DONE]\n\n")).unwrap();
+
+        let seat = f.spawn("bboxy450-harness", swarm, None);
+        super::rich_detach::rich(&f, &seat, 1);
+        super::rich_detach::submit(&f, "Play the inline cartridge.");
+        play_inline("reply");
+        f.ctl(&["seat", "focus", &terminal]);
+    }
     f.ctl(&["ui", "open", "docs", "notes/wasm-stills.md"]);
     capture("wasm-document-original", &[RED]);
 
@@ -259,6 +396,9 @@ fn wasm_artifacts_paint_documents_canvases_and_exports() {
         1
     );
     capture("wasm-native-idle", &[RED]);
+    if !scripted_input {
+        return;
+    }
     for (event, label, color) in [
         ("press", "wasm-native-key-press", BLUE),
         ("release", "wasm-native-key-release", RED),

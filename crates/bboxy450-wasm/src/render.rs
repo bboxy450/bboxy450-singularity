@@ -1373,7 +1373,7 @@ pub fn still(
 /// Run an isolated cartridge to the frame used for its still image.
 pub fn still_draws(wasm: &[u8], w: u32, h: u32, frames: u32) -> Result<Vec<Draw>, String> {
     let mut cart =
-        crate::Cart::new(wasm, &[], crate::Limits::default()).map_err(|e| e.to_string())?;
+        crate::Cart::new(wasm, &[], crate::Limits::display_worker()).map_err(|e| e.to_string())?;
     cart.init().map_err(|e| e.to_string())?;
     let mut input = crate::Input {
         w: w as f32,
@@ -1381,7 +1381,12 @@ pub fn still_draws(wasm: &[u8], w: u32, h: u32, frames: u32) -> Result<Vec<Draw>
         ..Default::default()
     };
     let mut draws = vec![];
+    // Bound a multi-frame preview independently of its per-call watchdog.
+    let started = std::time::Instant::now();
     for i in 0..frames.max(1) {
+        if started.elapsed() >= std::time::Duration::from_secs(8) {
+            return Err("cartridge preview exceeded its time budget".into());
+        }
         input.t = f64::from(i) / 60.;
         draws = cart
             .frame(1. / 60., &input)

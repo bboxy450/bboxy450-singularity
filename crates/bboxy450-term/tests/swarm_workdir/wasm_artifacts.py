@@ -149,6 +149,10 @@ def exercise(client):
         })
     # Hold Enter to paint blue. A static preview can only paint red.
     interactive = store("interactive", cartridge(bytes.fromhex("41 0d 10 01 04 40") + blue + bytes([5]) + red + bytes([11])))
+    call("knowledge_write", {
+        "path": "notes/play-inline.md", "frontmatter": {"type": "note", "title": "Inline cartridge"},
+        "body": "[Play](artifact:" + interactive["id"] + ")",
+    })
     publish(root / "wasm-ready.json", {"one": one, "failed": failed, "interactive": interactive})
     wait_for(root / "wasm-update")
     (repository / "updated.wasm").write_bytes(cartridge(blue))

@@ -100,7 +100,7 @@ pub fn prepare(port: &Port, source: &Source) -> Result<Picture, String> {
         })
         .ok_or_else(|| error.unwrap_or_else(|| "artifact image budget exhausted".into()))?;
     let wasm = (found.media_type == "application/wasm")
-        .then(|| port.artifact_bytes(&found))
+        .then(|| port.bytes(&found))
         .transpose()
         .map_err(|error| error.to_string())?
         .map(Arc::from);
