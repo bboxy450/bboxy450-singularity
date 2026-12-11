@@ -107,19 +107,22 @@ impl Drop for PhoneDoor {
 }
 
 #[derive(Deserialize)]
+struct ArtifactRequest {
+    swarm: Ulid,
+    id: Ulid,
+    revision: Option<u64>,
+    known: Option<u64>,
+    root: Option<String>,
+}
+
+#[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Request {
     Hello {
         token: String,
         device: String,
     },
-    Artifact {
-        swarm: Ulid,
-        id: Ulid,
-        revision: Option<u64>,
-        known: Option<u64>,
-        root: Option<String>,
-    },
+    Artifact(ArtifactRequest),
     Questions {},
     Seats {},
     Usage {},
@@ -900,12 +903,10 @@ async fn phone_artifact(
     client: &LogicClient,
     origin: crate::mcp::Origin,
     run_dir: &Path,
-    swarm: Ulid,
-    id: Ulid,
-    revision: Option<u64>,
-    known: Option<u64>,
-    root: Option<&str>,
+    request: ArtifactRequest,
 ) -> Result<(Value, Vec<u8>), String> {
+    let ArtifactRequest { swarm, id, revision, known, root } = request;
+    let root = root.as_deref();
     let record = match client
         .gui_swarm(
             bbt_proto::GuiAction::SwarmGet {
@@ -1318,8 +1319,8 @@ async fn serve(
                             (op_id, client.gui_answer(request).await)
                         });
                     }
-                    Ok(Request::Artifact { swarm,id,revision,known,root }) => {
-                        let reply=phone_artifact(&client, origin.clone(), run_dir, swarm,id,revision,known,root.as_deref()).await;
+                    Ok(Request::Artifact(request)) => {
+                        let reply=phone_artifact(&client, origin.clone(), run_dir, request).await;
                         return match reply {
                             Ok((header,bytes)) => {
                                 send(&mut write,&header).await?;
@@ -1506,6 +1507,19 @@ mod tests {
 
     #[test]
     fn requests_parse_as_the_wire_documents() {
+        let swarm = Ulid::new();
+        let id = Ulid::new();
+        for (fields, expected) in [
+            (json!({"swarm":swarm,"id":id}), (None, None, None)),
+            (json!({"swarm":swarm,"id":id,"revision":3,"known":2,"root":"r"}),
+             (Some(3), Some(2), Some("r"))),
+        ] {
+            let Request::Artifact(request) = serde_json::from_value(json!({"artifact":fields})).unwrap() else {
+                panic!("expected phone artifact request");
+            };
+            assert_eq!((request.swarm, request.id), (swarm, id));
+            assert_eq!((request.revision, request.known, request.root.as_deref()), expected);
+        }
         let hello: Request =
             serde_json::from_str(r#"{"hello":{"token":"t","device":"iPhone"}}"#).unwrap();
         assert!(matches!(hello, Request::Hello { device, .. } if device == "iPhone"));
