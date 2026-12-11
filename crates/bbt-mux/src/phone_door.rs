@@ -123,6 +123,7 @@ enum Request {
         device: String,
     },
     Artifact(ArtifactRequest),
+    TaskDocument { swarm: Ulid, id: Ulid },
     Questions {},
     Seats {},
     Usage {},
@@ -896,17 +897,11 @@ async fn receive_blob(
     Ok(json!({"blob":{"path":path}}))
 }
 
-/// Become a byte pipe between the phone and one seat's harness socket.
-/// Read the same signed, scoped descriptor that feeds native panes. A phone
-/// uses a separate connection for the binary reply, keeping chat responsive.
-async fn phone_artifact(
+async fn phone_scope(
     client: &LogicClient,
     origin: crate::mcp::Origin,
-    run_dir: &Path,
-    request: ArtifactRequest,
-) -> Result<(Value, Vec<u8>), String> {
-    let ArtifactRequest { swarm, id, revision, known, root } = request;
-    let root = root.as_deref();
+    swarm: Ulid,
+) -> Result<bbt_proto::gui::SwarmScope, String> {
     let record = match client
         .gui_swarm(
             bbt_proto::GuiAction::SwarmGet {
@@ -921,16 +916,58 @@ async fn phone_artifact(
             record: Some(record),
             ..
         }) if !record.archived => record,
-        _ => return Err("artifact workspace unavailable".into()),
+        _ => return Err("swarm workspace unavailable".into()),
     };
+    Ok(bbt_proto::gui::SwarmScope {
+        swarm,
+        revision: record.revision,
+    })
+}
+
+async fn task_document(
+    client: &LogicClient,
+    origin: crate::mcp::Origin,
+    swarm: Ulid,
+    id: Ulid,
+) -> Result<Value, String> {
+    use bbt_proto::messaging::{TaskRequest, TaskResponse};
+    let scope = phone_scope(client, origin.clone(), swarm).await?;
+    match client
+        .gui_task_scoped(
+            Ulid::new(),
+            TaskRequest::Status {
+                task_id: Some(id),
+                task_path: None,
+            },
+            Some(scope),
+            origin,
+        )
+        .await
+    {
+        Ok(TaskResponse::Item { item }) if item.id == id => Ok(
+            json!({"id":id,"swarm":swarm,"title":item.metadata["title"],"body":item.body,"truncated":item.body_truncated}),
+        ),
+        Ok(_) => Err("task document unavailable".into()),
+        Err(error) => Err(error.to_string()),
+    }
+}
+
+/// Read the same signed, scoped descriptor that feeds native panes. A phone
+/// uses a separate connection for the binary reply, keeping chat responsive.
+async fn phone_artifact(
+    client: &LogicClient,
+    origin: crate::mcp::Origin,
+    run_dir: &Path,
+    request: ArtifactRequest,
+) -> Result<(Value, Vec<u8>), String> {
+    let ArtifactRequest { swarm, id, revision, known, root } = request;
+    let root = root.as_deref();
+    let scope = phone_scope(client, origin, swarm).await?;
     let value = client
         .gui_knowledge_scoped(
             "artifact_image".into(),
             json!({"id":id,"revision":revision}),
-            Some(bbt_proto::gui::SwarmScope {
-                swarm,
-                revision: record.revision,
-            }),
+            Some(scope),
         )
         .await
         .map_err(|e| e.to_string())?
@@ -1319,6 +1356,11 @@ async fn serve(
                             (op_id, client.gui_answer(request).await)
                         });
                     }
+                    Ok(Request::TaskDocument { swarm, id }) => {
+                        let result = task_document(&client, origin.clone(), swarm, id).await;
+                        let payload = result.unwrap_or_else(|error| json!({"error":error}));
+                        return send(&mut write, &json!({"task_document":payload})).await;
+                    }
                     Ok(Request::Artifact(request)) => {
                         let reply=phone_artifact(&client, origin.clone(), run_dir, request).await;
                         return match reply {
@@ -1424,6 +1466,15 @@ async fn serve(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn task_document_request_carries_both_identifiers() {
+        let swarm = Ulid(1);
+        let id = Ulid(2);
+        let request: Request = serde_json::from_value(json!({"task_document":{"swarm":swarm,"id":id}})).unwrap();
+        assert!(matches!(request, Request::TaskDocument { swarm: s, id: i } if s == swarm && i == id));
+        assert!(serde_json::from_value::<Request>(json!({"task_document":{"id":id}})).is_err());
+    }
 
     #[test]
     fn phone_rows_follow_saved_swarm_and_tab_order() {
