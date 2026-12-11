@@ -219,8 +219,8 @@ fn wasm_artifacts_paint_documents_canvases_and_exports() {
                     .find(|(name, _)| name.starts_with(&prefix))
                     .unwrap()
                     .1;
-                let x = rect[0].as_f64().unwrap() + rect[2].as_f64().unwrap() / 2.;
-                let y = rect[1].as_f64().unwrap() + rect[3].as_f64().unwrap() / 2.;
+                let x = (rect[0].as_f64().unwrap() + rect[2].as_f64().unwrap() / 2.).round() as u32;
+                let y = (rect[1].as_f64().unwrap() + rect[3].as_f64().unwrap() / 2.).round() as u32;
                 f.ctl(&[
                     "ui",
                     "input",
