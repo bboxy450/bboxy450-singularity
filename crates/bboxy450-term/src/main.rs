@@ -9438,14 +9438,9 @@ impl ApplicationHandler<UiEvent> for App {
         }
     }
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
-        if self.window.as_ref().is_none_or(|main| main.id() != id) {
-            let closing = matches!(event, WindowEvent::CloseRequested | WindowEvent::Destroyed);
-            self.embeds.window_event(id, event);
-            if closing { self.request_redraw(); }
-            return;
-        }
+        let main_window = self.window.as_ref().is_some_and(|main| main.id() == id);
         let _callback = stall::window_callback(&event);
-        if self.startup.visible {
+        if main_window && self.startup.visible {
             match &event {
                 WindowEvent::MouseInput {
                     state: ElementState::Pressed,
@@ -9465,7 +9460,7 @@ impl ApplicationHandler<UiEvent> for App {
                 _ => {}
             }
         }
-        if self.smoke && !self.cadence_test {
+        if main_window && self.smoke && !self.cadence_test {
             if let WindowEvent::Occluded(occluded) = &event {
                 // A locked display can toggle occlusion throughout the night.
                 // The smoke fixture keeps draining/rendering its producer, but
@@ -9482,8 +9477,80 @@ impl ApplicationHandler<UiEvent> for App {
                 return;
             }
         }
-        if self.diagram_gesture(&event) { return; }
+        if main_window && self.diagram_gesture(&event) { return; }
         match event {
+            WindowEvent::KeyboardInput { event, .. } => {
+                if !main_window {
+                    self.embeds.window_key(id, |keyboard, mods| keyboard.event(&event, mods));
+                    return;
+                }
+                let input = self.keyboard.event(&event, self.modifiers);
+                if self.startup.visible {
+                    if input.state.is_pressed() && !input.repeat {
+                        match route_key(&input, 0, None) {
+                            RoutedKey::Quit => self.request_close(event_loop),
+                            RoutedKey::HardQuit => self.request_shutdown(event_loop),
+                            _ if input.logical_key == Key::Named(NamedKey::Enter) => {
+                                self.retry_startup()
+                            }
+                            _ => {}
+                        }
+                    }
+                    return;
+                }
+                if event.state == ElementState::Pressed {
+                    self.cancel_ui(
+                        "ui_frame_refused: physical keyboard input superseded this request",
+                    );
+                }
+                // Verification-only resize exercises the real OS Resized event
+                // on borderless windows whose native edge is hard to grab.
+                if event.state.is_pressed()
+                    && !self.startup.visible
+                    && self.capture.is_some()
+                    && self.modifiers.super_key()
+                    && self.modifiers.shift_key()
+                    && keyboard::shortcut_key(&input) == Some('r')
+                    && !event.repeat
+                {
+                    if let Some(window) = &self.window {
+                        let width = window.inner_size().width as f64 / window.scale_factor();
+                        let size = if width > 1200. {
+                            LogicalSize::new(1200., 760.)
+                        } else {
+                            LogicalSize::new(1600., 960.)
+                        };
+                        self.pending_resize = Some(size);
+                    }
+                    self.keyboard.consumed(event.physical_key, event.state);
+                    return;
+                }
+                // The existing --capture path can be refreshed after an
+                // interactive verification scene (no readback on the UI).
+                if event.state.is_pressed()
+                    && !self.startup.visible
+                    && self.capture.is_some()
+                    && self.modifiers.super_key()
+                    && self.modifiers.shift_key()
+                    && keyboard::shortcut_key(&input) == Some('s')
+                    && !event.repeat
+                {
+                    self.capture_pending = true;
+                    self.request_redraw();
+                    self.keyboard.consumed(event.physical_key, event.state);
+                    return;
+                }
+                match self.key_input(&input) {
+                    Some(RoutedKey::Quit) => self.request_close(event_loop),
+                    Some(RoutedKey::HardQuit) => self.request_shutdown(event_loop),
+                    _ => {}
+                }
+            }
+            event if !main_window => {
+                let closing = matches!(event, WindowEvent::CloseRequested | WindowEvent::Destroyed);
+                self.embeds.window_event(id, event);
+                if closing { self.request_redraw(); }
+            }
             WindowEvent::Focused(focused) => {
                 if !focused {
                     self.embeds.blur();
@@ -9718,69 +9785,6 @@ impl ApplicationHandler<UiEvent> for App {
                 }
             }
             WindowEvent::Ime(event) => self.ime_input(event),
-            WindowEvent::KeyboardInput { event, .. } => {
-                let input = self.keyboard.event(&event, self.modifiers);
-                if self.startup.visible {
-                    if input.state.is_pressed() && !input.repeat {
-                        match route_key(&input, 0, None) {
-                            RoutedKey::Quit => self.request_close(event_loop),
-                            RoutedKey::HardQuit => self.request_shutdown(event_loop),
-                            _ if input.logical_key == Key::Named(NamedKey::Enter) => {
-                                self.retry_startup()
-                            }
-                            _ => {}
-                        }
-                    }
-                    return;
-                }
-                if event.state == ElementState::Pressed {
-                    self.cancel_ui(
-                        "ui_frame_refused: physical keyboard input superseded this request",
-                    );
-                }
-                // Verification-only resize exercises the real OS Resized event
-                // on borderless windows whose native edge is hard to grab.
-                if event.state.is_pressed()
-                    && !self.startup.visible
-                    && self.capture.is_some()
-                    && self.modifiers.super_key()
-                    && self.modifiers.shift_key()
-                    && keyboard::shortcut_key(&input) == Some('r')
-                    && !event.repeat
-                {
-                    if let Some(window) = &self.window {
-                        let width = window.inner_size().width as f64 / window.scale_factor();
-                        let size = if width > 1200. {
-                            LogicalSize::new(1200., 760.)
-                        } else {
-                            LogicalSize::new(1600., 960.)
-                        };
-                        self.pending_resize = Some(size);
-                    }
-                    self.keyboard.consumed(event.physical_key, event.state);
-                    return;
-                }
-                // The existing --capture path can be refreshed after an
-                // interactive verification scene (no readback on the UI).
-                if event.state.is_pressed()
-                    && !self.startup.visible
-                    && self.capture.is_some()
-                    && self.modifiers.super_key()
-                    && self.modifiers.shift_key()
-                    && keyboard::shortcut_key(&input) == Some('s')
-                    && !event.repeat
-                {
-                    self.capture_pending = true;
-                    self.request_redraw();
-                    self.keyboard.consumed(event.physical_key, event.state);
-                    return;
-                }
-                match self.key_input(&input) {
-                    Some(RoutedKey::Quit) => self.request_close(event_loop),
-                    Some(RoutedKey::HardQuit) => self.request_shutdown(event_loop),
-                    _ => {}
-                }
-            }
             WindowEvent::RedrawRequested => {
                 if let Err(error) = self.redraw() {
                     self.fail(error, event_loop);

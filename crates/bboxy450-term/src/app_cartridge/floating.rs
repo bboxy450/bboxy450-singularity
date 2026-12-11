@@ -174,12 +174,33 @@ impl Embeds {
             }
         }
     }
+    fn window_embed(&mut self, id: WindowId) -> Option<&mut Embed> {
+        self.sites.values_mut().find(|embed| {
+            embed
+                .window
+                .as_ref()
+                .is_some_and(|window| window.window.id() == id)
+        })
+    }
+
+    pub(crate) fn window_key<'a>(
+        &mut self,
+        id: WindowId,
+        adapt: impl FnOnce(&mut keyboard::State, ModifiersState) -> keyboard::Input<'a>,
+    ) {
+        let Some(embed) = self.window_embed(id) else {
+            return;
+        };
+        let window = embed.window.as_mut().unwrap();
+        if !window.modifiers.super_key() {
+            embed
+                .player
+                .key(&adapt(&mut window.keyboard, window.modifiers));
+        }
+    }
+
     pub(crate) fn window_event(&mut self, id: WindowId, event: WindowEvent) {
-        let Some(embed) = self
-            .sites
-            .values_mut()
-            .find(|e| e.window.as_ref().is_some_and(|w| w.window.id() == id))
-        else {
+        let Some(embed) = self.window_embed(id) else {
             return;
         };
         let window = embed.window.as_mut().unwrap();
@@ -223,9 +244,6 @@ impl Embeds {
             WindowEvent::ModifiersChanged(mods) => {
                 window.keyboard.modifiers_changed(mods);
                 window.modifiers = mods.state();
-            }
-            WindowEvent::KeyboardInput { event, .. } if !window.modifiers.super_key() => {
-                player.key(&window.keyboard.event(&event, window.modifiers));
             }
             _ => {}
         }
