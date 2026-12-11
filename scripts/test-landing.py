@@ -723,6 +723,15 @@ class ConsolidatedIntegrationTests(unittest.TestCase):
         self.repo.base = self.repo.commit("Private standalone allocator target")
         self.assertEqual(self.plan("crates/c/tests/allocator.rs"), ["test c --test allocator"])
 
+    def test_selected_integration_enables_its_required_features(self):
+        manifest = self.repo.root / "crates/c/Cargo.toml"
+        manifest.write_text(manifest.read_text() + 'required-features=["draw"]\n[features]\ndraw=[]\n')
+        self.repo.base = self.repo.commit("Require a feature for the integration target")
+        self.assertEqual(self.plan("crates/c/tests/alpha.rs"),
+                         ["test c --test it --features draw -E 'test(/^alpha::/)'"])
+        self.repo.base = run("git", "rev-parse", "HEAD", cwd=self.repo.root)
+        self.assertEqual(self.plan("crates/c/tests/it.rs"), ["test c --test it --features draw"])
+
     def test_nested_module_and_source_preserve_unit_tests(self):
         self.assertEqual(self.plan("crates/c/tests/alpha/child.rs", "crates/c/src/lib.rs"),
                          ["test c --lib", "test c --test it -E 'test(/^alpha::/)'"])

@@ -708,9 +708,16 @@ def lean(range_spec, *, root=None, wide=False):
             selection += ["--bins"] if any("bin" in t["kind"] for t in targets) else []
         if selection:
             lines.append(shlex.join(["test", name, *selection]))
-        lines += [shlex.join(["test", name, "--test", "it", "-E", f"test(/^{module}::/)"])
-                  for module in sorted(modules)]
-        lines += [shlex.join(["test", name, "--test", test]) for test in sorted(tests)]
+        def integration(target):
+            args = ["test", name, "--test", target["name"]]
+            features = target.get("required-features", [])
+            return args + ["--features", ",".join(features)] if features else args
+
+        for module in sorted(modules):
+            lines.append(shlex.join(integration(aggregate) + ["-E", f"test(/^{module}::/)"]))
+        for target in sorted(targets, key=lambda t: t["name"]):
+            if "test" in target["kind"] and target["name"] in tests:
+                lines.append(shlex.join(integration(target)))
     check = sorted(set(result["affected"]) - set(result["touched"]) - full
                    - ({HARNESS_PACKAGE} if bump else set()))
     if check:
