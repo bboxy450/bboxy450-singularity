@@ -7329,9 +7329,18 @@ impl App {
         submitted: u64,
         spawn: Option<UiSpawnCapture>,
     ) {
+        // Document preparation may run a cartridge up to its watchdog before
+        // painting its fallback and healthy siblings. Stay inside the 10s GUI relay.
+        let deadline = if self.document.prepared.is_none()
+            && effects.iter().any(|effect| matches!(effect, UiEffect::Document))
+        {
+            Duration::from_secs(8)
+        } else {
+            bboxy450_term::focus_ack::DEADLINE
+        };
         let proxy = self.proxy.clone();
         let timer = bbt_rt::handle().spawn(async move {
-            tokio::time::sleep(bboxy450_term::focus_ack::DEADLINE).await;
+            tokio::time::sleep(deadline).await;
             let _ = proxy.send_event(UiEvent::UiDeadline(id));
         });
         self.ui_wait = Some(UiWait {
