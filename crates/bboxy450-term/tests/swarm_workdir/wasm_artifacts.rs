@@ -209,6 +209,39 @@ fn wasm_artifacts_paint_documents_canvases_and_exports() {
                 ]);
                 capture(&format!("wasm-inline-{host}-{event}"), &[color]);
             }
+            let idle_path = f.root.join(format!("{idle}.png"));
+            let (_, initial) = paint_counts(&idle_path, &[RED]).unwrap();
+            let click_control = |label: &str| {
+                let regions = layout()["regions"].as_object().unwrap().clone();
+                let prefix = format!("artifact-{label}:");
+                let rect = regions
+                    .iter()
+                    .find(|(name, _)| name.starts_with(&prefix))
+                    .unwrap()
+                    .1;
+                let x = rect[0].as_f64().unwrap() + rect[2].as_f64().unwrap() / 2.;
+                let y = rect[1].as_f64().unwrap() + rect[3].as_f64().unwrap() / 2.;
+                f.ctl(&[
+                    "ui",
+                    "input",
+                    &json!({"kind":"click","x":x,"y":y}).to_string(),
+                ]);
+            };
+            click_control("Zoom");
+            let zoomed = f.root.join(format!("wasm-{host}-zoom.png"));
+            wait(|| {
+                f.ctl(&["seat", "capture", "window", zoomed.to_str().unwrap()]);
+                let (_, count) = paint_counts(&zoomed, &[RED])?;
+                (count[0] > initial[0] * 2).then_some(())
+            });
+            save(&zoomed);
+            click_control("Restore");
+            wait(|| {
+                let restored = f.root.join(format!("wasm-{host}-restore.png"));
+                f.ctl(&["seat", "capture", "window", restored.to_str().unwrap()]);
+                let (_, count) = paint_counts(&restored, &[RED])?;
+                (count == initial).then(|| save(&restored))
+            });
             assert!(
                 layout()["artifacts"]
                     .as_object()

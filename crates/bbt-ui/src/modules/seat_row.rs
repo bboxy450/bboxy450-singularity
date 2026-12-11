@@ -29,7 +29,8 @@ pub(crate) fn chrome_line(value: &str) -> String {
 }
 
 /// Harness activity captions carry an operation, never the operation's arguments.
-pub(crate) fn chrome_title(harness: &str, title: &str) -> String {
+/// Caption shared by a harness pane and its detached artifact windows.
+pub fn chrome_title(harness: &str, title: &str) -> String {
     if harness == "bboxy450-harness" {
         let (prefix, phase) = title.split_once(" · ").unwrap_or(("", title));
         if phase == "reasoning" {

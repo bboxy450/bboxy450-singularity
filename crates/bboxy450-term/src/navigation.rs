@@ -643,6 +643,7 @@ impl App {
             .collect();
         #[cfg(all(feature = "browser", target_os = "macos"))]
         regions.extend(self.browser_regions());
+        self.artifact_control_regions(&mut regions);
         if let Some(r) = self.sidebar_resize_region {
             regions.insert("sidebar-resize".into(), [r.x, r.y, r.w, r.h]);
         }

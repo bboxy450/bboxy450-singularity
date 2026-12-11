@@ -201,8 +201,47 @@ fn artifact_pane(fault: Fault) -> Model {
     m
 }
 
+/// One running game, one frame producer, three possible presentation surfaces.
+fn presentation(duplicate: bool) -> Model {
+    let mut m = model(
+        if duplicate {
+            "ArtifactWindowDuplicate"
+        } else {
+            "ArtifactWindowOwnership"
+        },
+        duplicate,
+        &[
+            ("surface", 2, 0),
+            ("inlineDriver", 1, 1),
+            ("windowDriver", 1, 0),
+        ],
+    );
+    action(&mut m, "Zoom", eq(0, 0), &[(0, Int(1))]);
+    action(&mut m, "Restore", eq(0, 1), &[(0, Int(0))]);
+    action(
+        &mut m,
+        "Float",
+        Var(0).lt(Int(2)),
+        &[(0, Int(2)), (1, Int(i64::from(duplicate))), (2, Int(1))],
+    );
+    action(
+        &mut m,
+        "CloseWindow",
+        eq(0, 2),
+        &[(0, Int(0)), (1, Int(1)), (2, Int(0))],
+    );
+    safe(
+        &mut m,
+        "ExactlyOneFrameDriver",
+        Var(1).plus(Var(2)).eq(Int(1)),
+    );
+    m
+}
+
 pub fn cases() -> Vec<(Model, &'static str)> {
     vec![
+        (presentation(false), "pass"),
+        (presentation(true), "safety"),
         (artifact_pane(Fault::None), "pass"),
         (artifact_pane(Fault::IgnoreRevision), "safety"),
         (artifact_pane(Fault::IgnoreInstance), "safety"),

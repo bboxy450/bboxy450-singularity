@@ -117,6 +117,7 @@ impl App {
     }
 
     pub(super) fn mouse_wheel(&mut self, delta: MouseScrollDelta) {
+        if self.over_zoomed_artifact(self.pointer) { return; }
         #[cfg(all(feature = "browser", target_os = "macos"))]
         if self.browser_wheel(delta) { return; }
         if let Some(id) = self.canvas_target()

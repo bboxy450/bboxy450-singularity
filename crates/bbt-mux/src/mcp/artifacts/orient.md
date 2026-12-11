@@ -6,4 +6,4 @@ Read the current version with `bboxy.artifact_read(id=saved['id'])`. Pass `revis
 
 Update SVG or WASM with `bboxy.artifact_update(id=saved['id'], expected_revision=saved['revision'], source_path=path)`. Supply the full list of exact input pins when the artifact depends on other revisions. On `artifact_conflict`, read the current revision and reconcile. On an unknown outcome, inspect `operation_status` with the original operation ID before retrying.
 
-Call `artifact_wasm_orient` for an interactive cartridge and a playable Markdown example.
+Put a playable link on its own line in a reply or the body of a task. Use `[Play](artifact:ID:REVISION)` to keep a task demo reproducible. Readers can zoom the player to fill their panel or float it in a native window. The cartridge keeps its running state as it moves. Call `artifact_wasm_orient` for the storage and playback example.

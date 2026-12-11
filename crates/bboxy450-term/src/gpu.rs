@@ -945,6 +945,7 @@ impl AttentionCache {
 }
 
 pub struct Gpu {
+    pub instance: wgpu::Instance,
     pub surface: wgpu::Surface<'static>,
     pub config: wgpu::SurfaceConfiguration,
     renderer: ChromeRenderer,
@@ -1264,6 +1265,7 @@ impl Gpu {
             .map_err(|e| e.to_string())?;
             let (gpu_sender, gpu_samples) = mpsc::sync_channel(crate::budget::SAMPLES);
             Ok(Self {
+                instance,
                 surface,
                 config,
                 renderer,

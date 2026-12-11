@@ -297,6 +297,8 @@ fn selected_wasm_cartridge_models() -> Result<(), Box<dyn std::error::Error>> {
         "BrokenWasmMatchingSwap",
         "BrokenWasmFailedSwap",
         "BrokenWasmRewind",
+        "ArtifactWindowOwnership",
+        "BrokenArtifactWindowDuplicate",
         "ArtifactPaneReload",
         "BrokenArtifactPaneRevision",
         "BrokenArtifactPaneInstance",

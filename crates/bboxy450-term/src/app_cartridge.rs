@@ -5,10 +5,12 @@
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 //! Demand-driven native WASM frames. Each visible pane drives its own sandbox.
+mod floating;
 use super::*;
 use bboxy450_term::artifact_pane::Picture;
 use bbt_mux::cartridge::{Cart, Draw, Input, Limits};
 use bbt_ui_model::layout::Rect;
+use floating::Floating;
 use std::collections::BTreeSet;
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
 
@@ -310,11 +312,15 @@ struct Embed {
     visible: Rect,
     seen: bool,
     owner: std::sync::Weak<Picture>,
+    toolbar: Rect,
+    window: Option<Floating>,
 }
 #[derive(Default)]
 pub(super) struct Embeds {
     sites: BTreeMap<Site, Embed>,
     focus: Option<Site>,
+    zoom: Option<Site>,
+    detach: Option<Site>,
 }
 impl Embeds {
     pub fn begin(&mut self) {
@@ -324,7 +330,14 @@ impl Embeds {
     }
     pub fn finish(&mut self) {
         self.sites
-            .retain(|_, e| e.seen || e.owner.strong_count() > 0);
+            .retain(|_, e| e.window.is_some() || e.seen || e.owner.strong_count() > 0);
+        if self
+            .zoom
+            .as_ref()
+            .is_some_and(|site| !self.sites.get(site).is_some_and(|e| e.seen))
+        {
+            self.zoom = None;
+        }
         if self
             .focus
             .as_ref()
@@ -342,19 +355,25 @@ impl Embeds {
     }
     pub fn release(&mut self) {
         for e in self.sites.values_mut() {
-            e.player.release_pointer();
+            if e.window.is_none() {
+                e.player.release_pointer();
+            }
         }
     }
 
     pub fn paint(
         &mut self,
         host: Host,
-        ops: &mut [bbt_ui::components::Paint],
+        ops: &mut Vec<bbt_ui::components::Paint>,
         viewport: Rect,
         proxy: &UiProxy,
         pointer: [f32; 2],
+        display_scale: f32,
     ) {
+        use bbt_ui_model::draw::{Color, DrawList, Prim};
         let mut counts = BTreeMap::new();
+        let mut chrome = DrawList::default();
+        let mut expanded = DrawList::default();
         visit_images(ops, viewport, &mut |rect, clip, image| {
             let Some((retained, opacity)) = image.picture() else {
                 return;
@@ -367,10 +386,19 @@ impl Embeds {
             let count = counts.entry(source.address.clone()).or_insert(0);
             let site = (host.clone(), source.address.clone(), *count);
             *count += 1;
-            let visible = intersection(rect, clip);
+            let zoom = self.zoom.as_ref() == Some(&site);
+            let panel = if zoom { viewport } else { rect };
+            let clip = if zoom { viewport } else { clip };
+            let visible = intersection(panel, clip);
             let picture = source.picture.clone();
             *image = picture.asset.source().with_opacity(opacity);
-            if visible.w <= 0. || visible.h <= 0. {
+            if visible.w <= 0.
+                || visible.h <= 0.
+                || self
+                    .zoom
+                    .as_ref()
+                    .is_some_and(|other| other.0 == site.0 && other != &site)
+            {
                 return;
             }
             let focused = self.focus.as_ref() == Some(&site);
@@ -381,28 +409,106 @@ impl Embeds {
                 visible,
                 seen: true,
                 owner: Arc::downgrade(&picture),
+                toolbar: Rect::default(),
+                window: None,
             });
             embed.owner = Arc::downgrade(&picture);
+            // The expanded image is painted after the document's clip stack has closed.
+            let rect = if zoom {
+                let content = Rect::new(panel.x, panel.y + BAR, panel.w, (panel.h - BAR).max(1.));
+                let (fitted, _) = fit(content, picture.asset.size());
+                let physical = [fitted.w * display_scale, fitted.h * display_scale];
+                let shrink = (1998. / (physical[0] * physical[1]).sqrt())
+                    .min(4094. / physical[0].max(physical[1]))
+                    .min(1.);
+                let (w, h) = (fitted.w * shrink, fitted.h * shrink);
+                Rect::new(
+                    content.x + (content.w - w) / 2.,
+                    content.y + (content.h - h) / 2.,
+                    w,
+                    h,
+                )
+            } else {
+                rect
+            };
             embed.bounds = rect;
             embed.visible = visible;
             embed.seen = true;
-            if focused {
-                let size = picture.asset.size();
-                embed.player.input.x = (pointer[0] - rect.x) * size[0] / rect.w;
-                embed.player.input.y = (pointer[1] - rect.y) * size[1] / rect.h;
+            let button_width = BUTTON.min(panel.w / 2.);
+            let toolbar = Rect::new(
+                panel.right() - 2. * button_width,
+                panel.y,
+                2. * button_width,
+                BAR,
+            );
+            embed.toolbar = toolbar;
+            let draw = if zoom { &mut expanded } else { &mut chrome };
+            if zoom {
+                draw.rect(panel, 0., Color::hex("#15171d"));
+            }
+            if let Some(window) = &mut embed.window {
+                window.picture = picture.clone();
             } else {
-                embed.player.clear_input();
-                embed.player.input.x = -1.;
-                embed.player.input.y = -1.;
+                if focused {
+                    let size = picture.asset.size();
+                    embed.player.input.x = (pointer[0] - rect.x) * size[0] / rect.w;
+                    embed.player.input.y = (pointer[1] - rect.y) * size[1] / rect.h;
+                } else {
+                    embed.player.clear_input();
+                    embed.player.input.x = -1.;
+                    embed.player.input.y = -1.;
+                }
+                embed.player.advance(picture.clone());
+                if let Some(frame) = &embed.player.frame {
+                    let mut asset = picture.asset.clone();
+                    asset.retained = Some(embed.texture.picture(frame.clone()));
+                    *image = asset.source().with_opacity(opacity);
+                }
             }
-            embed.player.advance(picture.clone());
-            if let Some(frame) = &embed.player.frame {
-                let mut asset = picture.asset.clone();
-                asset.retained = Some(embed.texture.picture(frame.clone()));
-                *image = asset.source().with_opacity(opacity);
+            if zoom {
+                draw.push(Prim::Image {
+                    rect,
+                    image: std::mem::replace(image, picture.asset.source().with_opacity(opacity)),
+                    radius: 0.,
+                });
             }
+            draw.clip(visible, [0.; 4]);
+            draw.rect(toolbar, 4., Color::hex("#262932"));
+            for (label, button) in embed.controls(zoom) {
+                draw.text(
+                    Rect::new(button.x + 2., toolbar.y + 4., button_width - 2., BAR),
+                    label,
+                    Default::default(),
+                    Color::hex("#f2f3f6"),
+                );
+            }
+            draw.unclip();
         });
+        for list in [chrome, expanded] {
+            if !list.primitives.is_empty() {
+                ops.push(bbt_ui::components::Paint::Draw(list));
+            }
+        }
     }
+}
+impl Embed {
+    fn controls(&self, zoom: bool) -> [(&'static str, Rect); 2] {
+        let labels = if self.window.is_some() {
+            ["Dock", "Show"]
+        } else if zoom {
+            ["Restore", "Float"]
+        } else {
+            ["Zoom", "Float"]
+        };
+        let r = self.toolbar;
+        let button = |index: usize| Rect::new(r.x + index as f32 * r.w / 2., r.y, r.w / 2., r.h);
+        [(labels[0], button(0)), (labels[1], button(1))]
+    }
+}
+const BUTTON: f32 = 58.;
+const BAR: f32 = 26.;
+fn inside(rect: Rect, at: [f32; 2]) -> bool {
+    at[0] >= rect.x && at[0] < rect.right() && at[1] >= rect.y && at[1] < rect.bottom()
 }
 fn intersection(a: Rect, b: Rect) -> Rect {
     let (x, y) = (a.x.max(b.x), a.y.max(b.y));
@@ -451,6 +557,40 @@ fn visit_images(
 }
 
 impl App {
+    pub(super) fn over_zoomed_artifact(&self, at: [f32; 2]) -> bool {
+        self.embeds.zoom.as_ref().is_some_and(|site| {
+            self.active_embed_host(&site.0)
+                && self
+                    .embeds
+                    .sites
+                    .get(site)
+                    .is_some_and(|e| e.seen && inside(e.visible, at))
+        })
+    }
+    pub(super) fn artifact_control_regions(&self, regions: &mut BTreeMap<String, [f32; 4]>) {
+        for (index, (site, embed)) in self.embeds.sites.iter().enumerate() {
+            if !embed.seen || !self.active_embed_host(&site.0) {
+                continue;
+            }
+            let zoom = self.embeds.zoom.as_ref() == Some(site);
+            if !zoom
+                && self
+                    .embeds
+                    .zoom
+                    .as_ref()
+                    .is_some_and(|other| other.0 == site.0)
+            {
+                continue;
+            }
+            for (label, rect) in embed.controls(zoom) {
+                let r = intersection(rect, embed.visible);
+                if r.w > 0. && r.h > 0. {
+                    regions.insert(format!("artifact-{label}:{index}"), rect_array(r));
+                }
+            }
+        }
+    }
+
     fn active_embed_host(&self, host: &Host) -> bool {
         if self.app_overlays.open() || self.launcher.is_some() || self.local_tab.is_some() {
             return false;
@@ -470,7 +610,12 @@ impl App {
     pub(super) fn inline_pointer(&mut self, at: [f32; 2]) -> bool {
         self.embeds.blur();
         let Some(site) = self.embeds.sites.iter().find_map(|(site, e)| {
-            (e.seen
+            (self
+                .embeds
+                .zoom
+                .as_ref()
+                .is_none_or(|z| z.0 != site.0 || z == site)
+                && e.seen
                 && self.active_embed_host(&site.0)
                 && at[0] >= e.visible.x
                 && at[0] < e.visible.right()
@@ -482,6 +627,33 @@ impl App {
         };
         if let Host::Transcript(id) = &site.0 {
             self.focus_action(FocusAction::Activate(*id, FocusOrigin::Pane));
+        }
+        let embed = &self.embeds.sites[&site];
+        if let Some(window) = &embed.window {
+            if inside(embed.toolbar, at) && at[0] < embed.toolbar.x + embed.toolbar.w / 2. {
+                let embed = self.embeds.sites.get_mut(&site).unwrap();
+                embed.player.clear_input();
+                embed.window = None;
+                self.embeds.focus = Some(site);
+                self.request_redraw();
+                return true;
+            }
+            window.window.focus_window();
+            return true;
+        }
+        if inside(embed.toolbar, at) {
+            if at[0] >= embed.toolbar.x + embed.toolbar.w / 2. {
+                self.embeds.detach = Some(site);
+                let _ = self.proxy.send_event(UiEvent::FloatArtifact);
+            } else {
+                self.embeds.zoom = (self.embeds.zoom.as_ref() != Some(&site)).then(|| site.clone());
+                self.embeds.focus = Some(site);
+            }
+            self.request_redraw();
+            return true;
+        }
+        if !inside(embed.bounds, at) {
+            return true;
         }
         let player = &mut self.embeds.sites.get_mut(&site).unwrap().player;
         player.input.down = true;

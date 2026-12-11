@@ -93,6 +93,7 @@ use winit::{
 #[derive(Debug)]
 pub enum UiEvent {
     ArtifactFrame,
+    FloatArtifact,
     Inbox(app_inbox::Event),
     Usage(bboxy450_usage::poller::Update),
     /// Wallet names and short balance lines for the usage popover.
@@ -7902,7 +7903,7 @@ impl App {
             });
         if let (Some(paints), Some(doc)) = (&mut document_paints, &self.document.prepared) {
             self.embeds.paint(app_cartridge::Host::Document(doc.reference.id.clone()), paints,
-                Rect::new(0.,0.,self.solved_size[0],self.solved_size[1]), &self.proxy,self.pointer);
+                self.document_layout.as_ref().and_then(|l| l.regions.viewport).unwrap_or_default(), &self.proxy,self.pointer, self.window.as_ref().map_or(1., |w| w.scale_factor() as f32));
         }
         (document_paints, document_observation)
     }
@@ -9201,7 +9202,11 @@ impl ApplicationHandler<UiEvent> for App {
                 self.error = Some(error);
                 self.request_close(event_loop);
             }
-            UiEvent::ArtifactFrame => self.request_redraw(),
+            UiEvent::FloatArtifact => self.open_artifact_window(event_loop),
+            UiEvent::ArtifactFrame => {
+                self.embeds.redraw_windows();
+                self.request_redraw();
+            }
             UiEvent::Wake => {
                 let sources = self.inbox.dirty.drain();
                 self.wake_counters.borrow_mut().wake(&sources);
@@ -9432,7 +9437,13 @@ impl ApplicationHandler<UiEvent> for App {
             }
         }
     }
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        if self.window.as_ref().is_none_or(|main| main.id() != id) {
+            let closing = matches!(event, WindowEvent::CloseRequested | WindowEvent::Destroyed);
+            self.embeds.window_event(id, event);
+            if closing { self.request_redraw(); }
+            return;
+        }
         let _callback = stall::window_callback(&event);
         if self.startup.visible {
             match &event {
@@ -9475,6 +9486,7 @@ impl ApplicationHandler<UiEvent> for App {
         match event {
             WindowEvent::Focused(focused) => {
                 if !focused {
+                    self.embeds.blur();
                     self.pointer_released();
                     for player in self.cartridges.values_mut() {
                         player.clear_input();

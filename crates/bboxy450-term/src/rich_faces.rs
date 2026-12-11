@@ -288,7 +288,7 @@ impl App {
                 let mut paints = pane.painted().to_vec();
                 let viewport = if self.document.open || self.local_tab.is_some() { Rect::default() } else { *rect };
                 self.embeds.paint(app_cartridge::Host::Transcript(*id), &mut paints, viewport,
-                    &self.proxy, self.pointer);
+                    &self.proxy, self.pointer, self.window.as_ref().map_or(1., |w| w.scale_factor() as f32));
                 if self.scene.focused() == Some(*id) {
                     ops.extend(paints);
                 } else {
