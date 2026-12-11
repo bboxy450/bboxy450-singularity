@@ -104,6 +104,9 @@ fn next(call: &Call, result: &Value) -> Vec<Value> {
     if result["isError"] == true {
         let code = data["error"]["code"].as_str().unwrap_or_default();
         let message = data["error"]["message"].as_str().unwrap_or_default();
+        if code == "artifact_image_refused" && call.args["media_type"] == "application/wasm" {
+            return vec![tool("artifact_wasm_orient", json!({}), "Check the cartridge ABI and native WASM host requirements.")];
+        }
         if code == "artifact_conflict" {
             return vec![tool(
                 "artifact_read",
@@ -152,6 +155,7 @@ fn next(call: &Call, result: &Value) -> Vec<Value> {
         )];
     }
     let hint = match call.tool.as_str() {
+        "artifact_orient" => tool("artifact_wasm_orient", json!({}), "Load the playable Markdown recipe for WASM cartridges."),
         "artifact_store" | "artifact_update" => return Vec::new(),
         "workspace_get" if data["workspace"]["state"] == "unknown" => {
             let mut hints = vec![tool(

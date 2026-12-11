@@ -133,7 +133,11 @@ impl Revision {
             "digest": self.digest, "bytes": self.bytes, "reference": reference,
             "snapshot_reference": snapshot, "capture": self.capture, "custody": "stored",
         });
-        if image && write {
+        if self.media_type == WASM && write {
+            value["display_hint"] = json!(format!(
+                "Print [Play](artifact:{id}) in ordinary Markdown to run the cartridge inline. Use [Play](artifact:{id}:{revision}) to pin this revision."
+            ));
+        } else if image && write {
             value["display_hint"] = json!(format!(
                 "Print {reference} verbatim outside a code fence to show this image. Use {snapshot} for an unchanged historical view."
             ));

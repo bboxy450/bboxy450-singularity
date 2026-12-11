@@ -29,7 +29,7 @@ pub(crate) fn mutation(tool: &str) -> bool {
 }
 
 pub(crate) fn read_tool(tool: &str) -> bool {
-    matches!(tool, "artifact_read" | "artifact_resource_read")
+    matches!(tool, "artifact_orient" | "artifact_wasm_orient" | "artifact_read" | "artifact_resource_read")
 }
 pub(crate) fn resource_uri(uri: &str) -> bool {
     uri.starts_with(URI_PREFIX)
@@ -72,6 +72,17 @@ pub(crate) fn read(
     caller: Option<Ulid>,
     call: &super::Call,
 ) -> Value {
+    let guide = match call.tool.as_str() {
+        "artifact_orient" => Some(include_str!("artifacts/orient.md")),
+        "artifact_wasm_orient" => Some(include_str!("artifacts/wasm-orient.md")),
+        _ => None,
+    };
+    if let Some(guide) = guide {
+        if call.args.as_object().is_none_or(|args| !args.is_empty()) {
+            return super::error(call.op_id, "invalid_arguments", "this guide takes no arguments");
+        }
+        return super::success(call.op_id, json!({"guide":guide}));
+    }
     let result = (|| -> Result<_> {
         if call.tool == "artifact_resource_read" {
             let page = Page::parse(&call.args)?;
@@ -113,6 +124,8 @@ pub(crate) fn catalogue() -> Vec<Value> {
         Value::Object(fields)
     };
     [
+        ("artifact_orient", "Learn how to store, read, embed, pin and update artifacts in this workspace.", json!({}), json!([])),
+        ("artifact_wasm_orient", "Learn how to store a WASM cartridge and play it inline in native replies and documents.", json!({}), json!([])),
         ("artifact_store", "Store bytes in your current native root as an artifact at revision 1. Declare exact revision input pins.", properties(json!({"media_type":{"type":"string","minLength":3,"maxLength":127}})), json!(["media_type"])),
         ("artifact_update", "Update a stored SVG or WASM artifact at its expected current revision. Supply the full set of declared input pins for the new revision.", properties(json!({"id":id,"expected_revision":revision})), json!(["id","expected_revision"])),
         ("artifact_read", "Read the latest or exact retained stored artifact revision with its input pins. Binary and large results return a resource link.", json!({"id":id,"revision":revision}), json!(["id"])),

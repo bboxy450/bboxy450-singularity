@@ -1,0 +1,9 @@
+# Native artifacts
+
+Use `bboxy.artifact_store` in Python to store content in the current admitted workspace. Use `content` for JSON or UTF-8 text and `source_path` for a regular file staged under the workspace root. The returned `id`, `revision`, and `digest` identify what the host accepted.
+
+Read the current version with `bboxy.artifact_read(id=saved['id'])`. Pass `revision=` for an exact version. Binary and large reads return a resource link. For supported display media, paste the returned `reference` in ordinary reply or document Markdown. `snapshot_reference` pins that revision.
+
+Update SVG or WASM with `bboxy.artifact_update(id=saved['id'], expected_revision=saved['revision'], source_path=path)`. Supply the full list of exact input pins when the artifact depends on other revisions. On `artifact_conflict`, read the current revision and reconcile. On an unknown outcome, inspect `operation_status` with the original operation ID before retrying.
+
+Call `artifact_wasm_orient` for an interactive cartridge and a playable Markdown example.

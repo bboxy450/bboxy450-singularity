@@ -126,11 +126,20 @@ def exercise(client):
         return call("artifact_store", {"source_path": path, "media_type": "application/wasm"},
                     error)["structuredContent"]
 
+    number += 1
+    send(client, {"id": number, "method": "tools/list", "params": {}})
+    catalogue = {tool["name"]: tool for tool in receive(number)["tools"]}
+    for name, example in [("artifact_orient", "artifact_update"), ("artifact_wasm_orient", "[Play")]:
+        assert catalogue[name]["annotations"]["readOnlyHint"], name
+        guide = call(name, {})["structuredContent"]["guide"]
+        assert example in guide, (name, guide)
+
     # i32.const 0xff0000 / 0x0000ff, then call $sky.
     red = bytes.fromhex("41 80 80 fc 07 10 00")
     blue = bytes.fromhex("41 ff 01 10 00")
     one = store("original", cartridge(red))
     assert one["revision"] == 1 and one["media_type"] == "application/wasm", one
+    assert f"[Play](artifact:{one['id']})" in one["display_hint"], one
     store("malformed", b"\0asm broken", "artifact_image_refused")
     failed = [
         store("trap", cartridge(bytes([0]))),
