@@ -259,22 +259,24 @@ impl Port {
         target: &str,
         remaining: u64,
     ) -> bbt_mux::store::Result<bbt_mux::artifact_images::Prepared> {
-        let mut prepared = self.prepare(found, remaining)?;
-        if found.media_type == "application/wasm" {
-            let asset = prepared.asset_mut();
-            let cartridge = InlineCartridge {
-                address: format!("{}/{:?}/{target}", found.root, scope),
-                picture: Arc::new(crate::artifact_pane::Picture {
-                    revision: found.revision,
-                    wasm: Some(self.bytes(found)?.into()),
-                    asset: asset.clone(),
-                    rasters: Vec::new(),
-                }),
-            };
-            asset.retained = Some(
-                bbt_ui_model::draw::RetainedImage::new(asset.size(), cartridge).fitting_width(),
-            );
+        if found.media_type != "application/wasm" {
+            return self.prepare(found, remaining);
         }
+        let wasm = self.bytes(found)?;
+        let mut prepared = bbt_mux::artifact_images::Prepared::wasm_frame(found, &wasm, remaining, 1)?;
+        let asset = prepared.asset_mut();
+        let cartridge = InlineCartridge {
+            address: format!("{}/{:?}/{target}", found.root, scope),
+            picture: Arc::new(crate::artifact_pane::Picture {
+                revision: found.revision,
+                wasm: Some(wasm.into()),
+                asset: asset.clone(),
+                rasters: Vec::new(),
+            }),
+        };
+        asset.retained = Some(
+            bbt_ui_model::draw::RetainedImage::new(asset.size(), cartridge).fitting_width(),
+        );
         Ok(prepared)
     }
     pub fn image(

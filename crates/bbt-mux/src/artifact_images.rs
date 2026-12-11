@@ -184,18 +184,27 @@ impl Prepared {
                     png_pixels: geometry.png_pixels,
                 }
             }
-            WASM => {
-                let wasm = image.bytes(runtime)?;
-                let (width, height) = still_size(&bboxy450_wasm::meta(&wasm), remaining)?;
-                Self::raster(Image {
-                    name: key,
-                    width,
-                    height,
-                    rgba: still(&wasm, width, height)?,
-                })
-            }
+            WASM => return Self::wasm_frame(image, &image.bytes(runtime)?, remaining, 30),
             _ => return Err(invalid("stored artifact is not a display image")),
         };
+        prepared.asset.revision = Some(image.reference());
+        Ok(prepared)
+    }
+
+    /// An inline player needs its first frame; a static export samples half a second.
+    pub fn wasm_frame(image: &Resolved, wasm: &[u8], remaining: u64, frames: u32) -> Result<Self> {
+        let (width, height) = still_size(&bboxy450_wasm::meta(wasm), remaining)?;
+        let name = if frames == 30 {
+            format!("artifact/{}", image.digest)
+        } else {
+            format!("artifact/{}/frame-{frames}", image.digest)
+        };
+        let mut prepared = Self::raster(Image {
+            name,
+            width,
+            height,
+            rgba: still(wasm, width, height, frames)?,
+        });
         prepared.asset.revision = Some(image.reference());
         Ok(prepared)
     }
@@ -216,10 +225,10 @@ fn still_size(meta: &bboxy450_wasm::Meta, remaining: u64) -> Result<(u32, u32)> 
 /// The still a wasm artifact shows in a document: its frame after half a second, run with no
 /// ports. One headless renderer serves every still; it is made on first use.
 #[cfg(feature = "canvas-image")]
-fn still(wasm: &[u8], width: u32, height: u32) -> Result<Vec<u8>> {
+fn still(wasm: &[u8], width: u32, height: u32, frames: u32) -> Result<Vec<u8>> {
     static RENDERER: std::sync::Mutex<Option<bboxy450_wasm::render::Renderer>> =
         std::sync::Mutex::new(None);
-    let draws = bboxy450_wasm::render::still_draws(wasm, width, height, 30)
+    let draws = bboxy450_wasm::render::still_draws(wasm, width, height, frames)
         .map_err(|reason| invalid(format!("wasm artifact did not draw: {reason}")))?;
     let mut slot = RENDERER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
     if slot.is_none() {
@@ -313,12 +322,12 @@ mod wasm_still {
         let size = still_size(&bboxy450_wasm::meta(&wasm), 4_000_000).unwrap();
         assert_eq!(size, (40, 20));
         assert!(still_size(&bboxy450_wasm::meta(&wasm), 799).is_err(), "the pixel budget holds");
-        let Ok(rgba) = still(&wasm, 40, 20) else {
+        let Ok(rgba) = still(&wasm, 40, 20, 30) else {
             eprintln!("SKIPPED: no GPU adapter for the still");
             return;
         };
         assert_eq!(rgba.len(), 40 * 20 * 4);
         assert!(rgba.chunks(4).all(|p| p == [255, 0, 0, 255]));
-        assert!(still(b"not wasm", 8, 8).is_err());
+        assert!(still(b"not wasm", 8, 8, 1).is_err());
     }
 }
