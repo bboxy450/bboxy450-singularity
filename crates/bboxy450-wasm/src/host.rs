@@ -13,7 +13,7 @@ use crate::{Draw, Input, RawInput};
 use std::{
     collections::{BTreeMap, VecDeque},
     sync::OnceLock,
-    time::Duration,
+    time::{Duration, Instant},
 };
 use wasmtime::{
     Caller, Config, Engine, Instance, Linker, Memory, Module, Store, StoreLimits,
@@ -86,6 +86,7 @@ pub enum Swap {
 }
 
 struct Host {
+    call_started: Instant,
     draws: Vec<Draw>,
     input: Input,
     ports: BTreeMap<String, Port>,
@@ -108,8 +109,7 @@ const TICK: Duration = Duration::from_millis(5);
 const MAX_PORT_MESSAGE: u32 = 64 * 1024;
 const MAX_PORT_NAME: u32 = 64;
 
-/// One engine per process, and one thread that advances its epoch: a call's deadline is a
-/// number of ticks, so a runaway loop is stopped without counting instructions.
+/// One shared ticker lets running cartridges check their own wall-clock budget.
 fn engine() -> &'static Engine {
     static ENGINE: OnceLock<Engine> = OnceLock::new();
     ENGINE.get_or_init(|| {
@@ -445,6 +445,7 @@ impl Cart {
             .map(|g| (g.to_string(), Port::default()))
             .collect();
         let host = Host {
+            call_started: Instant::now(),
             draws: vec![],
             input: Input::default(),
             ports,
@@ -462,8 +463,15 @@ impl Cart {
         let module = Module::new(engine(), wasm).map_err(|e| Error::Load(format!("{e:#}")))?;
         let mut store = Store::new(engine(), host);
         store.limiter(|h| &mut h.limits);
-        store.epoch_deadline_trap();
-        store.set_epoch_deadline(ticks(limits.call));
+        let budget = limits.call;
+        store.epoch_deadline_callback(move |state| {
+            Ok(if state.data().call_started.elapsed() >= budget {
+                wasmtime::UpdateDeadline::Interrupt
+            } else {
+                wasmtime::UpdateDeadline::Continue(1)
+            })
+        });
+        begin_call(&mut store);
         let instance = linker()
             .instantiate(&mut store, &module)
             .map_err(|e| match trap(e) {
@@ -495,7 +503,7 @@ impl Cart {
     }
 
     fn call_i64(&mut self, name: &str) -> Result<Option<i64>, Error> {
-        self.store.set_epoch_deadline(ticks(self.limits.call));
+        begin_call(&mut self.store);
         if let Ok(f) = self
             .instance
             .get_typed_func::<(), i32>(&mut self.store, name)
@@ -517,7 +525,7 @@ impl Cart {
     /// Run `init()`, if the cartridge has one. Call once after [`Cart::new`] unless you are about
     /// to hand it saved state with [`Cart::set_state`].
     pub fn init(&mut self) -> Result<(), Error> {
-        self.store.set_epoch_deadline(ticks(self.limits.call));
+        begin_call(&mut self.store);
         match self
             .instance
             .get_typed_func::<(), ()>(&mut self.store, "init")
@@ -532,7 +540,7 @@ impl Cart {
     pub fn frame(&mut self, dt: f32, input: &Input) -> Result<&[Draw], Error> {
         self.store.data_mut().draws.clear();
         self.store.data_mut().input = input.clone();
-        self.store.set_epoch_deadline(ticks(self.limits.call));
+        begin_call(&mut self.store);
         let f = self
             .instance
             .get_typed_func::<f32, ()>(&mut self.store, "frame")
@@ -571,6 +579,7 @@ impl Cart {
         let world = self.state();
         let h = self.store.data();
         let host = Host {
+            call_started: Instant::now(),
             draws: vec![],
             input: h.input.clone(),
             ports: h.ports.clone(),
@@ -611,8 +620,9 @@ impl Cart {
     }
 }
 
-fn ticks(d: Duration) -> u64 {
-    (d.as_millis() / TICK.as_millis()).max(1) as u64 + 1
+fn begin_call(store: &mut Store<Host>) {
+    store.data_mut().call_started = Instant::now();
+    store.set_epoch_deadline(1);
 }
 
 /// The last `cap` worlds, oldest first: push one every frame (or every few) and step back through them.
