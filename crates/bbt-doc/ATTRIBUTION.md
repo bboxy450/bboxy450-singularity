@@ -289,3 +289,5 @@ display result was inspired by
 [Marimo’s Altair formatter](https://github.com/marimo-team/marimo/blob/91667bcb46e81d36893705a68e46202e273043a5/marimo/_output/formatters/altair_formatters.py#L71).
 The runtime source capture, artifact storage and GUI integration are original
 bboxy450-term and bboxy450-harness code. No Marimo source was copied.
+
+The native artifact window and panel controls originate in bboxy450-singularity. They reuse the harness pane caption and the cartridge renderer credited in its source.
