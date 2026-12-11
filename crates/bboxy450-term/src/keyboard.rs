@@ -40,6 +40,27 @@ pub struct Input<'a> {
     pub modifiers: Modifiers,
 }
 
+/// Translate a window key to the key code exposed by the WASM guest ABI.
+pub fn cartridge_key_code(input: &Input<'_>) -> Option<u32> {
+    use bbt_mux::cartridge::key;
+    Some(match &input.logical_key {
+        Key::Named(NamedKey::Enter) => key::ENTER,
+        Key::Named(NamedKey::Escape) => key::ESCAPE,
+        Key::Named(NamedKey::Space) => key::SPACE,
+        Key::Named(NamedKey::ArrowLeft) => key::LEFT,
+        Key::Named(NamedKey::ArrowRight) => key::RIGHT,
+        Key::Named(NamedKey::ArrowUp) => key::UP,
+        Key::Named(NamedKey::ArrowDown) => key::DOWN,
+        Key::Named(NamedKey::Shift) => key::SHIFT,
+        Key::Named(NamedKey::Backspace) => key::BACKSPACE,
+        Key::Named(NamedKey::Tab) => key::TAB,
+        Key::Character(text) if text.len() == 1 && text.is_ascii() => {
+            u32::from(text.bytes().next()?.to_ascii_lowercase())
+        }
+        _ => return None,
+    })
+}
+
 /// A browser pane's Command shortcuts, decoded here so the pane reads no key event.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BrowserShortcut {

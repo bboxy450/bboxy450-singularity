@@ -7,7 +7,7 @@
 //! Demand-driven native WASM frames. Each visible pane drives its own sandbox.
 use super::*;
 use bboxy450_term::artifact_pane::Picture;
-use bbt_mux::cartridge::{Cart, Draw, Input, Limits, key};
+use bbt_mux::cartridge::{Cart, Draw, Input, Limits};
 use bbt_ui_model::layout::Rect;
 use std::collections::BTreeSet;
 use std::sync::mpsc::{Receiver, SyncSender, sync_channel};
@@ -261,21 +261,8 @@ impl App {
 
 impl Player {
     fn key(&mut self, input: &keyboard::Input<'_>) -> bool {
-        let code = match &input.logical_key {
-            Key::Named(NamedKey::Enter) => key::ENTER,
-            Key::Named(NamedKey::Escape) => key::ESCAPE,
-            Key::Named(NamedKey::Space) => key::SPACE,
-            Key::Named(NamedKey::ArrowLeft) => key::LEFT,
-            Key::Named(NamedKey::ArrowRight) => key::RIGHT,
-            Key::Named(NamedKey::ArrowUp) => key::UP,
-            Key::Named(NamedKey::ArrowDown) => key::DOWN,
-            Key::Named(NamedKey::Shift) => key::SHIFT,
-            Key::Named(NamedKey::Backspace) => key::BACKSPACE,
-            Key::Named(NamedKey::Tab) => key::TAB,
-            Key::Character(text) if text.len() == 1 && text.is_ascii() => {
-                u32::from(text.as_bytes()[0].to_ascii_lowercase())
-            }
-            _ => return false,
+        let Some(code) = keyboard::cartridge_key_code(input) else {
+            return false;
         };
         if input.state.is_pressed() {
             self.input.keys.insert(code);
