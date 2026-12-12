@@ -780,12 +780,14 @@ emit({"id": a.id, "first": first, "second": second})"#;
     let id = host.start_background(source, json!({}));
     let until = Instant::now() + Duration::from_secs(120);
     let result = loop {
-        let run = data(host.call("python_execution_get", json!({"execution_id": id})));
+        // The host's default 25 s wait exceeds the fixture socket's 5 s timeout.
+        // Wait on the original execution, even when a cold build spans many calls.
+        let run = data(host.call(
+            "python_execution_get",
+            json!({"execution_id": id, "wait_ms": 1000}),
+        ));
         match run["status"].as_str() {
-            Some("starting" | "running") => {
-                assert!(Instant::now() < until, "{run}");
-                std::thread::sleep(Duration::from_millis(100));
-            }
+            Some("starting" | "running") => assert!(Instant::now() < until, "{run}"),
             Some("completed" | "completed_with_errors") => break run["result"].clone(),
             _ => panic!("live servitor build failed: {run}"),
         }
