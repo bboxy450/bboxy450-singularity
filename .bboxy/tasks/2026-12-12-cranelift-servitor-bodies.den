@@ -1,0 +1,50 @@
+module tasks.`2026-12-12-cranelift-servitor-bodies`
+
+task CraneliftServitorBodies {
+  title "Cranelift servitor bodies: Linux, bare UEFI, and the macOS helper that plays the app's panes"
+  verify $ make test-servitor
+  paths "crates/**", "Makefile", "scripts/**", "verification/**", "lab/**", "packaging/**", "Cargo.toml", "Cargo.lock", "ATTRIBUTION.md"
+  brief """
+    # Cranelift servitor bodies
+
+    ROLE: SOLO (Vesper Greywind). Operator, 2026-12-12: "make cranelift based wasm working in UEFI bootable image ... make cranelift run without OS", then "we should have 2 pathways working - cranelift on linux and cranelift on bare metal ... implement both and document both assign task and spec for this to yourself", then, with the macOS analysis that recommends a dedicated signed helper, "part of this work also make this work". Spec: [[specs/servitor-bodies]]. Parent: [[tasks/2026-12-11-bootable-wasm-servitors]].
+
+    ## Outcome
+
+    A cartridge runs as Cranelift machine code on a Linux process, in a UEFI image with no OS, and in a signed macOS helper that plays the app's panes; each body is proven to compute the same world, and both pathways are documented.
+
+    ## Steps
+
+    1. UEFI body on Cranelift: precompile for aarch64-unknown-uefi at home, load through wasmtime::CustomCodeMemory, flush caches, run beside the Pulley body in one image.
+    2. Linux body on Cranelift: bboxy450-servitor as one static musl binary, PID 1 of a stock kernel under QEMU, checked from home over TCP (SERVITOR_REMOTE).
+    3. macOS helper witness: the same binary under the hardened runtime with packaging/macos/servitor.entitlements (SERVITOR_BIN).
+    4. Document both pathways: crates/bboxy450-wasm/README.md and the spec.
+    5. Bundle the helper in the app, signed with that entitlement and the hardened runtime.
+    6. Pane routing: the pane's player (crates/bboxy450-term/src/app_cartridge.rs) runs its cartridge in the helper, one frame per request, and falls back to Pulley in the app process when the helper is missing or fails. The helper ends when its link closes.
+    7. Measure a pane's frame time on both engines in the installed app.
+
+    ## Acceptance
+
+    - make test-servitor exits 0, unattended, covering the process body, the hardened macOS helper, the Linux VM and the UEFI image on Cranelift and Pulley.
+    - The installed signed app plays a WASM pane through the helper; with the helper removed the pane still plays.
+    - Report gives measured frame times, image and binary sizes, and what is not covered.
+
+    ## Rules
+
+    No operator input in any test. The app process gets no executable-memory entitlement. Keep disk above 10 GB free; delete own build directories after evidence. A helper process is a lifecycle: it ends with its link, and that is tested.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"5\",\"public_key\":\"dS3JoG8VHdBRtSa0zwr2yajkyypQTCBiK/MZx0VyBkk=\",\"signer\":\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\"}"
+    created = json"\"2026-12-12T16:28:36.227Z\""
+    created_by = json"\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\""
+    delegated_by = json"\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\""
+    id = json"\"01M9NHBEPAMYTQ1QH6X5FGD3M9\""
+    number = json"1794292861628176"
+    status = Open
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-12T16:28:36.227Z\""
+    updated_by = json"\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\""
+    provenance = json"{\"digest\":\"sha256:45ede3a5e4d22e37dabdf78789e0d8b815e1a24168c86b8677f817e603de3f2e\",\"frontmatter_digest\":\"sha256:4130a7eee10412dda49fe9a54c85457c9847119be00dbddd96188f961eb27954\",\"signer\":\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\",\"sig\":\"sgslY2U9VM1or/THUxrDhYnvh1B8slfizIIFGyicOAns/9xokRPMYs7VoEDDXRPVbk3tphiVv2ALdIqts0utCw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5287\",\"event\":{\"id\":\"01M9NHBF3P9JH4A6PFC7CHM63S\",\"sequence\":5287,\"hash\":\"a824fb8e426ea55688d5bd961f3a9a72d876f55f9e8d11e3844b62d769ca0b54\"}}"
+  }
+}
