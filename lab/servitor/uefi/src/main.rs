@@ -26,37 +26,75 @@ static TLS: Tls = Tls([Cell::new(core::ptr::null_mut()), Cell::new(core::ptr::nu
 #[unsafe(no_mangle)] extern "C" fn wasmtime_tls_get(slot: usize) -> *mut u8 { TLS.0[slot].get() }
 #[unsafe(no_mangle)] extern "C" fn wasmtime_tls_set(slot: usize, p: *mut u8) { TLS.0[slot].set(p) }
 
-/// Cranelift code without an OS. Publishing code is two steps. First the pages must be
-/// executable: firmware with the memory attribute protocol is asked, and told to clear
-/// execute-protect where it is set; firmware without that protocol predates the protection
-/// and maps loader memory read-write-execute. Then cache maintenance: clean the data cache
-/// to the point of unification, invalidate the instruction cache over the same lines,
-/// synchronise. Code is refused, never run, when its pages cannot be made executable.
+/// What firmware says about the pages a module's code was loaded into.
+#[derive(Clone, Copy)]
+enum Pages {
+    /// No memory attribute protocol: firmware that predates the protection and maps
+    /// loader memory read-write-execute.
+    NoProtocol,
+    Executable,
+    /// Execute-protect is set; firmware can be asked to clear it.
+    Protected,
+    /// The protocol is there and could not describe the pages.
+    Unknown,
+}
+
+/// Whether code in such pages may be run, and why. `clear` asks firmware to clear
+/// execute-protect and is called only for protected pages. Code is refused, never run,
+/// unless its pages are known to be executable.
+fn admit(pages: Pages, clear: impl FnOnce() -> bool) -> Result<&'static str, &'static str> {
+    match pages {
+        Pages::NoProtocol => Ok("no memory attribute protocol; loader memory is executable"),
+        Pages::Executable => Ok("firmware reports code pages executable"),
+        Pages::Protected if clear() => Ok("code pages were execute-protected; firmware cleared it"),
+        Pages::Protected => Err("firmware refused to make code pages executable"),
+        Pages::Unknown => Err("firmware cannot say how code pages are mapped"),
+    }
+}
+
+/// The firmware under QEMU has no memory attribute protocol, so its answers are played
+/// here: every answer firmware can give, and that only protected pages are ever changed.
+fn admit_self_test() {
+    let asked = Cell::new(0);
+    let clear = |works: bool| { let asked = &asked; move || { asked.set(asked.get() + 1); works } };
+    assert!(admit(Pages::NoProtocol, clear(false)).is_ok());
+    assert!(admit(Pages::Executable, clear(false)).is_ok());
+    assert!(admit(Pages::Unknown, clear(true)).is_err());
+    assert_eq!(asked.get(), 0, "only protected pages are changed");
+    assert!(admit(Pages::Protected, clear(true)).is_ok());
+    assert!(admit(Pages::Protected, clear(false)).is_err());
+    assert_eq!(asked.get(), 2);
+    println!("servitor: code-page policy, 5 firmware answers ok");
+}
+
+/// Cranelift code without an OS. Publishing code is two steps. First its pages must be
+/// executable ([`admit`]). Then cache maintenance: clean the data cache to the point of
+/// unification, invalidate the instruction cache over the same lines, synchronise.
 struct FirmwareCode;
 impl CustomCodeMemory for FirmwareCode {
     fn required_alignment(&self) -> usize { 4096 }
     fn publish_executable(&self, ptr: *const u8, len: usize) -> wasmtime::Result<()> {
         use uefi::boot::MemoryAttribute;
         use uefi::proto::security::MemoryProtection;
-        let pages = (ptr as u64 & !4095)..((ptr as u64 + len as u64 + 4095) & !4095);
-        match uefi::boot::get_handle_for_protocol::<MemoryProtection>()
+        let range = (ptr as u64 & !4095)..((ptr as u64 + len as u64 + 4095) & !4095);
+        let mut protection = uefi::boot::get_handle_for_protocol::<MemoryProtection>()
             .and_then(|handle| uefi::boot::open_protocol_exclusive::<MemoryProtection>(handle))
-        {
-            Ok(mut protection) => {
-                let attributes = protection
-                    .get_memory_attributes(pages.clone())
-                    .map_err(|e| wasmtime::format_err!("firmware cannot say how code pages are mapped: {e}"))?;
-                if attributes.contains(MemoryAttribute::EXECUTE_PROTECT) {
-                    // SAFETY: these pages hold only this module's code, which nothing runs yet.
-                    unsafe { protection.clear_memory_attributes(pages, MemoryAttribute::EXECUTE_PROTECT) }
-                        .map_err(|e| wasmtime::format_err!("firmware refused to make code pages executable: {e}"))?;
-                    println!("servitor: code pages were execute-protected; firmware cleared it");
-                } else {
-                    println!("servitor: firmware reports code pages executable");
-                }
-            }
-            Err(_) => println!("servitor: no memory attribute protocol; loader memory is executable"),
-        }
+            .ok();
+        let pages = match &protection {
+            None => Pages::NoProtocol,
+            Some(protection) => match protection.get_memory_attributes(range.clone()) {
+                Ok(attributes) if attributes.contains(MemoryAttribute::EXECUTE_PROTECT) => Pages::Protected,
+                Ok(_) => Pages::Executable,
+                Err(_) => Pages::Unknown,
+            },
+        };
+        let why = admit(pages, || {
+            let protection = protection.as_mut().expect("protected pages come from the protocol");
+            // SAFETY: these pages hold only this module's code, which nothing runs yet.
+            unsafe { protection.clear_memory_attributes(range.clone(), MemoryAttribute::EXECUTE_PROTECT) }.is_ok()
+        })
+        .map_err(|why| wasmtime::format_err!("{why}"))?;
+        println!("servitor: {why}");
         let ctr: u64;
         unsafe { core::arch::asm!("mrs {}, ctr_el0", out(reg) ctr) };
         let dline = 4usize << ((ctr >> 16) & 0xf);
@@ -96,6 +134,7 @@ fn body(name: &str, target: &str, cart: &[u8]) {
 
 #[entry]
 fn main() -> Status {
+    admit_self_test();
     body("uefi-pulley", "pulley64", PULLEY);
     body("uefi-cranelift", "aarch64-unknown-uefi", NATIVE);
     println!("servitor: done");

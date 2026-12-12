@@ -28,6 +28,7 @@ CPU=max; [ $ACCEL = hvf ] && CPU=host
 qemu-system-aarch64 -M virt -accel $ACCEL -cpu $CPU -m 512 -nographic -no-reboot -net none \
   -drive if=pflash,format=raw,readonly=on,file="$O/fw.fd" -drive if=pflash,format=raw,file="$O/vars.fd" \
   -drive format=raw,file=fat:rw:"$O/esp" > "$O/boot.log" 2>&1 & pid=$!
+trap 'kill $pid 2>/dev/null || true' EXIT INT TERM
 i=0; while [ $i -lt 300 ]; do sleep 1; i=$((i+1)); kill -0 $pid 2>/dev/null || break; grep -aq 'servitor: done\|PANIC' "$O/boot.log" && { sleep 1; break; }; done
 kill $pid 2>/dev/null || true
 tr -d '\r' < "$O/boot.log" | grep -a -E 'servitor|PANIC|panicked' > "$O/uefi.log" || true
@@ -37,6 +38,7 @@ grep -a '^uefi-cranelift ' "$O/uefi.log" > "$O/uefi-cranelift.log" || true
 "$P" run "$O/cart.cwasm" > "$O/native.log"
 "$P" jit "$CART" > "$O/jit.log"
 for b in uefi-pulley uefi-cranelift native jit; do grep -a digest "$O/$b.log" | sed 's/.*frame/frame/' > "$O/$b.digests"; echo "$b: $(grep -a 'frames in' "$O/$b.log" | sed 's/servitor: //')"; done
+grep -aq 'code-page policy, 5 firmware answers ok' "$O/uefi.log" || { echo "test-servitor: FAIL, the UEFI body did not pass its code-page policy self-test"; exit 1; }
 for b in uefi-pulley uefi-cranelift; do
   [ "$(wc -l < "$O/$b.digests")" -ge 5 ] || { echo "test-servitor: FAIL, the $b body did not finish"; exit 1; }
   cmp "$O/$b.digests" "$O/native.digests" && cmp "$O/$b.digests" "$O/jit.digests" || { echo "test-servitor: FAIL, $b world differs"; exit 1; }

@@ -5,8 +5,10 @@
 #
 # Linux servitor witness: the stable pathway. Cross-build bboxy450-servitor as one static
 # aarch64 musl binary (Cranelift inside), boot it as PID 1 of a stock Alpine kernel under
-# headless QEMU. It answers a fixed script of frames at boot, and its answer must equal
-# home's byte for byte; then home's process-body test runs against it over TCP. Usage: run.sh CART.wasm OUT_DIR. Needs qemu, clang, llvm-ar.
+# headless QEMU. At boot it runs the lab's fixed host loop (lab/servitor/host.rs, the loop
+# the UEFI bodies run) and its world digests must equal the native body's; it answers a
+# fixed script of frames and its answer must equal home's byte for byte; then home's
+# process-body test runs against it over TCP. QEMU is killed however this script ends. Usage: run.sh CART.wasm OUT_DIR. Needs qemu, clang, llvm-ar.
 set -eu
 D=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$D/../../.." && pwd); CART=$1
 mkdir -p "$2/dl" "$2/root/m"; O=$(cd "$2" && pwd)
@@ -32,6 +34,12 @@ rustup target list --installed | grep -q aarch64-unknown-linux-musl || rustup ta
   CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld CARGO_TARGET_DIR=$O/target \
   nice cargo build -q --locked --release -j2 -p bboxy450-wasm --bin bboxy450-servitor --target aarch64-unknown-linux-musl)
 BIN=$O/target/aarch64-unknown-linux-musl/release/bboxy450-servitor
+(cd "$D/../precompile" && CARGO_TARGET_DIR=$O/target-host nice cargo build -q --release -j2)
+(cd "$D/../precompile" && AR_aarch64_unknown_linux_musl=$AR CC_aarch64_unknown_linux_musl=clang \
+  CFLAGS_aarch64_unknown_linux_musl="--target=aarch64-linux-musl --sysroot=$S -isystem $S/usr/include" \
+  CARGO_TARGET_AARCH64_UNKNOWN_LINUX_MUSL_LINKER=rust-lld CARGO_TARGET_DIR=$O/target-loop \
+  nice cargo build -q --release -j2 --target aarch64-unknown-linux-musl)
+LOOP=$O/target-loop/aarch64-unknown-linux-musl/release/servitor-precompile
 echo "linux body: static binary $(wc -c < "$BIN" | tr -d ' ') bytes"
 
 # The whole root file system: busybox, three modules, the servitor and its init.
@@ -44,7 +52,9 @@ for m in kernel/net/core/failover kernel/drivers/net/net_failover kernel/drivers
 HOME_BIN=${TARGET_DIR:-$ROOT/target}/debug/bboxy450-servitor
 "$HOME_BIN" --stage-script "$CART" 120 > "$R/steps.bin"
 WANT=$("$HOME_BIN" --stage < "$R/steps.bin" | shasum -a 256 | cut -d' ' -f1)
-cp "$BIN" "$R/servitor"; cp "$D/init" "$R/init"; chmod 755 "$R/init" "$R/servitor" "$R/bin/busybox"
+cp "$BIN" "$R/servitor"; cp "$LOOP" "$R/hostloop"; cp "$CART" "$R/cart.wasm"; cp "$D/init" "$R/init"
+chmod 755 "$R/init" "$R/servitor" "$R/hostloop" "$R/bin/busybox"
+"$O/target-host/release/servitor-precompile" jit "$CART" | grep -a digest | sed 's/.*frame/frame/' > "$O/home.digests"
 (cd "$R" && find . | cpio -o -H newc 2>/dev/null | gzip -1) > "$O/initramfs.gz"
 
 PORT=$(python3 -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1",0)); print(s.getsockname()[1])')
@@ -54,6 +64,7 @@ t0=$(date +%s)
 qemu-system-aarch64 -M virt -accel $ACCEL -cpu $CPU -smp 2 -m 512 -nographic -no-reboot \
   -kernel "$K/boot/vmlinuz-virt" -initrd "$O/initramfs.gz" -append "console=ttyAMA0 rdinit=/init panic=-1 quiet" \
   -netdev user,id=n,hostfwd=tcp:127.0.0.1:$PORT-:7000 -device virtio-net-pci,netdev=n > "$O/boot.log" 2>&1 & pid=$!
+trap 'kill $pid 2>/dev/null || true' EXIT INT TERM
 i=0; until grep -aq 'bboxy450-servitor: listening' "$O/boot.log"; do
   sleep 1; i=$((i+1)); kill -0 $pid 2>/dev/null && [ $i -lt 120 ] || { tail -20 "$O/boot.log"; echo "test-servitor: FAIL, the Linux body did not come up"; kill $pid 2>/dev/null; exit 1; }
 done
@@ -62,6 +73,9 @@ echo "linux body: booted and listening in $(( $(date +%s) - t0 )) s"
 GOT=$(tr -d '\r' < "$O/boot.log" | sed -n 's/^servitor-linux: stage digest //p')
 [ -n "$GOT" ] && [ "$GOT" = "$WANT" ] || { echo "test-servitor: FAIL, Linux frames and worlds differ from home's ($GOT, want $WANT)"; kill $pid 2>/dev/null; exit 1; }
 echo "linux body: 120 frames and checkpoints equal home's, digest $GOT"
+tr -d '\r' < "$O/boot.log" | grep -a '^servitor-linux: servitor: frame' | sed 's/.*frame/frame/' > "$O/linux.digests"
+[ "$(wc -l < "$O/linux.digests")" -ge 5 ] && cmp "$O/linux.digests" "$O/home.digests" || { echo "test-servitor: FAIL, Linux world digests differ from the native body's on the fixed host loop"; exit 1; }
+echo "linux body: world digests equal the native body's on $(wc -l < "$O/linux.digests" | tr -d ' ') checkpoints of the fixed host loop (the UEFI bodies' loop)"
 set +e
 (cd "$ROOT" && . scripts/cache-env.sh && SERVITOR_CART=$CART SERVITOR_REMOTE=127.0.0.1:$PORT NEXTEST_SUCCESS_OUTPUT=immediate \
   sh scripts/quarantine-test.sh --locked -p bboxy450-wasm --target-dir "${TARGET_DIR:-$ROOT/target}" \
