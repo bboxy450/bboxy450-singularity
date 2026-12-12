@@ -2309,13 +2309,25 @@ property = "Home shows only a world of its current generation, so a body it move
 checks = ["make test-formal", "make test"]
 
 [[contract]]
+name = "ArtifactWindowOwnership"
+title = "A cartridge player has exactly one frame driver, inline or in its window"
+models = ["ArtifactWindowOwnership", "BrokenArtifactWindowDuplicate"]
+controls = [{ name = "BrokenArtifactWindowDuplicate", expected = "safety" }]
+sources = ["verification/artifact_pane_model.rs", "crates/bboxy450-term/src/app_cartridge/floating.rs", "crates/bboxy450-term/src/app_cartridge.rs"]
+implementation_tests = ["crates/bboxy450-term/tests/swarm_workdir/wasm_artifacts.rs"]
+assumptions = "Presentation has one site and one frame driver, inline or zoomed in the same host or detached to one window. Zoom, restore, float and close are atomic UI-thread actions. Native compositor sizing and window decorations are implementation-only."
+property = "Exactly one driver steps the player in every presentation: floating hands the frame driver to the window and closing the window hands it back. The broken control leaves the inline driver running after a float."
+# Focused witness: make test-wasm-artifacts
+checks = ["make test-formal", "make test"]
+
+[[contract]]
 name = "ArtifactPaneReload"
 title = "An open artifact follows its registered revision in place"
-models = ["ArtifactWindowOwnership", "BrokenArtifactWindowDuplicate", "ArtifactPaneReload", "BrokenArtifactPaneRevision", "BrokenArtifactPaneInstance", "BrokenArtifactPaneVisibility", "BrokenArtifactPaneInputFocus"]
-controls = [{ name = "BrokenArtifactWindowDuplicate", expected = "safety" }, { name = "BrokenArtifactPaneRevision", expected = "safety" }, { name = "BrokenArtifactPaneInstance", expected = "safety" }, { name = "BrokenArtifactPaneVisibility", expected = "safety" }, { name = "BrokenArtifactPaneInputFocus", expected = "safety" }]
+models = ["ArtifactPaneReload", "BrokenArtifactPaneRevision", "BrokenArtifactPaneInstance", "BrokenArtifactPaneVisibility", "BrokenArtifactPaneInputFocus"]
+controls = [{ name = "BrokenArtifactPaneRevision", expected = "safety" }, { name = "BrokenArtifactPaneInstance", expected = "safety" }, { name = "BrokenArtifactPaneVisibility", expected = "safety" }, { name = "BrokenArtifactPaneInputFocus", expected = "safety" }]
 sources = ["verification/artifact_pane_model.rs", "crates/bboxy450-term/src/app_cartridge/floating.rs", "crates/bboxy450-term/src/artifact_pane.rs", "crates/bboxy450-term/src/app_cartridge.rs", "crates/bboxy450-term/src/live.rs"]
 implementation_tests = ["crates/bboxy450-term/tests/swarm_workdir/wasm_artifacts.rs"]
-assumptions = "Presentation has one site and one frame driver, inline or zoomed in the same host or detached to one window. Float and close are atomic UI-thread actions. Native compositor sizing and window decorations are implementation-only. One display site (artifact pane, transcript embed or document embed), two owner instances, three revisions, one outstanding worker request, and binary visibility/key focus. A Markdown site is visible only inside its host and scroll clip. Hide clears focus. A hidden pane may have an earlier request in flight, but does not ask for more frames. An admitted key belongs to the currently focused visible pane. The final revision is readable, immutable and valid. Continuously enabled request and completion are weakly fair. Scope changes, clip geometry, composed GPU pixels, held and released keys, pinned artifacts and physical refresh timing remain implementation checks. The private app test sends identical Markdown through a scripted assistant reply and a document, clicks the rendered cartridge and asserts press and release colors in each host."
+assumptions = "One display site (artifact pane, transcript embed or document embed), two owner instances, three revisions, one outstanding worker request, and binary visibility/key focus. A Markdown site is visible only inside its host and scroll clip. Hide clears focus. A hidden pane may have an earlier request in flight, but does not ask for more frames. An admitted key belongs to the currently focused visible pane. The final revision is readable, immutable and valid. Continuously enabled request and completion are weakly fair. Scope changes, clip geometry, composed GPU pixels, held and released keys, pinned artifacts and physical refresh timing remain implementation checks. The private app test sends identical Markdown through a scripted assistant reply and a document, clicks the rendered cartridge and asserts press and release colors in each host."
 property = "Only the current pane instance and requested revision may replace the displayed image. Closing clears the displayed image. A stable valid final revision in a reopened pane eventually displays or the pane closes."
 # Focused witness: make test-wasm-artifacts
 checks = ["make test-formal", "make test"]
