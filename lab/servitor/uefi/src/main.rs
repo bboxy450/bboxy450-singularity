@@ -29,8 +29,7 @@ static TLS: Tls = Tls([Cell::new(core::ptr::null_mut()), Cell::new(core::ptr::nu
 /// What firmware says about the pages a module's code was loaded into.
 #[derive(Clone, Copy)]
 enum Pages {
-    /// No memory attribute protocol: firmware that predates the protection and maps
-    /// loader memory read-write-execute.
+    /// The QEMU edk2 fixture maps loader memory executable without the protocol.
     NoProtocol,
     Executable,
     /// Execute-protect is set; firmware can be asked to clear it.
@@ -77,9 +76,13 @@ impl CustomCodeMemory for FirmwareCode {
         use uefi::boot::MemoryAttribute;
         use uefi::proto::security::MemoryProtection;
         let range = (ptr as u64 & !4095)..((ptr as u64 + len as u64 + 4095) & !4095);
-        let mut protection = uefi::boot::get_handle_for_protocol::<MemoryProtection>()
-            .and_then(|handle| uefi::boot::open_protocol_exclusive::<MemoryProtection>(handle))
-            .ok();
+        let mut protection = match uefi::boot::get_handle_for_protocol::<MemoryProtection>() {
+            Ok(handle) => Some(uefi::boot::open_protocol_exclusive::<MemoryProtection>(handle)
+                .map_err(|e| wasmtime::format_err!("cannot open memory attribute protocol: {e}"))?),
+            // Only the lab image opts in to the known QEMU edk2 memory map.
+            Err(e) if e.status() == Status::NOT_FOUND && option_env!("SERVITOR_QEMU_EDK2") == Some("1") => None,
+            Err(e) => return Err(wasmtime::format_err!("cannot locate memory attribute protocol: {e}")),
+        };
         let pages = match &protection {
             None => Pages::NoProtocol,
             Some(protection) => match protection.get_memory_attributes(range.clone()) {

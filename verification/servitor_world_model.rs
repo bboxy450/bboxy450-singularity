@@ -8,10 +8,10 @@
 //! A servitor's world has one writer. Home moves it A -> B -> A -> B, one generation up
 //! each time, and never stops the body it leaves: every old body keeps computing and its
 //! worlds, and a duplicate of an old load, may arrive at any later moment.
-use super::{action, all, eq, model, safe};
+use super::{action, all, eq, implies, model, safe};
 use bboxy450_tlc::{
     Expr::{Int, Var},
-    Model,
+    Model, Response,
 };
 
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -48,7 +48,11 @@ fn world(fault: Fault) -> Model {
     );
 
     // Home loads the next generation on the other body and starts a fresh replica for it.
-    for (from, body, label) in [(1, B, "MoveToB"), (2, A, "MoveBackToA"), (3, B, "MoveToBAgain")] {
+    for (from, body, label) in [
+        (1, B, "MoveToB"),
+        (2, A, "MoveBackToA"),
+        (3, B, "MoveToBAgain"),
+    ] {
         action(
             &mut m,
             label,
@@ -90,16 +94,131 @@ fn world(fault: Fault) -> Model {
     safe(
         &mut m,
         "HomeShowsOnlyItsGenerationAndNoBodyGoesBack",
-        all([
-            eq(WENT_BACK, 0),
-            eq(SHOWN, 0).or(Var(SHOWN).eq(Var(HOME))),
-        ]),
+        all([eq(WENT_BACK, 0), eq(SHOWN, 0).or(Var(SHOWN).eq(Var(HOME)))]),
     );
+    m
+}
+
+/// One helper, one outstanding request, two successive acknowledged worlds.
+/// Startup, frame replies, close and the watchdog are independently scheduled.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum StageFault {
+    None,
+    Rewind,
+    Orphan,
+}
+
+fn stage(fault: StageFault) -> Model {
+    const PHASE: usize = 0;
+    const CLOSED: usize = 1;
+    const SHOWN: usize = 2;
+    const KEPT: usize = 3;
+    const START: i64 = 0;
+    const READY: i64 = 1;
+    const STEP: i64 = 2;
+    const REAP: i64 = 3;
+    const LOCAL: i64 = 4;
+    const END: i64 = 5;
+
+    let name = match fault {
+        StageFault::None => "ServitorStage",
+        StageFault::Rewind => "ServitorStageRewind",
+        StageFault::Orphan => "ServitorStageOrphan",
+    };
+    let mut m = model(
+        name,
+        fault != StageFault::None,
+        &[
+            ("phase", END, START),
+            ("closed", 1, 0),
+            ("shown", 2, 0),
+            ("kept", 2, 0),
+        ],
+    );
+    let open = |phase| all([eq(PHASE, phase), eq(CLOSED, 0)]);
+    action(&mut m, "Hello", open(START), &[(PHASE, Int(READY))]);
+    action(&mut m, "Request", open(READY), &[(PHASE, Int(STEP))]);
+    // The first answer accepts the cart. A rejected swap can still show the
+    // old cart's next frame. The checkpoint must advance in either case.
+    for (from, label) in [(0, "Accepted"), (1, "OldCartAfterRejectedSwap")] {
+        let kept = if fault == StageFault::Rewind && from == 1 {
+            1
+        } else {
+            from + 1
+        };
+        action(
+            &mut m,
+            label,
+            all([open(STEP), eq(SHOWN, from)]),
+            &[
+                (PHASE, Int(READY)),
+                (SHOWN, Int(from + 1)),
+                (KEPT, Int(kept)),
+            ],
+        );
+    }
+    action(&mut m, "Close", eq(CLOSED, 0), &[(CLOSED, Int(1))]);
+    let wait = eq(PHASE, START).or(eq(PHASE, STEP));
+    let timeout = m.actions.len();
+    action(
+        &mut m,
+        "TimeoutOrFailure",
+        all([wait.clone(), eq(CLOSED, 0)]),
+        &[(PHASE, Int(REAP))],
+    );
+    let cancel = m.actions.len();
+    let child = Var(PHASE).lt(Int(REAP));
+    let cancellable = if fault == StageFault::Orphan {
+        eq(PHASE, READY)
+    } else {
+        child
+    };
+    action(
+        &mut m,
+        "Cancel",
+        all([eq(CLOSED, 1), cancellable]),
+        &[(PHASE, Int(REAP))],
+    );
+    let join = m.actions.len();
+    action(
+        &mut m,
+        "Reap",
+        eq(PHASE, REAP),
+        &[(PHASE, eq(CLOSED, 1).ite(Int(END), Int(LOCAL)))],
+    );
+    let finish = m.actions.len();
+    action(
+        &mut m,
+        "FinishLocal",
+        all([eq(PHASE, LOCAL), eq(CLOSED, 1)]),
+        &[(PHASE, Int(END))],
+    );
+    safe(
+        &mut m,
+        "ResumeLastShownWorld",
+        implies(eq(PHASE, LOCAL), Var(KEPT).eq(Var(SHOWN))),
+    );
+    m.responses.push(Response {
+        name: "CloseEventuallyReaps".into(),
+        request: eq(CLOSED, 1),
+        response: eq(PHASE, END),
+    });
+    m.responses.push(Response {
+        name: "OutstandingCallSettles".into(),
+        request: wait,
+        response: eq(PHASE, READY).or(eq(PHASE, LOCAL)).or(eq(PHASE, END)),
+    });
+    for index in [timeout, cancel, join, finish] {
+        m.weak_fair.push(vec![index]);
+    }
     m
 }
 
 pub fn cases() -> Vec<(Model, &'static str)> {
     Vec::from([
+        (stage(StageFault::None), "pass"),
+        (stage(StageFault::Rewind), "safety"),
+        (stage(StageFault::Orphan), "liveness"),
         (world(Fault::None), "pass"),
         (world(Fault::StaleWorld), "safety"),
         (world(Fault::StaleLoad), "safety"),

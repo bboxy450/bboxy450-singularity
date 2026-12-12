@@ -1,0 +1,39 @@
+module tasks.`2026-12-12-servitor-stage-integration`
+
+task ServitorStageIntegration {
+  title "Integrate native servitor bodies and verify the signed pane player"
+  verify $ make test-servitor
+  paths "crates/bboxy450-wasm/**", "crates/bboxy450-term/**", "crates/bbt-mux/**", "verification/**", "lab/servitor/**", "Makefile", "scripts/**", "packaging/macos/**", "ATTRIBUTION.md"
+  brief """
+    # Signed servitor integration
+
+    ROLE: SOLO. Nyx Copperwing owns macOS integration, verification, landing and installation. Operator, 2026-12-12. Companion to [[tasks/2026-12-12-cranelift-servitor-bodies]] and [[specs/servitor-bodies]]. Vesper Greywind owns the firmware and Linux checks. Use solo/servitor-native in /Users/feral/mydev/bboxy450-term-wt-artifact-icons-document-feed.
+
+    ## Outcome
+
+    Land the UEFI and Linux designs and a working signed native macOS cartridge helper. Bound the wire, cancel outstanding work when the player closes, retain the accepted revision and recover the exported world, and verify lifecycle safety with controls. Keep the main process free of executable memory entitlements.
+
+    ## Acceptance
+
+    - Cross-body fixed-input parity, one writer, timeouts, cancellation, rejected swaps and recovery have executable evidence.
+    - A signed app runs LanternDelve through the native helper and through Pulley when the helper is unavailable. Record timings and the tested limits.
+    - Verify with make test-servitor, targeted tests and the landing gate. Inspect the signed installation.
+    """
+
+  managed {
+    assignee = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"13\",\"public_key\":\"RSls81ENG3DjH3y4ziW9HUMuVrnWkKBm99bpR62sQQs=\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\"}"
+    created = json"\"2026-12-12T17:02:49.465Z\""
+    created_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    delegated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    id = json"\"01M9NKA3TV58VCPPMAKMMJGKG0\""
+    number = json"1794292861628177"
+    role = json"\"solo\""
+    status = Claimed
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-12T17:02:57.890Z\""
+    updated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    provenance = json"{\"digest\":\"sha256:d5091cf056fb966c44984b2cea40998ebd8d1008e2de3eb4044e40f2fd555a38\",\"frontmatter_digest\":\"sha256:fdf06ef117464f7f386c325420e2f71d72b6944447d26b8b070efb339ad9a6f3\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"WbmPK1cZRDZ6wlR8Q4C/j/26yFm39afAIbNym4eLvdxJ859VjR3rajPITD3Ra8melFnf+F/HRpT+bsPUSnfXCA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5291\",\"event\":{\"id\":\"01M9NKACEFTV713BJZ772MJ1KX\",\"sequence\":5291,\"hash\":\"0297f629e2cadf86b4cd8c624b810caedf48aaf1c5b3a3a0fba999e129372bb2\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

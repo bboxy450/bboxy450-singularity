@@ -511,7 +511,7 @@ fn a_stage_keeps_the_accepted_cartridge_and_its_world_when_the_helper_dies() {
     let step = |stage: &mut Stage, revision, wasm: &[u8]| {
         stage.step(revision, wasm, size, 1. / 60., Input::default())
     };
-    // 60 steps: the world of step 60 is the checkpoint the helper sent home.
+    // Reach the old periodic checkpoint, then draw one more frame during a rejected swap.
     for n in 1..=60 {
         assert_eq!(x(&step(&mut stage, 1, &one)), n as f32);
     }
@@ -544,11 +544,89 @@ fn a_stage_keeps_the_accepted_cartridge_and_its_world_when_the_helper_dies() {
     assert!(!stage.in_helper());
     assert_eq!(
         x(&after),
-        61.,
-        "the accepted cartridge plays on from the checkpoint of step 60"
+        62.,
+        "the accepted cartridge continues after its last acknowledged frame"
     );
     assert_eq!(after.error, refused.error, "the refusal is still reported");
-    assert_eq!(x(&step(&mut stage, 2, b"not wasm")), 62.);
+    let next = step(&mut stage, 2, b"not wasm");
+    assert_eq!(x(&next), 63.);
+    assert_eq!(next.error, refused.error);
+}
+
+/// A pane can close before HELLO, during a blocked write or while reading a frame.
+#[test]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the test observes only the child it spawned"
+)]
+fn a_stage_closes_without_waiting_for_the_helper_deadline() {
+    use bboxy450_wasm::stage::Stage;
+    for (name, command) in [
+        ("hello", ""),
+        ("writing", HI),
+        ("reading", &format!("{HI}\ndd bs=1 count=5 >/dev/null 2>&1")),
+    ] {
+        let script = fake_helper(
+            name,
+            &format!("{command}\necho $$ > \"$0.pid\"\nexec sleep 30"),
+        );
+        let ready = script.with_extension("pid");
+        let binary = script.clone();
+        let (close, stage) = Stage::for_pane();
+        let worker = std::thread::spawn(move || {
+            let mut stage = stage.start_helper(&binary, Duration::from_secs(15));
+            let wasm = vec![0; if name == "reading" { 16 } else { 2 << 20 }];
+            stage.step(1, &wasm, [1., 1.], 0., Input::default())
+        });
+        let start = Instant::now();
+        let pid = loop {
+            if let Ok(pid) = std::fs::read_to_string(&ready)
+                && !pid.trim().is_empty()
+            {
+                break pid;
+            }
+            assert!(start.elapsed() < Duration::from_secs(5), "{name}");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        let start = Instant::now();
+        drop(close);
+        let shown = worker.join().unwrap();
+        assert!(shown.stopped && shown.error.is_none());
+        assert!(
+            start.elapsed() < Duration::from_secs(3),
+            "{name} waited for the deadline"
+        );
+        assert!(
+            !Command::new("ps")
+                .args(["-p", pid.trim()])
+                .output()
+                .unwrap()
+                .status
+                .success()
+        );
+        std::fs::remove_file(script).unwrap();
+        std::fs::remove_file(ready).unwrap();
+    }
+}
+
+#[test]
+fn a_stage_refuses_excessive_text_before_copying_it() {
+    use bboxy450_wasm::stage::Stage;
+    let wasm = wat::parse_str(
+        r#"(module
+        (import "bboxy" "text" (func $text (param f32 f32 i32 i32 f32 i32 f32)))
+        (memory (export "memory") 64)
+        (func (export "frame") (param f32)
+          (call $text (f32.const 0) (f32.const 0) (i32.const 0) (i32.const 4194304)
+            (f32.const 1) (i32.const 0) (f32.const 1))
+          (call $text (f32.const 0) (f32.const 0) (i32.const 0) (i32.const 1)
+            (f32.const 1) (i32.const 0) (f32.const 1))))"#,
+    )
+    .unwrap();
+    for mut stage in [Stage::new(), Stage::with_helper(&servitor_binary())] {
+        let shown = stage.step(1, &wasm, [1., 1.], 0., Input::default());
+        assert!(shown.stopped && shown.draws.is_none() && shown.error.is_some());
+    }
 }
 
 /// The helper ends with its link: closing stdin is all it takes.

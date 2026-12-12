@@ -8,7 +8,10 @@
 mod floating;
 use super::*;
 use bboxy450_term::artifact_pane::Picture;
-use bbt_mux::cartridge::{Draw, Input, stage::Stage};
+use bbt_mux::cartridge::{
+    Draw, Input,
+    stage::{CloseStage, HELPER_LIMIT, Stage},
+};
 use bbt_ui::floating_window::Control;
 use bbt_ui_model::layout::Rect;
 use floating::Floating;
@@ -34,6 +37,7 @@ struct Reply {
 }
 
 pub(super) struct Player {
+    _close: CloseStage,
     send: SyncSender<Step>,
     receive: Receiver<Reply>,
     pending: bool,
@@ -49,8 +53,10 @@ impl Player {
     fn new(proxy: UiProxy) -> Self {
         let (send, work) = sync_channel::<Step>(1);
         let (done, receive) = sync_channel(1);
-        std::thread::spawn(move || play(work, done, proxy));
+        let (close, stage) = Stage::for_pane();
+        std::thread::spawn(move || play(stage, work, done, proxy));
         Self {
+            _close: close,
             send,
             receive,
             pending: false,
@@ -101,8 +107,13 @@ impl Player {
     clippy::disallowed_methods,
     reason = "frame pacing sleeps only on the cartridge worker"
 )]
-fn play(work: Receiver<Step>, done: SyncSender<Reply>, proxy: UiProxy) {
-    let mut stage = stage();
+fn play(mut stage: Stage, work: Receiver<Step>, done: SyncSender<Reply>, proxy: UiProxy) {
+    if bbt_mux::cartridge::engine_name() == "pulley"
+        && let Ok(app) = std::env::current_exe()
+    {
+        stage = stage.start_helper(&app.with_file_name("bboxy450-servitor"), HELPER_LIMIT);
+    }
+    let measure = std::env::var_os("BBOXY_SERVITOR_TIMING").is_some();
     let mut elapsed = 0.;
     let mut previous = None;
     let cadence = Duration::from_secs_f64(1. / 60.);
@@ -123,6 +134,10 @@ fn play(work: Receiver<Step>, done: SyncSender<Reply>, proxy: UiProxy) {
             dt.as_secs_f32(),
             input,
         );
+        if measure && shown.draws.is_some() {
+            let engine = if stage.in_helper() { "helper" } else { bbt_mux::cartridge::engine_name() };
+            eprintln!("servitor frame {engine} {} us", now.elapsed().as_micros());
+        }
         if let Some(note) = stage.note.take() {
             eprintln!("bboxy450-term: {note}");
         }
@@ -138,19 +153,6 @@ fn play(work: Receiver<Step>, done: SyncSender<Reply>, proxy: UiProxy) {
         {
             break;
         }
-    }
-}
-
-/// Where this pane's cartridge runs. A process that must interpret cartridges (the signed
-/// app: no executable memory under the hardened runtime) plays them in the helper beside
-/// its own executable, which is signed to run machine code; without one it plays them here.
-fn stage() -> Stage {
-    if bbt_mux::cartridge::engine_name() == "cranelift" {
-        return Stage::new();
-    }
-    match std::env::current_exe() {
-        Ok(app) => Stage::with_helper(&app.with_file_name("bboxy450-servitor")),
-        Err(_) => Stage::new(),
     }
 }
 

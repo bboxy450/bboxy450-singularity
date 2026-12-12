@@ -2297,6 +2297,17 @@ property = "A compatible swap retains its exact world across A to B to A. A diff
 checks = ["make test-formal", "make test"]
 
 [[contract]]
+name = "ServitorStage"
+title = "A pane interrupts a blocked helper and resumes the last acknowledged world"
+models = ["ServitorStage", "BrokenServitorStageRewind", "BrokenServitorStageOrphan"]
+controls = [{ name = "BrokenServitorStageRewind", expected = "safety" }, { name = "BrokenServitorStageOrphan", expected = "liveness" }]
+sources = ["verification/servitor_world_model.rs", "crates/bboxy450-wasm/src/stage.rs", "crates/bboxy450-term/src/app_cartridge.rs"]
+implementation_tests = ["crates/bboxy450-wasm/tests/servitor.rs"]
+assumptions = "One pane, one child, one ordered pipe exchange at a time. The worker acknowledges up to two frames with exportable state. The second follows a rejected swap. Close can race startup, a frame, reaping or local fallback. The watchdog, cancellation, OS reaping and local shutdown are weakly fair. Communication can stall forever. The OS terminates the owned child after kill. Real deadlines, wire sizes, signing and larger worlds are implementation checks."
+property = "A closed pane eventually retires the helper. A pending exchange eventually settles. Local playback resumes from the last acknowledged frame. Broken controls omit cancellation while blocked or retain the previous frame after a refused replacement."
+checks = ["make test-formal", "make test"]
+
+[[contract]]
 name = "ServitorWorld"
 title = "A servitor's world has one writer as it moves between bodies"
 models = ["ServitorWorld", "BrokenServitorStaleWorld", "BrokenServitorStaleLoad"]

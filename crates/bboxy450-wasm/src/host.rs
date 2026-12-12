@@ -91,11 +91,22 @@ pub enum Swap {
 struct Host {
     call_started: Instant,
     draws: Vec<Draw>,
+    text_left: usize,
     input: Input,
     ports: BTreeMap<String, Port>,
     log: Vec<String>,
     limits: StoreLimits,
     queue: usize,
+}
+
+impl Host {
+    fn draw(&mut self, draw: Draw) -> wasmtime::Result<()> {
+        if self.draws.len() >= crate::stage::MAX_DRAWS {
+            return Err(wasmtime::Error::msg("too many draws in one frame"));
+        }
+        self.draws.push(draw);
+        Ok(())
+    }
 }
 
 /// One running artifact.
@@ -207,13 +218,13 @@ fn linker() -> Linker<Host> {
          d: f32,
          rgb: u32,
          glow: f32| {
-            c.data_mut().draws.push(Draw::Box {
+            c.data_mut().draw(Draw::Box {
                 pos: [x, y, z],
                 size: [w, h, d],
                 rgb,
                 glow,
                 yaw: 0.,
-            });
+            })
         },
     )
     .expect(ok);
@@ -230,13 +241,13 @@ fn linker() -> Linker<Host> {
          rgb: u32,
          glow: f32,
          yaw: f32| {
-            c.data_mut().draws.push(Draw::Box {
+            c.data_mut().draw(Draw::Box {
                 pos: [x, y, z],
                 size: [w, h, d],
                 rgb,
                 glow,
                 yaw,
-            });
+            })
         },
     )
     .expect(ok);
@@ -251,13 +262,13 @@ fn linker() -> Linker<Host> {
          power: f32,
          range: f32,
          decay: f32| {
-            c.data_mut().draws.push(Draw::Light {
+            c.data_mut().draw(Draw::Light {
                 pos: [x, y, z],
                 rgb,
                 power,
                 range,
                 decay,
-            });
+            })
         },
     )
     .expect(ok);
@@ -266,8 +277,9 @@ fn linker() -> Linker<Host> {
         "look",
         |mut c: Caller<'_, Host>, ptr: u32, len: u32| {
             if let Some(l) = look(&mut c, ptr, len) {
-                c.data_mut().draws.push(Draw::Look(l));
+                c.data_mut().draw(Draw::Look(l))?;
             }
+            Ok::<_, wasmtime::Error>(())
         },
     )
     .expect(ok);
@@ -275,14 +287,14 @@ fn linker() -> Linker<Host> {
         "bboxy",
         "rect",
         |mut c: Caller<'_, Host>, x: f32, y: f32, w: f32, h: f32, rgb: u32, alpha: f32| {
-            c.data_mut().draws.push(Draw::Rect {
+            c.data_mut().draw(Draw::Rect {
                 x,
                 y,
                 w,
                 h,
                 rgb,
                 alpha,
-            });
+            })
         },
     )
     .expect(ok);
@@ -297,16 +309,23 @@ fn linker() -> Linker<Host> {
          size: f32,
          rgb: u32,
          alpha: f32| {
+            if len as usize > c.data().text_left {
+                return Err(wasmtime::Error::msg("too much text in one frame"));
+            }
             if let Some(text) = text(&mut c, ptr, len) {
-                c.data_mut().draws.push(Draw::Text {
+                // Lossy UTF-8 conversion may expand the guest bytes.
+                c.data_mut().text_left = c.data().text_left.checked_sub(text.len())
+                    .ok_or_else(|| wasmtime::Error::msg("too much text in one frame"))?;
+                c.data_mut().draw(Draw::Text {
                     x,
                     y,
                     text,
                     size,
                     rgb,
                     alpha,
-                });
+                })?;
             }
+            Ok(())
         },
     )
     .expect(ok);
@@ -321,18 +340,18 @@ fn linker() -> Linker<Host> {
          pitch: f32,
          dist: f32,
          fov: f32| {
-            c.data_mut().draws.push(Draw::Camera {
+            c.data_mut().draw(Draw::Camera {
                 target: [x, y, z],
                 yaw,
                 pitch,
                 dist,
                 fov,
-            });
+            })
         },
     )
     .expect(ok);
     l.func_wrap("bboxy", "sky", |mut c: Caller<'_, Host>, rgb: u32| {
-        c.data_mut().draws.push(Draw::Sky { rgb });
+        c.data_mut().draw(Draw::Sky { rgb })
     })
     .expect(ok);
     l.func_wrap(
@@ -473,6 +492,7 @@ impl Cart {
         let host = Host {
             call_started: Instant::now(),
             draws: vec![],
+            text_left: crate::stage::MAX_TEXT,
             input: Input::default(),
             ports,
             log: vec![],
@@ -565,6 +585,7 @@ impl Cart {
     /// next frame runs it again.
     pub fn frame(&mut self, dt: f32, input: &Input) -> Result<&[Draw], Error> {
         self.store.data_mut().draws.clear();
+        self.store.data_mut().text_left = crate::stage::MAX_TEXT;
         self.store.data_mut().input = input.clone();
         begin_call(&mut self.store);
         let f = self
@@ -578,8 +599,12 @@ impl Cart {
 
     /// A copy of the world: the state bytes. None if the cartridge keeps no state.
     pub fn state(&self) -> Option<Vec<u8>> {
+        self.state_bytes().map(<[u8]>::to_vec)
+    }
+
+    pub(crate) fn state_bytes(&self) -> Option<&[u8]> {
         let (at, len) = self.state?;
-        Some(self.memory?.data(&self.store).get(at..at + len)?.to_vec())
+        self.memory?.data(&self.store).get(at..at + len)
     }
 
     /// Put a world back. Refused (false) unless the bytes are exactly the state's size.
@@ -607,6 +632,7 @@ impl Cart {
         let host = Host {
             call_started: Instant::now(),
             draws: vec![],
+            text_left: crate::stage::MAX_TEXT,
             input: h.input.clone(),
             ports: h.ports.clone(),
             log: vec![],

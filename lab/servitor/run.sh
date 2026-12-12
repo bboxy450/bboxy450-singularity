@@ -18,7 +18,7 @@ rustup target list --installed | grep -q aarch64-unknown-uefi || rustup target a
 P=$O/target-host/release/servitor-precompile
 "$P" compile "$CART" "$O/cart.cwasm"
 "$P" compile "$CART" "$O/cart-native.cwasm" aarch64-unknown-uefi
-(cd "$D/uefi" && SERVITOR_CWASM=$O/cart.cwasm SERVITOR_NATIVE_CWASM=$O/cart-native.cwasm CARGO_TARGET_DIR=$O/target-uefi nice cargo build -q --release -j2 --target aarch64-unknown-uefi)
+(cd "$D/uefi" && SERVITOR_QEMU_EDK2=1 SERVITOR_CWASM=$O/cart.cwasm SERVITOR_NATIVE_CWASM=$O/cart-native.cwasm CARGO_TARGET_DIR=$O/target-uefi nice cargo build -q --release -j2 --target aarch64-unknown-uefi)
 EFI=$O/target-uefi/aarch64-unknown-uefi/release/servitor-uefi.efi
 echo "image bytes $(wc -c < "$EFI" | tr -d ' ')"
 cp "$EFI" "$O/esp/EFI/BOOT/BOOTAA64.EFI"
@@ -38,6 +38,7 @@ grep -a '^uefi-cranelift ' "$O/uefi.log" > "$O/uefi-cranelift.log" || true
 "$P" run "$O/cart.cwasm" > "$O/native.log"
 "$P" jit "$CART" > "$O/jit.log"
 for b in uefi-pulley uefi-cranelift native jit; do grep -a digest "$O/$b.log" | sed 's/.*frame/frame/' > "$O/$b.digests"; echo "$b: $(grep -a 'frames in' "$O/$b.log" | sed 's/servitor: //')"; done
+grep -aq 'servitor: done' "$O/uefi.log" || { echo "test-servitor: incomplete UEFI run"; exit 1; }
 grep -aq 'code-page policy, 5 firmware answers ok' "$O/uefi.log" || { echo "test-servitor: FAIL, the UEFI body did not pass its code-page policy self-test"; exit 1; }
 for b in uefi-pulley uefi-cranelift; do
   [ "$(wc -l < "$O/$b.digests")" -ge 5 ] || { echo "test-servitor: FAIL, the $b body did not finish"; exit 1; }

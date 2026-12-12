@@ -408,9 +408,15 @@ impl<'a> Cursor<'a> {
     pub(crate) fn f64(&mut self) -> io::Result<f64> {
         Ok(f64::from_le_bytes(self.take(8)?.try_into().unwrap()))
     }
-    pub(crate) fn bytes(&mut self) -> io::Result<Vec<u8>> {
+    pub(crate) fn limited_bytes(&mut self, limit: usize) -> io::Result<&'a [u8]> {
         let n = self.u32()? as usize;
-        Ok(self.take(n)?.to_vec())
+        if n > limit {
+            return Err(io::Error::new(io::ErrorKind::InvalidData, "field too large"));
+        }
+        self.take(n)
+    }
+    pub(crate) fn bytes(&mut self) -> io::Result<Vec<u8>> {
+        Ok(self.limited_bytes(MAX_MESSAGE)?.to_vec())
     }
     pub(crate) fn string(&mut self) -> io::Result<String> {
         Ok(String::from_utf8_lossy(&self.bytes()?).into_owned())
@@ -576,6 +582,9 @@ impl ToHome {
 }
 
 pub(crate) fn write_message(to: &mut impl Write, (kind, body): (u8, Vec<u8>)) -> io::Result<()> {
+    if body.len() > MAX_MESSAGE {
+        return Err(io::Error::new(io::ErrorKind::InvalidData, "message too large"));
+    }
     to.write_all(&(body.len() as u32).to_le_bytes())?;
     to.write_all(&[kind])?;
     to.write_all(&body)

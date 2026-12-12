@@ -42,15 +42,15 @@ const HELLO: u8 = 48;
 const SHOWN: u8 = 49;
 
 /// The most draws one frame may hold, here or over the wire.
-pub const MAX_DRAWS: usize = 1 << 20;
+// Even if every draw is a Look (85 bytes), leave room in MAX_MESSAGE for
+// the text, checkpoint and diagnostics.
+pub const MAX_DRAWS: usize = 1 << 19;
 /// The most text, in bytes, one frame's draws may carry over the wire.
-const MAX_TEXT: usize = 4 << 20;
+pub(crate) const MAX_TEXT: usize = 4 << 20;
 /// The most held keys a step carries.
 const MAX_KEYS: usize = 1024;
 /// The largest world the helper sends home as a checkpoint.
 const MAX_WORLD: usize = 4 << 20;
-/// The helper sends its world home on every accepted load and then every this many steps.
-const CHECKPOINT_STEPS: u64 = 60;
 /// How long the helper may take to say hello or to answer one step before it is killed.
 /// A step is at most a load, an `init` and a frame, each within [`Limits::display_worker`].
 pub const HELPER_LIMIT: Duration = Duration::from_secs(10);
@@ -97,7 +97,7 @@ impl Play {
             };
             [input.w, input.h] = size;
             match next.and_then(|mut next| {
-                let draws = bounded(next.frame(dt, &input)?)?;
+                let draws = next.frame(dt, &input)?.to_vec();
                 Ok::<_, Error>((next, draws))
             }) {
                 Ok((next, first)) => {
@@ -115,8 +115,8 @@ impl Play {
             && let Some(cart) = &mut self.cart
         {
             [input.w, input.h] = self.size;
-            match cart.frame(dt, &input).and_then(bounded) {
-                Ok(frame) => draws = Some(frame),
+            match cart.frame(dt, &input) {
+                Ok(frame) => draws = Some(frame.to_vec()),
                 Err(error) => {
                     self.failure = Some(error.to_string());
                     stopped = true;
@@ -150,19 +150,10 @@ impl Play {
     fn world(&self) -> Option<Vec<u8>> {
         self.cart
             .as_ref()?
-            .state()
-            .filter(|world| world.len() <= MAX_WORLD)
+            .state_bytes()
+            .filter(|b| b.len() <= MAX_WORLD)
+            .map(<[u8]>::to_vec)
     }
-}
-
-fn bounded(draws: &[Draw]) -> Result<Vec<Draw>, Error> {
-    if draws.len() > MAX_DRAWS {
-        return Err(Error::Load(format!(
-            "a frame of {} draws is more than the {MAX_DRAWS} a stage shows",
-            draws.len()
-        )));
-    }
-    Ok(draws.to_vec())
 }
 
 /// The helper's answer to one step.
@@ -172,15 +163,72 @@ struct Answer {
     world: Option<Vec<u8>>,
 }
 
-/// Kills the helper when a round trip outlives its limit, which ends a blocked read or write.
+/// One owner for the process, including when spawning the watchdog fails.
+struct Reap(Child);
+
+impl Drop for Reap {
+    fn drop(&mut self) {
+        let _ = self.0.kill();
+        let _ = self.0.wait();
+    }
+}
+
+#[derive(Default)]
 struct Watch {
-    /// The deadline of the round trip under way, and whether the helper is gone.
-    state: Mutex<(Option<Instant>, bool)>,
+    state: Mutex<WatchState>,
     changed: Condvar,
 }
 
+#[derive(Default)]
+struct WatchState {
+    deadline: Option<Instant>,
+    cancelled: bool,
+    finished: bool,
+}
+
+impl Watch {
+    fn update(&self, change: impl FnOnce(&mut WatchState)) {
+        change(&mut self.state.lock().expect("stage watch"));
+        self.changed.notify_one();
+    }
+
+    fn cancelled(&self) -> bool {
+        self.state.lock().expect("stage watch").cancelled
+    }
+
+    fn run(&self, _child: Reap) {
+        let mut state = self.state.lock().expect("stage watch");
+        while !state.cancelled && !state.finished {
+            state = match state.deadline {
+                None => self.changed.wait(state).expect("stage watch"),
+                Some(deadline) => {
+                    let left = deadline.saturating_duration_since(Instant::now());
+                    if left.is_zero() {
+                        break;
+                    }
+                    self.changed
+                        .wait_timeout(state, left)
+                        .expect("stage watch")
+                        .0
+                }
+            };
+        }
+        // Release the lock before Reap kills and waits. The pane never waits on the child.
+        drop(state);
+    }
+}
+
+/// Held by the pane. Dropping it interrupts startup or a blocked frame on the worker.
+pub struct CloseStage(Arc<Watch>);
+
+impl Drop for CloseStage {
+    fn drop(&mut self) {
+        self.0.update(|state| state.cancelled = true);
+    }
+}
+
 struct Helper {
-    child: Arc<Mutex<Child>>,
+    watcher: Option<std::thread::JoinHandle<()>>,
     to: BufWriter<ChildStdin>,
     from: BufReader<ChildStdout>,
     watch: Arc<Watch>,
@@ -188,7 +236,7 @@ struct Helper {
 }
 
 impl Helper {
-    fn start(binary: &Path, limit: Duration) -> io::Result<(Self, String)> {
+    fn start(binary: &Path, limit: Duration, watch: Arc<Watch>) -> io::Result<(Self, String)> {
         let mut child = Command::new(binary)
             .arg("--stage")
             .stdin(Stdio::piped())
@@ -197,38 +245,13 @@ impl Helper {
             .spawn()?;
         let to = BufWriter::new(child.stdin.take().expect("piped stdin"));
         let from = BufReader::new(child.stdout.take().expect("piped stdout"));
-        let child = Arc::new(Mutex::new(child));
-        let watch = Arc::new(Watch {
-            state: Mutex::new((None, false)),
-            changed: Condvar::new(),
-        });
-        let (watched, watching) = (child.clone(), watch.clone());
-        std::thread::Builder::new()
+        let child = Reap(child);
+        let watching = watch.clone();
+        let watcher = std::thread::Builder::new()
             .name("bboxy450-stage watch".into())
-            .spawn(move || {
-                let mut state = watching.state.lock().expect("stage watch");
-                while !state.1 {
-                    state = match state.0 {
-                        None => watching.changed.wait(state).expect("stage watch"),
-                        Some(deadline) => match deadline.checked_duration_since(Instant::now()) {
-                            Some(left) if !left.is_zero() => {
-                                watching
-                                    .changed
-                                    .wait_timeout(state, left)
-                                    .expect("stage watch")
-                                    .0
-                            }
-                            _ => {
-                                let _ = watched.lock().expect("stage helper").kill();
-                                state.0 = None;
-                                state
-                            }
-                        },
-                    };
-                }
-            })?;
+            .spawn(move || watching.run(child))?;
         let mut helper = Helper {
-            child,
+            watcher: Some(watcher),
             to,
             from,
             watch,
@@ -236,24 +259,16 @@ impl Helper {
         };
         let engine = helper.within(|helper| match read_message(&mut helper.from)? {
             Some((HELLO, body)) => Cursor(&body).string(),
-            _ => Err(io::Error::new(
-                io::ErrorKind::InvalidData,
-                "the helper did not say hello",
-            )),
+            _ => Err(refused("the helper did not say hello")),
         })?;
         Ok((helper, engine))
     }
 
-    /// Run one round trip under the time limit.
     fn within<T>(&mut self, trip: impl FnOnce(&mut Self) -> io::Result<T>) -> io::Result<T> {
-        let watch = self.watch.clone();
-        let deadline = |at| {
-            watch.state.lock().expect("stage watch").0 = at;
-            watch.changed.notify_one();
-        };
-        deadline(Some(Instant::now() + self.limit));
+        let deadline = Instant::now() + self.limit;
+        self.watch.update(|state| state.deadline = Some(deadline));
         let result = trip(self);
-        deadline(None);
+        self.watch.update(|state| state.deadline = None);
         result
     }
 
@@ -279,11 +294,10 @@ impl Helper {
 
 impl Drop for Helper {
     fn drop(&mut self) {
-        self.watch.state.lock().expect("stage watch").1 = true;
-        self.watch.changed.notify_one();
-        let mut child = self.child.lock().expect("stage helper");
-        let _ = child.kill();
-        let _ = child.wait();
+        self.watch.update(|state| state.finished = true);
+        if let Some(watcher) = self.watcher.take() {
+            let _ = watcher.join();
+        }
     }
 }
 
@@ -297,6 +311,7 @@ struct Kept {
 /// One pane's cartridge: in a helper process when one is given and works, else in this process.
 #[derive(Default)]
 pub struct Stage {
+    watch: Arc<Watch>,
     helper: Option<Helper>,
     play: Play,
     attempted: Option<u64>,
@@ -321,24 +336,36 @@ impl Stage {
 
     /// [`Stage::with_helper`] with another time limit for the helper's hello and each step.
     pub fn with_helper_within(binary: &Path, limit: Duration) -> Self {
-        let mut stage = Self::default();
-        match Helper::start(binary, limit) {
+        Self::new().start_helper(binary, limit)
+    }
+
+    /// Create the pane and worker ends before the worker starts its helper.
+    pub fn for_pane() -> (CloseStage, Self) {
+        let stage = Self::new();
+        (CloseStage(stage.watch.clone()), stage)
+    }
+
+    pub fn start_helper(mut self, binary: &Path, limit: Duration) -> Self {
+        if self.watch.cancelled() || self.helper.is_some() || self.attempted.is_some() {
+            return self;
+        }
+        match Helper::start(binary, limit, self.watch.clone()) {
             Ok((helper, engine)) => {
-                stage.note = Some(format!(
+                self.note = Some(format!(
                     "cartridge helper {} started: {engine}",
                     binary.display()
                 ));
-                stage.helper = Some(helper);
+                self.helper = Some(helper);
             }
             Err(error) => {
-                stage.note = Some(format!(
+                self.note = Some(format!(
                     "cartridge helper {} failed to start ({error}): playing in this process on {}",
                     binary.display(),
                     crate::engine_name()
                 ));
             }
         }
-        stage
+        self
     }
 
     /// Whether the cartridge runs in the helper.
@@ -357,6 +384,18 @@ impl Stage {
         dt: f32,
         input: Input,
     ) -> Shown {
+        if self.watch.cancelled() {
+            return Shown {
+                stopped: true,
+                ..Shown::default()
+            };
+        }
+        if input.keys.len() > MAX_KEYS {
+            return Shown {
+                error: Some("more keys than a step carries".into()),
+                ..Shown::default()
+            };
+        }
         let fresh = self.attempted != Some(revision);
         self.attempted = Some(revision);
         let load = fresh.then_some((wasm, size));
@@ -384,6 +423,12 @@ impl Stage {
             }
             Err(error) => {
                 self.helper = None;
+                if self.watch.cancelled() {
+                    return Shown {
+                        stopped: true,
+                        ..Shown::default()
+                    };
+                }
                 self.note = Some(format!(
                     "cartridge helper failed ({error}): playing in this process on {}",
                     crate::engine_name()
@@ -395,11 +440,10 @@ impl Stage {
                 // A revision the helper never accepted is tried here only when it is new
                 // or nothing else can play.
                 let load = (fresh || self.play.cart.is_none()).then_some((wasm, size));
-                let mut shown = self.play.step(load, dt, input).0;
-                if !fresh && shown.error.is_none() {
-                    shown.error = self.rejection.clone();
+                if !fresh && self.play.cart.is_some() {
+                    self.play.failure = self.rejection.take();
                 }
-                shown
+                self.play.step(load, dt, input).0
             }
         }
     }
@@ -416,7 +460,6 @@ pub fn serve(mut from: impl Read, to: impl Write) -> io::Result<()> {
     write_message(&mut to, (HELLO, hello))?;
     to.flush()?;
     let mut play = Play::default();
-    let mut steps = 0u64;
     while let Some((kind, body)) = read_message(&mut from)? {
         if kind != STEP {
             return Err(io::Error::new(
@@ -430,10 +473,8 @@ pub fn serve(mut from: impl Read, to: impl Write) -> io::Result<()> {
             dt,
             input,
         );
-        steps += 1;
-        let world = (accepted || steps.is_multiple_of(CHECKPOINT_STEPS))
-            .then(|| play.world())
-            .flatten();
+        // Publish state with the frame it produced. A lost reply cannot rewind a shown frame.
+        let world = if shown.stopped { None } else { play.world() };
         write_message(
             &mut to,
             (
@@ -517,6 +558,9 @@ fn decode_step(body: &[u8]) -> io::Result<Step> {
     }
     for _ in 0..keys {
         input.keys.insert(c.u32()?);
+    }
+    if !c.0.is_empty() || (!has_load && !wasm.is_empty()) {
+        return Err(refused("inconsistent stage step"));
     }
     Ok((has_load.then_some((wasm, size)), dt, input))
 }
@@ -657,10 +701,10 @@ fn decode_answer(body: &[u8]) -> io::Result<Answer> {
             },
             4 => {
                 let (x, y, size, rgb, alpha) = (c.f32()?, c.f32()?, c.f32()?, c.u32()?, c.f32()?);
-                let text = c.string()?;
-                text_left = text_left
-                    .checked_sub(text.len())
-                    .ok_or_else(|| refused("more text than a frame holds"))?;
+                let text = std::str::from_utf8(c.limited_bytes(text_left)?)
+                    .map_err(|_| refused("invalid stage text"))?
+                    .to_owned();
+                text_left -= text.len();
                 Draw::Text {
                     x,
                     y,
@@ -683,7 +727,9 @@ fn decode_answer(body: &[u8]) -> io::Result<Answer> {
     }
     let size = [c.f32()?, c.f32()?];
     let has_error = c.u8()? != 0;
-    let error = c.string()?;
+    let error = std::str::from_utf8(c.limited_bytes(MAX_TEXT)?)
+        .map_err(|_| refused("invalid stage error"))?
+        .to_owned();
     let shown = Shown {
         draws: has_draws.then_some(draws),
         size,
@@ -692,9 +738,9 @@ fn decode_answer(body: &[u8]) -> io::Result<Answer> {
     };
     let accepted = c.u8()? != 0;
     let has_world = c.u8()? != 0;
-    let world = c.bytes()?;
-    if world.len() > MAX_WORLD {
-        return Err(refused("a larger world than a checkpoint holds"));
+    let world = c.limited_bytes(MAX_WORLD)?.to_vec();
+    if !c.0.is_empty() || (!has_world && !world.is_empty()) || (!has_draws && count != 0) {
+        return Err(refused("inconsistent stage answer"));
     }
     Ok(Answer {
         shown,
@@ -823,7 +869,15 @@ mod tests {
         let at = step.len() - 4;
         step[at..].copy_from_slice(&((MAX_KEYS + 1) as u32).to_le_bytes());
         assert!(decode_step(&step).is_err());
-        assert!(bounded(&vec![Draw::Sky { rgb: 0 }; MAX_DRAWS + 1]).is_err());
+        // The length is checked before copying even if the payload is truncated.
+        let long = ((MAX_TEXT + 1) as u32).to_le_bytes();
+        assert_eq!(
+            Cursor(&long)
+                .limited_bytes(MAX_TEXT)
+                .unwrap_err()
+                .to_string(),
+            "field too large"
+        );
     }
 
     #[test]

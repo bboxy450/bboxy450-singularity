@@ -27,8 +27,11 @@ talks over the ports its host grants; the host owns its state bytes.
 - **A pane's cartridge plays in the helper.** The signed macOS app may not run machine code
   itself, so `stage::Stage` plays each pane's cartridge in `bboxy450-servitor --stage`, the
   helper beside the app's executable: one frame for each request, the draw list back over
-  the helper's stdio. The helper ends when its stdin closes. Without a helper, or when it
-  fails, the stage plays the cartridge in the app's own process on Pulley and says so.
+  the helper’s stdio. Closing a pane interrupts a blocked request and reaps its child.
+  A missing helper, a failed startup probe or a ten-second timeout switches playback to
+  Pulley. Each displayed frame carries the accepted cartridge’s exported world up to
+  4 MiB. Larger worlds and cartridges without exported state restart from init on failure.
+  A refused replacement leaves the preceding cartridge and its world playing.
 - **Play in Markdown.** Store the cartridge in the reply's workspace and print the returned
   playable link as ordinary Markdown. The harness and document viewer share the resolver and
   the native player. See the [artifact guide](../bbt-mux/src/mcp/artifacts/orient.md) and
@@ -49,8 +52,6 @@ talks over the ports its host grants; the host owns its state bytes.
   `Draw`s in one pass (lit, fogged boxes with depth; rectangles and 5x7 text on top; 4x
   multisampled) into a window, a texture or an RGBA picture. Inline players prepare one frame
   to establish their size. Static canvas exports sample half a second of frames.
-- **Everywhere.** On macOS wasmtime compiles the artifact to machine code with Cranelift. On iOS,
-  where apps may not make memory executable, it compiles to Pulley bytecode and interprets it.
 
 The ABI is the table at the top of `src/lib.rs`. A Rust cartridge depends on this crate with
 `default-features = false`, builds for `wasm32-unknown-unknown`, and uses `bboxy450_wasm::guest`.
