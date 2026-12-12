@@ -270,29 +270,39 @@ impl HarnessFixture {
         Self::ready(Some(child), run)
     }
 
-    fn supervised(f: &Fixture, cwd: &std::path::Path) -> (SeatRecord, Self) {
-        let seat = SeatRecord::new(Ulid::new(), f.own.swarm, "Chart Python", "bboxy450-harness");
+    fn supervised(
+        f: &Fixture,
+        cwd: &std::path::Path,
+        chart_install: Option<PathBuf>,
+    ) -> (SeatRecord, Self) {
+        let seat = SeatRecord::new(Ulid::new(), f.own.swarm, "Fixture Python", "bboxy450-harness");
         let run = Self::run_directory(f, seat.id);
         let binary = std::env::var("BBOXY_PYTHON_EXECUTE_FIXTURE").expect("private Python fixture");
-        let install = PathBuf::from(
-            std::env::var_os("BBOXY_CHART_TEST_INSTALL").expect("private chart install"),
-        );
         let mut spec = LaunchSpec::new("/bin/sh", cwd);
         spec.seat = seat.id;
         spec.generation = seat.generation;
-        spec.env.insert("PATH".into(), "/usr/bin:/bin".into());
-        spec.env.insert(
-            "HOME".into(),
-            install.join("home").to_string_lossy().into_owned(),
-        );
-        spec.env.insert(
-            "MPLCONFIGDIR".into(),
-            run.join("mpl-cache").to_string_lossy().into_owned(),
-        );
+        if let Some(install) = chart_install {
+            spec.env.insert("PATH".into(), "/usr/bin:/bin".into());
+            spec.env.insert(
+                "HOME".into(),
+                install.join("home").to_string_lossy().into_owned(),
+            );
+            spec.env.insert(
+                "MPLCONFIGDIR".into(),
+                run.join("mpl-cache").to_string_lossy().into_owned(),
+            );
+        } else {
+            // The supervised Servitor host needs the test runner's Rust toolchain.
+            for key in ["PATH", "HOME", "RUSTUP_HOME", "CARGO_HOME", "RUSTUP_TOOLCHAIN"] {
+                if let Ok(value) = std::env::var(key) {
+                    spec.env.insert(key.into(), value);
+                }
+            }
+        }
         spec.args = vec![
             "-c".into(),
             "for i in $(seq 1 300); do if test -f \"$2\"; then exec \"$1\" host \"$2\" --bboxy-alias; fi; sleep 0.05; done; exit 72".into(),
-            "private-chart-python".into(),
+            "private-python".into(),
             binary,
             run.join("input.json").to_string_lossy().into_owned(),
         ];
@@ -301,6 +311,22 @@ impl HarnessFixture {
             .unwrap();
         Self::write_input(f, seat.id, cwd, &run);
         (seat, Self::ready(None, run))
+    }
+
+    fn remove_sessions(self) {
+        let run = self.run.clone();
+        drop(self);
+        let until = Instant::now() + Duration::from_secs(20);
+        while !run.join("stopped").exists() {
+            assert!(
+                Instant::now() < until,
+                "private supervised harness did not close"
+            );
+            std::thread::sleep(Duration::from_millis(20));
+        }
+        let sessions = run.join("sessions");
+        assert!(sessions.exists());
+        std::fs::remove_dir_all(&sessions).unwrap();
     }
 
     fn ready(child: Option<std::process::Child>, run: PathBuf) -> Self {
@@ -697,16 +723,14 @@ oriented.hints
 fn servitor_live_python_revisions_survive_refusals_and_restart() {
     let mut f = Fixture::real();
     let cwd = f.config.repository.canonicalize().unwrap();
-    let seat = f.oracle.id;
-    let host = HarnessFixture::start(&f, seat, &cwd);
+    let (seat, host) = HarnessFixture::supervised(&f, &cwd, None);
     let source = r#"from pathlib import Path
 import hashlib
-native = tools.native
-p = servitor.new("orbit", kit="game", server=native)
+p = servitor.new("orbit", kit="game")
 src = Path(p) / "src/lib.rs"
 original = src.read_text()
 try:
-    servitor.new("other", kit="screen", path=p, server=native)
+    servitor.new("other", kit="screen", path=p)
 except FileExistsError:
     assert src.read_text() == original
 else:
@@ -714,20 +738,20 @@ else:
 def check(saved, revision):
     raw = Path(saved.wasm).read_bytes()
     assert raw.startswith(b"\0asm")
-    head = native.artifact_read(id=saved.id)
+    head = bboxy.artifact_read(id=saved.id)
     assert head.media_type == "application/wasm"
     assert head.revision == saved.revision == revision
     assert head.digest == hashlib.sha256(raw).hexdigest()
     return head.digest
-a = servitor.build(p, server=native)
+a = servitor.build(p)
 first = check(a, 1)
 src.write_text(original.replace("orbit", "second"))
-b = servitor.build(p, update=a, server=native)
+b = servitor.build(p, update=a)
 second = check(b, 2)
 assert b.id == a.id and first != second
 src.write_text(original)
 try:
-    servitor.build(p, update=a, server=native)
+    servitor.build(p, update=a)
 except ToolError as error:
     assert not error.unknown and error.code == "artifact_conflict", str(error)
 else:
@@ -736,7 +760,7 @@ manifest = Path(p) / "Cargo.toml"
 config = manifest.read_text()
 manifest.write_text(config.replace('"cdylib"', '"rlib"'))
 try:
-    servitor.build(p, update=b, server=native)
+    servitor.build(p, update=b)
 except RuntimeError as error:
     assert "expected one cdylib WASM output" in str(error), str(error)
 else:
@@ -744,12 +768,12 @@ else:
 manifest.write_text(config)
 src.write_text("fn invalid(")
 try:
-    servitor.build(p, update=b, server=native)
+    servitor.build(p, update=b)
 except RuntimeError as error:
     assert "nothing was stored" in str(error), str(error)
 else:
     raise AssertionError("invalid source accepted")
-head = native.artifact_read(id=a.id)
+head = bboxy.artifact_read(id=a.id)
 assert head.revision == 2 and head.digest == second
 assert a.play.endswith(f"artifact:{a.id}:1)") and b.follow.endswith(f"artifact:{b.id})")
 emit({"id": a.id, "first": first, "second": second})"#;
@@ -767,12 +791,12 @@ emit({"id": a.id, "first": first, "second": second})"#;
         }
     };
     assert!(result["id"].is_string(), "{result}");
-    drop(host);
+    host.remove_sessions();
     std::fs::remove_dir_all(cwd.join("orbit")).unwrap();
     f.restart();
     for (revision, key) in [(1, "first"), (2, "second")] {
         let stored = data(f.call(
-            seat,
+            seat.id,
             Ulid::new(),
             "artifact_read",
             json!({"id":result["id"], "revision":revision}),
@@ -788,7 +812,8 @@ emit({"id": a.id, "first": first, "second": second})"#;
 fn python_chart_artifact_observed_bytes_survive_harness_cleanup_and_native_restart() {
     let mut f = Fixture::real();
     let cwd = f.config.repository.canonicalize().unwrap();
-    let (seat, host) = HarnessFixture::supervised(&f, &cwd);
+    let install = std::env::var_os("BBOXY_CHART_TEST_INSTALL").expect("private chart install");
+    let (seat, host) = HarnessFixture::supervised(&f, &cwd, Some(install.into()));
     let orientation = data(host.call("python_execute_orient", json!({})));
     assert_eq!(orientation["ready"], true, "{orientation}");
     assert!(orientation["chart_export_unavailable"].is_null(), "{orientation}");
@@ -900,19 +925,7 @@ emit(saved)"#, saved.clone()));
     assert_eq!(rejected["result"], "display requires a stored SVG or PNG image");
     assert!(rejected["displayed"].is_null());
 
-    let run = host.run.clone();
-    drop(host);
-    let until = Instant::now() + Duration::from_secs(20);
-    while !run.join("stopped").exists() {
-        assert!(
-            Instant::now() < until,
-            "private supervised harness did not close"
-        );
-        std::thread::sleep(Duration::from_millis(20));
-    }
-    let sessions = run.join("sessions");
-    assert!(sessions.exists());
-    std::fs::remove_dir_all(&sessions).unwrap();
+    host.remove_sessions();
     std::fs::write(cwd.join("fixture.csv"), b"live bytes changed").unwrap();
     f.restart();
     let old_source = read(&f, &observed[0]["id"], 1);
