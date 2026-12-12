@@ -9,6 +9,7 @@ mod floating;
 use super::*;
 use bboxy450_term::artifact_pane::Picture;
 use bbt_mux::cartridge::{Cart, Draw, Input, Limits};
+use bbt_ui::floating_window::Control;
 use bbt_ui_model::layout::Rect;
 use floating::Floating;
 use std::collections::BTreeSet;
@@ -298,7 +299,7 @@ impl App {
     }
 }
 
-/// The same Markdown image command hosts a running cartridge in a reply or document.
+/// One presentation path for artifact previews and running cartridges in Markdown.
 #[derive(Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(super) enum Host {
     Transcript(SeatId),
@@ -306,7 +307,7 @@ pub(super) enum Host {
 }
 type Site = (Host, String, usize);
 struct Embed {
-    player: Player,
+    player: Option<Player>,
     texture: gpu::InlineTexture,
     bounds: Rect,
     visible: Rect,
@@ -348,15 +349,15 @@ impl Embeds {
     }
     pub fn blur(&mut self) {
         if let Some(site) = self.focus.take()
-            && let Some(e) = self.sites.get_mut(&site)
+            && let Some(player) = self.sites.get_mut(&site).and_then(|e| e.player.as_mut())
         {
-            e.player.clear_input();
+            player.clear_input();
         }
     }
     pub fn release(&mut self) {
         for e in self.sites.values_mut() {
-            if e.window.is_none() {
-                e.player.release_pointer();
+            if e.window.is_none() && let Some(player) = &mut e.player {
+                player.release_pointer();
             }
         }
     }
@@ -379,7 +380,7 @@ impl Embeds {
                 return;
             };
             let Some(source) =
-                retained.payload::<bboxy450_term::documents::images::InlineCartridge>()
+                retained.payload::<bboxy450_term::documents::images::InlineArtifact>()
             else {
                 return;
             };
@@ -403,7 +404,7 @@ impl Embeds {
             }
             let focused = self.focus.as_ref() == Some(&site);
             let embed = self.sites.entry(site).or_insert_with(|| Embed {
-                player: Player::new(proxy.clone()),
+                player: None,
                 texture: Default::default(),
                 bounds: rect,
                 visible,
@@ -413,21 +414,15 @@ impl Embeds {
                 window: None,
             });
             embed.owner = Arc::downgrade(&picture);
+            if picture.wasm.is_some() {
+                embed.player.get_or_insert_with(|| Player::new(proxy.clone()));
+            } else {
+                embed.player = None;
+            }
             // The expanded image is painted after the document's clip stack has closed.
             let rect = if zoom {
                 let content = Rect::new(panel.x, panel.y + BAR, panel.w, (panel.h - BAR).max(1.));
-                let (fitted, _) = fit(content, picture.asset.size());
-                let physical = [fitted.w * display_scale, fitted.h * display_scale];
-                let shrink = (1998. / (physical[0] * physical[1]).sqrt())
-                    .min(4094. / physical[0].max(physical[1]))
-                    .min(1.);
-                let (w, h) = (fitted.w * shrink, fitted.h * shrink);
-                Rect::new(
-                    content.x + (content.w - w) / 2.,
-                    content.y + (content.h - h) / 2.,
-                    w,
-                    h,
-                )
+                fit_image(content, picture.asset.size(), display_scale)
             } else {
                 rect
             };
@@ -448,18 +443,18 @@ impl Embeds {
             }
             if let Some(window) = &mut embed.window {
                 window.picture = picture.clone();
-            } else {
+            } else if let Some(player) = &mut embed.player {
                 if focused {
                     let size = picture.asset.size();
-                    embed.player.input.x = (pointer[0] - rect.x) * size[0] / rect.w;
-                    embed.player.input.y = (pointer[1] - rect.y) * size[1] / rect.h;
+                    player.input.x = (pointer[0] - rect.x) * size[0] / rect.w;
+                    player.input.y = (pointer[1] - rect.y) * size[1] / rect.h;
                 } else {
-                    embed.player.clear_input();
-                    embed.player.input.x = -1.;
-                    embed.player.input.y = -1.;
+                    player.clear_input();
+                    player.input.x = -1.;
+                    player.input.y = -1.;
                 }
-                embed.player.advance(picture.clone());
-                if let Some(frame) = &embed.player.frame {
+                player.advance(picture.clone());
+                if let Some(frame) = &player.frame {
                     let mut asset = picture.asset.clone();
                     asset.retained = Some(embed.texture.picture(frame.clone()));
                     *image = asset.source().with_opacity(opacity);
@@ -473,14 +468,8 @@ impl Embeds {
                 });
             }
             draw.clip(visible, [0.; 4]);
-            draw.rect(toolbar, 4., Color::hex("#262932"));
-            for (label, button) in embed.controls(zoom) {
-                draw.text(
-                    Rect::new(button.x + 2., toolbar.y + 4., button_width - 2., BAR),
-                    label,
-                    Default::default(),
-                    Color::hex("#f2f3f6"),
-                );
+            for (control, button) in embed.controls(zoom) {
+                control.paint(draw, button, inside(button, pointer));
             }
             draw.unclip();
         });
@@ -492,21 +481,34 @@ impl Embeds {
     }
 }
 impl Embed {
-    fn controls(&self, zoom: bool) -> [(&'static str, Rect); 2] {
-        let labels = if self.window.is_some() {
-            ["Dock", "Show"]
+    fn controls(&self, zoom: bool) -> [(Control, Rect); 2] {
+        let controls = if self.window.is_some() {
+            [Control::Dock, Control::Show]
         } else if zoom {
-            ["Restore", "Float"]
+            [Control::Restore, Control::Float]
         } else {
-            ["Zoom", "Float"]
+            [Control::Zoom, Control::Float]
         };
         let r = self.toolbar;
         let button = |index: usize| Rect::new(r.x + index as f32 * r.w / 2., r.y, r.w / 2., r.h);
-        [(labels[0], button(0)), (labels[1], button(1))]
+        [(controls[0], button(0)), (controls[1], button(1))]
     }
 }
-const BUTTON: f32 = 58.;
-const BAR: f32 = 26.;
+fn fit_image(panel: Rect, size: [f32; 2], display_scale: f32) -> Rect {
+    let (fitted, _) = fit(panel, size);
+    if fitted.w <= 0. || fitted.h <= 0. {
+        return fitted;
+    }
+    let physical = [fitted.w * display_scale, fitted.h * display_scale];
+    let shrink = (1998. / (physical[0] * physical[1]).sqrt())
+        .min(4094. / physical[0].max(physical[1]))
+        .min(1.);
+    let (w, h) = (fitted.w * shrink, fitted.h * shrink);
+    Rect::new(panel.x + (panel.w - w) / 2., panel.y + (panel.h - h) / 2., w, h)
+}
+
+const BUTTON: f32 = 32.;
+const BAR: f32 = 32.;
 fn inside(rect: Rect, at: [f32; 2]) -> bool {
     at[0] >= rect.x && at[0] < rect.right() && at[1] >= rect.y && at[1] < rect.bottom()
 }
@@ -567,6 +569,14 @@ impl App {
                     .is_some_and(|e| e.seen && inside(e.visible, at))
         })
     }
+    pub(super) fn over_artifact_control(&self, at: [f32; 2]) -> bool {
+        self.embeds.sites.iter().any(|(site, embed)| {
+            embed.seen && self.active_embed_host(&site.0)
+                && self.embeds.zoom.as_ref().is_none_or(|zoom| zoom.0 != site.0 || zoom == site)
+                && inside(embed.visible, at) && inside(embed.toolbar, at)
+        })
+    }
+
     pub(super) fn artifact_control_regions(&self, regions: &mut BTreeMap<String, [f32; 4]>) {
         for (index, (site, embed)) in self.embeds.sites.iter().enumerate() {
             if !embed.seen || !self.active_embed_host(&site.0) {
@@ -582,10 +592,10 @@ impl App {
             {
                 continue;
             }
-            for (label, rect) in embed.controls(zoom) {
+            for (control, rect) in embed.controls(zoom) {
                 let r = intersection(rect, embed.visible);
                 if r.w > 0. && r.h > 0. {
-                    regions.insert(format!("artifact-{label}:{index}"), rect_array(r));
+                    regions.insert(format!("artifact-{}:{index}", control.label()), rect_array(r));
                 }
             }
         }
@@ -632,7 +642,7 @@ impl App {
         if let Some(window) = &embed.window {
             if inside(embed.toolbar, at) && at[0] < embed.toolbar.x + embed.toolbar.w / 2. {
                 let embed = self.embeds.sites.get_mut(&site).unwrap();
-                embed.player.clear_input();
+                if let Some(player) = &mut embed.player { player.clear_input(); }
                 embed.window = None;
                 self.embeds.focus = Some(site);
                 self.request_redraw();
@@ -655,7 +665,9 @@ impl App {
         if !inside(embed.bounds, at) {
             return true;
         }
-        let player = &mut self.embeds.sites.get_mut(&site).unwrap().player;
+        let Some(player) = self.embeds.sites.get_mut(&site).and_then(|embed| embed.player.as_mut()) else {
+            return self.embeds.zoom.as_ref() == Some(&site);
+        };
         player.input.down = true;
         player.input.tap = true;
         self.embeds.focus = Some(site);
@@ -685,6 +697,7 @@ impl App {
         self.embeds
             .sites
             .get_mut(site)
-            .is_some_and(|e| e.player.key(input))
+            .and_then(|embed| embed.player.as_mut())
+            .is_some_and(|player| player.key(input))
     }
 }

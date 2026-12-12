@@ -31,6 +31,7 @@ pub enum Input {
     Edit(ui::text_edit::Command),
     Attach(bboxy450_harness::frontends::gui::attachments::Intake),
     Enter,
+    FeedDocument(String),
     Tab,
     Cancel,
     Click([f32; 2]),
@@ -113,7 +114,7 @@ impl Request {
     fn remote_allowed(&self, current: Option<Identity>, ready: bool, retired: bool) -> bool {
         let remote = matches!(
             &self.input,
-            Input::Enter | Input::Click(_) | Input::Cancel | Input::Attach(_) | Input::Tab
+            Input::Enter | Input::FeedDocument(_) | Input::Click(_) | Input::Cancel | Input::Attach(_) | Input::Tab
         );
         !remote || (ready && !retired && self.identity.is_some() && self.identity == current)
     }
@@ -339,6 +340,24 @@ impl Pane {
                         },
                         Input::Tab=>{view.run_completion(&bridge);},
                         Input::Enter=>{if !view.approval_key(ui::modules::approval::Key::Enter,&bridge)&&!view.run_completion(&bridge){send_draft(&mut view,&bridge);}},
+                        Input::FeedDocument(text) => {
+                            use bboxy450_harness::protocol::{InputBlock, Op, TurnMode};
+                            let op = Op::UserTurn {
+                                blocks: vec![InputBlock::Text { text }],
+                                mode: TurnMode::Queue,
+                            };
+                            view.notice = match bridge.send(op) {
+                                Ok(_) => {
+                                    view.follow_latest();
+                                    None
+                                }
+                                Err(error) => Some(format!(
+                                    "Document not submitted: {}",
+                                    bboxy450_harness::frontends::gui::bridge::refusal_text(&error)
+                                )),
+                            };
+                            view.invalidate();
+                        },
                         Input::Cancel=>{view.cancel_prompt(&bridge);},
                         // Adapted from bboxy450-harness gui/window.rs pointer routing.
                         // https://github.com/bboxy450/bboxy450-harness/blob/main/ATTRIBUTION.md

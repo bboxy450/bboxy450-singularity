@@ -28,29 +28,39 @@ impl App {
                     self.copy_text(text);
                 }
             }
-            Action::Feed=> {
-                let ready=self.live_state.clone().is_some_and(|model|self.document_binding(&model));
-                if !ready || self.document.error.is_some() { return; }
-                let target=self.document_recipient.and_then(|(seat,generation)| {
-                    let model=self.live_state.as_ref()?;
-                    let row=model.ui.seats.get(&seat)?;
-                    if row.process_generation!=generation || row.lifecycle!=bbt_ui_model::Lifecycle::Open
-                        || self.focus.stage.as_ref().and_then(|s|s.focused)!=Some(seat) {return None;}
-                    Some((seat,generation,model.screens.get(&seat)?.modes))
+            Action::Feed | Action::FeedSelection => {
+                let ready = self.live_state.clone().is_some_and(|model| self.document_binding(&model));
+                if !ready || self.document.error.is_some() {
+                    return;
+                }
+                let target = self.document_recipient.and_then(|(seat, generation)| {
+                    let model = self.live_state.as_ref()?;
+                    let row = model.ui.seats.get(&seat)?;
+                    (row.process_generation == generation
+                        && row.lifecycle == bbt_ui_model::Lifecycle::Open
+                        && self.focus.stage.as_ref().and_then(|s| s.focused) == Some(seat))
+                        .then_some((seat, generation))
                 });
-                let result=match (target,self.document.prepared.as_ref()) {
-                    (Some((seat,generation,modes)),Some(prepared))=> {
-                        let mut bytes=bboxy450_term::ctl::bracketed(prepared.markdown.source.as_bytes(),modes);
-                        bytes.push(b'\r');
-                        if self.try_queue(live::UiMsg::Input {seat,generation,id:bbt_mux::Ulid::new(),bytes}) {
-                            self.close_document();return;
+                let source = (action == Action::FeedSelection)
+                    .then(|| self.ui_selection.text())
+                    .flatten()
+                    .or_else(|| self.document.prepared.as_ref().map(|p| p.markdown.source.clone()));
+                let result = match (target, source) {
+                    (Some((seat, generation)), Some(text)) => {
+                        match self.feed_document_to(seat, generation, text) {
+                            Ok(()) => {
+                                self.close_document();
+                                return;
+                            }
+                            Err(reason) => reason,
                         }
-                        "Harness input queue is unavailable; document kept open"
                     }
-                    (None,_)=>"Focused harness changed or is unavailable; reopen the document",
-                    _=>"Document is still loading",
+                    (None, _) => "Focused harness changed or is unavailable; reopen the document",
+                    _ => "Document is still loading",
                 };
-                self.document.notice=Some(result.into());self.document_layout=None;self.request_redraw();
+                self.document.notice = Some(result.into());
+                self.document_layout = None;
+                self.request_redraw();
             }
             Action::Unavailable(name)=> {
                 self.document.notice=Some(format!("{name} is not available yet"));
@@ -58,6 +68,33 @@ impl App {
             }
         }
     }
+    fn feed_document_to(&mut self, seat: SeatId, generation: u64, text: String) -> Result<(), &'static str> {
+        if text.trim().is_empty() {
+            return Err("There is no document text to feed");
+        }
+        if self.rich_face(seat) {
+            let pane = self.rich_panes.get(&seat).filter(|pane| {
+                pane.snapshot.ready && pane.snapshot.generation == generation
+                    && pane.snapshot.cursor.is_some()
+            }).ok_or("Focused harness is not ready; document kept open")?;
+            return pane.send(bboxy450_term::rich_pane::Input::FeedDocument(text))
+                .then_some(())
+                .ok_or("Harness input queue is unavailable; document kept open");
+        }
+
+        let modes = self.live_state.as_ref().and_then(|model| model.screens.get(&seat))
+            .ok_or("Focused terminal is not ready; document kept open")?.modes;
+        let mut bytes = bboxy450_term::ctl::bracketed(text.as_bytes(), modes);
+        // A terminal without paste framing can interpret each embedded newline as Enter.
+        if bytes == text.as_bytes() && text.contains(['\r', '\n']) {
+            return Err("Focused terminal does not support multiline paste; document kept open");
+        }
+        bytes.push(b'\r');
+        self.try_queue(live::UiMsg::Input { seat, generation, id: bbt_mux::Ulid::new(), bytes })
+            .then_some(())
+            .ok_or("Harness input queue is unavailable; document kept open")
+    }
+
     pub(super) fn solve_launcher(&mut self, size: [f32; 2]) -> Result<(), String> {
         self.launcher_layout = if let Some(controller) = &self.launcher {
             let launcher = &controller.launcher;
@@ -164,6 +201,14 @@ impl App {
         self.pointer = at;
         if self.ui_selection.text().is_some() {
             self.request_redraw();
+        }
+        if self.document.open
+            && !self.over_zoomed_artifact(at)
+            && self.document_layout.as_ref().and_then(|l| l.regions.hit(at))
+                == Some(bbt_ui::modules::document_modal::controller::Action::FeedSelection)
+        {
+            self.document_action(bbt_ui::modules::document_modal::controller::Action::FeedSelection);
+            return;
         }
         self.ui_selection.clear();
         if self.inline_pointer(at) || self.rich_pointer(at) { return; }

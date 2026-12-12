@@ -1745,7 +1745,11 @@ fn route_document(input: &keyboard::Input<'_>, modes: u64) -> RoutedKey {
             });
         }
         if matches!(input.logical_key, Key::Named(NamedKey::Enter)) && !mods.shift_key() {
-            return RoutedKey::Document(Action::Feed);
+            return RoutedKey::Document(if mods.super_key() {
+                Action::FeedSelection
+            } else {
+                Action::Feed
+            });
         }
     }
     let routed = route_local_page(input, modes);
@@ -2784,6 +2788,7 @@ impl App {
             self.open_external_link(target);
             return;
         }
+        self.ui_selection.clear();
         self.document.follow(target);
         self.document_layout = None;
         self.drive_document();
@@ -2813,6 +2818,7 @@ impl App {
                         ))
                     });
         }
+        self.ui_selection.clear();
         match binding {
             Ok(scope) => self.document.show_scoped(target, scope),
             Err(reason) => {
@@ -2845,6 +2851,7 @@ impl App {
     }
     fn close_document(&mut self) {
         self.document.close();
+        self.ui_selection.clear();
         self.document_recipient = None;
         if let Some(stage) = self.document_return.take()
             && let Some(model) = &self.live_state
@@ -9547,9 +9554,10 @@ impl ApplicationHandler<UiEvent> for App {
                 }
             }
             event if !main_window => {
-                let closing = matches!(event, WindowEvent::CloseRequested | WindowEvent::Destroyed);
-                self.embeds.window_event(id, event);
-                if closing { self.request_redraw(); }
+                let theme = self.scene.ui_context().theme;
+                if self.embeds.window_event(id, event, self.gpu.as_mut(), theme, &self.logger) {
+                    self.request_redraw();
+                }
             }
             WindowEvent::Focused(focused) => {
                 if !focused {
@@ -14185,15 +14193,14 @@ mod ctl_ui_key_tests {
             Instant::now(),
             1000,
         );
-        model.screens.insert(
-            seat,
-            Arc::new(bbt_proto::Screen::from_term(
+        let mut screen = bbt_proto::Screen::from_term(
                 &bbt_core::Term::new(40, 10, 0),
                 String::new(),
                 None,
                 None,
-            )),
         );
+        screen.modes |= u64::from(bbt_core::term::TermMode::BRACKETED_PASTE.bits());
+        model.screens.insert(seat, Arc::new(screen));
         app.focus.stage = Some(model.ui.window.stage.clone());
         app.live_state = Some(Arc::new(model));
         app.open_document_bound("#1".into(), Ok(None));

@@ -321,8 +321,10 @@ def fitted_table_and_dismissal(app, style):
                         "fitted table cell exceeds its offered native viewport")
                 heights.append(cell[3])
                 for run in painted:
-                    require(abs(run["font_size"]-style["body"]) < 0.001,
-                            "table fit changed the native Body font size")
+                    # Inline code has its own scale relative to the native Body token.
+                    expected_size = style["body"] * (0.88 if run["mono"] else 1)
+                    require(abs(run["font_size"]-expected_size) < 0.001,
+                            "table fit changed the native Body or code font size")
                     require(run["rect"][0] >= cell[0]-0.01 and run["rect"][0]+run["rect"][2] <= cell[0]+cell[2]+0.01,
                             "table text paints outside its retained cell")
                     ink.append({"key":run["key"], "text":run["text"], "ink":ink_bounds(image,run["rect"],run["color"])})

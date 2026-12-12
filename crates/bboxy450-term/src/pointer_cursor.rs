@@ -36,6 +36,9 @@ impl App {
         if self.app_overlays.open() {
             return self.app_overlays.cursor(at);
         }
+        if !self.ui_selection.dragging && self.over_artifact_control(at) {
+            return Cursor::Pointer;
+        }
         // A modal owns the whole window, including its otherwise inert backdrop.
         // Never advertise a control underneath it as clickable.
         if self.document.open {

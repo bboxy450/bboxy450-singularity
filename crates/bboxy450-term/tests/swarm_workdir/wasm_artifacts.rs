@@ -156,6 +156,8 @@ fn wasm_artifacts_paint_documents_canvases_and_exports() {
         f.ctl(&["canvas", verb, &arguments.to_string(), "--swarm", swarm])
     };
 
+    let document = "# Document feed witness\n\nOne UTF-8 message π.\n\nAnother paragraph 日本語.\n";
+    fs::write(f.root.join("feed-source.txt"), document).unwrap();
     fs::write(f.root.join("wasm-start"), "").unwrap();
     let stored = receipt("wasm-ready.json");
     let live = stored["one"]["id"].as_str().unwrap();
@@ -259,6 +261,33 @@ fn wasm_artifacts_paint_documents_canvases_and_exports() {
         super::rich_detach::rich(&f, &seat, 1);
         super::rich_detach::submit(&f, "Play the inline cartridge.");
         play_inline("reply");
+
+        let row = super::rich_detach::row(&f, &seat);
+        let session = row["record"]["harness_session_id"].as_str().unwrap();
+        let journal = f.root.join(format!("home/.bboxy450-harness/sessions/{session}.jsonl"));
+        let user_blocks = || -> Option<Vec<Value>> {
+            let journal = fs::read_to_string(&journal).ok()?;
+            Some(journal.lines().filter_map(|line| {
+                let event: Value = serde_json::from_str(line).ok()?;
+                (event["event"]["body"]["kind"] == "user_message")
+                    .then(|| event["event"]["body"]["blocks"].clone())
+            }).collect())
+        };
+        wait(|| (user_blocks()?.len() == 1).then_some(()));
+        f.ctl(&["ui", "open", "docs", "notes/feed.md"]);
+        wait(|| {
+            let frame = layout();
+            (frame["document_observation"]["source"]["path"] == "notes/feed.md").then_some(())
+        });
+        assert!(f.ctl(&["ui", "key", "enter"])["document"].is_null());
+        wait(|| {
+            let messages = user_blocks()?;
+            assert!(messages.len() <= 2, "document was split into several messages: {messages:?}");
+            (messages.len() == 2).then(|| {
+                assert_eq!(messages[1], json!([{"type":"text","text":document}]));
+            })
+        });
+        println!("document feed: exact multiline UTF-8 in one native UserTurn");
         f.ctl(&["seat", "focus", &terminal]);
         f.ctl(&["ui", "open", "docs", "notes/play-inline.md"]);
         play_inline("document");

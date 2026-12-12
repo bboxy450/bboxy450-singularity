@@ -9,6 +9,7 @@
 pub mod atoms;
 pub mod components;
 pub mod cursor;
+pub mod floating_window;
 pub mod marks;
 pub mod modules;
 pub mod overlays;

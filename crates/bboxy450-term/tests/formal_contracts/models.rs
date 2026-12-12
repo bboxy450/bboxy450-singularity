@@ -1618,6 +1618,7 @@ fn document_feed(b: bool) -> Model {
             ("emissions", 2, 0),
             ("queue_ready", 1, 1),
             ("bad", 1, 0),
+            ("transport", 2, 0), // rich, bracketed PTY, or unframed PTY
         ],
     );
     action(
@@ -1637,7 +1638,11 @@ fn document_feed(b: bool) -> Model {
     action(&mut m, "QueueReady", Bool(true), &[(5, Int(1))]);
     action(&mut m, "Copy", all([eq(0, 1), eq(1, 1)]), &[]);
     action(&mut m, "Close", eq(0, 1), &[(0, Int(0))]);
-    let current = all([eq(0, 1), eq(1, 1), Var(2).eq(Var(3)), eq(5, 1)]);
+    for transport in 0..=2 {
+        action(&mut m, &format!("Transport{transport}"), Bool(true), &[(7, Int(transport))]);
+    }
+    let ready = all([eq(0, 1), eq(1, 1), Var(2).eq(Var(3)), eq(5, 1)]);
+    let current = all([ready.clone(), Var(7).lt(Int(2))]);
     action(
         &mut m,
         "Feed",
@@ -1645,6 +1650,7 @@ fn document_feed(b: bool) -> Model {
         &[(0, Int(0)), (4, Var(4).plus(Int(1)))],
     );
     if b {
+        action(&mut m, "UnframedMultiline", all([ready, eq(7, 2)]), &[(6, Int(1))]);
         action(
             &mut m,
             "FeedReplacement",

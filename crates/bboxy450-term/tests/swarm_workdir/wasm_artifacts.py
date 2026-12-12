@@ -162,6 +162,10 @@ def exercise(client):
         "path": "notes/play-inline.md", "frontmatter": {"type": "note", "title": "Inline cartridge"},
         "body": "[Play](artifact:" + interactive["id"] + ")",
     })
+    call("knowledge_write", {
+        "path": "notes/feed.md", "frontmatter": {"type": "note", "title": "Document feed witness"},
+        "body": (root / "feed-source.txt").read_text(),
+    })
     publish(root / "wasm-ready.json", {"one": one, "failed": failed, "interactive": interactive})
     wait_for(root / "wasm-update")
     (repository / "updated.wasm").write_bytes(cartridge(blue))

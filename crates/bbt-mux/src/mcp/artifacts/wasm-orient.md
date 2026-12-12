@@ -11,7 +11,9 @@ Place the resulting Markdown on its own line in the assistant reply or document,
 
 Use `[Play](artifact:ID:REVISION)` to pin a version. A link with just the ID follows updates. Use the real ID from that workspace's successful store receipt. For a task demo, place the pinned link on its own line in the task brief. The task and the cartridge must belong to the same workspace.
 
-Choose **Zoom** on the player to fill the current transcript panel or document viewport. **Restore** returns the game to its inline size. **Float** moves the running player into a movable, resizable native window. The transcript window carries its source pane title. A document window carries the document path. Use **Show** on the inline frame to raise its window. Choose **Dock** in the source or close the floating window to resume inline when the source is visible. A floating player stays open when its source view closes. The stored cartridge remains available by ID.
+The outward corner arrows (**Zoom**) fill the current transcript panel or document viewport. The inward arrows (**Restore**) return the artifact to its inline size. The arrow leaving a square (**Float**) opens a movable, resizable Singularity window. Drag its title bar to move it or an edge to resize it. The title bar uses the same treatment as the main window. A transcript window carries its source pane title and a document window carries its document path.
+
+The returning arrow (**Dock**) brings the artifact back inline. Closing the floating window also docks it. Use the stacked-window icon (**Show**) to raise a floating artifact from its source. Zoom, Float and Dock keep the same WASM player running. A floating player stays open when its source view closes; the stored cartridge remains available by ID. On iPhone the corner arrows enter or leave fullscreen. Tap the game to reveal them after they fade.
 
 On a paired iPhone, tap the task in **Tasks** to read the document and run the embedded cartridge. Tap the game to direct touch and hardware keyboard input to it. **Done** returns to the list. The paired Mac supplies both the task body and the requested artifact revision.
 

@@ -29,6 +29,23 @@ The web's 1.35 text line-height and .22em uppercase tracking remain explicitly
 cited Style geometry until the design sources name tokens for them.
 
 
+## Floating windows
+
+Use `floating_window::Frame` for detached surfaces. Construct it with the
+window's current logical width and height, paint it with the active theme and
+caption, and fit the supplied content within `frame.content`. Recompute the
+frame on resize or display-scale changes. A host draws the content and chrome
+using its existing renderer and converts physical pointer coordinates to logical
+pixels before calling `Frame::hit`.
+
+Create the host window without OS decorations. Route the returned actions to
+that window's close, minimize, fullscreen, drag and resize operations. The
+title and edge regions consume their own input and leave the content rectangle
+for the hosted surface. Use the host's normal close path so closing a detached
+artifact returns the same player to its source. `floating_window::Control`
+provides the shared corner-arrow, float, dock and show icons together with their
+action labels. It can be used in an inline artifact without a native window.
+
 ## L5 atoms
 
 `atoms` owns Hairline, Glyph, Icon, Badge, Chip, Pill, Swatch, Spinner and

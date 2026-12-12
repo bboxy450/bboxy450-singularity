@@ -117,9 +117,19 @@ impl App {
     }
 
     pub(super) fn rich_sync(&mut self) {
-        if self.occluded || self.document.open || self.local_tab.is_some() {
+        if self.occluded || self.local_tab.is_some() {
             self.rich_panes.clear();
             self.rich_focused.clear();
+            return;
+        }
+        if self.document.open {
+            // Keep only the captured recipient's existing bridge while the modal is up.
+            self.rich_panes.retain(|seat, pane| self.document_recipient == Some((*seat, pane.generation)));
+            for (seat, focused) in std::mem::take(&mut self.rich_focused) {
+                if focused && let Some(pane) = self.rich_panes.get(&seat) {
+                    pane.send(bboxy450_term::rich_pane::Input::Focus(false));
+                }
+            }
             return;
         }
         let visible: Vec<_> = self

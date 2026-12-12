@@ -1187,6 +1187,23 @@ fn target(view: &wgpu::TextureView, scale: f32) -> ChromeTarget<'_> {
 }
 
 impl Gpu {
+    pub(super) fn draw_floating(
+        &mut self,
+        draw: &DrawList,
+        target: ChromeTarget<'_>,
+        surface: wgpu::SurfaceTexture,
+    ) -> Result<(), String> {
+        self.renderer.begin_frame();
+        let mut encoder = self.renderer.context.device.create_command_encoder(&Default::default());
+        let result = self.renderer.draw(draw, target, &mut encoder);
+        self.renderer.flush();
+        result.map_err(|error| error.to_string())?;
+        let queue = &self.renderer.context.queue;
+        queue.submit([encoder.finish()]);
+        queue.present(surface);
+        Ok(())
+    }
+
     pub fn install_document_images(
         &mut self,
         images: &[std::sync::Arc<bbt_render::chrome::icons::Image>],

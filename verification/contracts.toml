@@ -566,12 +566,12 @@ checks = ["make test-formal", "make test"]
 
 [[contract]]
 name = "DocumentFeed"
-title = "One document feed into the captured live harness"
+title = "One complete document or selection into the captured live harness"
 models = ["DocumentFeed", "BrokenDocumentFeed"]
-sources = ["crates/bboxy450-term/src/main.rs", "crates/bboxy450-term/src/navigation.rs", "crates/bboxy450-term/src/terminal_clipboard.rs", "crates/bbt-ui/src/modules/document_modal/controller.rs"]
-implementation_tests = ["crates/bboxy450-term/src/main.rs", "scripts/e2e/documents_actions.py"]
-assumptions = "One modal, one seat identity with three monotonically increasing process incarnations (apparent A-B-A), one body and a bounded local input queue. Open, copy, body load, restart, capacity change, feed admission and close are atomic UI-owner actions. No fairness or eventual operator feed is assumed. Delivery after local admission uses the existing stable InputReceipt contract; real bracketed-paste UTF-8 plus submit bytes and no duplicate repeat/release use the private PTY stub. The provider exposes exact body bytes and semantic metadata; no original frontmatter serialization is claimed."
-property = "Feed needs the captured current generation, a loaded body and local admission; it emits at most once per open and closes after admission. Copy/close do not feed, and a replaced process cannot inherit the action. Broken controls bypass generation and repeat ownership."
+sources = ["crates/bboxy450-term/src/main.rs", "crates/bboxy450-term/src/navigation.rs", "crates/bboxy450-term/src/rich_pane.rs", "crates/bboxy450-term/src/rich_faces.rs", "crates/bboxy450-term/src/terminal_clipboard.rs", "crates/bbt-ui/src/modules/document_modal/controller.rs"]
+implementation_tests = ["crates/bboxy450-term/src/main.rs", "crates/bboxy450-term/tests/swarm_workdir/wasm_artifacts.rs", "scripts/e2e/documents_actions.py"]
+assumptions = "One modal and body, one seat with three monotonically increasing process generations, one bounded local queue, and three transport modes. Rich uses an identity-fenced UserTurn with one literal text block. A terminal uses one bracketed paste and one submit; an unframed terminal cannot safely take a multiline feed. The model abstracts text bytes, connector delivery after admission, the native session/epoch fence, and selection offsets. Tests cover these through the rich event log and the private raw PTY."
+property = "Feed requires the captured current generation, a loaded body, local admission, and a safe transport for multiline text. It emits at most once per open and closes after admission. Broken controls bypass generation, repeat ownership, or multiline framing."
 checks = ["make test-formal", "make test"]
 
 [[contract]]

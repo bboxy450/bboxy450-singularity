@@ -37,7 +37,7 @@ fn visit(values: &mut [Inline], load: &mut impl FnMut(&str) -> Option<ImageAsset
             }
             Inline::Link { target, content, .. } if target.starts_with("artifact:") => {
                 if let Some(asset) = load(target)
-                    && asset.retained.as_ref().and_then(|p| p.payload::<InlineCartridge>()).is_some()
+                    && asset.retained.as_ref().and_then(|p| p.payload::<InlineArtifact>()).is_some_and(|artifact| artifact.picture.wasm.is_some())
                 {
                     let alt = content.iter().filter_map(|v| match v {
                         Inline::Text(t) | Inline::Code(t) => Some(t.as_str()),
@@ -133,7 +133,7 @@ pub fn load_with_artifacts(
 }
 
 /// Executable content admitted by the same scoped resolver in every Markdown host.
-pub struct InlineCartridge {
+pub struct InlineArtifact {
     pub address: String,
     pub picture: Arc<crate::artifact_pane::Picture>,
 }
@@ -259,24 +259,26 @@ impl Port {
         target: &str,
         remaining: u64,
     ) -> bbt_mux::store::Result<bbt_mux::artifact_images::Prepared> {
-        if found.media_type != "application/wasm" {
-            return self.prepare(found, remaining);
-        }
-        let wasm = self.bytes(found)?;
-        let mut prepared = bbt_mux::artifact_images::Prepared::wasm_frame(found, &wasm, remaining, 1)?;
+        let (mut prepared, wasm) = if found.media_type == "application/wasm" {
+            let wasm = self.bytes(found)?;
+            let prepared = bbt_mux::artifact_images::Prepared::wasm_frame(found, &wasm, remaining, 1)?;
+            (prepared, Some(Arc::from(wasm)))
+        } else {
+            (self.prepare(found, remaining)?, None)
+        };
         let asset = prepared.asset_mut();
-        let cartridge = InlineCartridge {
+        let fit_width = wasm.is_some() || asset.retained.as_ref().is_some_and(|image| image.fits_width());
+        let artifact = InlineArtifact {
             address: format!("{}/{:?}/{target}", found.root, scope),
             picture: Arc::new(crate::artifact_pane::Picture {
                 revision: found.revision,
-                wasm: Some(wasm.into()),
+                wasm,
                 asset: asset.clone(),
                 rasters: Vec::new(),
             }),
         };
-        asset.retained = Some(
-            bbt_ui_model::draw::RetainedImage::new(asset.size(), cartridge).fitting_width(),
-        );
+        let retained = bbt_ui_model::draw::RetainedImage::new(asset.size(), artifact);
+        asset.retained = Some(if fit_width { retained.fitting_width() } else { retained });
         Ok(prepared)
     }
     pub fn image(
