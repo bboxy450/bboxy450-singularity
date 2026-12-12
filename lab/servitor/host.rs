@@ -15,9 +15,12 @@ struct Host { t: f64, draws: u64, boot_sent: bool, hash: u64 }
 fn fnv(h: &mut u64, bytes: &[u8]) { for b in bytes { *h ^= *b as u64; *h = h.wrapping_mul(0x100000001b3); } }
 
 /// Must match between the precompiler and every body that loads its output.
-pub fn config() -> Config {
+/// `target` is "pulley64" (portable bytecode, interpreted) or a native triple such as
+/// "aarch64-unknown-uefi" (Cranelift machine code). Traps are explicit checks in both,
+/// so a body needs no signal handler and no virtual memory.
+pub fn config(target: &str) -> Config {
     let mut c = Config::new();
-    c.target("pulley64").unwrap();
+    c.target(target).unwrap();
     c.signals_based_traps(false);
     c.memory_reservation(0);
     c.memory_guard_size(0);
@@ -91,5 +94,4 @@ pub fn run(engine: &Engine, module: &Module, now_us: fn() -> u64, mut out: impl 
     }
     let total = now_us() - t_init;
     out(format!("servitor: {} frames in {} us, avg {} us, worst {} us", FRAMES, total, total / FRAMES as u64, worst));
-    out(String::from("servitor: done"));
 }

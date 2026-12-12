@@ -12,6 +12,18 @@ talks over the ports its host grants; the host owns its state bytes.
   or `--listen ADDR`). It sends its world, never its picture: home holds the same artifact as
   a `servitor::Replica` and draws the world it is sent. Every load carries a generation, so a
   world has one writer and moving a servitor is `Take` there and `Load` here.
+- **Machine code on every body.** Cranelift compiles the cartridge to native code wherever a
+  servitor runs, and `make test-servitor` proves each body computes the same world:
+
+  | Body | How it gets executable code | Witness |
+  |---|---|---|
+  | Linux process (the stable one) | `bboxy450-servitor`, one static musl binary; the kernel maps the code | `lab/servitor/linux/`: PID 1 of a Linux VM, checked over TCP |
+  | macOS helper | the same binary under the hardened runtime, signed with `packaging/macos/servitor.entitlements` | `lab/servitor/macos-helper.sh` |
+  | UEFI image, no OS | code precompiled at home for `aarch64-unknown-uefi`; firmware memory is already executable, so loading is one cache flush (`wasmtime::CustomCodeMemory`) | `lab/servitor/uefi/`, booted in QEMU |
+
+  Pulley, wasmtime's interpreter, stays as the body that needs nothing: iOS, the signed
+  app's own process, and the same UEFI image. LanternDelve 2 takes 1.9 ms a frame as UEFI
+  machine code and 35 ms interpreted.
 - **Play in Markdown.** Store the cartridge in the reply's workspace and print the returned
   playable link as ordinary Markdown. The harness and document viewer share the resolver and
   the native player. See the [artifact guide](../bbt-mux/src/mcp/artifacts/orient.md) and

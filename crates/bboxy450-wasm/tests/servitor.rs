@@ -80,8 +80,17 @@ fn it_runs_unwatched_and_a_replica_draws_its_world() {
     body.handle(ToBody::Watch(3), &mut out);
     let worlds = ticks(&mut body, 5);
     assert_eq!(worlds.len(), 3, "three worlds for three credits");
-    assert!(matches!(&worlds[0], ToHome::World { full: true, tick: 11, .. }));
-    assert!(matches!(&worlds[2], ToHome::World { full: false, tick: 13, bytes, .. } if bytes.len() < 16));
+    assert!(matches!(
+        &worlds[0],
+        ToHome::World {
+            full: true,
+            tick: 11,
+            ..
+        }
+    ));
+    assert!(
+        matches!(&worlds[2], ToHome::World { full: false, tick: 13, bytes, .. } if bytes.len() < 16)
+    );
 
     let mut replica = Replica::new(&wasm, 1).unwrap();
     for world in worlds {
@@ -97,7 +106,14 @@ fn it_runs_unwatched_and_a_replica_draws_its_world() {
     body.detach();
     assert_eq!(ticks(&mut body, 2), []);
     body.handle(ToBody::Watch(1), &mut out);
-    assert!(matches!(ticks(&mut body, 1)[..], [ToHome::World { full: true, tick: 18, .. }]));
+    assert!(matches!(
+        ticks(&mut body, 1)[..],
+        [ToHome::World {
+            full: true,
+            tick: 18,
+            ..
+        }]
+    ));
 }
 
 #[test]
@@ -108,7 +124,15 @@ fn a_world_moves_between_bodies_and_the_old_generation_changes_nothing() {
     ticks(&mut a, 7);
     out.clear();
     a.handle(ToBody::Take, &mut out);
-    let [ToHome::Taken { generation: 1, tick: 7, world, .. }] = &out[..] else {
+    let [
+        ToHome::Taken {
+            generation: 1,
+            tick: 7,
+            world,
+            ..
+        },
+    ] = &out[..]
+    else {
         panic!("a whole world expected, got {out:?}");
     };
     assert_eq!(count(world), 7);
@@ -127,7 +151,10 @@ fn a_world_moves_between_bodies_and_the_old_generation_changes_nothing() {
     // The old body was never stopped and is still computing. Home ignores it.
     a.handle(ToBody::Watch(2), &mut out);
     for stale in ticks(&mut a, 2) {
-        assert!(!home.receive(stale), "a generation 1 world reached a generation 2 home");
+        assert!(
+            !home.receive(stale),
+            "a generation 1 world reached a generation 2 home"
+        );
     }
     assert_eq!(drawn(&mut home), 8.);
 
@@ -135,7 +162,11 @@ fn a_world_moves_between_bodies_and_the_old_generation_changes_nothing() {
     let mut refused = vec![];
     b.handle(load(2, &wasm, None), &mut refused);
     b.handle(load(1, &wasm, None), &mut refused);
-    assert!(refused.iter().all(|m| matches!(m, ToHome::Failed { error, .. } if error.contains("stale generation"))));
+    assert!(
+        refused.iter().all(
+            |m| matches!(m, ToHome::Failed { error, .. } if error.contains("stale generation"))
+        )
+    );
     assert_eq!(refused.len(), 2);
     assert!(b.running());
 
@@ -143,7 +174,10 @@ fn a_world_moves_between_bodies_and_the_old_generation_changes_nothing() {
     let mut c = Body::new();
     let mut misfit = vec![];
     c.handle(load(1, &wasm, Some(vec![0; 7])), &mut misfit);
-    assert!(matches!(&misfit[..], [ToHome::Failed { generation: 1, .. }]));
+    assert!(matches!(
+        &misfit[..],
+        [ToHome::Failed { generation: 1, .. }]
+    ));
     assert!(!c.running());
 }
 
@@ -162,31 +196,61 @@ fn a_replica_refuses_a_change_it_has_no_world_for() {
     assert_eq!(replica.tick, 0);
 }
 
-/// The real process over its stdio: load, watch, take, stop.
+/// The real process: load, watch, take, stop. Over its stdio by default; with
+/// `SERVITOR_REMOTE=host:port` the same checks run against a `bboxy450-servitor --listen`
+/// on another machine (lab/servitor/linux/run.sh boots one in a Linux VM).
 #[test]
-#[allow(clippy::disallowed_methods, reason = "a test fixture reads its cartridge, starts one process and reaps it")]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a test fixture reads its cartridge, starts one process and reaps it"
+)]
 fn the_process_body_serves_a_servitor_over_stdio() {
     let wasm = match std::env::var_os("SERVITOR_CART") {
         Some(path) => std::fs::read(path).expect("SERVITOR_CART is readable"),
         None => counter(1),
     };
-    let mut child = Command::new(env!("CARGO_BIN_EXE_bboxy450-servitor"))
+    if let Ok(address) = std::env::var("SERVITOR_REMOTE") {
+        let stream = std::net::TcpStream::connect(&address).expect("connect to SERVITOR_REMOTE");
+        stream.set_nodelay(true).unwrap();
+        serve_checks(Link::new(stream.try_clone().unwrap(), stream), &wasm);
+        return;
+    }
+    // SERVITOR_BIN runs another build of the same body, such as a signed copy.
+    let binary = std::env::var_os("SERVITOR_BIN")
+        .unwrap_or_else(|| env!("CARGO_BIN_EXE_bboxy450-servitor").into());
+    let mut child = Command::new(binary)
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
         .expect("start bboxy450-servitor");
-    let mut link = Link::new(child.stdout.take().unwrap(), child.stdin.take().unwrap());
-    link.send(&load(1, &wasm, None)).unwrap();
-    let mut replica = Replica::new(&wasm, 1).unwrap();
+    serve_checks(
+        Link::new(child.stdout.take().unwrap(), child.stdin.take().unwrap()),
+        &wasm,
+    );
+    assert!(child.wait().unwrap().success());
+}
+
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a test fixture waits on a process or a socket"
+)]
+fn serve_checks<W: std::io::Write>(mut link: Link<W>, wasm: &[u8]) {
+    link.send(&load(1, wasm, None)).unwrap();
+    let mut replica = Replica::new(wasm, 1).unwrap();
     let deadline = Instant::now() + Duration::from_secs(60);
     let next = |link: &mut Link<_>| loop {
         if let Some(message) = link.poll() {
             break message;
         }
-        assert!(Instant::now() < deadline, "the body did not answer within a minute");
+        assert!(
+            Instant::now() < deadline,
+            "the body did not answer within a minute"
+        );
         std::thread::sleep(Duration::from_millis(2));
     };
-    assert!(matches!(next(&mut link), ToHome::Loaded { generation: 1, state_size } if state_size > 0));
+    assert!(
+        matches!(next(&mut link), ToHome::Loaded { generation: 1, state_size } if state_size > 0)
+    );
 
     // Unwatched it still runs: the first world we ask for is already past tick 1.
     std::thread::sleep(Duration::from_millis(200));
@@ -195,7 +259,10 @@ fn the_process_body_serves_a_servitor_over_stdio() {
     while worlds < 60 {
         let message = next(&mut link);
         assert!(replica.receive(message.clone()), "home refused {message:?}");
-        if let ToHome::World { bytes, full, tick, .. } = message {
+        if let ToHome::World {
+            bytes, full, tick, ..
+        } = message
+        {
             if worlds == 0 {
                 assert!(full && tick > 1, "first world: full {full}, tick {tick}");
             } else {
@@ -204,7 +271,9 @@ fn the_process_body_serves_a_servitor_over_stdio() {
             worlds += 1;
         }
     }
-    replica.frame(&Input::default()).expect("the replica draws the body's world");
+    replica
+        .frame(&Input::default())
+        .expect("the replica draws the body's world");
     println!("servitor: 59 world changes, {} bytes a frame", sent / 59);
 
     // Take while watching: the whole world the body holds is the world the replica built
@@ -226,8 +295,11 @@ fn the_process_body_serves_a_servitor_over_stdio() {
         }
     };
     assert_eq!(tick, replica.tick);
-    assert_eq!(Some(&world[..]), replica.world(), "replica world differs from the body's");
+    assert_eq!(
+        Some(&world[..]),
+        replica.world(),
+        "replica world differs from the body's"
+    );
 
     link.send(&ToBody::Stop).unwrap();
-    assert!(child.wait().unwrap().success());
 }

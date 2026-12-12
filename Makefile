@@ -76,14 +76,19 @@ svg-exporters:
 	@uv pip sync --python '$(TARGET_DIR)/svg-loop/venv/bin/python' --require-hashes crates/bboxy450-svg/requirements.lock
 
 .PHONY: test-servitor
-# Servitors off the home machine. First the process body: bboxy450-servitor runs the cartridge
-# over stdio and home's replica must hold the body's exact world. Then the bootable body: the
-# cartridge in a UEFI image under headless QEMU must compute the same world as the native
-# Pulley and Cranelift bodies. Needs qemu; SERVITOR_CART picks the cartridge.
+# Servitors off the home machine, each on Cranelift machine code. The process body:
+# bboxy450-servitor runs the cartridge over stdio and home's replica must hold the body's
+# exact world. The macOS helper: the same binary under the hardened runtime with one
+# entitlement. The Linux body: the same binary, static, as PID 1 of a Linux VM, over TCP.
+# The bootable body: the cartridge in a UEFI image with no OS, as Cranelift code and as
+# Pulley bytecode, must compute the same world as both native bodies. Needs qemu, clang,
+# llvm-ar and network for three pinned Alpine packages; SERVITOR_CART picks the cartridge.
 SERVITOR_CART ?= $(HOME)/mydev/bboxy450-games/lanternkit/docs/carts/lanterndelve2.wasm
 test-servitor:
 	@set -eu; . scripts/cache-env.sh; \
 	SERVITOR_CART='$(SERVITOR_CART)' sh scripts/quarantine-test.sh --locked -p bboxy450-wasm --target-dir '$(TARGET_DIR)' -E 'binary(servitor) | test(servitor::)'
+	@sh lab/servitor/macos-helper.sh '$(SERVITOR_CART)' '$(TARGET_DIR)/debug/bboxy450-servitor' '$(TARGET_DIR)/servitor-macos' '$(TARGET_DIR)'
+	@TARGET_DIR='$(TARGET_DIR)' sh lab/servitor/linux/run.sh '$(SERVITOR_CART)' '$(TARGET_DIR)/servitor-linux'
 	@sh lab/servitor/run.sh '$(SERVITOR_CART)' '$(TARGET_DIR)/servitor'
 
 .PHONY: test-svg-policy
@@ -188,7 +193,7 @@ role-outcomes:
 help:
 	@printf '%s\n' \
 	  'make svg-loop                   Pinned SVG corpus and native renderer verification' \
-	  'make test-servitor [SERVITOR_CART=x.wasm] Run a cartridge in the servitor process and a UEFI image under QEMU; worlds must match' \
+	  'make test-servitor [SERVITOR_CART=x.wasm] Run a cartridge on Cranelift in a process, a hardened macOS helper, a Linux VM and a UEFI image; worlds must match' \
 	  'make tool-usage [DAYS=n]        Shell programs and MCP tools from bboxy Python and Codex' \
 	  'make role-outcomes [SINCE=date] Tasks accepted, finished by another, rejected and live per role and harness' \
 	  'make test-python-execute         Real CPython/MCP/command, cancellation and recovery checks' \
