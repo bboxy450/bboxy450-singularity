@@ -133,8 +133,13 @@ for line in sys.stdin:
         response = {"protocolVersion": request["params"]["protocolVersion"],
                     "capabilities": {"tools": {}},
                     "serverInfo": {"name": "process-fixture", "version": "1"}}
-    else:
+    elif request["method"] == "tools/list":
         response = {"tools": []}
+    else:
+        # Like the real bridge, decline optional probes such as server/discover.
+        print(json.dumps({"jsonrpc": "2.0", "id": request["id"],
+                          "error": {"code": -32601, "message": "Method not found"}}), flush=True)
+        continue
     print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": response}), flush=True)
 "#,
     )
@@ -226,7 +231,7 @@ code_mode_prewarm = true
                 },
             ))
             .unwrap();
-        wait_for("real Codex MCP child did not open its checkout", || {
+        wait_for("real Codex MCP child did not retain its checkout", || {
             if let Ok(pid) = fs::read_to_string(&marker) {
                 let owners = holders(checkout);
                 owners.lines().any(|line| line == format!("p{pid}")) && owners.contains("/held.txt")
