@@ -24,6 +24,11 @@ talks over the ports its host grants; the host owns its state bytes.
   Pulley, wasmtime's interpreter, stays as the body that needs nothing: iOS, the signed
   app's own process, and the same UEFI image. LanternDelve 2 takes 1.9 ms a frame as UEFI
   machine code and 35 ms interpreted.
+- **A pane's cartridge plays in the helper.** The signed macOS app may not run machine code
+  itself, so `stage::Stage` plays each pane's cartridge in `bboxy450-servitor --stage`, the
+  helper beside the app's executable: one frame for each request, the draw list back over
+  the helper's stdio. The helper ends when its stdin closes. Without a helper, or when it
+  fails, the stage plays the cartridge in the app's own process on Pulley and says so.
 - **Play in Markdown.** Store the cartridge in the reply's workspace and print the returned
   playable link as ordinary Markdown. The harness and document viewer share the resolver and
   the native player. See the [artifact guide](../bbt-mux/src/mcp/artifacts/orient.md) and

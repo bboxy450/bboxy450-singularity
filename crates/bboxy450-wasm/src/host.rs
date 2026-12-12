@@ -44,7 +44,10 @@ impl Limits {
     /// A game builds a scene on its own worker. Startup and scene transitions
     /// may take longer than a normal tick, including under the Pulley interpreter.
     pub fn display_worker() -> Self {
-        Self { call: Duration::from_secs(2), ..Self::default() }
+        Self {
+            call: Duration::from_secs(2),
+            ..Self::default()
+        }
     }
 }
 
@@ -109,6 +112,34 @@ const TICK: Duration = Duration::from_millis(5);
 const MAX_PORT_MESSAGE: u32 = 64 * 1024;
 const MAX_PORT_NAME: u32 = 64;
 
+/// The engine cartridges run on in this process: "cranelift" compiles them to machine code,
+/// "pulley" interprets them where memory may not be made executable.
+pub fn engine_name() -> &'static str {
+    if cfg!(any(target_os = "ios", feature = "pulley")) {
+        "pulley"
+    } else {
+        "cranelift"
+    }
+}
+
+/// Whether this process can run a cartridge at all: load and call the smallest one. Where
+/// machine code is forbidden (a hardened runtime without the entitlement) a Cranelift
+/// build fails here, or dies here, before anything depends on it.
+pub fn engine_ready() -> Result<(), Error> {
+    // (module (memory (export "memory") 1) (func (export "frame") (param f32)))
+    const SMALLEST: &[u8] = &[
+        0, 0x61, 0x73, 0x6d, 1, 0, 0, 0, // magic, version
+        1, 5, 1, 0x60, 1, 0x7d, 0, // type: (f32) -> ()
+        3, 2, 1, 0, // one function of that type
+        5, 3, 1, 0, 1, // one memory of one page
+        7, 18, 2, 6, b'm', b'e', b'm', b'o', b'r', b'y', 2, 0, 5, b'f', b'r', b'a', b'm', b'e', 0,
+        0, 10, 4, 1, 2, 0, 0x0b, // its body: nothing
+    ];
+    Cart::new(SMALLEST, &[], Limits::default())?
+        .frame(0., &Input::default())
+        .map(|_| ())
+}
+
 /// One shared ticker lets running cartridges check their own wall-clock budget.
 fn engine() -> &'static Engine {
     static ENGINE: OnceLock<Engine> = OnceLock::new();
@@ -154,16 +185,11 @@ fn look(caller: &mut Caller<'_, Host>, ptr: u32, len: u32) -> Option<crate::Look
     let bytes = mem
         .data(&caller)
         .get(ptr as usize..(ptr as usize).checked_add(n * 4)?)?;
-    let mut f = [0f32; size_of::<crate::Look>() / 4];
-    let d = crate::Look::default();
-    // SAFETY: Look is repr(C) and all f32, so it is exactly these floats.
-    let dv: &[f32; size_of::<crate::Look>() / 4] = unsafe { &*(&d as *const crate::Look).cast() };
-    f.copy_from_slice(dv);
+    let mut f = crate::Look::default().floats();
     for (k, c) in bytes.as_chunks::<4>().0.iter().enumerate() {
         f[k] = f32::from_le_bytes(*c);
     }
-    // SAFETY: as above.
-    Some(unsafe { std::mem::transmute::<[f32; size_of::<crate::Look>() / 4], crate::Look>(f) })
+    Some(crate::Look::from_floats(f))
 }
 
 fn linker() -> Linker<Host> {

@@ -26,13 +26,37 @@ static TLS: Tls = Tls([Cell::new(core::ptr::null_mut()), Cell::new(core::ptr::nu
 #[unsafe(no_mangle)] extern "C" fn wasmtime_tls_get(slot: usize) -> *mut u8 { TLS.0[slot].get() }
 #[unsafe(no_mangle)] extern "C" fn wasmtime_tls_set(slot: usize, p: *mut u8) { TLS.0[slot].set(p) }
 
-/// Cranelift code without an OS. Firmware maps loader memory read-write-execute with the
-/// MMU on, so publishing code is only cache maintenance: clean the data cache to the point
-/// of unification, invalidate the instruction cache over the same lines, then synchronise.
+/// Cranelift code without an OS. Publishing code is two steps. First the pages must be
+/// executable: firmware with the memory attribute protocol is asked, and told to clear
+/// execute-protect where it is set; firmware without that protocol predates the protection
+/// and maps loader memory read-write-execute. Then cache maintenance: clean the data cache
+/// to the point of unification, invalidate the instruction cache over the same lines,
+/// synchronise. Code is refused, never run, when its pages cannot be made executable.
 struct FirmwareCode;
 impl CustomCodeMemory for FirmwareCode {
     fn required_alignment(&self) -> usize { 4096 }
     fn publish_executable(&self, ptr: *const u8, len: usize) -> wasmtime::Result<()> {
+        use uefi::boot::MemoryAttribute;
+        use uefi::proto::security::MemoryProtection;
+        let pages = (ptr as u64 & !4095)..((ptr as u64 + len as u64 + 4095) & !4095);
+        match uefi::boot::get_handle_for_protocol::<MemoryProtection>()
+            .and_then(|handle| uefi::boot::open_protocol_exclusive::<MemoryProtection>(handle))
+        {
+            Ok(mut protection) => {
+                let attributes = protection
+                    .get_memory_attributes(pages.clone())
+                    .map_err(|e| wasmtime::format_err!("firmware cannot say how code pages are mapped: {e}"))?;
+                if attributes.contains(MemoryAttribute::EXECUTE_PROTECT) {
+                    // SAFETY: these pages hold only this module's code, which nothing runs yet.
+                    unsafe { protection.clear_memory_attributes(pages, MemoryAttribute::EXECUTE_PROTECT) }
+                        .map_err(|e| wasmtime::format_err!("firmware refused to make code pages executable: {e}"))?;
+                    println!("servitor: code pages were execute-protected; firmware cleared it");
+                } else {
+                    println!("servitor: firmware reports code pages executable");
+                }
+            }
+            Err(_) => println!("servitor: no memory attribute protocol; loader memory is executable"),
+        }
         let ctr: u64;
         unsafe { core::arch::asm!("mrs {}, ctr_el0", out(reg) ctr) };
         let dline = 4usize << ((ctr >> 16) & 0xf);
@@ -57,7 +81,7 @@ fn now_us() -> u64 {
         core::arch::asm!("mrs {}, cntvct_el0", out(reg) cnt);
         core::arch::asm!("mrs {}, cntfrq_el0", out(reg) frq);
     }
-    cnt / (frq / 1_000_000)
+    (u128::from(cnt) * 1_000_000 / u128::from(frq)) as u64
 }
 
 fn body(name: &str, target: &str, cart: &[u8]) {

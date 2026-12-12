@@ -86,7 +86,7 @@ svg-exporters:
 SERVITOR_CART ?= $(HOME)/mydev/bboxy450-games/lanternkit/docs/carts/lanterndelve2.wasm
 test-servitor:
 	@set -eu; . scripts/cache-env.sh; \
-	SERVITOR_CART='$(SERVITOR_CART)' sh scripts/quarantine-test.sh --locked -p bboxy450-wasm --target-dir '$(TARGET_DIR)' -E 'binary(servitor) | test(servitor::)'
+	SERVITOR_CART='$(SERVITOR_CART)' sh scripts/quarantine-test.sh --locked -p bboxy450-wasm --target-dir '$(TARGET_DIR)' -E 'binary(servitor) | test(servitor::) | test(stage::)'
 	@sh lab/servitor/macos-helper.sh '$(SERVITOR_CART)' '$(TARGET_DIR)/debug/bboxy450-servitor' '$(TARGET_DIR)/servitor-macos' '$(TARGET_DIR)'
 	@TARGET_DIR='$(TARGET_DIR)' sh lab/servitor/linux/run.sh '$(SERVITOR_CART)' '$(TARGET_DIR)/servitor-linux'
 	@sh lab/servitor/run.sh '$(SERVITOR_CART)' '$(TARGET_DIR)/servitor'
@@ -496,12 +496,15 @@ bump-harness:
 # through CEF_PATH (scripts/cache-env.sh); its wrapper needs cmake and ninja.
 profile_flag = $(if $(filter release,$(PROFILE)),--release)
 .PHONY: compile-app
+# The cartridge helper is built by its own cargo run: built together with the app, feature
+# unification would give it the app's interpreter (bbt-mux turns on bboxy450-wasm/pulley).
 compile-app: tools
 	@set -eu; case '$(PROFILE)' in debug|release) ;; *) echo 'PROFILE must be debug or release' >&2; exit 2 ;; esac; \
 	features=''; if [ '$(browser_enabled)' = 1 ]; then features='--features browser'; \
 	  for tool in cmake ninja; do command -v $$tool >/dev/null || { echo "browser build needs $$tool: brew install cmake ninja (or BROWSER=0)" >&2; exit 2; }; done; fi; \
 	. ./scripts/cache-env.sh; \
-	cargo build --locked -p $(APP_PACKAGE) -p bboxy450-term-remote --target-dir '$(TARGET_DIR)' $(profile_flag) $$features
+	cargo build --locked -p $(APP_PACKAGE) -p bboxy450-term-remote --target-dir '$(TARGET_DIR)' $(profile_flag) $$features; \
+	cargo build --locked -p bboxy450-wasm --bin bboxy450-servitor --target-dir '$(TARGET_DIR)' $(profile_flag)
 
 compile: compile-app
 	@set -eu; . ./scripts/cache-env.sh; \
@@ -907,6 +910,8 @@ bundle-core: check-licenses compile-app
 	mkdir -p '$(BUNDLE)/Contents/MacOS' '$(BUNDLE)/Contents/Resources'; \
 	cp packaging/macos/Info.plist '$(BUNDLE)/Contents/Info.plist'; \
 	cp '$(TARGET_DIR)/$(PROFILE)/$(APP)' '$(BUNDLE)/Contents/MacOS/$(APP)'; \
+	cp '$(TARGET_DIR)/$(PROFILE)/bboxy450-servitor' '$(BUNDLE)/Contents/MacOS/bboxy450-servitor'; \
+	test "$$('$(BUNDLE)/Contents/MacOS/bboxy450-servitor' --engine)" = cranelift || { echo 'bundle: the cartridge helper must run Cranelift code, and this build interprets' >&2; exit 1; }; \
 	ln -sfn '$(APP)' '$(BUNDLE)/Contents/MacOS/$(APP_PACKAGE)'; \
 	cp LICENSE NOTICE ATTRIBUTION.md LICENSE-MIT LICENSE-APACHE packaging/macos/bboxy.icns '$(BUNDLE)/Contents/Resources/'; \
 	plutil -replace CFBundleShortVersionString -string '$(APP_VERSION)' '$(BUNDLE)/Contents/Info.plist'; \
@@ -938,6 +943,7 @@ bundle: bundle-files
 	security find-identity -v -p codesigning | grep -qF "$$identity" || { echo "signing identity $$identity is not in the keychain" >&2; exit 2; }; \
 	echo "signing with $$identity"; \
 	if [ '$(browser_enabled)' = 1 ]; then sh scripts/bundle-browser.sh sign '$(BUNDLE)' "$$identity"; fi; \
+	codesign --force --sign "$$identity" --options runtime --timestamp=none --entitlements packaging/macos/servitor.entitlements '$(BUNDLE)/Contents/MacOS/bboxy450-servitor'; \
 	codesign --force --sign "$$identity" --requirements '=designated => $(REQUIREMENT)' --options runtime --timestamp=none '$(BUNDLE)'; \
 	codesign --verify --strict --verbose=2 '$(BUNDLE)'; printf '%s\n' '$(BUNDLE)'
 

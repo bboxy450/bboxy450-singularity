@@ -5,8 +5,8 @@
 #
 # Linux servitor witness: the stable pathway. Cross-build bboxy450-servitor as one static
 # aarch64 musl binary (Cranelift inside), boot it as PID 1 of a stock Alpine kernel under
-# headless QEMU, and run home's process-body test against it over TCP: the replica must
-# hold the body's exact world. Usage: run.sh CART.wasm OUT_DIR. Needs qemu, clang, llvm-ar.
+# headless QEMU. It answers a fixed script of frames at boot, and its answer must equal
+# home's byte for byte; then home's process-body test runs against it over TCP. Usage: run.sh CART.wasm OUT_DIR. Needs qemu, clang, llvm-ar.
 set -eu
 D=$(cd "$(dirname "$0")" && pwd); ROOT=$(cd "$D/../../.." && pwd); CART=$1
 mkdir -p "$2/dl" "$2/root/m"; O=$(cd "$2" && pwd)
@@ -39,6 +39,11 @@ R=$O/root; mkdir -p "$R/bin"
 cp "$O/dl/busybox-static-1.37.0-r15/bin/busybox.static" "$R/bin/busybox"
 for m in kernel/net/core/failover kernel/drivers/net/net_failover kernel/drivers/net/virtio_net; do
   gunzip -c "$K/lib/modules/"*"/$m.ko.gz" > "$R/m/$(basename $m).ko"; done
+# A fixed script of requests (the cartridge, then 120 frames at a fixed clock) and home's
+# answer to it. The Linux body answers the same script at boot.
+HOME_BIN=${TARGET_DIR:-$ROOT/target}/debug/bboxy450-servitor
+"$HOME_BIN" --stage-script "$CART" 120 > "$R/steps.bin"
+WANT=$("$HOME_BIN" --stage < "$R/steps.bin" | shasum -a 256 | cut -d' ' -f1)
 cp "$BIN" "$R/servitor"; cp "$D/init" "$R/init"; chmod 755 "$R/init" "$R/servitor" "$R/bin/busybox"
 (cd "$R" && find . | cpio -o -H newc 2>/dev/null | gzip -1) > "$O/initramfs.gz"
 
@@ -54,6 +59,9 @@ i=0; until grep -aq 'bboxy450-servitor: listening' "$O/boot.log"; do
 done
 tr -d '\r' < "$O/boot.log" | grep -a 'servitor' || true
 echo "linux body: booted and listening in $(( $(date +%s) - t0 )) s"
+GOT=$(tr -d '\r' < "$O/boot.log" | sed -n 's/^servitor-linux: stage digest //p')
+[ -n "$GOT" ] && [ "$GOT" = "$WANT" ] || { echo "test-servitor: FAIL, Linux frames and worlds differ from home's ($GOT, want $WANT)"; kill $pid 2>/dev/null; exit 1; }
+echo "linux body: 120 frames and checkpoints equal home's, digest $GOT"
 set +e
 (cd "$ROOT" && . scripts/cache-env.sh && SERVITOR_CART=$CART SERVITOR_REMOTE=127.0.0.1:$PORT NEXTEST_SUCCESS_OUTPUT=immediate \
   sh scripts/quarantine-test.sh --locked -p bboxy450-wasm --target-dir "${TARGET_DIR:-$ROOT/target}" \
@@ -63,4 +71,4 @@ grep -a 'servitor:\|PASS\|FAIL' "$O/test.log" | tail -5
 # Stop ends PID 1; the kernel panics on purpose and QEMU exits (-no-reboot, panic=-1).
 i=0; while kill -0 $pid 2>/dev/null && [ $i -lt 20 ]; do sleep 1; i=$((i+1)); done; kill $pid 2>/dev/null || true
 [ $rc = 0 ] || { tail -30 "$O/test.log"; echo "test-servitor: FAIL, Linux body world differs or the link failed"; exit 1; }
-echo "test-servitor: PASS, Linux Cranelift body == home replica (whole world after Take)"
+echo "test-servitor: PASS, Linux Cranelift body == home on a fixed script, and == home replica over TCP"

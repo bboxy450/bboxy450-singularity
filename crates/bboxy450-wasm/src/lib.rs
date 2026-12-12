@@ -33,6 +33,8 @@ mod host;
 pub use host::*;
 #[cfg(all(feature = "host", not(target_arch = "wasm32")))]
 pub mod servitor;
+#[cfg(all(feature = "host", not(target_arch = "wasm32")))]
+pub mod stage;
 #[cfg(all(feature = "render", not(target_arch = "wasm32")))]
 mod font;
 #[cfg(all(feature = "render", not(target_arch = "wasm32")))]
@@ -162,6 +164,22 @@ impl Default for Look {
             sun_dir: [-0.42, 0.9, 0.27],
             shadow: 0.,
         }
+    }
+}
+
+/// How many f32s a [`Look`] is.
+pub const LOOK_FLOATS: usize = size_of::<Look>() / 4;
+
+impl Look {
+    /// The fields in order, as a cartridge's memory and the wire hold them.
+    pub fn floats(&self) -> [f32; LOOK_FLOATS] {
+        // SAFETY: Look is repr(C) and all f32, so it is exactly these floats.
+        unsafe { std::mem::transmute::<Look, [f32; LOOK_FLOATS]>(*self) }
+    }
+
+    pub fn from_floats(floats: [f32; LOOK_FLOATS]) -> Self {
+        // SAFETY: as above.
+        unsafe { std::mem::transmute::<[f32; LOOK_FLOATS], Look>(floats) }
     }
 }
 

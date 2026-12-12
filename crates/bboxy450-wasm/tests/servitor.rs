@@ -303,3 +303,275 @@ fn serve_checks<W: std::io::Write>(mut link: Link<W>, wasm: &[u8]) {
 
     link.send(&ToBody::Stop).unwrap();
 }
+
+fn servitor_binary() -> std::path::PathBuf {
+    std::env::var_os("SERVITOR_BIN")
+        .unwrap_or_else(|| env!("CARGO_BIN_EXE_bboxy450-servitor").into())
+        .into()
+}
+
+fn x(shown: &bboxy450_wasm::stage::Shown) -> f32 {
+    match shown.draws.as_deref() {
+        Some([Draw::Rect { x, .. }]) => *x,
+        other => panic!("one rectangle expected, drew {other:?}"),
+    }
+}
+
+/// A pane's cartridge in the helper process shows what it shows in this one: every frame,
+/// a replacement that keeps its world, and a replacement that fails to load.
+#[test]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a test fixture reads its cartridge"
+)]
+fn a_stage_shows_the_same_frames_in_the_helper_and_here() {
+    use bboxy450_wasm::stage::Stage;
+    let (mut there, mut here) = (Stage::with_helper(&servitor_binary()), Stage::new());
+    assert!(there.in_helper(), "{:?}", there.note);
+    assert!(
+        there
+            .note
+            .as_deref()
+            .unwrap()
+            .ends_with(bboxy450_wasm::engine_name())
+    );
+    let input = Input {
+        x: 3.,
+        y: 4.,
+        ..Input::default()
+    };
+    let size = [960., 600.];
+    let mut both = |revision, wasm: &[u8]| {
+        let a = there.step(revision, wasm, size, 1. / 60., input.clone());
+        assert!(there.in_helper(), "the helper was lost: {:?}", there.note);
+        assert_eq!(a, here.step(revision, wasm, size, 1. / 60., input.clone()));
+        a
+    };
+    let (one, five) = (counter(1), counter(5));
+    assert_eq!(
+        (1..=3).map(|_| x(&both(1, &one))).collect::<Vec<_>>(),
+        [1., 2., 3.]
+    );
+    assert_eq!(
+        x(&both(2, &five)),
+        8.,
+        "the replacement continues the world"
+    );
+    let broken = both(3, b"not wasm");
+    assert!(broken.error.is_some() && !broken.stopped);
+    assert_eq!(
+        x(&broken),
+        13.,
+        "a replacement that fails leaves the old cartridge playing"
+    );
+
+    // A real cartridge's whole draw list crosses the pipe unchanged.
+    if let Some(path) = std::env::var_os("SERVITOR_CART") {
+        let wasm = std::fs::read(path).expect("SERVITOR_CART is readable");
+        let (mut there, mut here) = (Stage::with_helper(&servitor_binary()), Stage::new());
+        let started = Instant::now();
+        let mut draws = 0;
+        for frame in 0..60 {
+            let input = Input {
+                t: f64::from(frame) / 60.,
+                ..Input::default()
+            };
+            let a = there.step(1, &wasm, size, 1. / 60., input.clone());
+            assert!(
+                there.in_helper(),
+                "frame {frame}: the helper was lost: {:?}",
+                there.note
+            );
+            assert!(a.error.is_none(), "{:?}", a.error);
+            draws += a.draws.as_ref().map_or(0, Vec::len);
+            assert!(
+                a == here.step(1, &wasm, size, 1. / 60., input),
+                "frame {frame} differs"
+            );
+        }
+        println!(
+            "stage: 60 frames, {} draws a frame, {:?} for both stages",
+            draws / 60,
+            started.elapsed()
+        );
+    }
+}
+
+/// A script standing in for a helper that misbehaves. `body` runs after `#!/bin/sh`.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a test fixture writes one script"
+)]
+fn fake_helper(name: &str, body: &str) -> std::path::PathBuf {
+    use std::os::unix::fs::PermissionsExt;
+    let script = std::env::temp_dir().join(format!("bboxy450-stage-{name}-{}", std::process::id()));
+    std::fs::write(&script, format!("#!/bin/sh\n{body}\n")).unwrap();
+    std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+    script
+}
+
+/// `HELLO` with engine "hi", as printf escapes.
+const HI: &str = r"printf '\006\000\000\000\060\002\000\000\000hi'";
+
+/// No helper, or one that leaves, costs nothing the pane can see but the engine.
+#[test]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a test fixture removes its script"
+)]
+fn a_stage_plays_here_when_its_helper_is_missing_or_leaves() {
+    use bboxy450_wasm::stage::Stage;
+    let one = counter(1);
+    let step =
+        |stage: &mut Stage| x(&stage.step(1, &one, [960., 600.], 1. / 60., Input::default()));
+
+    let mut missing = Stage::with_helper(std::path::Path::new("/nonexistent/bboxy450-servitor"));
+    assert!(!missing.in_helper());
+    assert!(missing.note.as_deref().unwrap().contains("failed to start"));
+    assert_eq!([step(&mut missing), step(&mut missing)], [1., 2.]);
+
+    // A helper that says hello and leaves: the first step finds it gone and plays here.
+    let script = fake_helper("leaves", HI);
+    let mut leaving = Stage::with_helper(&script);
+    std::fs::remove_file(&script).unwrap();
+    assert!(leaving.in_helper() && leaving.note.as_deref().unwrap().ends_with("hi"));
+    assert_eq!([step(&mut leaving), step(&mut leaving)], [1., 2.]);
+    assert!(!leaving.in_helper());
+    assert!(leaving.note.as_deref().unwrap().contains("helper failed"));
+
+    // A helper that may not run machine code (hardened runtime, no entitlement) never says
+    // hello, so no pane depends on it. lab/servitor/macos-helper.sh supplies one.
+    if let Some(forbidden) = std::env::var_os("SERVITOR_FORBIDDEN_BIN") {
+        let mut stage = Stage::with_helper(std::path::Path::new(&forbidden));
+        assert!(!stage.in_helper(), "{:?}", stage.note);
+        assert_eq!([step(&mut stage), step(&mut stage)], [1., 2.]);
+    }
+}
+
+/// A helper that stops answering is killed at its time limit, wherever it stopped: before
+/// its hello, before an answer, or part way through one. The pane plays on here.
+#[test]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a test fixture removes its scripts"
+)]
+fn a_stage_kills_a_helper_that_stops_answering() {
+    use bboxy450_wasm::stage::Stage;
+    let one = counter(1);
+    let limit = Duration::from_millis(300);
+    let started = Instant::now();
+
+    let silent = fake_helper("silent", "exec sleep 30");
+    let mut stage = Stage::with_helper_within(&silent, limit);
+    assert!(!stage.in_helper(), "{:?}", stage.note);
+    assert_eq!(
+        x(&stage.step(1, &one, [960., 600.], 1. / 60., Input::default())),
+        1.
+    );
+
+    for (name, after_hello) in [
+        ("stalls", "exec sleep 30".to_string()),
+        // Five bytes of a SHOWN header that promises a megabyte, then nothing.
+        (
+            "partial",
+            r"printf '\000\000\020\000\061'; exec sleep 30".to_string(),
+        ),
+    ] {
+        let script = fake_helper(name, &format!("{HI}\n{after_hello}"));
+        let mut stage = Stage::with_helper_within(&script, limit);
+        assert!(stage.in_helper(), "{name}: {:?}", stage.note);
+        assert_eq!(
+            x(&stage.step(1, &one, [960., 600.], 1. / 60., Input::default())),
+            1.,
+            "{name}"
+        );
+        assert!(!stage.in_helper(), "{name}");
+        std::fs::remove_file(script).unwrap();
+    }
+    std::fs::remove_file(silent).unwrap();
+    assert!(
+        started.elapsed() < Duration::from_secs(10),
+        "three limits took {:?}",
+        started.elapsed()
+    );
+}
+
+/// The helper dies after it refused a replacement: the cartridge it last accepted plays on
+/// here from the world it last sent, and the refusal is still reported.
+#[test]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a test fixture finds and kills the one helper it started"
+)]
+fn a_stage_keeps_the_accepted_cartridge_and_its_world_when_the_helper_dies() {
+    use bboxy450_wasm::stage::Stage;
+    let (one, size) = (counter(1), [960., 600.]);
+    let mut stage = Stage::with_helper(&servitor_binary());
+    assert!(stage.in_helper(), "{:?}", stage.note);
+    let step = |stage: &mut Stage, revision, wasm: &[u8]| {
+        stage.step(revision, wasm, size, 1. / 60., Input::default())
+    };
+    // 60 steps: the world of step 60 is the checkpoint the helper sent home.
+    for n in 1..=60 {
+        assert_eq!(x(&step(&mut stage, 1, &one)), n as f32);
+    }
+    let refused = step(&mut stage, 2, b"not wasm");
+    assert!(refused.error.is_some());
+    assert_eq!(x(&refused), 61.);
+
+    // Each test is its own process, so its only child is this helper.
+    let children = Command::new("pgrep")
+        .args(["-P", &std::process::id().to_string()])
+        .output()
+        .unwrap();
+    let pid = String::from_utf8(children.stdout)
+        .unwrap()
+        .trim()
+        .to_owned();
+    assert!(
+        !pid.is_empty() && !pid.contains('\n'),
+        "one helper expected, found {pid:?}"
+    );
+    assert!(
+        Command::new("kill")
+            .args(["-9", &pid])
+            .status()
+            .unwrap()
+            .success()
+    );
+
+    let after = step(&mut stage, 2, b"not wasm");
+    assert!(!stage.in_helper());
+    assert_eq!(
+        x(&after),
+        61.,
+        "the accepted cartridge plays on from the checkpoint of step 60"
+    );
+    assert_eq!(after.error, refused.error, "the refusal is still reported");
+    assert_eq!(x(&step(&mut stage, 2, b"not wasm")), 62.);
+}
+
+/// The helper ends with its link: closing stdin is all it takes.
+#[test]
+#[allow(
+    clippy::disallowed_methods,
+    reason = "a test fixture starts one process and reaps it"
+)]
+fn the_stage_helper_ends_when_its_stdin_closes() {
+    let mut child = Command::new(servitor_binary())
+        .arg("--stage")
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("start bboxy450-servitor --stage");
+    drop(child.stdin.take());
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        if let Some(status) = child.try_wait().unwrap() {
+            assert!(status.success());
+            break;
+        }
+        assert!(Instant::now() < deadline, "the helper outlived its link");
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}

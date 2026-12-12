@@ -8,7 +8,7 @@
 mod floating;
 use super::*;
 use bboxy450_term::artifact_pane::Picture;
-use bbt_mux::cartridge::{Cart, Draw, Input, Limits};
+use bbt_mux::cartridge::{Draw, Input, stage::Stage};
 use bbt_ui::floating_window::Control;
 use bbt_ui_model::layout::Rect;
 use floating::Floating;
@@ -102,12 +102,9 @@ impl Player {
     reason = "frame pacing sleeps only on the cartridge worker"
 )]
 fn play(work: Receiver<Step>, done: SyncSender<Reply>, proxy: UiProxy) {
-    let mut attempted = None;
-    let mut cart: Option<Cart> = None;
-    let mut size = [0.; 2];
+    let mut stage = stage();
     let mut elapsed = 0.;
     let mut previous = None;
-    let mut failure = None;
     let cadence = Duration::from_secs_f64(1. / 60.);
     while let Ok(Step { picture, mut input }) = work.recv() {
         if let Some(at) = previous {
@@ -118,61 +115,42 @@ fn play(work: Receiver<Step>, done: SyncSender<Reply>, proxy: UiProxy) {
         previous = Some(now);
         elapsed += dt.as_secs_f64();
         input.t = elapsed;
-        let candidate_size = picture.asset.size();
-        let mut frame = None;
-        if attempted != Some(picture.revision) {
-            attempted = Some(picture.revision);
-            let wasm = picture.wasm.as_deref().expect("only WASM reaches a player");
-            let next = match &cart {
-                Some(current) => current.replacement(wasm).map(|(next, _)| next),
-                None => Cart::new(wasm, &[], Limits::display_worker()).and_then(|mut next| {
-                    next.init()?;
-                    Ok(next)
-                }),
-            };
-            [input.w, input.h] = candidate_size;
-            match next.and_then(|mut next| {
-                let draws = next.frame(dt.as_secs_f32(), &input)?.to_vec();
-                Ok((next, draws))
-            }) {
-                Ok((next, draws)) => {
-                    cart = Some(next);
-                    size = candidate_size;
-                    frame = Some(Arc::new(Frame { size, draws }));
-                    failure = None;
-                }
-                Err(error) => failure = Some(error.to_string()),
-            }
+        let wasm = picture.wasm.as_deref().expect("only WASM reaches a player");
+        let shown = stage.step(
+            picture.revision,
+            wasm,
+            picture.asset.size(),
+            dt.as_secs_f32(),
+            input,
+        );
+        if let Some(note) = stage.note.take() {
+            eprintln!("bboxy450-term: {note}");
         }
-        let mut stopped = cart.is_none();
-        if frame.is_none()
-            && let Some(cart) = &mut cart
-        {
-            [input.w, input.h] = size;
-            match cart.frame(dt.as_secs_f32(), &input) {
-                Ok(draws) => {
-                    frame = Some(Arc::new(Frame {
-                        size,
-                        draws: draws.to_vec(),
-                    }))
-                }
-                Err(error) => {
-                    failure = Some(error.to_string());
-                    stopped = true;
-                }
-            }
-        }
+        let size = shown.size;
         if done
             .send(Reply {
-                frame,
-                error: failure.clone(),
-                stopped,
+                frame: shown.draws.map(|draws| Arc::new(Frame { size, draws })),
+                error: shown.error,
+                stopped: shown.stopped,
             })
             .is_err()
             || proxy.send_event(UiEvent::ArtifactFrame).is_err()
         {
             break;
         }
+    }
+}
+
+/// Where this pane's cartridge runs. A process that must interpret cartridges (the signed
+/// app: no executable memory under the hardened runtime) plays them in the helper beside
+/// its own executable, which is signed to run machine code; without one it plays them here.
+fn stage() -> Stage {
+    if bbt_mux::cartridge::engine_name() == "cranelift" {
+        return Stage::new();
+    }
+    match std::env::current_exe() {
+        Ok(app) => Stage::with_helper(&app.with_file_name("bboxy450-servitor")),
+        Err(_) => Stage::new(),
     }
 }
 

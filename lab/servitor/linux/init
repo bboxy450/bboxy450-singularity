@@ -9,4 +9,6 @@ mkdir -p /proc /sys /dev && mount -t proc proc /proc && mount -t sysfs sys /sys 
 for m in failover net_failover virtio_net; do insmod /m/$m.ko; done
 ip link set lo up && ip link set eth0 up && ip addr add 10.0.2.15/24 dev eth0 && ip route add default via 10.0.2.2
 echo "servitor-linux: up, kernel $(uname -r), $(nproc) cpus"
+# The same requests home answered, answered here: equal digests mean equal frames and worlds.
+echo "servitor-linux: stage digest $(/servitor --stage < /steps.bin | sha256sum | cut -d' ' -f1)"
 exec /servitor --listen 0.0.0.0:7000
