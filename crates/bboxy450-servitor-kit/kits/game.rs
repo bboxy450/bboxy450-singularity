@@ -60,7 +60,7 @@ pub extern "C" fn frame(dt: f32) {
     let i = input();
     // Steer only while the pointer is held on the view: (-1, -1) and other off-view points mean
     // it has left, and are ignored.
-    let on_view = i.x >= 0. && i.y >= 0. && i.x <= i.w && i.y <= i.h;
+    let on_view = i.x >= 0. && i.y >= 0. && i.x < i.w && i.y < i.h;
     if i.down != 0 && i.w > 0. && i.h > 0. && on_view {
         let unit = i.w.min(i.h);
         mx = (mx + steer(i.x - i.w / 2., unit)).clamp(-1., 1.);

@@ -88,6 +88,45 @@ fn play_interactive_kit(name: &str, wasm: &[u8]) {
     assert_eq!(cart.state().unwrap(), world, "reload must keep {name} state");
 }
 
+fn play_phone_sizes(original: &[u8], revised: &[u8]) {
+    use bboxy450_wasm::{Draw, stage::Stage};
+    let mut stage = Stage::new();
+    let declared = [390., 700.];
+    // Select the last row in portrait, rotate, tap twice, replace the code and
+    // restore the original viewport. The selection and count live in the guest.
+    for (revision, w, h, tap, label) in [
+        (1, 320., 568., Some((80., 288.)), "TAPPED 0"),
+        (1, 568., 320., Some((300., 260.)), "TAPPED 1"),
+        (1, 390., 844., Some((340., 800.)), "TAPPED 2"),
+        (2, 844., 390., None, "COUNT 2"),
+        (2, 0., 0., None, "COUNT 2"),
+    ] {
+        let (x, y) = tap.unwrap_or((-1., -1.));
+        let input = Input { w, h, x, y, tap: tap.is_some(), ..Input::default() };
+        let wasm = if revision == 1 { original } else { revised };
+        let frame = stage.step(revision, wasm, declared, 1. / 60., input);
+        let [width, height] = if w == 0. { declared } else { [w, h] };
+        assert_eq!(frame.size, [width, height]);
+        assert!(frame.error.is_none());
+        let draws = frame.draws.unwrap();
+        for text in [label, &format!("{width}x{height}")] {
+            assert!(draws.iter().any(|d| matches!(d, Draw::Text { text: s, .. } if s == text)));
+        }
+        let mut selected = Vec::new();
+        for draw in &draws {
+            if let Draw::Rect { x, y, w, h, rgb, .. } = *draw {
+                assert!(x >= 0. && y >= 0. && x + w <= width && y + h <= height);
+                if rgb == 0x2f6fed {
+                    assert!(y + h < height - 72.);
+                    selected.push((x, y));
+                }
+            }
+        }
+        let archive = if width > height { (width / 2. + 4., 144.) } else { (16., 272.) };
+        assert_eq!(selected, [archive]);
+    }
+}
+
 #[test]
 fn every_kit_builds_and_a_host_plays_it() {
     let scratch = Scratch::new("kits");
@@ -104,6 +143,13 @@ fn every_kit_builds_and_a_host_plays_it() {
         assert!(checked.world.is_some(), "{} keeps its world in the state block", kit.name);
         if matches!(kit.name, "screen" | "game") {
             play_interactive_kit(kit.name, &wasm);
+        }
+        if kit.name == "screen" {
+            let source = dir.join("src/lib.rs");
+            let old = std::fs::read_to_string(&source).unwrap();
+            std::fs::write(source, old.replace("TAPPED", "COUNT")).unwrap();
+            let revised = std::fs::read(build(&dir, Some(&target)).unwrap()).unwrap();
+            play_phone_sizes(&wasm, &revised);
         }
         if kit.name == "game" {
             let manifest = dir.join("Cargo.toml");

@@ -23,11 +23,17 @@ Without Python: call `servitor_new {name, kit}`, write each returned file where 
 
 | Kit | Starts you with |
 |---|---|
-| `game` | keys move a square, a score, a 3D scene |
+| `game` | steer with arrows, WASD or a held pointer to collect coins in 3D |
 | `screen` | a phone screen: title bar, tappable list, a button, laid out from the reported size |
 | `sim` | a fixed-step simulation: the same inputs give the same world bytes |
 | `cad` | a parametric part: the design is a few numbers, sent out on a port |
 | `worker` | no picture: takes jobs on one port, answers on another |
+
+## Try phone sizes in Singularity
+
+Build with `kit="screen"` and open the artifact in a dedicated pane. Focus that pane and use **Page Down** or **Page Up** (Fn + Down or Up on a Mac laptop) to cycle through the declared size, 320×568, 568×320, 390×844 and 844×390. Each pane keeps its own choice. The template displays the logical size and reflows its list. Click to tap or hold to steer. Coordinates start at the top left.
+
+Use `built.follow` to follow revisions and `built = servitor.build(path, update=built)` after each edit. Keep the state layout compatible to preserve the selection and count. Close the pane to stop. This previews WASM layout and a single pointer. Check system keyboards, safe areas and multi-touch separately on mobile.
 
 ## What you write against
 

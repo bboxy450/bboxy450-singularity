@@ -84,6 +84,7 @@ fn keys_and_touch_end_in_the_same_world_at_60_and_120_hz() {
     play(&mut fast, 120, &script);
     let (a, b) = (world(&slow), world(&fast));
     assert_eq!(a, b, "60 Hz against 120 Hz");
+    assert_eq!(slow.state(), fast.state(), "including seed and residual time");
     assert!(a.score >= 1, "the run passes the first coin: {a:?}");
 }
 
@@ -109,7 +110,12 @@ fn a_pointer_off_the_view_or_in_the_dead_zone_does_not_steer() {
     let mut cart = start(&wasm);
     let off = Input { w: 390., h: 844., x: -1., y: -1., down: true, ..Input::default() };
     let past = Input { w: 390., h: 844., x: 400., y: 900., down: true, ..Input::default() };
-    play(&mut cart, 60, &[(0.5, off), (0.5, past), (0.5, touch(390., 844., 0.04, -0.04))]);
+    let right = Input { x: 390., y: 422., ..off.clone() };
+    let bottom = Input { x: 195., y: 844., ..off.clone() };
+    play(&mut cart, 60, &[
+        (0.5, off), (0.5, past), (0.5, right), (0.5, bottom),
+        (0.5, touch(390., 844., 0.04, -0.04)),
+    ]);
     let end = world(&cart);
     assert_eq!((end.x, end.z), (0., 0.), "{end:?}");
 }

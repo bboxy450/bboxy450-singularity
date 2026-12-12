@@ -319,7 +319,8 @@ macro_rules! meta {
 /// back the whole `step`s it now covers; returns how many to run. A count within a thousandth
 /// of a step of the next whole number rounds up, and the signed remainder stays in `owed`, so
 /// two 1/120 s frames and one 1/60 s frame both give 2 steps of 1/120 s and odd rates (90 Hz,
-/// 144 Hz) lose no time. A `dt` or `owed` that is negative, infinite or NaN adds nothing; a
+/// 144 Hz) keep the fractional time. Negative or non-finite frame deltas add nothing.
+/// A non-finite remainder resets to zero. A
 /// `step` that is not positive and finite runs nothing. Advance the world by exactly the
 /// returned number of steps and it ends the same whatever the display rate. Keep `owed` in
 /// the world.

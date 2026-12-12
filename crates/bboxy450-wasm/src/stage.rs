@@ -60,7 +60,7 @@ pub const HELPER_LIMIT: Duration = Duration::from_secs(10);
 pub struct Shown {
     /// The frame's draw list; none when no cartridge could run.
     pub draws: Option<Vec<Draw>>,
-    /// The size the running cartridge was loaded at.
+    /// Logical size used to draw this frame, including any simulator override.
     pub size: [f32; 2],
     pub error: Option<String>,
     /// Nothing is running, or the cartridge trapped: stepping again changes nothing.
@@ -85,6 +85,13 @@ impl Play {
         dt: f32,
         mut input: Input,
     ) -> (Shown, bool) {
+        // A pane may simulate another viewport without reloading code or changing
+        // the accepted cartridge's own dimensions. Zero restores its declared size.
+        let viewport = [input.w, input.h];
+        let preview = viewport
+            .iter()
+            .all(|n| (1.0..=4096.0).contains(n))
+            .then_some(viewport);
         let mut draws = None;
         let mut accepted = false;
         if let Some((wasm, size)) = load {
@@ -95,7 +102,7 @@ impl Play {
                     Ok(next)
                 }),
             };
-            [input.w, input.h] = size;
+            [input.w, input.h] = preview.unwrap_or(size);
             match next.and_then(|mut next| {
                 let draws = next.frame(dt, &input)?.to_vec();
                 Ok::<_, Error>((next, draws))
@@ -114,7 +121,7 @@ impl Play {
         if draws.is_none()
             && let Some(cart) = &mut self.cart
         {
-            [input.w, input.h] = self.size;
+            [input.w, input.h] = preview.unwrap_or(self.size);
             match cart.frame(dt, &input) {
                 Ok(frame) => draws = Some(frame.to_vec()),
                 Err(error) => {
@@ -125,7 +132,7 @@ impl Play {
         }
         let shown = Shown {
             draws,
-            size: self.size,
+            size: preview.unwrap_or(self.size),
             error: self.failure.clone(),
             stopped,
         };
@@ -374,6 +381,8 @@ impl Stage {
     }
 
     /// Step one frame. A new `revision` loads `wasm` at `size`, once; see [`Play::step`].
+    /// Set both input dimensions to 1..=4096 to preview another logical viewport
+    /// for this frame. Otherwise use the last accepted cartridge's declared size.
     /// A helper that fails or outlives its limit is dropped, and the last cartridge it
     /// accepted plays on in this process from the last world it sent.
     pub fn step(

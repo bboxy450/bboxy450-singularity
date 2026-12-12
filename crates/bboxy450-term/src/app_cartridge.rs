@@ -43,6 +43,7 @@ pub(super) struct Player {
     pending: bool,
     stopped: Option<u64>,
     active_revision: u64,
+    viewport: usize,
     input: Input,
     pressed: BTreeSet<u32>,
     pub frame: Option<Arc<Frame>>,
@@ -62,6 +63,7 @@ impl Player {
             pending: false,
             stopped: None,
             active_revision: 0,
+            viewport: 0,
             input: Input::default(),
             pressed: BTreeSet::new(),
             frame: None,
@@ -93,6 +95,7 @@ impl Player {
             return;
         }
         let mut input = self.input.clone();
+        [input.w, input.h] = VIEWPORTS[self.viewport];
         input.keys.extend(self.pressed.iter().copied());
         self.active_revision = picture.revision;
         if self.send.try_send(Step { picture, input }).is_ok() {
@@ -156,6 +159,19 @@ fn play(mut stage: Stage, work: Receiver<Step>, done: SyncSender<Reply>, proxy: 
     }
 }
 
+// Pane-only preview. The first entry lets Stage use the cartridge's own dimensions.
+const VIEWPORTS: &[[f32; 2]] = &[
+    [0., 0.],
+    [320., 568.],
+    [568., 320.],
+    [390., 844.],
+    [844., 390.],
+];
+
+fn next_viewport(index: usize, forward: bool) -> usize {
+    (index + if forward { 1 } else { VIEWPORTS.len() - 1 }) % VIEWPORTS.len()
+}
+
 pub(super) fn fit(rect: Rect, [width, height]: [f32; 2]) -> (Rect, f32) {
     let scale = (rect.w / width).min(rect.h / height);
     let (w, h) = (width * scale, height * scale);
@@ -205,12 +221,15 @@ impl App {
                     .as_ref()
                     .map_or_else(|| picture.asset.size(), |frame| frame.size);
                 let (area, scale) = fit(*rect, size);
-                if focused == Some(*id) && scale > 0. && (self.pointer_inside || player.input.tap) {
-                    player.input.x = (self.pointer[0] - area.x) / scale;
-                    player.input.y = (self.pointer[1] - area.y) / scale;
-                } else {
-                    player.input.x = -1.;
-                    player.input.y = -1.;
+                // Keep a queued tap at its press position while a slow frame completes.
+                if !player.input.tap {
+                    if focused == Some(*id) && scale > 0. && self.pointer_inside {
+                        player.input.x = (self.pointer[0] - area.x) / scale;
+                        player.input.y = (self.pointer[1] - area.y) / scale;
+                    } else {
+                        player.input.x = -1.;
+                        player.input.y = -1.;
+                    }
                 }
                 player.advance(picture.clone());
                 Some((*id, *rect, player.frame.clone()?))
@@ -238,6 +257,18 @@ impl App {
         else {
             return false;
         };
+        if input.modifiers.state.is_empty()
+            && matches!(input.logical_key, Key::Named(NamedKey::PageDown | NamedKey::PageUp))
+        {
+            if input.state.is_pressed() && !input.repeat {
+                let forward = input.logical_key == Key::Named(NamedKey::PageDown);
+                player.viewport = next_viewport(player.viewport, forward);
+                player.input.tap = false;
+                player.release_pointer();
+                self.request_redraw();
+            }
+            return true;
+        }
         player.key(input)
     }
 }
@@ -268,10 +299,12 @@ impl App {
         let Some((_, rect)) = self.pane_bounds.iter().find(|(pane, _)| *pane == id) else {
             return false;
         };
-        let (area, _) = fit(*rect, frame.size);
+        let (area, scale) = fit(*rect, frame.size);
         if at[0] < area.x || at[0] >= area.right() || at[1] < area.y || at[1] >= area.bottom() {
             return false;
         }
+        player.input.x = (at[0] - area.x) / scale;
+        player.input.y = (at[1] - area.y) / scale;
         player.input.down = true;
         player.input.tap = true;
         self.request_redraw();

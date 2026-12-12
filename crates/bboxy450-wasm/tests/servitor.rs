@@ -365,6 +365,24 @@ fn a_stage_shows_the_same_frames_in_the_helper_and_here() {
         "a replacement that fails leaves the old cartridge playing"
     );
 
+    // The viewport belongs to the pane. Resizing must not load code, clear a
+    // refused revision, or displace the last accepted cartridge's own size.
+    for (index, (requested, expected)) in [
+        ([320., 568.], [320., 568.]),
+        ([568., 320.], [568., 320.]),
+        ([4097., 100.], size),
+        ([0., 844.], size),
+        ([0., 0.], size),
+    ].into_iter().enumerate() {
+        let mut input = input.clone();
+        [input.w, input.h] = requested;
+        let frame = there.step(3, b"not wasm", size, 1. / 60., input.clone());
+        assert_eq!(frame, here.step(3, b"not wasm", size, 1. / 60., input));
+        assert!(there.in_helper() && frame.error.is_some() && !frame.stopped);
+        assert_eq!(frame.size, expected);
+        assert_eq!(x(&frame), 18. + index as f32 * 5.);
+    }
+
     // A real cartridge's whole draw list crosses the pipe unchanged.
     if let Some(path) = std::env::var_os("SERVITOR_CART") {
         let wasm = std::fs::read(path).expect("SERVITOR_CART is readable");

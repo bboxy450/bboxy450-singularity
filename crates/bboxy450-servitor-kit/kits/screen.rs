@@ -33,31 +33,50 @@ pub extern "C" fn frame(_dt: f32) {
     let world = unsafe { &mut *core::ptr::addr_of_mut!(WORLD) };
     let i = input();
     let (w, h) = (if i.w > 0. { i.w } else { 390. }, if i.h > 0. { i.h } else { 700. });
-    let (pad, row) = (16., 56.);
+    let pad = 16.;
+    let gap = 8.;
+    let columns = if w >= 480. && w > h { 2 } else { 1 };
+    let rows = ROWS.len() / columns;
+    let width = (w - pad * 2. + gap) / columns as f32 - gap;
+    let footer = h - 56. - pad;
+    let row = ((footer - 80. - gap) / rows as f32 - gap).clamp(1., 56.);
 
     sky(0x0f1115);
     rect(0., 0., w, 64., 0x1b1f27, 1.);
-    text(pad, 24., "NAME", 3., 0xffffff);
+    let title = "NAME";
+    let scale = ((w - 144.) / (6. * title.len() as f32)).clamp(0.5, 3.);
+    text(pad, 32. - 3.5 * scale, title, scale, 0xffffff);
+    let mut size = Line::<24>::new();
+    let _ = write!(size, "{}x{}", w as u32, h as u32);
+    text(w - pad - 12. * size.as_str().len() as f32, 25., size.as_str(), 2., 0x95c6ff);
 
-    for (n, name) in ROWS.iter().enumerate() {
-        let y = 80. + n as f32 * (row + 8.);
-        if tapped(&i, pad, y, w - 2. * pad, row) {
-            world.selected = n as u32;
+    // Use one rectangle for drawing and touch in both orientations. Resolve the
+    // selection first so a tap never highlights two choices on the same frame.
+    let cell = |n: usize| {
+        (pad + (n % columns) as f32 * (width + gap), 80. + (n / columns) as f32 * (row + gap))
+    };
+    if i.tap != 0 {
+        for n in 0..ROWS.len() {
+            let (x, y) = cell(n);
+            if tapped(&i, x, y, width, row) {
+                world.selected = n as u32;
+            }
         }
+        if tapped(&i, pad, footer, w - 2. * pad, 56.) {
+            world.count = world.count.saturating_add(1);
+        }
+    }
+    for (n, name) in ROWS.iter().enumerate() {
+        let (x, y) = cell(n);
         let on = world.selected == n as u32;
-        rect(pad, y, w - 2. * pad, row, if on { 0x2f6fed } else { 0x1b1f27 }, 1.);
-        text(pad + 16., y + 20., name, 2., 0xffffff);
+        rect(x, y, width, row, if on { 0x2f6fed } else { 0x1b1f27 }, 1.);
+        text(x + pad, y + row / 2. - 7., name, 2., 0xffffff);
     }
 
-    let (bw, bh) = (w - 2. * pad, 56.);
-    let by = h - bh - pad;
-    if tapped(&i, pad, by, bw, bh) {
-        world.count += 1;
-    }
-    rect(pad, by, bw, bh, 0x2fbf71, 1.);
+    rect(pad, footer, w - 2. * pad, 56., 0x2fbf71, 1.);
     let mut line = Line::<32>::new();
     let _ = write!(line, "TAPPED {}", world.count);
-    text(pad + 16., by + 20., line.as_str(), 2., 0x08130c);
+    text(2. * pad, footer + 21., line.as_str(), 2., 0x08130c);
 }
 
 #[panic_handler]

@@ -36,7 +36,7 @@ pub struct Kit {
 pub const KITS: &[Kit] = &[
     Kit {
         name: "game",
-        about: "a game: keys move a square, a score, a 3D scene",
+        about: "a game: steer with arrows, WASD or a held pointer to collect coins in 3D",
         source: include_str!("../kits/game.rs"),
     },
     Kit {
