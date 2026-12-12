@@ -80,10 +80,8 @@ pub extern "C" fn frame(dt: f32) {
     w.was_down = down;
 
     // A long frame is paid off in whole steps, at most a quarter second of them.
-    w.owed = (w.owed + dt).min(0.25);
-    while w.owed >= STEP {
+    for _ in 0..steps(&mut w.owed, dt, STEP) {
         step(w);
-        w.owed -= STEP;
     }
 
     sky(0x0c1018);

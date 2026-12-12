@@ -315,6 +315,74 @@ macro_rules! meta {
     };
 }
 
+/// Fixed-step time: add the frame's `dt` to `owed` (at most a quarter second in all) and take
+/// back the whole `step`s it now covers; returns how many to run. A count within a thousandth
+/// of a step of the next whole number rounds up, and the signed remainder stays in `owed`, so
+/// two 1/120 s frames and one 1/60 s frame both give 2 steps of 1/120 s and odd rates (90 Hz,
+/// 144 Hz) lose no time. A `dt` or `owed` that is negative, infinite or NaN adds nothing; a
+/// `step` that is not positive and finite runs nothing. Advance the world by exactly the
+/// returned number of steps and it ends the same whatever the display rate. Keep `owed` in
+/// the world.
+pub fn steps(owed: &mut f32, dt: f32, step: f32) -> u32 {
+    if !(step > 0. && step.is_finite()) {
+        return 0;
+    }
+    let dt = if dt.is_finite() { dt.max(0.) } else { 0. };
+    let carried = if owed.is_finite() { owed.clamp(-step, 0.25) } else { 0. };
+    let total = (carried + dt).min(0.25);
+    let n = (total / step + 1e-3).max(0.) as u32;
+    *owed = total - n as f32 * step;
+    n
+}
+
+#[cfg(test)]
+mod steps_tests {
+    use super::steps;
+    const STEP: f32 = 1. / 120.;
+
+    fn run(rate: f32, seconds: f32) -> u32 {
+        let (mut owed, mut total) = (0., 0);
+        for _ in 0..(rate * seconds).round() as u32 {
+            total += steps(&mut owed, 1. / rate, STEP);
+        }
+        total
+    }
+
+    #[test]
+    fn every_rate_runs_the_same_steps_for_the_same_time() {
+        assert_eq!(run(60., 1.), 120);
+        assert_eq!(run(120., 1.), 120);
+        // Fractional cadences: the signed remainder carries, so no time is lost or invented.
+        assert_eq!(run(90., 1.), 120);
+        assert_eq!(run(144., 1.), 120);
+        assert_eq!(run(144., 10.), 1200);
+        assert_eq!(run(59.94, 10.), 1199);
+        // Per frame at 60 and 120 Hz, the counts line up exactly.
+        let (mut a, mut b) = (0., 0.);
+        for _ in 0..600 {
+            assert_eq!(steps(&mut a, 1. / 60., STEP), steps(&mut b, 1. / 120., STEP) + steps(&mut b, 1. / 120., STEP));
+        }
+    }
+
+    #[test]
+    fn a_long_pause_runs_a_quarter_second_and_bad_numbers_run_nothing() {
+        let mut owed = 0.;
+        assert_eq!(steps(&mut owed, 10., STEP), 30);
+        assert!(owed.abs() < STEP);
+        for dt in [-1., f32::NAN, f32::INFINITY, f32::NEG_INFINITY] {
+            let mut owed = 0.;
+            assert_eq!(steps(&mut owed, dt, STEP), 0, "dt {dt}");
+            assert_eq!(owed, 0.);
+        }
+        for step in [0., -STEP, f32::NAN, f32::INFINITY] {
+            assert_eq!(steps(&mut 0., 1. / 60., step), 0, "step {step}");
+        }
+        let mut owed = f32::NAN;
+        assert_eq!(steps(&mut owed, 1. / 60., STEP), 2);
+        assert!(owed.is_finite());
+    }
+}
+
 /// A line of text built without an allocator: `write!(line, "score {n}")`, then `line.as_str()`.
 /// Text past `N` bytes is dropped.
 pub struct Line<const N: usize> {
