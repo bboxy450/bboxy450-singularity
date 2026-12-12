@@ -7,6 +7,11 @@ talks over the ports its host grants; the host owns its state bytes.
   an interactive element embedded in a reply or document, or a worker on an outside machine.
   Its operating system is the import table, so one file runs in a pane, a process, or a
   bootable image (`make test-servitor`, `lab/servitor/`).
+- **Runs elsewhere, shown at home.** `servitor::Body` steps a cartridge on another machine,
+  watched or not; `bboxy450-servitor` is that body as a process (`ssh host bboxy450-servitor`,
+  or `--listen ADDR`). It sends its world, never its picture: home holds the same artifact as
+  a `servitor::Replica` and draws the world it is sent. Every load carries a generation, so a
+  world has one writer and moving a servitor is `Take` there and `Load` here.
 - **Play in Markdown.** Store the cartridge in the reply's workspace and print the returned
   playable link as ordinary Markdown. The harness and document viewer share the resolver and
   the native player. See the [artifact guide](../bbt-mux/src/mcp/artifacts/orient.md) and

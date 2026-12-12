@@ -31,6 +31,8 @@
 mod host;
 #[cfg(all(feature = "host", not(target_arch = "wasm32")))]
 pub use host::*;
+#[cfg(all(feature = "host", not(target_arch = "wasm32")))]
+pub mod servitor;
 #[cfg(all(feature = "render", not(target_arch = "wasm32")))]
 mod font;
 #[cfg(all(feature = "render", not(target_arch = "wasm32")))]

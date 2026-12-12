@@ -38,6 +38,12 @@ wasmtime = { version = "=51.0.1", default-features = false, features = ["runtime
 [dev-dependencies]
 wat = "1"
 
+# The process body of a servitor: `ssh host bboxy450-servitor`, or `--listen ADDR`.
+[[bin]]
+name = "bboxy450-servitor"
+path = "src/bin/bboxy450-servitor.rs"
+required-features = ["host"]
+
 [[test]]
 name = "render"
 path = "tests/render.rs"
