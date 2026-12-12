@@ -2537,6 +2537,21 @@ expected = "safety"
 frontend = "project"
 
 [[model]]
+name = "ServitorWorld"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenServitorStaleWorld"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenServitorStaleLoad"
+expected = "safety"
+frontend = "project"
+
+[[model]]
 name = "ArtifactWindowOwnership"
 expected = "pass"
 frontend = "project"

@@ -69,6 +69,8 @@ mod phone_door_model;
 mod question_answer_model;
 #[path = "../../../../verification/wasm_cart_model.rs"]
 mod wasm_cart_model;
+#[path = "../../../../verification/servitor_world_model.rs"]
+mod servitor_world_model;
 #[path = "../../../../verification/wallet_allowance_model.rs"]
 mod wallet_allowance_model;
 #[path = "../../../../verification/artifact_pane_model.rs"]
@@ -1948,6 +1950,7 @@ pub fn cases() -> Vec<(Model, &'static str)> {
     cases.extend(phone_door_model::cases());
     cases.extend(question_answer_model::cases());
     cases.extend(wasm_cart_model::cases());
+    cases.extend(servitor_world_model::cases());
     cases.extend(wallet_allowance_model::cases());
     cases.extend(artifact_pane_model::cases());
     cases.extend(rich_host::cases());

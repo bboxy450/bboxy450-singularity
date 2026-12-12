@@ -2297,6 +2297,18 @@ property = "A compatible swap retains its exact world across A to B to A. A diff
 checks = ["make test-formal", "make test"]
 
 [[contract]]
+name = "ServitorWorld"
+title = "A servitor's world has one writer as it moves between bodies"
+models = ["ServitorWorld", "BrokenServitorStaleWorld", "BrokenServitorStaleLoad"]
+controls = [{ name = "BrokenServitorStaleWorld", expected = "safety" }, { name = "BrokenServitorStaleLoad", expected = "safety" }]
+sources = ["verification/servitor_world_model.rs", "crates/bboxy450-wasm/src/servitor.rs"]
+implementation_tests = ["crates/bboxy450-wasm/tests/servitor.rs"]
+assumptions = "One home and two bodies. Home moves the servitor A to B to A to B, issuing generations 1 to 4, and starts a fresh replica at each move. Home never stops the body it leaves: an old body keeps computing, and its worlds and one duplicate of the generation 2 load may be delivered at any later moment, in any order. Loading, delivering one world and moving are separate atomic actions. Home issues each generation to exactly one body. No fairness is needed for these safety properties. World bytes, change encoding, watch credit, the wire and real time are implementation checks."
+property = "Home shows only a world of its current generation, so a body it moved away from changes nothing, including after A to B to A. A body never returns to an older generation. The broken controls take a world without comparing its generation, and take a load that is not newer."
+# Focused witness: cargo nextest run -p bboxy450-wasm --test servitor
+checks = ["make test-formal", "make test"]
+
+[[contract]]
 name = "ArtifactPaneReload"
 title = "An open artifact follows its registered revision in place"
 models = ["ArtifactWindowOwnership", "BrokenArtifactWindowDuplicate", "ArtifactPaneReload", "BrokenArtifactPaneRevision", "BrokenArtifactPaneInstance", "BrokenArtifactPaneVisibility", "BrokenArtifactPaneInputFocus"]
