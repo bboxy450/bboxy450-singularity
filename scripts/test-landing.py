@@ -652,12 +652,12 @@ pub const EXAMPLE:&str=r#"include_str!("../../lab/web/lab.js")"#;
 
 class ConsolidatedIntegrationTests(unittest.TestCase):
     def test_repository_entrypoints_include_every_integration_file(self):
-        for crate in ("bbt-mux", "bboxy450-singularity"):
+        for crate in ("bbt-mux", "bboxy450-term"):
             with self.subTest(crate=crate):
                 base = SOURCE.parents[1] / "crates" / crate
                 manifest = landing.tomllib.loads((base / "Cargo.toml").read_text())
                 self.assertIs(manifest["package"]["autotests"], False)
-                separate = ["scrollback"] if crate == "bboxy450-singularity" else []
+                separate = ["scrollback"] if crate == "bboxy450-term" else []
                 self.assertEqual(manifest["test"], [{"name": name, "path": f"tests/{name}.rs"}
                                                    for name in ["it", *separate]])
                 entry = (base / "tests/it.rs").read_text()
@@ -923,7 +923,7 @@ embedded=[]
 
     def test_embedded_library_keeps_resolved_consumer_json_features(self):
         packages = landing.metadata(self.repo.root)
-        packages["bboxy450-singularity"] = packages["b"]
+        packages["bboxy450-term"] = packages["b"]
         packages[landing.HARNESS_PACKAGE]["dependencies"].append({"name": "serde_json"})
         consumer = ("bboxy450-harness v0.1.0|embedded\n"
                     "serde_json v1.0.154|default,preserve_order,std\n")
