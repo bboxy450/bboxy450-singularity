@@ -695,6 +695,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "bboxy450-servitor"
+version = "0.2.0"
+
+[[package]]
+name = "bboxy450-servitor-kit"
+version = "0.2.0"
+dependencies = [
+ "bboxy450-servitor",
+ "bboxy450-wasm",
+ "wat",
+]
+
+[[package]]
 name = "bboxy450-svg"
 version = "0.2.0"
 dependencies = [
@@ -844,6 +857,7 @@ dependencies = [
  "bboxy450-plugin",
  "bboxy450-render",
  "bboxy450-rt",
+ "bboxy450-servitor-kit",
  "bboxy450-svg",
  "bboxy450-term-core",
  "bboxy450-term-plugin-fixture",
@@ -989,6 +1003,7 @@ dependencies = [
 name = "bboxy450-wasm"
 version = "0.2.0"
 dependencies = [
+ "bboxy450-servitor",
  "bytemuck",
  "pollster",
  "wasmtime",

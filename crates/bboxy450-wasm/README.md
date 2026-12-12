@@ -35,8 +35,8 @@ talks over the ports its host grants; the host owns its state bytes.
 - **Play in Markdown.** Store the cartridge in the reply's workspace and print the returned
   playable link as ordinary Markdown. The harness and document viewer share the resolver and
   the native player. See the [artifact guide](../bbt-mux/src/mcp/artifacts/orient.md) and
-  [WASM guide with the LanternDelve 2 example](../bbt-mux/src/mcp/artifacts/wasm-orient.md).
-  The MCP tools `artifact_orient` and `artifact_wasm_orient` serve those same files.
+  [servitor guide](../bbt-mux/src/mcp/artifacts/servitor-orient.md).
+  The MCP tools `artifact_orient` and `servitor_orient` serve those same files.
 - **Draws data, not pixels.** A frame returns a list of [`Draw`]s (boxes in a lit world,
   rectangles and text on the screen, a camera, a sky). Any renderer can draw it: a game engine
   on wgpu, a block in the bboxy harness transcript.

@@ -19,6 +19,9 @@ pulley = ["host", "wasmtime/pulley"]
 # `render` draws what an artifact draws with wgpu: to a window, a texture or an RGBA picture.
 render = ["host", "dep:wgpu", "dep:bytemuck", "dep:pollster"]
 
+[dependencies]
+bboxy450-servitor = { version = "0.2.0", path = "../bboxy450-servitor" }
+
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 wasmtime = { version = "=51.0.1", default-features = false, features = ["runtime", "cranelift", "std"], optional = true }
 bytemuck = { version = "1.25", features = ["derive"], optional = true }

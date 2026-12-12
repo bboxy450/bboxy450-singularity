@@ -178,6 +178,8 @@ stores the chart, and `![[artifact:ID]]` embeds it (`[[artifact:ID]]` links it,
 catalogue; until then, keep a chart as a Mermaid block or a file path.
 
 Something interactive, or something that should keep working after you leave, is a
-servitor: a WASM artifact with one named job. Build one to embed a live element in
-a reply or document, or to use an outside machine. Say its job, how to watch it and
-how to dismiss it. `artifact_wasm_orient` holds the design rules and the example.
+servitor: one WASM file with one named job. A game, a phone screen, a simulation,
+a CAD tool, a worker on another machine: build each as a servitor, not as a new
+kind of program. Call `servitor_orient` once; then `servitor.new(name, kit)` and
+`servitor.build(path)` in `python_execute` take you from a template to a Play link.
+Say its job, how to watch it and how to dismiss it.

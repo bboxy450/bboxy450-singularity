@@ -51,7 +51,9 @@ OWNED_FORK_FILES = {
     "crates/bbt-yarn/tests/kani/main.rs",
     "crates/bbt-yarn/tests/kani/proofs.rs",
 }
-STRICT_PREFIXES = ("crates/bbt-yarn/tests/ui/",)
+# Servitor kit templates are copied verbatim into a new crate the user owns; each
+# carries its own credit request instead of the project notice.
+STRICT_PREFIXES = ("crates/bbt-yarn/tests/ui/", "crates/bboxy450-servitor-kit/kits/")
 CHECKER_FILES = {"scripts/source-notices.py", "scripts/test-source-notices.py"}
 # The packaged web source is edited canonically; release-inputs copies are synced
 # by their existing owner. Strict JSON/image inputs remain data, never code headers.

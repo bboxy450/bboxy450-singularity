@@ -29,7 +29,15 @@ pub(crate) fn mutation(tool: &str) -> bool {
 }
 
 pub(crate) fn read_tool(tool: &str) -> bool {
-    matches!(tool, "artifact_orient" | "artifact_wasm_orient" | "artifact_read" | "artifact_resource_read")
+    matches!(
+        tool,
+        "artifact_orient"
+            | "artifact_wasm_orient"
+            | "servitor_orient"
+            | "servitor_new"
+            | "artifact_read"
+            | "artifact_resource_read"
+    )
 }
 pub(crate) fn resource_uri(uri: &str) -> bool {
     uri.starts_with(URI_PREFIX)
@@ -74,7 +82,10 @@ pub(crate) fn read(
 ) -> Value {
     let guide = match call.tool.as_str() {
         "artifact_orient" => Some(include_str!("artifacts/orient.md")),
-        "artifact_wasm_orient" => Some(include_str!("artifacts/wasm-orient.md")),
+        // One guide. The older name stays for callers that learned it.
+        "servitor_orient" | "artifact_wasm_orient" => {
+            Some(include_str!("artifacts/servitor-orient.md"))
+        }
         _ => None,
     };
     if let Some(guide) = guide {
@@ -82,6 +93,9 @@ pub(crate) fn read(
             return super::error(call.op_id, "invalid_arguments", "this guide takes no arguments");
         }
         return super::success(call.op_id, json!({"guide":guide}));
+    }
+    if call.tool == "servitor_new" {
+        return servitor_new(call);
     }
     let result = (|| -> Result<_> {
         if call.tool == "artifact_resource_read" {
@@ -100,6 +114,43 @@ pub(crate) fn read(
         Ok(read_result(call.op_id, revision, &bytes))
     })();
     result.unwrap_or_else(|error| failure(call.op_id, error.as_ref()))
+}
+
+/// A new servitor crate as files for the caller to write: this tool reads nothing and writes
+/// nothing, so it needs no authority over any workspace.
+fn servitor_new(call: &super::Call) -> Value {
+    #[derive(Deserialize)]
+    #[serde(deny_unknown_fields)]
+    struct New {
+        name: String,
+        #[serde(default)]
+        kit: Option<String>,
+    }
+    let request: New = match serde_json::from_value(call.args.clone()) {
+        Ok(request) => request,
+        Err(error) => return super::error(call.op_id, "invalid_arguments", &error.to_string()),
+    };
+    let kit = request.kit.as_deref().unwrap_or("game");
+    match bboxy450_servitor_kit::files(&request.name, kit) {
+        Ok(files) => {
+            let files: Vec<_> = files
+                .into_iter()
+                .map(|(path, text)| json!({"path":format!("{}/{path}", request.name),"text":text}))
+                .collect();
+            super::success(
+                call.op_id,
+                json!({
+                    "name":request.name,
+                    "kit":kit,
+                    "files":files,
+                    "write":"Create each file; refuse if the directory already exists.",
+                    "build":bboxy450_servitor_kit::BUILD,
+                    "wasm":format!("{0}/target/wasm32-unknown-unknown/release/{1}.wasm", request.name, request.name.replace('-', "_")),
+                }),
+            )
+        }
+        Err(error) => super::error(call.op_id, "invalid_arguments", &error),
+    }
 }
 
 pub(super) fn argument_limit(tool: &str) -> usize {
@@ -125,7 +176,9 @@ pub(crate) fn catalogue() -> Vec<Value> {
     };
     [
         ("artifact_orient", "Learn how to store, read, embed, pin and update artifacts in this workspace.", json!({}), json!([])),
-        ("artifact_wasm_orient", "Learn how to store a WASM cartridge and play it inline in native replies and documents.", json!({}), json!([])),
+        ("artifact_wasm_orient", "Older name for servitor_orient; returns the same guide.", json!({}), json!([])),
+        ("servitor_orient", "Building something interactive or remote (a game, a phone screen, a simulation, a CAD tool, a worker on another machine)? It is a servitor: one WASM file with one named job. Learn how to start one from a kit, build it, play it inline and say how to watch and dismiss it.", json!({}), json!([])),
+        ("servitor_new", "Get a new servitor crate from a kit (game, screen, sim, cad, worker) as files to write, with its build command. Reads and writes nothing itself. In Bboxy Python, servitor.new(name, kit) writes them for you.", json!({"name":{"type":"string","pattern":"^[a-z][a-z0-9-]{0,39}$"},"kit":{"enum":["game","screen","sim","cad","worker"]}}), json!(["name"])),
         ("artifact_store", "Store bytes in your current native root as an artifact at revision 1. Declare exact revision input pins.", properties(json!({"media_type":{"type":"string","minLength":3,"maxLength":127}})), json!(["media_type"])),
         ("artifact_update", "Update a stored SVG or WASM artifact at its expected current revision. Supply the full set of declared input pins for the new revision.", properties(json!({"id":id,"expected_revision":revision})), json!(["id","expected_revision"])),
         ("artifact_read", "Read the latest or exact retained stored artifact revision with its input pins. Binary and large results return a resource link.", json!({"id":id,"revision":revision}), json!(["id"])),
@@ -384,6 +437,46 @@ pub(crate) fn resource_result(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn servitor_new_hands_out_a_whole_crate_and_names_its_refusals() {
+        let call = |args: Value| crate::mcp::Call {
+            op_id: Ulid::from(9_u128),
+            tool: "servitor_new".into(),
+            args,
+        };
+        let made = servitor_new(&call(json!({"name":"my-clock","kit":"screen"})));
+        let data = &made["structuredContent"];
+        let paths: Vec<_> = data["files"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .map(|f| f["path"].as_str().unwrap())
+            .collect();
+        assert_eq!(
+            paths,
+            [
+                "my-clock/Cargo.toml",
+                "my-clock/src/lib.rs",
+                "my-clock/bboxy450-servitor/Cargo.toml",
+                "my-clock/bboxy450-servitor/src/lib.rs",
+                "my-clock/bboxy450-servitor/LICENSE"
+            ]
+        );
+        assert!(data["files"][1]["text"].as_str().unwrap().contains(r#""title": "my-clock""#));
+        assert_eq!(data["wasm"], "my-clock/target/wasm32-unknown-unknown/release/my_clock.wasm");
+        assert_eq!(servitor_new(&call(json!({"name":"x"})))["structuredContent"]["kit"], "game");
+        for (args, said) in [
+            (json!({"name":"Bad Name"}), "lowercase"),
+            (json!({"name":"x","kit":"spaceship"}), "the kits are"),
+            (json!({"name":"x","path":"/tmp"}), "unknown field"),
+        ] {
+            let refused = servitor_new(&call(args));
+            assert_eq!(refused["isError"], true);
+            let message = refused["structuredContent"]["error"]["message"].as_str().unwrap();
+            assert!(message.contains(said), "{message}");
+        }
+    }
 
     #[test]
     fn inline_json_null_and_utf8_limits_are_exact() {

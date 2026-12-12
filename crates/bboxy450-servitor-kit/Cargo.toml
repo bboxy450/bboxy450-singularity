@@ -1,0 +1,33 @@
+[package]
+name = "bboxy450-servitor-kit"
+version.workspace = true
+edition.workspace = true
+license-file = "LICENSE"
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+description = "Start, build and check a servitor: templates for a game, a phone screen, a simulation, a CAD part and a worker"
+readme = "README.md"
+
+[features]
+# `check` plays a cartridge on the real host (wasmtime). Without it the crate is only the
+# templates: what a tool needs to hand out a new servitor.
+default = ["check"]
+check = ["dep:bboxy450-servitor", "dep:bboxy450-wasm"]
+
+[dependencies]
+bboxy450-servitor = { version = "0.2.0", path = "../bboxy450-servitor", optional = true }
+bboxy450-wasm = { version = "0.2.0", path = "../bboxy450-wasm", optional = true }
+
+[dev-dependencies]
+wat = "1"
+
+[[bin]]
+name = "servitor"
+path = "src/bin/servitor.rs"
+required-features = ["check"]
+
+[[test]]
+name = "kits"
+path = "tests/kits.rs"
+required-features = ["check"]

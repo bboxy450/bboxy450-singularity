@@ -91,6 +91,15 @@ test-servitor:
 	@TARGET_DIR='$(TARGET_DIR)' sh lab/servitor/linux/run.sh '$(SERVITOR_CART)' '$(TARGET_DIR)/servitor-linux'
 	@sh lab/servitor/run.sh '$(SERVITOR_CART)' '$(TARGET_DIR)/servitor'
 
+# The servitor toolkit: the guest crate, every kit template built for wasm32 and played on the
+# real host, refusals by name, the import table against the host's linker, and the MCP path
+# from `orient` to a stored servitor. Needs the wasm32-unknown-unknown target.
+.PHONY: test-servitor-toolkit
+test-servitor-toolkit:
+	@set -eu; . scripts/cache-env.sh; \
+	sh scripts/quarantine-test.sh --locked -p bboxy450-servitor -p bboxy450-servitor-kit --target-dir '$(TARGET_DIR)'; \
+	sh scripts/quarantine-test.sh --locked -p bboxy450-term-mux --lib --target-dir '$(TARGET_DIR)' -E 'test(servitor) | test(mcp_hint_graph)'
+
 .PHONY: test-svg-policy
 test-svg-policy:
 	@set -eu; . scripts/cache-env.sh; \
@@ -198,6 +207,7 @@ help:
 	  'make role-outcomes [SINCE=date] Tasks accepted, finished by another, rejected and live per role and harness' \
 	  'make test-python-execute         Real CPython/MCP/command, cancellation and recovery checks' \
 	  'make test-chart-artifacts        Private installed chart runtime, artifact pins and native painting' \
+	  'make test-servitor-toolkit       Servitor guest crate, kit templates built and played, MCP discovery path' \
 	  'make test-wasm-artifacts         Private headless WASM previews, splits and canvas exports' \
 	  'make build / build-release       Build the app (debug / optimized)' \
 	  'make build-node                  Build the headless node into TARGET_DIR/node/debug' \

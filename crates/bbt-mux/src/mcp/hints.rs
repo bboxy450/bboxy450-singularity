@@ -105,7 +105,7 @@ fn next(call: &Call, result: &Value) -> Vec<Value> {
         let code = data["error"]["code"].as_str().unwrap_or_default();
         let message = data["error"]["message"].as_str().unwrap_or_default();
         if code == "artifact_image_refused" && call.args["media_type"] == "application/wasm" {
-            return vec![tool("artifact_wasm_orient", json!({}), "Check the cartridge ABI and native WASM host requirements.")];
+            return vec![tool("servitor_orient", json!({}), "Check what a servitor may import and export; the refusal above names the import or trap.")];
         }
         if code == "artifact_conflict" {
             return vec![tool(
@@ -155,8 +155,19 @@ fn next(call: &Call, result: &Value) -> Vec<Value> {
         )];
     }
     let hint = match call.tool.as_str() {
-        "artifact_orient" => tool("artifact_wasm_orient", json!({}), "Load the playable Markdown recipe for WASM cartridges."),
-        "artifact_store" | "artifact_update" => return Vec::new(),
+        "artifact_orient" => tool("servitor_orient", json!({}), "A WASM artifact is a servitor: learn to start one from a kit, build it and play it inline."),
+        "artifact_store" | "artifact_update" => {
+            // A stored cartridge is a servitor: say where it goes next.
+            if data["media_type"] == "application/wasm"
+                || data["artifact"]["media_type"] == "application/wasm"
+                || data["revision"]["media_type"] == "application/wasm"
+            {
+                return vec![tool("servitor_orient", json!({}), "You stored a servitor. Put its Play link on its own line in your reply or document, and say its job, how to watch it and how to dismiss it.")];
+            }
+            return Vec::new();
+        }
+        "servitor_orient" | "artifact_wasm_orient" => tool("servitor_new", json!({"name":"my-servitor","kit":"game"}), "Start a servitor from a kit: game, screen, sim, cad or worker."),
+        "servitor_new" => tool("artifact_store", json!({"media_type":"application/wasm","source_path":"my-servitor/target/wasm32-unknown-unknown/release/my_servitor.wasm"}), "After writing the files and running the build command, store the cartridge to get its Play link."),
         "workspace_get" if data["workspace"]["state"] == "unknown" => {
             let mut hints = vec![tool(
                 "workspace_orient",
@@ -261,6 +272,11 @@ fn next(call: &Call, result: &Value) -> Vec<Value> {
             }) {
                 // Python first: seats that script their work in one
                 // python_execute run beat call-by-call chains (operator, 2026-11-20).
+                if data["tools"].as_array().is_some_and(|tools| {
+                    tools.iter().any(|tool| tool["name"] == "servitor_orient")
+                }) {
+                    hints.push(tool("servitor_orient",json!({}),"Building something interactive or remote: a game, a phone screen, a simulation, a CAD tool, a worker on another machine? It is a servitor. One call shows how to start, build and play one."));
+                }
                 hints.insert(0, tool("python_execute_orient",json!({}),"Start here: python_execute is your superpower. One Python program calls every MCP tool as a function, loops, filters, runs shell and edits files, and returns only the answer: faster, cheaper and quieter than a chain of tool calls. This call shows the runtime, your workspace and tools, and ready-to-run examples."));
             }
             return hints;
@@ -599,6 +615,38 @@ mod tests {
         };
         let result = json!({"content":[{"type":"text","text":"x".repeat(super::super::bridge::MAX_FRAME - 1024)}]});
         assert_eq!(attach(&call, result.clone()), result);
+    }
+
+    #[test]
+    fn a_harness_reaches_a_servitor_from_orient_by_hints_alone() {
+        let call = |tool: &str, args: Value| Call {
+            op_id: Ulid::from(7_u128),
+            tool: tool.into(),
+            args,
+        };
+        let follow = |call: &Call, data: Value, to: &str| {
+            let hints = next(call, &super::super::success(call.op_id, data));
+            assert!(
+                hints.iter().any(|h| h["params"]["name"] == to),
+                "{} does not lead to {to}: {hints:?}",
+                call.tool
+            );
+        };
+        let tools = json!({"tools":[{"name":"python_execute_orient"},{"name":"servitor_orient"}]});
+        follow(&call("orient", json!({})), tools, "servitor_orient");
+        follow(&call("artifact_orient", json!({})), json!({}), "servitor_orient");
+        follow(&call("servitor_orient", json!({})), json!({}), "servitor_new");
+        follow(&call("artifact_wasm_orient", json!({})), json!({}), "servitor_new");
+        follow(&call("servitor_new", json!({"name":"a"})), json!({}), "artifact_store");
+        let stored = json!({"id":"x","media_type":"application/wasm","revision":1});
+        follow(&call("artifact_store", json!({})), stored.clone(), "servitor_orient");
+        follow(&call("artifact_update", json!({})), stored, "servitor_orient");
+        // Storing a picture says nothing about servitors.
+        let picture = super::super::success(Ulid::from(7_u128), json!({"media_type":"image/svg+xml"}));
+        assert!(next(&call("artifact_store", json!({})), &picture).is_empty());
+        // A seat without the tool is never pointed at it.
+        let without = super::super::success(Ulid::from(7_u128), json!({"tools":[{"name":"python_execute_orient"}]}));
+        assert!(next(&call("orient", json!({})), &without).iter().all(|h| h["params"]["name"] != "servitor_orient"));
     }
 
     #[test]
