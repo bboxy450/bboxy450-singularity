@@ -262,12 +262,21 @@ fn native_bundle_fixture_child() {
     ] {
         fs::write(p.join(name), format!("fixture {name}")).unwrap();
     }
-    // Marker bytes identify the three code slots without making any fixture runnable.
+    // Use Mach-O markers for the three binaries the recipe never executes.
     let mach_o_magic = [0xcf, 0xfa, 0xed, 0xfe];
     let write_code = |path: &Path, marker: &[u8]| {
         fs::write(path, [mach_o_magic.as_slice(), marker].concat()).unwrap();
     };
     write_code(&p.join("target/debug/bboxy450-singularity"), b"fixture binary");
+    // The recipe runs only the helper's engine probe before signing.
+    let helper = p.join("target/debug/bboxy450-servitor");
+    executable(
+        &helper,
+        r#"#!/bin/sh
+test "$#" = 1 && test "$1" = --engine || exit 64
+echo cranelift
+"#,
+    );
     fs::write(p.join("target/debug/bboxy450-harness"), "fixture harness").unwrap();
     write_code(
         &p.join("target/debug/bboxy450-term-remote"),
@@ -392,8 +401,21 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    assert_eq!(calls.len(), 2);
-    let signed = &calls[0];
+    assert_eq!(calls.len(), 3);
+    let child = &calls[0];
+    assert_eq!(
+        p.join(child.last().unwrap()),
+        macos.join("bboxy450-servitor")
+    );
+    for pair in [
+        ["--sign", "fixture-only-identity"],
+        ["--options", "runtime"],
+        ["--entitlements", "packaging/macos/servitor.entitlements"],
+    ] {
+        assert!(child.windows(2).any(|args| args == pair), "{child:?}");
+    }
+    let signed = &calls[1];
+    assert!(!signed.iter().any(|arg| arg == "--entitlements"));
     let sign_at = signed.iter().position(|arg| arg == "--sign").unwrap();
     assert_eq!(signed[sign_at + 1], "fixture-only-identity");
     let at = signed
@@ -401,7 +423,7 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
         .position(|arg| arg == "--requirements")
         .unwrap();
     assert_eq!(signed[at + 1], format!("=designated => {REQUIREMENT}"));
-    assert!(calls[1].iter().any(|arg| arg == "--verify"));
+    assert!(calls[2].iter().any(|arg| arg == "--verify"));
     assert!(
         p.join("target/debug/bboxy450-singularity.app/Contents/MacOS/bboxy450-singularity")
             .is_file()
@@ -452,18 +474,28 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
         .filter(|entry| entry.path() != compatibility_link)
         .map(|entry| {
             assert!(entry.file_type().unwrap().is_file(), "{:?}", entry.path());
-            assert!(
-                fs::read(entry.path()).unwrap().starts_with(&mach_o_magic),
-                "non-Mach-O artifact in {:?}",
-                entry.path()
-            );
+            let bytes = fs::read(entry.path()).unwrap();
+            if entry.path() == macos.join("bboxy450-servitor") {
+                assert_eq!(bytes, fs::read(&helper).unwrap());
+            } else {
+                assert!(
+                    bytes.starts_with(&mach_o_magic),
+                    "non-Mach-O artifact in {:?}",
+                    entry.path()
+                );
+            }
             entry.file_name().into_string().unwrap()
         })
         .collect();
     code_names.sort();
     assert_eq!(
         code_names,
-        ["bboxy450-harness", "bboxy450-singularity", "bboxy450-term-remote"]
+        [
+            "bboxy450-harness",
+            "bboxy450-servitor",
+            "bboxy450-singularity",
+            "bboxy450-term-remote"
+        ]
     );
     let worker_calls = || {
         fs::read_to_string(p.join("fake-worker-build-calls"))
@@ -546,7 +578,7 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     );
     assert_eq!(
         fs::read_to_string(p.join("calls")).unwrap().lines().count(),
-        2,
+        3,
         "failed signed build must not fall back to ad-hoc signing"
     );
     let lookups = fs::read_to_string(p.join("lookups")).unwrap();
@@ -574,8 +606,9 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    let at = calls[2].iter().position(|arg| arg == "--sign").unwrap();
-    assert_eq!(calls[2][at + 1], "-");
+    assert_eq!(calls.len(), 5);
+    let at = calls[3].iter().position(|arg| arg == "--sign").unwrap();
+    assert_eq!(calls[3][at + 1], "-");
     assert_eq!(
         fs::read(&packaged_worker).unwrap(),
         fs::read(&fake_worker).unwrap()
@@ -588,7 +621,7 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     assert_eq!(preparation.len(), 3);
     assert_eq!(preparation[2]["exit_code"], 0);
     assert_eq!(preparation[2]["proof_present"], false);
-    for args in &calls {
+    for args in &calls[1..] {
         assert_eq!(
             p.join(args.last().unwrap()),
             p.join("target/debug/bboxy450-singularity.app"),
@@ -621,6 +654,18 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     assert_eq!(preparation.len(), 4);
     assert_eq!(preparation[3]["exit_code"], 73);
     assert_eq!(preparation[3]["actual_worker_executed"], false);
+    executable(&helper, "#!/bin/sh\necho pulley\n");
+    let interpreted = fixture_command("make")
+        .arg("bundle-unsigned")
+        .current_dir(p)
+        .env("PATH", &path)
+        .env("FIXTURE_ROOT", p)
+        .output()
+        .unwrap();
+    assert!(!interpreted.status.success());
+    assert!(String::from_utf8_lossy(&interpreted.stderr).contains("helper must run Cranelift"));
+    assert_eq!(fs::read(p.join("calls")).unwrap(), before_failure);
+    assert_eq!(worker_calls().len(), 4);
     fs::remove_file(p.join("ATTRIBUTION.md")).unwrap();
     let calls_before = fs::read(p.join("calls")).unwrap();
     let worker_calls_before = fs::read(p.join("fake-worker-build-calls")).unwrap();
