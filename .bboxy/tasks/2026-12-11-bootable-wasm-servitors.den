@@ -1,0 +1,55 @@
+module tasks.`2026-12-11-bootable-wasm-servitors`
+
+task BootableWasmServitors {
+  title "Bootable WASM servitors: run a cartridge on any machine and stream its world home"
+  verify $ make test-servitor
+  paths "crates/**", "Makefile", "scripts/**", "verification/**", "lab/**", "Cargo.toml", "Cargo.lock", "ATTRIBUTION.md"
+  brief """
+    # Bootable WASM servitors
+
+    ROLE: SOLO (Vesper Greywind). Operator, 2026-12-11: "write a task for bootable wasm servitors and do all the work and research and spikes you need". Design: proposals/bootable-wasm-servitors.den (operator decisions taken at the defaults listed there: replica viewing, UEFI application before our own kernel, QEMU first, every port served at home).
+
+    ## What a servitor is (operator, 2026-12-11)
+
+    "servitors help us utilize external resources or embed interactive elements into the chat and documents, thats all we need". A servitor is a WASM artifact with one named job that keeps working after its maker leaves. Two uses, no others: embed something interactive in a reply or document; use an outside resource (a remote machine, a cloud). Headless servitors and servitors that stream their picture back into the WASM client are the same thing with and without a viewer.
+
+    ## Outcome
+
+    A WASM cartridge that runs in a pane today runs unchanged on another body (a child process, then a bootable UEFI image under QEMU), headless or watched: the host sends home its world (state bytes) and a replica in the client draws it. LanternDelve 2 is the witness. The servitor design is stated in the prompts and guides agents read (artifact_orient, artifact_wasm_orient, the seat skill, the wasm crate README).
+
+    ## Steps
+
+    0. DONE 2026-12-11. Spike: wasmtime 51 Pulley builds for aarch64-unknown-uefi; a 1.5 MB image boots in QEMU and computes the same world as native Pulley and Cranelift for LanternDelve 2, LanternMarch 2 and Horde. lab/servitor, make test-servitor. Figures in the proposal.
+    1. Process body: one host loop (cartridge, frame, input, ports, state bytes) shared by the pane and a `bboxy450-servitor` binary; a framed protocol over stdio/TCP carrying input in and world deltas plus tick out. Headless when no viewer is attached.
+    2. Replica viewer and move: the pane, reply or document player runs a replica fed by world deltas; the world moves local → process → local with play continuing.
+    3. UEFI body on the same protocol under QEMU (virtio-net through firmware).
+    4. Python names: servitor.start(artifact, name=, machine=), list, find, watch, move, dismiss.
+
+    ## After this task: the servitor cloud (operator, 2026-12-11)
+
+    "start working on our cloud implementation to be based on servitors, servitors to run bboxy harness on remote machine, servitors to run singularity on remote servers and cloud providers, all one big graph of servitors all talking together". This is the next epic, not part of this task's verify. It starts when steps 1 and 2 are on main: the harness and the Singularity supervisor become servitor bodies reached over the same protocol, and ports between servitors form the graph. Write it as its own epic then, from the measured protocol, not before.
+
+    ## Acceptance
+
+    - make test-servitor exits 0, unattended: it runs the spike image (or process body) on LanternDelve 2 and asserts the replica's state digest equals the host's on every checked frame.
+    - Report states each step done or not, with measured frame time, bitrate and image size.
+
+    ## Rules
+
+    No operator input in any test. Keep 30 GB disk free where possible; delete own build dirs after evidence. Formal model for the generation/one-writer rule when step 2 lands.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"2\",\"public_key\":\"O2MbNWp7AqQqSt+OWLF2tvUBJvjvEnQriWrg57kDWKw=\",\"signer\":\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\"}"
+    created = json"\"2026-12-11T22:21:45.852Z\""
+    created_by = json"\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\""
+    delegated_by = json"\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\""
+    id = json"\"01M9KK5CG7W8XN8H89GHENT6WX\""
+    number = json"1794292861628172"
+    status = Open
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-11T23:30:04.704Z\""
+    updated_by = json"\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\""
+    provenance = json"{\"digest\":\"sha256:1ac8e250e20cbc97bc072f3cd9e6b53354b0f248f28b646f117f52bfae7e2715\",\"frontmatter_digest\":\"sha256:965c93d7ae7572aee369f4396caa02c782c40c05ae478ba28211fc085accba3a\",\"signer\":\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\",\"sig\":\"mmZHvxcmloJ379O3E+hjFUDRirNRCGPIV+3dhxn7o3GhzAh2jiB0WBLdw4M/ZAJUhK7uqUI2Kb5KdWJm3zvaAw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5261\",\"event\":{\"id\":\"01M9KQ2FWM1096BRDC6WV7Q99Q\",\"sequence\":5261,\"hash\":\"158ec32b2ed81211890fb9b245f42dcf9f856d6f5255b7dfbf199fff8743a46e\"}}"
+  }
+}
