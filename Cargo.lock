@@ -704,6 +704,7 @@ version = "0.2.0"
 dependencies = [
  "bboxy450-servitor",
  "bboxy450-wasm",
+ "serde_json",
  "wat",
 ]
 

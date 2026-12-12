@@ -99,6 +99,11 @@ test-servitor-toolkit:
 	@set -eu; . scripts/cache-env.sh; \
 	sh scripts/quarantine-test.sh --locked -p bboxy450-servitor -p bboxy450-servitor-kit --target-dir '$(TARGET_DIR)'; \
 	sh scripts/quarantine-test.sh --locked -p bboxy450-term-mux --lib --target-dir '$(TARGET_DIR)' -E 'test(servitor) | test(mcp_hint_graph)'
+	@set -eu; . ./scripts/cache-env.sh; \
+	cargo build --locked -p bboxy450-term --example python_execute_fixture --target-dir '$(TARGET_DIR)'; \
+	BBOXY_PYTHON_EXECUTE_FIXTURE='$(TARGET_ABS)/debug/examples/python_execute_fixture' \
+	  cargo nextest run --locked -p bboxy450-term-mux --test it --target-dir '$(TARGET_DIR)' \
+	    -E 'test(servitor_live_python_revisions)' --run-ignored only --retries 0 --no-capture
 
 .PHONY: test-svg-policy
 test-svg-policy:
@@ -207,7 +212,7 @@ help:
 	  'make role-outcomes [SINCE=date] Tasks accepted, finished by another, rejected and live per role and harness' \
 	  'make test-python-execute         Real CPython/MCP/command, cancellation and recovery checks' \
 	  'make test-chart-artifacts        Private installed chart runtime, artifact pins and native painting' \
-	  'make test-servitor-toolkit       Servitor guest crate, kit templates built and played, MCP discovery path' \
+	  'make test-servitor-toolkit       Guest API, playable kits, discovery and live Python artifact revisions' \
 	  'make test-wasm-artifacts         Private headless WASM previews, splits and canvas exports' \
 	  'make build / build-release       Build the app (debug / optimized)' \
 	  'make build-node                  Build the headless node into TARGET_DIR/node/debug' \

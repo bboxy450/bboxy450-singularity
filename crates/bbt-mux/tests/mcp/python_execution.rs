@@ -693,6 +693,97 @@ oriented.hints
 }
 
 #[test]
+#[ignore = "make test-servitor-toolkit supplies the native host and wasm32 toolchain"]
+fn servitor_live_python_revisions_survive_refusals_and_restart() {
+    let mut f = Fixture::real();
+    let cwd = f.config.repository.canonicalize().unwrap();
+    let seat = f.oracle.id;
+    let host = HarnessFixture::start(&f, seat, &cwd);
+    let source = r#"from pathlib import Path
+import hashlib
+native = tools.native
+p = servitor.new("orbit", kit="game", server=native)
+src = Path(p) / "src/lib.rs"
+original = src.read_text()
+try:
+    servitor.new("other", kit="screen", path=p, server=native)
+except FileExistsError:
+    assert src.read_text() == original
+else:
+    raise AssertionError("replaced the game")
+def check(saved, revision):
+    raw = Path(saved.wasm).read_bytes()
+    assert raw.startswith(b"\0asm")
+    head = native.artifact_read(id=saved.id)
+    assert head.media_type == "application/wasm"
+    assert head.revision == saved.revision == revision
+    assert head.digest == hashlib.sha256(raw).hexdigest()
+    return head.digest
+a = servitor.build(p, server=native)
+first = check(a, 1)
+src.write_text(original.replace("orbit", "second"))
+b = servitor.build(p, update=a, server=native)
+second = check(b, 2)
+assert b.id == a.id and first != second
+src.write_text(original)
+try:
+    servitor.build(p, update=a, server=native)
+except ToolError as error:
+    assert not error.unknown and error.code == "artifact_conflict", str(error)
+else:
+    raise AssertionError("stale revision accepted")
+manifest = Path(p) / "Cargo.toml"
+config = manifest.read_text()
+manifest.write_text(config.replace('"cdylib"', '"rlib"'))
+try:
+    servitor.build(p, update=b, server=native)
+except RuntimeError as error:
+    assert "expected one cdylib WASM output" in str(error), str(error)
+else:
+    raise AssertionError("stored stale WASM from previous build")
+manifest.write_text(config)
+src.write_text("fn invalid(")
+try:
+    servitor.build(p, update=b, server=native)
+except RuntimeError as error:
+    assert "nothing was stored" in str(error), str(error)
+else:
+    raise AssertionError("invalid source accepted")
+head = native.artifact_read(id=a.id)
+assert head.revision == 2 and head.digest == second
+assert a.play.endswith(f"artifact:{a.id}:1)") and b.follow.endswith(f"artifact:{b.id})")
+emit({"id": a.id, "first": first, "second": second})"#;
+    let id = host.start_background(source, json!({}));
+    let until = Instant::now() + Duration::from_secs(120);
+    let result = loop {
+        let run = data(host.call("python_execution_get", json!({"execution_id": id})));
+        match run["status"].as_str() {
+            Some("starting" | "running") => {
+                assert!(Instant::now() < until, "{run}");
+                std::thread::sleep(Duration::from_millis(100));
+            }
+            Some("completed" | "completed_with_errors") => break run["result"].clone(),
+            _ => panic!("live servitor build failed: {run}"),
+        }
+    };
+    assert!(result["id"].is_string(), "{result}");
+    drop(host);
+    std::fs::remove_dir_all(cwd.join("orbit")).unwrap();
+    f.restart();
+    for (revision, key) in [(1, "first"), (2, "second")] {
+        let stored = data(f.call(
+            seat,
+            Ulid::new(),
+            "artifact_read",
+            json!({"id":result["id"], "revision":revision}),
+        ));
+        assert_eq!(stored["media_type"], "application/wasm");
+        assert_eq!(stored["revision"], revision);
+        assert_eq!(stored["digest"], result[key]);
+    }
+}
+
+#[test]
 #[ignore = "make test-chart-artifacts supplies the supervised Host and pinned exporter"]
 fn python_chart_artifact_observed_bytes_survive_harness_cleanup_and_native_restart() {
     let mut f = Fixture::real();

@@ -124,16 +124,11 @@ pub fn new(dir: &Path, name: &str, kit: &str) -> Result<Vec<PathBuf>, String> {
 /// `target_dir`, or `dir/target`.
 pub fn build(dir: &Path, target_dir: Option<&Path>) -> Result<PathBuf, String> {
     let manifest = dir.join("Cargo.toml");
-    let text = fs::read_to_string(&manifest).map_err(|e| format!("{}: {e}", manifest.display()))?;
-    let name = text
-        .lines()
-        .find_map(|l| l.strip_prefix("name = \""))
-        .and_then(|l| l.split('"').next())
-        .ok_or_else(|| format!("{}: no package name", manifest.display()))?
-        .replace('-', "_");
+    let manifest = manifest.canonicalize().map_err(|e| format!("{}: {e}", manifest.display()))?;
     let target = target_dir.map_or_else(|| dir.join("target"), Path::to_path_buf);
     let out = Command::new("cargo")
-        .args(["build", "--release", "--target", TARGET, "--manifest-path"])
+        .args(["build", "--lib", "--release", "--message-format=json-render-diagnostics"])
+        .args(["--target", TARGET, "--manifest-path"])
         .arg(&manifest)
         .arg("--target-dir")
         .arg(&target)
@@ -153,12 +148,21 @@ pub fn build(dir: &Path, target_dir: Option<&Path>) -> Result<PathBuf, String> {
         };
         return Err(format!("build failed:\n{}{hint}", err.trim_end()));
     }
-    let wasm = target.join(TARGET).join("release").join(format!("{name}.wasm"));
+    // A prior .wasm may still exist after a crate-type or target name change.
+    let mut files = Vec::new();
+    for line in out.stdout.split(|b| *b == b'\n').filter(|line| !line.is_empty()) {
+        let row: serde_json::Value = serde_json::from_slice(line).map_err(|e| e.to_string())?;
+        if row["reason"] == "compiler-artifact"
+            && row["manifest_path"].as_str().map(Path::new) == Some(manifest.as_path())
+            && row["target"]["crate_types"].as_array().is_some_and(|types| types.iter().any(|t| t == "cdylib"))
+        {
+            files.extend(row["filenames"].as_array().into_iter().flatten()
+                .filter_map(|s| s.as_str()).filter(|s| s.ends_with(".wasm")).map(PathBuf::from));
+        }
+    }
+    let [wasm]: [PathBuf; 1] = files.try_into().map_err(|_| "expected one cdylib WASM output")?;
     if !wasm.is_file() {
-        return Err(format!(
-            "{} was not produced: the crate needs [lib] crate-type = [\"cdylib\"]",
-            wasm.display()
-        ));
+        return Err(format!("{} was not produced", wasm.display()));
     }
     Ok(wasm)
 }
@@ -256,10 +260,8 @@ pub fn check(wasm: &[u8]) -> Result<Checked, String> {
 #[cfg(feature = "check")]
 /// A string field of the flat JSON in the `bboxy` section.
 fn text_field(wasm: &[u8], key: &str) -> Option<String> {
-    let json = String::from_utf8_lossy(custom_section(wasm, "bboxy")?).into_owned();
-    let rest = &json[json.find(&format!("\"{key}\""))? + key.len() + 2..];
-    let rest = rest.trim_start().strip_prefix(':')?.trim_start().strip_prefix('"')?;
-    Some(rest.split('"').next()?.to_string())
+    let json: serde_json::Value = serde_json::from_slice(custom_section(wasm, "bboxy")?).ok()?;
+    json.get(key)?.as_str().map(str::to_owned)
 }
 
 #[cfg(feature = "check")]

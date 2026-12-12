@@ -16,6 +16,7 @@ default = ["check"]
 check = ["dep:bboxy450-servitor", "dep:bboxy450-wasm"]
 
 [dependencies]
+serde_json = "1"
 bboxy450-servitor = { version = "0.2.0", path = "../bboxy450-servitor", optional = true }
 bboxy450-wasm = { version = "0.2.0", path = "../bboxy450-wasm", optional = true }
 

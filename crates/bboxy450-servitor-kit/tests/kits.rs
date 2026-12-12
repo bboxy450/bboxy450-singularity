@@ -50,6 +50,44 @@ fn imports_everything() -> String {
         .collect()
 }
 
+fn play_interactive_kit(name: &str, wasm: &[u8]) {
+    use bboxy450_wasm::Draw;
+    let has_text = |draws: &[Draw], label: &str| {
+        draws.iter().any(|draw| matches!(draw, Draw::Text { text, .. } if text == label))
+    };
+    let mut cart = Cart::new(wasm, &[], Limits::default()).unwrap();
+    cart.init().unwrap();
+    let dt = 1. / 60.;
+    if name == "game" {
+        let mut input = Input::default();
+        assert!(has_text(cart.frame(dt, &input).unwrap(), "SCORE 0"));
+        for (key, frames) in [('d', 30), ('s', 20)] {
+            input.keys.clear();
+            input.keys.insert(key as u32);
+            for _ in 0..frames {
+                cart.frame(dt, &input).unwrap();
+            }
+        }
+        assert!(has_text(cart.frame(dt, &Input::default()).unwrap(), "SCORE 1"));
+    } else {
+        let mut input = Input {
+            w: 390., h: 700., x: 80., y: 155., tap: true, down: true, ..Input::default()
+        };
+        let draws = cart.frame(dt, &input).unwrap();
+        assert!(draws.iter().any(|draw| {
+            matches!(draw, Draw::Rect { y, rgb: 0x2f6fed, .. } if *y == 144.)
+        }));
+        assert!(has_text(draws, "TAPPED 0"));
+        input.y = 650.;
+        assert!(has_text(cart.frame(dt, &input).unwrap(), "TAPPED 1"));
+        input.tap = false;
+        assert!(has_text(cart.frame(dt, &input).unwrap(), "TAPPED 1"));
+    }
+    let world = cart.state().unwrap();
+    cart.swap(wasm).unwrap();
+    assert_eq!(cart.state().unwrap(), world, "reload must keep {name} state");
+}
+
 #[test]
 fn every_kit_builds_and_a_host_plays_it() {
     let scratch = Scratch::new("kits");
@@ -64,6 +102,15 @@ fn every_kit_builds_and_a_host_plays_it() {
         assert_eq!(checked.title.as_deref(), Some(name.as_str()), "{}", kit.name);
         assert!(checked.job.is_some(), "{} states its job", kit.name);
         assert!(checked.world.is_some(), "{} keeps its world in the state block", kit.name);
+        if matches!(kit.name, "screen" | "game") {
+            play_interactive_kit(kit.name, &wasm);
+        }
+        if kit.name == "game" {
+            let manifest = dir.join("Cargo.toml");
+            let old = std::fs::read_to_string(&manifest).unwrap();
+            std::fs::write(&manifest, old.replace("cdylib", "rlib")).unwrap();
+            assert!(build(&dir, Some(&target)).unwrap_err().contains("cdylib"));
+        }
         // Only the worker has no picture.
         assert_eq!(checked.draws == 0, kit.name == "worker", "{}", kit.name);
     }
@@ -95,7 +142,7 @@ fn the_worker_answers_jobs_and_the_fixed_step_simulation_repeats() {
         }
         cart.state().unwrap()
     };
-    let (a, b) = (run(120, 1. / 120.), run(120, 1. / 120.));
+    let (a, b) = (run(120, 1. / 120.), run(60, 1. / 60.));
     assert_eq!(a, b, "a simulation repeats exactly");
     let steps = |world: &[u8]| {
         let at = world.len() - 12;
