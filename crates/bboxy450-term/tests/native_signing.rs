@@ -415,7 +415,15 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
         assert!(child.windows(2).any(|args| args == pair), "{child:?}");
     }
     let signed = &calls[1];
-    assert!(!signed.iter().any(|arg| arg == "--entitlements"));
+    let entitlements: Vec<_> = signed
+        .windows(2)
+        .filter(|pair| pair[0] == "--entitlements")
+        .map(|pair| pair[1].as_str())
+        .collect();
+    assert_eq!(entitlements, ["packaging/macos/voice.entitlements"]);
+    let policy = include_str!("../../../packaging/macos/voice.entitlements");
+    assert_eq!(policy.matches("<key>").count(), 1);
+    assert!(policy.contains("<key>com.apple.security.device.audio-input</key>\n    <true/>"));
     let sign_at = signed.iter().position(|arg| arg == "--sign").unwrap();
     assert_eq!(signed[sign_at + 1], "fixture-only-identity");
     let at = signed

@@ -154,6 +154,8 @@ fn usage_strip_renders_snapshot_hides_absent_accounts_and_retains_error_reason()
 #[test]
 fn narrow_bar_wraps_title_and_ellipsizes_crumb_without_shrinking_controls() {
     let make = || TitleBar {
+        // Exercise wrapping independently of the default product name.
+        title: "Singularity workspace".into(),
         crumb: "· term · Vesper Greywind".into(),
         ..Default::default()
     };

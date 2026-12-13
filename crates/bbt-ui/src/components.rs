@@ -6,6 +6,7 @@
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 //! L6 retained Box, Text, Stack and ScrollView. Layout is pure; paint is ordered
 //! draw-list/material data. The host supplies fonts, a viewport and scroll offsets.
+pub mod voice;
 use crate::{Context, Length, Material, ResolvedStyle, ResolvedText, Style};
 pub use bbt_ui_model::draw::{LineCap, LineJoin, LinearAlphaMask, PathCommand, PathStroke};
 use bbt_ui_model::{
