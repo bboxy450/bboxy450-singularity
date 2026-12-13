@@ -7232,6 +7232,25 @@ fn mail_tools_limit_discovery_and_reads_to_oracles() {
             "mail_inbox",
             "mail_read",
             "mail_attachment",
+            "mail_raw",
+            "mail_thread",
+            "mail_changes",
+            "mail_wait",
+            "mail_show_draft",
+            "mail_pane",
+            "mail_setup",
+            "mail_grant",
+            "mail_revoke",
+            "mail_triage",
+            "mail_receipt",
+            "mail_draft",
+            "mail_send",
+            "mail_pause",
+            "mail_resume",
+            "mail_bridge",
+            "mail_bridge_status",
+            "mail_bridge_stop",
+            "mail_install_swarm",
         ] {
             assert_eq!(
                 catalogue["tools"]
@@ -7245,6 +7264,10 @@ fn mail_tools_limit_discovery_and_reads_to_oracles() {
     }
     refused(
         f.call(f.own.id, Ulid::new(), "mail_list", json!({})),
+        "forbidden",
+    );
+    refused(
+        f.call(f.own.id, Ulid::new(), "mail_send", json!({"id":"fixture","revision":1})),
         "forbidden",
     );
     refused(

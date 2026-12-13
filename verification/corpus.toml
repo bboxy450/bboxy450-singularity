@@ -2620,3 +2620,18 @@ frontend = "project"
 name = "BrokenWalletReplayResend"
 expected = "safety"
 frontend = "project"
+
+[[model]]
+name = "MailBridge"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenMailBridgeDuplicate"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenMailBridgeForeignStop"
+expected = "safety"
+frontend = "project"

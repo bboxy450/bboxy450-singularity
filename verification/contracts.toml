@@ -2354,3 +2354,14 @@ assumptions = "Two spenders with one operation each against a budget of one spen
 property = "Every transaction that may have left the machine is charged, and the charge never exceeds the budget: out <= charged <= budget in every reachable state. Only a node rejection refunds. A retried operation returns its recorded outcome and never broadcasts again. The broken controls check without the lock, refund a lost reply, and resend on retry; each must violate safety."
 # Focused witness: cargo nextest run -p bboxy450-wallet
 checks = ["make test-formal", "make test"]
+
+[[contract]]
+name = "MailBridge"
+title = "One native mail bridge per active start operation"
+models = ["MailBridge", "BrokenMailBridgeDuplicate", "BrokenMailBridgeForeignStop"]
+controls = [{ name = "BrokenMailBridgeDuplicate", expected = "safety" }, { name = "BrokenMailBridgeForeignStop", expected = "safety" }]
+sources = ["crates/bbt-mux/src/mcp/mail.rs", "crates/bbt-mux/src/mcp/mail/bridge.rs", "crates/bbt-mux/src/logic.rs", "crates/bboxy450-term/tests/formal_contracts/mail_bridge_model.rs"]
+implementation_tests = ["crates/bbt-mux/src/mcp/mail/bridge.rs", "crates/bbt-mux/tests/mcp.rs"]
+assumptions = "One active start operation, at most two competing starts, one originating seat and two replacements including a return to the original profile, with a distinct generation. Reservation and stop authorization are atomic under a short local mutex. Child readiness, exit, stop and expiry can interleave. The model ends when that start retires. The Rust process witness uses real child startup and EOF; the Worker smoke uses real loopback listeners. Eventual shutdown after expiry assumes the mux and OS schedule the watchdog, stdin EOF, and process exit or kill. SMTP, storage, provider outcomes and transport time are outside this model."
+property = "A retry during startup cannot create a second child. Only the matching current owner identity can address stop to the reserved bridge. Broken controls admit a duplicate child or a stop from the replacement generation."
+checks = ["make test-formal", "make test"]

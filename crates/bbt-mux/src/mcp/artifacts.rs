@@ -156,6 +156,9 @@ fn servitor_new(call: &super::Call) -> Value {
 pub(super) fn argument_limit(tool: &str) -> usize {
     if mutation(tool) {
         MAX_INLINE + 16 * 1024
+    } else if tool == "mail_draft" {
+        // JSON can escape control bytes as six ASCII bytes. The 1 MiB transport bound still applies.
+        super::bridge::MAX_FRAME - 4096
     } else {
         super::MAX_ARGS
     }

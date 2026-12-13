@@ -12305,7 +12305,13 @@ impl Worker {
                             match self.control_actor(id, generation) {
                                 Ok((actor, _)) => {
                                     self.handle.spawn(async move {
-                                        let _ = reply.send(crate::mcp::mail::read(&actor, &call).await);
+                                        let mut reply = reply;
+                                        tokio::select! {
+                                            _ = reply.closed() => {}
+                                            result = crate::mcp::mail::execute(&actor, &call) => {
+                                                let _ = reply.send(result);
+                                            }
+                                        }
                                     });
                                 }
                                 Err(error) => { let _ = reply.send(Err(error)); }

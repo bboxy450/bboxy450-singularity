@@ -73,6 +73,8 @@ mod wasm_cart_model;
 mod servitor_world_model;
 #[path = "../../../../verification/wallet_allowance_model.rs"]
 mod wallet_allowance_model;
+#[path = "mail_bridge_model.rs"]
+mod mail_bridge_model;
 #[path = "../../../../verification/artifact_pane_model.rs"]
 mod artifact_pane_model;
 
@@ -1958,6 +1960,7 @@ pub fn cases() -> Vec<(Model, &'static str)> {
     cases.extend(wasm_cart_model::cases());
     cases.extend(servitor_world_model::cases());
     cases.extend(wallet_allowance_model::cases());
+    cases.extend(mail_bridge_model::cases());
     cases.extend(artifact_pane_model::cases());
     cases.extend(rich_host::cases());
     cases.extend(gui_replacement::cases());

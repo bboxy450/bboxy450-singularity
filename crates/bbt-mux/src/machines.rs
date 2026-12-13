@@ -269,13 +269,25 @@ pub fn worker_host(worker: &Worker, state: bbt_proto::HostState) -> bbt_proto::G
         state,
     }
 }
+/// The native mail client installed by the Mail Servitor package.
+pub(crate) fn mail_executable() -> std::ffi::OsString {
+    if let Some(path) = std::env::var_os("BBOXY450_MAIL") {
+        return path;
+    }
+    if let Some(dir) = std::env::var_os("HOME") {
+        let installed = std::path::PathBuf::from(dir).join(".local/bin/bboxy-mail");
+        if installed.is_file() {
+            return installed.into_os_string();
+        }
+    }
+    "bboxy-mail".into()
+}
 /// Ask the worker who we are, through the paired client: an answer means the
 /// worker runs and still accepts this machine.
 pub fn probe_worker() -> bbt_proto::HostState {
     use bbt_proto::HostState;
     let started = std::time::Instant::now();
-    let mail = std::env::var("BBOXY450_MAIL").unwrap_or_else(|_| "bboxy-mail".into());
-    match std::process::Command::new(mail)
+    match std::process::Command::new(mail_executable())
         .args(["info", "--json"])
         .stdin(std::process::Stdio::null())
         .output()
