@@ -7,6 +7,7 @@
 //! Retained composer and pure draft control. Destinations are supplied by the
 //! host's routing tree; labels are never turned into routing authority here.
 mod hit;
+pub mod voice;
 mod report;
 mod view;
 use crate::{

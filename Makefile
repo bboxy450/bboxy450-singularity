@@ -959,7 +959,7 @@ bundle: bundle-files
 	echo "signing with $$identity"; \
 	if [ '$(browser_enabled)' = 1 ]; then sh scripts/bundle-browser.sh sign '$(BUNDLE)' "$$identity"; fi; \
 	codesign --force --sign "$$identity" --options runtime --timestamp=none --entitlements packaging/macos/servitor.entitlements '$(BUNDLE)/Contents/MacOS/bboxy450-servitor'; \
-	codesign --force --sign "$$identity" --requirements '=designated => $(REQUIREMENT)' --options runtime --timestamp=none '$(BUNDLE)'; \
+	codesign --force --sign "$$identity" --requirements '=designated => $(REQUIREMENT)' --options runtime --timestamp=none --entitlements packaging/macos/voice.entitlements '$(BUNDLE)'; \
 	codesign --verify --strict --verbose=2 '$(BUNDLE)'; printf '%s\n' '$(BUNDLE)'
 
 define sign_unsigned_bundle

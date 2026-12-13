@@ -818,6 +818,20 @@ fn whisper_models(run_dir: &Path) -> PathBuf {
     run_dir.parent().unwrap_or(run_dir).join("whisper")
 }
 
+/// Shared local whisper.cpp backend. The caller owns the recording.
+pub fn transcribe_recording(run_dir: &Path, recording: &Path) -> Result<String, String> {
+    let models = whisper_models(run_dir);
+    use bboxy450_audio::Transcriber;
+    let said = match bboxy450_audio::WhisperCpp::find(&models) {
+        Some(whisper) => whisper.transcribe(recording).map_err(|e| e.to_string()),
+        None => Err(format!(
+            "whisper.cpp is not set up on this Mac: brew install whisper-cpp, and put a ggml model in {}",
+            models.display()
+        )),
+    };
+    said.map(|result| result.text)
+}
+
 /// Turn one uploaded recording into text and delete it. Only a file directly under
 /// `<run>/phone/files` is read: the phone names paths, so the door checks them.
 async fn transcribe(run_dir: &Path, path: &str) -> Value {
@@ -826,22 +840,15 @@ async fn transcribe(run_dir: &Path, path: &str) -> Value {
         (Ok(recording), Ok(files)) if recording.parent() == Some(files.as_path()) => recording,
         _ => return json!({"error":"not a recording uploaded to this Mac"}),
     };
-    let models = whisper_models(run_dir);
+    let root = run_dir.to_owned();
     let said = tokio::task::spawn_blocking(move || {
-        use bboxy450_audio::Transcriber;
-        let said = match bboxy450_audio::WhisperCpp::find(&models) {
-            Some(whisper) => whisper.transcribe(&recording).map_err(|e| e.to_string()),
-            None => Err(format!(
-                "whisper.cpp is not set up on this Mac: brew install whisper-cpp, and put a ggml model in {}",
-                models.display()
-            )),
-        };
+        let said = transcribe_recording(&root, &recording);
         let _ = std::fs::remove_file(&recording);
         said
     })
     .await;
     match said {
-        Ok(Ok(said)) => json!({"text": said.text}),
+        Ok(Ok(said)) => json!({"text": said}),
         Ok(Err(error)) => json!({"error": error}),
         Err(error) => json!({"error": error.to_string()}),
     }
