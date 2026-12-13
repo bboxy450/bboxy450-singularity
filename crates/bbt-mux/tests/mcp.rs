@@ -7219,6 +7219,46 @@ fn mcp_seat_diagnostics_is_paginated_redacted_own_only_and_preserves_operator_ma
     );
 }
 #[test]
+fn mail_tools_limit_discovery_and_reads_to_oracles() {
+    let f = Fixture::new();
+    for (caller, visible) in [(f.own.id, false), (f.oracle.id, true)] {
+        let catalogue = f
+            .runtime
+            .block_on(f.client().control_catalogue(caller, 1))
+            .unwrap();
+        for name in [
+            "mail_list",
+            "mail_info",
+            "mail_inbox",
+            "mail_read",
+            "mail_attachment",
+        ] {
+            assert_eq!(
+                catalogue["tools"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|t| t["name"] == name),
+                visible
+            );
+        }
+    }
+    refused(
+        f.call(f.own.id, Ulid::new(), "mail_list", json!({})),
+        "forbidden",
+    );
+    refused(
+        f.call(
+            f.oracle.id,
+            Ulid::new(),
+            "mail_read",
+            json!({"mailbox":"../other","uid":3}),
+        ),
+        "mail_read_failed",
+    );
+}
+
+#[test]
 fn wallet_tools_delegate_to_the_swarm_and_spend_without_asking() {
     let f = Fixture::new();
     refused(

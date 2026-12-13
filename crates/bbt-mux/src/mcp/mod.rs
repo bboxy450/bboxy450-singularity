@@ -19,6 +19,7 @@ pub(crate) mod journal;
 pub(crate) mod knowledge;
 #[cfg(feature = "model")]
 pub mod live_models;
+pub(crate) mod mail;
 pub(crate) mod messaging;
 #[cfg(feature = "model")]
 pub mod oracle_hint_model;

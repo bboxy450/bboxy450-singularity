@@ -12301,6 +12301,15 @@ impl Worker {
                             self.start_control_history(id, generation, call, reply);
                         } else if call.tool == "diagnostic_errors" {
                             self.start_diagnostic_read(id, generation, call, reply);
+                        } else if crate::mcp::mail::handles(&call.tool) {
+                            match self.control_actor(id, generation) {
+                                Ok((actor, _)) => {
+                                    self.handle.spawn(async move {
+                                        let _ = reply.send(crate::mcp::mail::read(&actor, &call).await);
+                                    });
+                                }
+                                Err(error) => { let _ = reply.send(Err(error)); }
+                            }
                         } else if crate::mcp::wallet::handles(&call.tool) {
                             self.start_wallet_call(id, generation, call, reply);
                         } else if call.tool == "task_import" {
