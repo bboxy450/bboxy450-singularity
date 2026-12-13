@@ -136,20 +136,21 @@ fn record(stop: Receiver<()>, events: &Sender<Event>) -> Result<String, String> 
         return Err("Check microphone access in System Settings".into());
     }
     let submit = loop {
-        match stop.recv_timeout(std::time::Duration::from_millis(45)) {
+        match stop.try_recv() {
             Ok(()) => break true,
-            Err(mpsc::RecvTimeoutError::Disconnected) => break false,
-            Err(mpsc::RecvTimeoutError::Timeout) => {
-                // SAFETY: the worker still owns rec.
-                let db = unsafe { bboxy_level(rec) };
-                if db > 0. {
-                    break true;
-                }
-                if events.send(Event::Level(db)).is_err() {
-                    break false;
-                }
-            }
+            Err(mpsc::TryRecvError::Disconnected) => break false,
+            Err(mpsc::TryRecvError::Empty) => {}
         }
+        // SAFETY: the worker still owns rec.
+        let db = unsafe { bboxy_level(rec) };
+        if db > 0. {
+            break true;
+        }
+        if events.send(Event::Level(db)).is_err() {
+            break false;
+        }
+        // Pace only the dedicated draft-voice thread, never the pane.
+        std::thread::park_timeout(std::time::Duration::from_millis(45));
     };
     // SAFETY: balances the successful bboxy_record above.
     unsafe { bboxy_finish(rec) };
