@@ -678,17 +678,46 @@ fn operator_spawn_replays_case() {
     let fast_ring = object_dir(&config.run_dir, &format!("seat-{}", fast.id)).unwrap().join("ring-1");
     drop(bbt_mux::ring::Ring::open(&fast_ring, fast.id, fast.generation, 0, Default::default()).unwrap());
     let retained_marker = std::fs::read(fast_ring.join("committed")).unwrap();
+    let marker: serde_json::Value =
+        serde_json::from_slice(&retained_marker[..retained_marker.len() - 4]).unwrap();
+    let held_data = fast_ring.join(marker["file"].as_str().unwrap());
+    std::fs::remove_file(&held_data).unwrap();
+    assert!(
+        std::process::Command::new("mkfifo")
+            .arg(&held_data)
+            .status()
+            .unwrap()
+            .success()
+    );
+    // Only the precise replay worker opens the data file. Keep it blocked
+    // until the real supervisor starts the successor using the saved marker.
     let logic = start(&server);
     let mut progress = Vec::new();
-    rt.block_on(logic.client.recover_seats_with_progress(|completed, total| {
-        progress.push((completed, total));
-    })).unwrap();
+    rt.block_on(async {
+        tokio::time::timeout(
+            Duration::from_secs(15),
+            logic.client.recover_seats_with_progress(|completed, total| {
+                progress.push((completed, total));
+            }),
+        )
+        .await
+        .expect("a held replay blocked session restore")
+        .unwrap();
+    });
     assert_eq!(progress, [(0, 3), (1, 3), (2, 3), (3, 3)]);
     let fast_view = rt.block_on(logic.client.gui_seat(fast.id)).unwrap();
     assert_eq!(fast_view.state.generation, fast.generation + 1);
     assert!(matches!(fast_view.state.process, ProcessStatus::Running { .. }));
     assert!(fast_store.get("restart_checkpoint").unwrap().is_some());
     assert_eq!(std::fs::read(fast_ring.join("committed")).unwrap(), retained_marker);
+    use std::os::unix::fs::OpenOptionsExt;
+    drop(
+        std::fs::OpenOptions::new()
+            .write(true)
+            .custom_flags(libc::O_NONBLOCK)
+            .open(&held_data)
+            .expect("precise replay worker should still be waiting for the held data"),
+    );
     let recovered = rt.block_on(logic.client.gui_seat(Ulid(seat.0.0))).unwrap();
     assert_eq!(recovered.record.name, first.record.name);
     assert_eq!(recovered.state.generation, first.state.generation + 1);

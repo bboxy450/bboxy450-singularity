@@ -8,6 +8,9 @@ Copyright 2026 Boxy (bboxy450) and contributors, for their respective contributi
 Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 License: https://github.com/bboxy450/bboxy450-singularity/blob/main/LICENSE
 
+The bounded startup replay and saved-session fallback are project-owned contributions.
+Their source header carries this policy and origin with extracts.
+
 Runtime app-menu naming is a project-owned contribution; its source header carries
 this policy and origin with extracts.
 

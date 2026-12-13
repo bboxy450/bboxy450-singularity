@@ -8006,7 +8006,7 @@ impl Worker {
         .inspect_err(|error| eprintln!("SeatRecoveryDeferred: {error}"))
         .ok();
         Ok(seat_recovery::Batch {
-            pending, preparations, deadline: Instant::now() + Duration::from_secs(60),
+            pending, preparations, deadline: Instant::now() + seat_recovery::STARTUP_REPLAY_BUDGET,
             total, completed: 0, progress, reply: None,
         })
     }
