@@ -1,9 +1,9 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
 // SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
-// Project: bboxy450-singularity — https://github.com/bboxy450/bboxy450-singularity
-// License: https://github.com/bboxy450/bboxy450-singularity/blob/main/LICENSE
+// Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
+// License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
-// Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
+// Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 //! Read one paired mailbox at a time. Only explicit discovery enumerates profiles.
 use super::{Call, SeatActor, error, success};
 use crate::registry::Class;
