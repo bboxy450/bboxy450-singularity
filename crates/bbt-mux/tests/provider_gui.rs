@@ -629,11 +629,19 @@ fn operator_spawn_replays_case() {
     );
     // Simulate a crash after durable admission but before outcome publication.
     let unknown = Ulid::new();
-    let args = serde_json::to_value(&spec).unwrap();
-    account.put(&format!("control/op/{unknown}"),&serde_json::to_vec(&serde_json::json!({
-        "actor":{"device_id":device},"tool":"gui_spawn", "args_digest":bbt_mux::store::digest(&serde_json::to_vec(&args).unwrap()),
-        "result":{"isError":true,"structuredContent":{"error":{"code":"unknown","message":"fixture admitted before crash"}}}
-    })).unwrap()).unwrap();
+    // Reuse the actual admission so the simulated crash has the same
+    // authority, root and canonical argument digest as a real retry.
+    let mut admitted = saved;
+    admitted["result"] = serde_json::json!({
+        "isError": true,
+        "structuredContent": {"error": {"code": "unknown", "message": "fixture admitted before crash"}}
+    });
+    account
+        .put(
+            &format!("control/op/{unknown}"),
+            &serde_json::to_vec(&admitted).unwrap(),
+        )
+        .unwrap();
     assert!(
         rt.block_on(gui.spawn(unknown, spec.clone()))
             .unwrap_err()
