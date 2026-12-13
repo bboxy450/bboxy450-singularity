@@ -691,7 +691,7 @@ fn app_detach(replace: bool) {
             "rich-gui-handoff: incompatible preserved owners refused before GUI disruption; exact PID/birth/session retained"
         );
         let active_gui = f.ctl(&["app", "status"])["gui"].clone();
-        let contents = f.root.join("installed/bboxy450-singularity.app/Contents");
+        let contents = f.root.join("installed/Singularity.app/Contents");
         let inode = std::os::unix::fs::MetadataExt::ino(&fs::metadata(&contents).unwrap());
         let failed = handoff(&f, true);
         assert_eq!(
@@ -773,7 +773,7 @@ fn app_detach(replace: bool) {
 #[ignore = "make test-chart-artifacts supplies the private unsigned install"]
 fn chart_artifact_live_and_pinned_images_paint_in_private_app() {
     let install = PathBuf::from(std::env::var_os("BBOXY_CHART_TEST_INSTALL").unwrap());
-    let contents = install.join("bboxy450-singularity.app/Contents");
+    let contents = install.join("Singularity.app/Contents");
     let harness = contents.join("MacOS/bboxy450-harness");
     let mut f = Fixture::with_directory(
         tempfile::Builder::new()
@@ -783,7 +783,7 @@ fn chart_artifact_live_and_pinned_images_paint_in_private_app() {
     );
     // Keep the installed bundle intact. The isolated copy replaces only the
     // bundled harness entry point, to feed scripts to the installed harness.
-    let private_contents = f.root.join("bboxy450-singularity.app/Contents");
+    let private_contents = f.root.join("Singularity.app/Contents");
     let bin = private_contents.join("MacOS");
     fs::create_dir_all(&bin).unwrap();
     let app = bin.join("bboxy450-singularity");

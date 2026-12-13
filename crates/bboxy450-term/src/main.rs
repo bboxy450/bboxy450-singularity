@@ -5826,7 +5826,7 @@ impl App {
             event_loop
                 .create_window(
                     Window::default_attributes()
-                        .with_title("bboxy450-singularity")
+                        .with_title("Singularity")
                         .with_inner_size(LogicalSize::new(1600., 960.))
                         .with_min_inner_size(if self.verify.grid_size.is_some() {
                             LogicalSize::new(1., 1.)
@@ -10083,7 +10083,7 @@ fn perf_hud(r: bbt_rt::PerfRecord) -> bbt_ui::modules::perf_hud::PerfHud {
     }
 }
 
-const HELP: &str = "bboxy450-singularity: GPU terminal for agent swarms.
+const HELP: &str = "Singularity: GPU terminal for agent swarms.
 
   Cmd-I opens the questions and approvals inbox.
   Cmd-Q / window close keep live sessions; Cmd-Option-Q hard quits their backends.

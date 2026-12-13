@@ -170,9 +170,9 @@ UNSIGNED_INSTALL_DIR ?= $(TARGET_DIR)/install-unsigned
 unsigned_chart_home = $(abspath $(UNSIGNED_INSTALL_DIR))/home
 chart_runtime = $(1)/Library/Application Support/bboxy450-term/chart-runtime
 install_chart_runtime = python3 -I crates/bboxy450-svg/install_chart_runtime.py '$(call chart_runtime,$(1))' --optional
-BUNDLE ?= $(TARGET_DIR)/$(PROFILE)/$(APP).app
+BUNDLE ?= $(TARGET_DIR)/$(PROFILE)/Singularity.app
 DIST_DIR ?= $(TARGET_DIR)/dist
-RELEASE_REPO := bboxy450/bboxy450-singularity-releases
+RELEASE_REPO := bboxy450/releases
 PUSH_IDENTITY ?= bboxy450
 CODEX_BIN ?= codex
 # Found in this machine's keychain at signing time (scripts/signing-identity.sh);
@@ -992,6 +992,9 @@ if ! codesign --verify --strict --verbose=2 "$$destination"; then \
   mv "$$destination/Contents" "$$stage/failed-Contents"; \
   if [ -d "$$stage/previous-Contents" ]; then mv "$$stage/previous-Contents" "$$destination/Contents"; fi; exit 1; \
 fi; \
+if [ "$$destination" != '$(1)/Singularity.app' ] && [ ! -e '$(1)/Singularity.app' ]; then \
+  mv "$$destination" '$(1)/Singularity.app'; destination='$(1)/Singularity.app'; \
+fi; \
 printf 'Installed: %s\n' "$$destination"
 endef
 
@@ -1014,9 +1017,9 @@ privacy-1password:
 	@set -eu; bundle=$$($(installed_app) '$(INSTALL_DIR)'); \
 	codesign --verify --strict -R '= $(REQUIREMENT)' "$$bundle"; open -R "$$bundle"
 	@open 'x-apple.systempreferences:com.apple.preference.security?Privacy_AllFiles'
-	@printf '%s\n' 'Add the selected bboxy450-singularity.app to Full Disk Access and enable it once.' \
+	@printf '%s\n' 'Add the selected Singularity.app to Full Disk Access and enable it once.' \
 	  'This macOS grant persists across app restarts and identity-signed updates.' \
-	  'Restart bboxy450-singularity and any existing harness backend after enabling it.'
+	  'Restart Singularity and any existing harness backend after enabling it.'
 
 .PHONY: parity-startup test-startup-modal preview-startup-web
 preview-startup-web:
@@ -1085,7 +1088,7 @@ smoke-installed:
 release: bundle
 	@set -eu; mkdir -p '$(DIST_DIR)'; \
 	ditto -c -k --sequesterRsrc --keepParent '$(BUNDLE)' '$(ARCHIVE)'; \
-	shasum -a 256 '$(ARCHIVE)' >'$(ARCHIVE).sha256'; \
+	(cd '$(DIST_DIR)' && shasum -a 256 '$(notdir $(ARCHIVE))' >'$(notdir $(ARCHIVE)).sha256'); \
 	gpg --batch --yes --local-user '$(GPG_KEY)' --armor --detach-sign '$(ARCHIVE)'; \
 	gpg --verify '$(ARCHIVE).asc' '$(ARCHIVE)'; printf 'Signed release artifacts: %s{,.sha256,.asc}\n' '$(ARCHIVE)'
 
@@ -1136,9 +1139,9 @@ publish-release: release
 	tag='v$(APP_VERSION)'; if git rev-parse -q --verify "refs/tags/$$tag" >/dev/null; then \
 	  test "$$(git rev-list -1 "$$tag")" = "$$(git rev-parse HEAD)"; git verify-tag "$$tag"; \
 	else git tag -s "$$tag" -m '$(APP) $(APP_VERSION)'; fi; \
-	GIT_TERMINAL_PROMPT=0 git push origin HEAD:main --follow-tags; \
-	GIT_TERMINAL_PROMPT=0 git push 'https://github.com/$(RELEASE_REPO).git' "refs/tags/$$tag:refs/tags/$$tag"; \
-	gh release create "$$tag" --repo '$(RELEASE_REPO)' '$(ARCHIVE)' '$(ARCHIVE).sha256' '$(ARCHIVE).asc' --title '$(APP) $(APP_VERSION)' --notes "Source: https://github.com/bboxy450/bboxy450-singularity/commit/$$(git rev-parse HEAD)"
+	GIT_TERMINAL_PROMPT=0 git push origin HEAD:main "refs/tags/$$tag"; \
+	public_tag="singularity-$$tag"; \
+	gh release create "$$public_tag" --repo '$(RELEASE_REPO)' --target main '$(ARCHIVE)' '$(ARCHIVE).sha256' '$(ARCHIVE).asc' --title 'Singularity $(APP_VERSION)' --notes "Signed source tag: https://github.com/bboxy450/bboxy450-singularity/releases/tag/$$tag · https://github.com/bboxy450/bboxy450-singularity/commit/$$(git rev-parse HEAD)"
 
 # One push path: `make push` is `make land`, the diff-scoped gate on the rebased
 # candidate. It never reruns the full suite; `make land-full` does, on request.
@@ -1317,7 +1320,7 @@ test-codex-streaming: build test-harness-proxy
 
 .PHONY: test-native-strip
 test-native-strip: install-unsigned
-	@python3 -I -B scripts/e2e/native_strip.py --binary '$(UNSIGNED_INSTALL_DIR)/$(APP).app/Contents/MacOS/$(APP)' --night
+	@python3 -I -B scripts/e2e/native_strip.py --binary '$(UNSIGNED_INSTALL_DIR)/Singularity.app/Contents/MacOS/$(APP)' --night
 
 .PHONY: test-terminal-replies
 test-terminal-replies:
@@ -2848,7 +2851,7 @@ verify-ui-only-reopen: bundle-unsigned prepare-rich-native-fixture
 # Only a throwaway signed fixture may remove this static rollback capability.
 .PHONY: fixture-ui-only-legacy
 fixture-ui-only-legacy:
-	@python3 -I -c 'import os,pathlib,stat,sys; root=pathlib.Path(sys.argv[1]).resolve(strict=True); bundle=pathlib.Path(sys.argv[2]).resolve(strict=True); assert root.parent == pathlib.Path("/tmp").resolve() and root.name.startswith("ui-only-"); assert root.stat().st_uid == os.getuid() and not (stat.S_IMODE(root.stat().st_mode) & 0o022); assert bundle == root/"installed/bboxy450-singularity.app" and (root/"bootstrap.json").is_file()' '$(UI_ONLY_TEST_ROOT)' '$(BUNDLE)'
+	@python3 -I -c 'import os,pathlib,stat,sys; root=pathlib.Path(sys.argv[1]).resolve(strict=True); bundle=pathlib.Path(sys.argv[2]).resolve(strict=True); assert root.parent == pathlib.Path("/tmp").resolve() and root.name.startswith("ui-only-"); assert root.stat().st_uid == os.getuid() and not (stat.S_IMODE(root.stat().st_mode) & 0o022); assert bundle == root/"installed/Singularity.app" and (root/"bootstrap.json").is_file()' '$(UI_ONLY_TEST_ROOT)' '$(BUNDLE)'
 	@plutil -remove BBOXYPreserveBackend '$(BUNDLE)/Contents/Info.plist'
 	@codesign --force --sign - --timestamp=none '$(BUNDLE)'
 	@codesign --verify --strict '$(BUNDLE)'

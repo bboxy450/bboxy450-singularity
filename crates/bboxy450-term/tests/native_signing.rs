@@ -236,7 +236,7 @@ fn native_bundle_fixture_child() {
         include_str!("../../../scripts/bundle-browser.sh"),
     )
     .unwrap();
-    let contents = p.join("target/debug/bboxy450-singularity.app/Contents");
+    let contents = p.join("target/debug/Singularity.app/Contents");
     let stale = contents.join("Frameworks/Chromium Embedded Framework.framework");
     fs::create_dir_all(&stale).unwrap();
     fs::create_dir_all(contents.join("Resources")).unwrap();
@@ -363,7 +363,7 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     );
     let release_worker = p.join("target/release/bboxy450-harness");
     let release_proof = p.join("target/release/bboxy450-harness.dream-c1.json");
-    let contents = p.join("target/debug/bboxy450-singularity.app/Contents");
+    let contents = p.join("target/debug/Singularity.app/Contents");
     let macos = contents.join("MacOS");
     let packaged_worker = macos.join("bboxy450-harness");
     let packaged_proof = contents.join("Resources/bboxy450-harness.dream-c1.json");
@@ -425,16 +425,16 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     assert_eq!(signed[at + 1], format!("=designated => {REQUIREMENT}"));
     assert!(calls[2].iter().any(|arg| arg == "--verify"));
     assert!(
-        p.join("target/debug/bboxy450-singularity.app/Contents/MacOS/bboxy450-singularity")
+        p.join("target/debug/Singularity.app/Contents/MacOS/bboxy450-singularity")
             .is_file()
     );
     assert!(
-        p.join("target/debug/bboxy450-singularity.app/Contents/MacOS/bboxy450-harness")
+        p.join("target/debug/Singularity.app/Contents/MacOS/bboxy450-harness")
             .is_file(),
         "bundle ships the harness beside the app binary"
     );
     assert_eq!(
-        fs::read(p.join("target/debug/bboxy450-singularity.app/Contents/Resources/chart_export.py"))
+        fs::read(p.join("target/debug/Singularity.app/Contents/Resources/chart_export.py"))
             .unwrap(),
         fs::read(p.join("crates/bboxy450-svg/chart_export.py")).unwrap()
     );
@@ -546,7 +546,7 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     ] {
         assert_eq!(
             fs::read(
-                p.join("target/debug/bboxy450-singularity.app/Contents/Resources")
+                p.join("target/debug/Singularity.app/Contents/Resources")
                     .join(name)
             )
             .unwrap(),
@@ -624,7 +624,7 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     for args in &calls[1..] {
         assert_eq!(
             p.join(args.last().unwrap()),
-            p.join("target/debug/bboxy450-singularity.app"),
+            p.join("target/debug/Singularity.app"),
             "every signer/verification call stays in the private fixture bundle"
         );
     }

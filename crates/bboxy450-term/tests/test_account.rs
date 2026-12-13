@@ -484,7 +484,7 @@ async fn ui_only_reopen_real_gui_and_supported_or_legacy_rollback() {
     assert_eq!(kept.state.process, seat.state.process);
     assert_eq!(kept.record.generation, seat.record.generation);
     drop(client);
-    let bundle = root.path().join("installed/bboxy450-singularity.app");
+    let bundle = root.path().join("installed/Singularity.app");
     let status = tokio::process::Command::new("make")
         .arg("fixture-ui-only-legacy")
         .arg(format!("UI_ONLY_TEST_ROOT={}", root.path().display()))

@@ -9,8 +9,9 @@ set -eu
 
 case "$1" in
     installed)
-        bundle="$2/bboxy450-singularity.app"
-        previous="$2/bboxy450-term.app"
+        bundle="$2/Singularity.app"
+        previous="$2/bboxy450-singularity.app"
+        if [ ! -d "$previous/Contents" ]; then previous="$2/bboxy450-term.app"; fi
         # An upgrade keeps the outer bundle inode used by Dock and Finder.
         if [ ! -e "$bundle" ] && [ -d "$previous/Contents" ]; then
             bundle="$previous"

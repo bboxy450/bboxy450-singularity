@@ -25,7 +25,7 @@ with (ROOT / "packaging/macos/Info.plist").open("rb") as file:
     current_info = plistlib.load(file)
 
 for key in ("CFBundleName", "CFBundleDisplayName", "CFBundleExecutable"):
-    assert current_info[key] == PRODUCT, (key, current_info[key])
+    assert current_info[key] == (PRODUCT if key == "CFBundleExecutable" else "Singularity"), (key, current_info[key])
 assert current_info["CFBundleIdentifier"] == "com.bboxy450.term"
 with (ROOT / "crates/bboxy450-term/Cargo.toml").open("rb") as file:
     manifest = tomllib.load(file)
@@ -33,11 +33,15 @@ assert any(binary["name"] == PRODUCT for binary in manifest["bin"]), manifest["b
 
 with tempfile.TemporaryDirectory(prefix="singularity branding ") as directory:
     root = Path(directory)
-    fresh = root / f"{PRODUCT}.app"
+    fresh = root / "Singularity.app"
     existing = root / f"{PREVIOUS}.app"
     assert bundle_path("installed", root) == fresh
+    interim = root / f"{PRODUCT}.app"
+    (interim / "Contents").mkdir(parents=True)
+    assert bundle_path("installed", root) == interim
+    interim.rename(existing)
     legacy_contents = existing / "Contents"
-    legacy_contents.mkdir(parents=True)
+    assert legacy_contents.is_dir()
     info_file = legacy_contents / "Info.plist"
     info_file.write_bytes(plistlib.dumps({**current_info, "CFBundleExecutable": PREVIOUS}))
     inode = existing.stat().st_ino

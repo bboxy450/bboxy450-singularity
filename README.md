@@ -1,4 +1,4 @@
-# bboxy450-singularity
+# Singularity
 
 A GPU terminal in Rust for running coding-agent swarms. Agents can inspect, change, and verify the tools they work with.
 
