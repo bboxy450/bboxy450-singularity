@@ -198,11 +198,15 @@ struct ReadOne {
 
 /// Numbered lines of files: a range, the item around a line, or the start of the file.
 pub fn read(root: &Root, args: &Value) -> Result<Value, String> {
-    let args: Read = parse(args)?;
+    let requests = if args.get("requests").is_some() {
+        parse::<Read>(args)?.requests
+    } else {
+        vec![parse::<ReadOne>(args)?]
+    };
     let mut budget = Budget::new();
     let mut out = vec![];
     let mut cut = 0;
-    for request in &args.requests {
+    for request in &requests {
         let one = read_one(root, request, budget.0)
             .unwrap_or_else(|error| json!({"path": request.path, "error": error}));
         if budget.spend(&one) {
@@ -238,6 +242,9 @@ fn read_one(root: &Root, request: &ReadOne, room: usize) -> Result<Value, String
     );
     let mut item = None;
     if let Some(line) = request.around {
+        if !(1..=total).contains(&line) {
+            return Err(format!("line {line} is outside the file ({total} lines)"));
+        }
         let found = items_of(&full, &body);
         match found
             .iter()
@@ -249,20 +256,40 @@ fn read_one(root: &Root, request: &ReadOne, room: usize) -> Result<Value, String
                 item = Some(inner.label(&found));
             }
             // No syntax tree: the same window a reader takes by hand.
-            None => (start, end) = (line.saturating_sub(10).max(1), line + 40),
+            None => (start, end) = (line.saturating_sub(10).max(1), line.saturating_add(40)),
         }
     }
     let wanted = end.min(total);
+    let first = start;
+    let render = |number: usize| format!("{number}\t{}\n", clip(lines[number - 1]));
+    // Count JSON escapes too. A page of Rust or TypeScript can fit as raw text
+    // yet overflow the batch after serialization.
+    let cost = |line: &str| serde_json::to_string(line).expect("serialize source line").len() - 2;
+    let mut room = room.saturating_sub(512);
+    if let Some(hit) = request.around
+        && (hit - start >= READ_LINES
+            || (start..=hit).map(|number| cost(&render(number))).sum::<usize>() > room)
+    {
+        start = hit;
+        let mut before = room.saturating_sub(cost(&render(hit)));
+        for number in (first.max(hit.saturating_sub(10))..hit).rev() {
+            let needed = cost(&render(number));
+            let Some(remaining) = before.checked_sub(needed) else {
+                break;
+            };
+            before = remaining;
+            start = number;
+        }
+    }
     let end = wanted.min(start.saturating_add(READ_LINES - 1));
     let mut text = String::new();
     let mut last = start.saturating_sub(1);
-    // The file's lines must fit what is left of the whole result.
-    let room = room.saturating_sub(512);
     for number in start..=end {
-        let line = format!("{number}\t{}\n", clip(lines[number - 1]));
-        if text.len() + line.len() > room {
+        let line = render(number);
+        let Some(remaining) = room.checked_sub(cost(&line)) else {
             break;
-        }
+        };
+        room = remaining;
         text.push_str(&line);
         last = number;
     }
@@ -272,6 +299,10 @@ fn read_one(root: &Root, request: &ReadOne, room: usize) -> Result<Value, String
     }
     if let Some(rev) = &request.rev {
         value["rev"] = json!(rev);
+    }
+    if start > first {
+        value["previous_start"] = json!(first);
+        value["previous_end"] = json!(start - 1);
     }
     if last < wanted {
         value["next_start"] = json!(last + 1);
@@ -532,12 +563,21 @@ pub fn tools() -> Value {
 fn definitions() -> Value {
     let path = json!({"type": "string", "description": "Path relative to the workspace root"});
     let paths = json!({"type": "array", "items": {"type": "string"}, "description": "Files or directories relative to the workspace root; default the whole workspace. Missing ones are reported, not fatal"});
+    let read_properties = json!({
+        "path": path,
+        "start": {"type": "integer", "minimum": 1, "description": "First line, inclusive"},
+        "end": {"type": "integer", "minimum": 1, "description": "Last line, inclusive"},
+        "around": {"type": "integer", "minimum": 1, "description": "Line from search. Return its enclosing item, or a window containing this line if the item is too large"},
+        "rev": {"type": "string", "description": "Git revision, e.g. HEAD~1 or origin/main"}
+    });
+    let mut read_input = read_properties.clone();
+    read_input["requests"] = json!({
+        "type": "array", "minItems": 1, "description": "Read several files or ranges in one call",
+        "items": {"type": "object", "additionalProperties": false, "required": ["path"], "properties": read_properties}
+    });
     json!([
-        {"name": "read", "description": "Read numbered lines of one or more files: a start..end range, the whole item around a line (around), or the first 200 lines. rev reads the file at a git revision. Use after search instead of sed -n.",
-         "inputSchema": {"type": "object", "additionalProperties": false, "required": ["requests"], "properties": {"requests": {"type": "array", "minItems": 1, "items": {"type": "object", "additionalProperties": false, "required": ["path"], "properties": {
-            "path": path, "start": {"type": "integer", "minimum": 1}, "end": {"type": "integer", "minimum": 1},
-            "around": {"type": "integer", "minimum": 1, "description": "Return the whole function, impl or type containing this line"},
-            "rev": {"type": "string", "description": "Git revision, e.g. HEAD~1 or origin/main"}}}}}}},
+        {"name": "read", "description": "Read numbered lines. Use path with start/end for a range or around for a search hit. For several ranges use requests. If a window is clipped, next_start and previous_start/previous_end name the unread lines. From Python: tools.bboxy_code.read(path='src/lib.rs', around=42).",
+         "inputSchema": {"type": "object", "additionalProperties": false, "oneOf": [{"required": ["path"]}, {"required": ["requests"]}], "properties": read_input}},
         {"name": "search", "description": "Search text with several regular expressions at once (Rust regex syntax; alternation is |). Returns compact path:line text with merged context and enclosing items. Bounded: default 50 hits, with totals per pattern. With ast: true the patterns are code shapes matched on the syntax tree by ast-grep, never inside comments or strings: `$X` is one node, `$$$ARGS` any run of nodes, e.g. `Command::new($P)` or `fn $F($$$A) -> Result<$T> { $$$B }`; a hit is the line a match starts on. Use instead of rg, grep, ast-grep and git grep; from python_execute: tools.bboxy_code.search(patterns=[...]).",
          "inputSchema": {"type": "object", "additionalProperties": false, "required": ["patterns"], "properties": {
             "patterns": {"type": "array", "minItems": 1, "items": {"type": "string"}, "description": "A line matching any pattern is a hit"},
@@ -546,7 +586,7 @@ fn definitions() -> Value {
             "before": {"type": "integer", "minimum": 0, "maximum": 20, "description": "Lines to include before each hit (rg -B)"},
             "ignore_case": {"type": "boolean", "description": "Match regardless of case (rg -i)"},
             "all": {"type": "boolean", "description": "Also search hidden and gitignored files (rg --hidden --no-ignore)"},
-            "limit": {"type": "integer", "minimum": 1, "maximum": 500},
+            "limit": {"type": "integer", "minimum": 1, "maximum": 500, "description": "Maximum matching lines to show, default 50. Totals still count every match."},
             "mode": {"enum": ["lines", "files", "count"], "description": "lines: compact text; files: hit counts per file; count: totals only"},
             "fixed": {"type": "boolean", "description": "Take patterns literally"},
             "ast": {"type": "boolean", "description": "Take patterns as ast-grep code patterns (structural search); the language follows each file's extension. Not with fixed or ignore_case"}}}},
@@ -599,7 +639,7 @@ pub fn call(root: &Root, tool: &str, args: &Value) -> Result<Value, String> {
 
 const INSTRUCTIONS: &str = "Bounded, deterministic code reading and search for this workspace. \
 search finds lines (several patterns at once, each hit names its containing item); read returns \
-numbered lines or the whole item around a line; symbol finds Rust definitions and uses; files lists \
+numbered lines (use path and around with a search hit); symbol finds Rust definitions and uses; files lists \
 files with line counts; outline lists a file's items; den_check gives Den's verdict on .den files; den_statechart draws one spec's reachable states; \
 contracts names what specifies, models or proves a Rust path. Every tool bounds its own \
 output, so no head, cut or sed is needed. Paths are relative to the workspace root.";

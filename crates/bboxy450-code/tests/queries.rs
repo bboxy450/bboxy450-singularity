@@ -382,6 +382,43 @@ fn read_returns_ranges_whole_items_and_an_error_beside_good_requests() {
 }
 
 #[test]
+fn read_keeps_search_hit_visible_and_pages_source_that_needs_json_escapes() {
+    let (dir, root) = fixture();
+    let mut source = String::from("fn long() {\n");
+    for _ in 0..300 {
+        source.push_str(&format!("    // {}\n", "\"\\".repeat(130)));
+    }
+    source.push_str("    // sought line\n}\n");
+    std::fs::write(dir.path().join("src/long.rs"), source).unwrap();
+
+    for hit in [80, 302] {
+        let read = call(&root, "read", &json!({"path": "src/long.rs", "around": hit})).unwrap();
+        let file = &read["files"][0];
+        assert_eq!(file["item"], "fn long");
+        assert!(file["text"].as_str().unwrap().contains(&format!("\n{hit}\t")));
+        assert_eq!(file["previous_start"], 1);
+        assert_eq!(file["previous_end"], hit - 11);
+        assert!(read.to_string().len() <= RESULT_BYTES);
+    }
+
+    let read = call(
+        &root,
+        "read",
+        &json!({"path": "src/long.rs", "start": 2, "end": 150}),
+    )
+    .unwrap();
+    let file = &read["files"][0];
+    assert!(file["end"].as_u64().unwrap() > 2);
+    assert_eq!(file["next_start"].as_u64().unwrap(), file["end"].as_u64().unwrap() + 1);
+    assert!(read.to_string().len() <= RESULT_BYTES);
+    assert_eq!(
+        call(&root, "read", &json!({"path": "src/long.rs", "around": usize::MAX}))
+            .unwrap()["files"][0]["error"],
+        format!("line {} is outside the file (303 lines)", usize::MAX)
+    );
+}
+
+#[test]
 fn symbol_finds_definitions_before_uses_and_an_impl_answers_to_its_type() {
     let (_dir, root) = fixture();
     let got = call(
@@ -975,6 +1012,13 @@ fn the_server_answers_initialize_list_and_call_on_stdio() {
     assert_eq!(hits, "src/lib.rs:12: pub enum State { [enum State]");
     let summary: Value = serde_json::from_str(summary).unwrap();
     assert_eq!(summary["total"], 1);
+    let read = ask(json!({"jsonrpc": "2.0", "id": 10, "method": "tools/call",
+        "params": {"name": "read", "arguments": {"path": "src/lib.rs", "around": 12}}}));
+    assert_eq!(read["result"]["isError"], false);
+    let read: Value =
+        serde_json::from_str(read["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(read["files"][0]["item"], "enum State");
+    assert!(read["files"][0]["text"].as_str().unwrap().starts_with("12\tpub enum State"));
     let stated = ask(json!({"jsonrpc": "2.0", "id": 9, "method": "tools/call",
         "params": {"name": "files", "arguments": {"glob": "*.rs", "intent": "count the Rust files"}}}));
     assert_eq!(
