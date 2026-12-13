@@ -257,11 +257,8 @@ impl App {
         else {
             return false;
         };
-        if input.modifiers.state.is_empty()
-            && matches!(input.logical_key, Key::Named(NamedKey::PageDown | NamedKey::PageUp))
-        {
+        if let Some(forward) = keyboard::cartridge_page_forward(input) {
             if input.state.is_pressed() && !input.repeat {
-                let forward = input.logical_key == Key::Named(NamedKey::PageDown);
                 player.viewport = next_viewport(player.viewport, forward);
                 player.input.tap = false;
                 player.release_pointer();

@@ -40,6 +40,18 @@ pub struct Input<'a> {
     pub modifiers: Modifiers,
 }
 
+/// Unmodified page keys cycle a dedicated cartridge pane's viewport.
+pub fn cartridge_page_forward(input: &Input<'_>) -> Option<bool> {
+    if !input.modifiers.state.is_empty() {
+        return None;
+    }
+    match input.logical_key {
+        Key::Named(NamedKey::PageDown) => Some(true),
+        Key::Named(NamedKey::PageUp) => Some(false),
+        _ => None,
+    }
+}
+
 /// Translate a window key to the key code exposed by the WASM guest ABI.
 pub fn cartridge_key_code(input: &Input<'_>) -> Option<u32> {
     use bbt_mux::cartridge::key;

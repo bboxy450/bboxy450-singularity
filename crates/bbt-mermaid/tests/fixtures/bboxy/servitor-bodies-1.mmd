@@ -1,0 +1,10 @@
+flowchart LR
+  C["cartridge .wasm"] --> L["Linux: bboxy450-servitor (Cranelift JIT)"]
+  C --> P["home: precompile for aarch64-unknown-uefi"]
+  P --> U["UEFI image: admit pages, flush caches, run"]
+  C --> H["macOS helper: bboxy450-servitor --stage, hardened runtime + one entitlement"]
+  C --> A["macOS app process / iOS: Pulley"]
+  L --> W["same world, digest for digest"]
+  U --> W
+  H --> W
+  A --> W
