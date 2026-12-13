@@ -352,12 +352,14 @@ lean_kernel_proof = { command = "make test-lean", version = "4.35.0", bound = "n
 [[crate]]
 name = "bboxy450-servitor"
 status = "implementation-tests"
+models = []
 scope = "The guest side of a cartridge: thin calls into the host's imports, two plain records (RawInput, Look), the state! and meta! macros, a fixed-size text line and IMPORTS, the table of what a host provides. It holds no state and owns no lifecycle; the cartridge contracts it is used under are modelled for bboxy450-wasm. Checked by implementation tests: record sizes, unique import names, and (in bboxy450-servitor-kit) every IMPORTS row linked against the real host with its stated type and compared name for name with the host's linker."
 sources = ["crates/bboxy450-servitor/src/lib.rs", "crates/bboxy450-servitor-kit/tests/kits.rs"]
 
 [[crate]]
 name = "bboxy450-servitor-kit"
 status = "implementation-tests"
+models = []
 scope = "A build tool with no concurrency, retries or persistent state: files() and new() write a crate from a template once and refuse an existing directory; build() runs one cargo process; check() reads a module's imports and exports and plays 60 frames on the bboxy450-wasm host. Checked by implementation tests: all five templates build for wasm32 and play; an unknown, WASI or retyped import, a missing frame or memory, half a state block and a trapping frame are each refused by name; new never overwrites; the fixed-step template repeats exactly; a cartridge written against the old bboxy450_wasm::guest paths still builds."
 sources = ["crates/bboxy450-servitor-kit/src/lib.rs", "crates/bboxy450-servitor-kit/src/bin/servitor.rs", "crates/bboxy450-servitor-kit/tests/kits.rs"]
 
