@@ -14,6 +14,7 @@
 use k256::ecdsa::{SigningKey, VerifyingKey};
 use serde_json::{Value, json};
 use sha3::{Digest, Keccak256};
+#[cfg(feature = "rpc")]
 use std::time::Duration;
 
 /// Keccak-256, Ethereum's hash.
@@ -198,11 +199,13 @@ impl std::fmt::Display for RpcError {
 }
 
 /// One JSON-RPC endpoint.
+#[cfg(feature = "rpc")]
 pub struct Rpc {
     url: String,
     agent: ureq::Agent,
 }
 
+#[cfg(feature = "rpc")]
 impl Rpc {
     pub fn new(url: &str) -> Self {
         let agent = ureq::Agent::config_builder()
@@ -238,7 +241,23 @@ impl Rpc {
             .cloned()
             .ok_or_else(|| RpcError::Transport(format!("HTTP {status}: no result")))
     }
+}
 
+#[cfg(not(feature = "rpc"))]
+pub struct Rpc;
+
+#[cfg(not(feature = "rpc"))]
+impl Rpc {
+    pub fn new(_: &str) -> Self {
+        Self
+    }
+
+    pub fn call(&self, _: &str, _: Value) -> Result<Value, RpcError> {
+        Err(RpcError::Transport("wallet RPC disabled".into()))
+    }
+}
+
+impl Rpc {
     pub fn quantity(&self, method: &str, params: Value) -> Result<u128, RpcError> {
         let value = self.call(method, params)?;
         value

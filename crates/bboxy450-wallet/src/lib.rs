@@ -798,6 +798,9 @@ impl Wallets {
             ));
         }
 
+        if !cfg!(feature = "rpc") && !t.dry_run {
+            return Err(Error::new("rpc_disabled", "wallet RPC disabled"));
+        }
         let from = evm::parse_address(&meta.address)
             .ok_or_else(|| Error::new("wallet_ledger", "stored address is malformed"))?;
         let (call_to, value, call_data) = match (&asset, data) {
@@ -1136,5 +1139,39 @@ fn spend_view(spend: &Event, settled: Option<&Event>) -> Value {
         "to":to,"amount_base_units":amount,"nonce":nonce,"tx":tx,"outcome":outcome,"detail":detail})
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "rpc"))]
 mod tests;
+
+#[cfg(all(test, not(feature = "rpc")))]
+#[test]
+fn offline_send_does_not_charge_even_with_all_fee_overrides() {
+    let dir = tempfile::tempdir().unwrap();
+    let wallets = Wallets::open(dir.path()).unwrap();
+    wallets.create("ops", "evm", "fixture").unwrap();
+    let spender = Spender {
+        swarm: "local".into(),
+        by: "fixture".into(),
+    };
+    let grant = serde_json::from_value(json!({
+        "wallet":"ops","swarm":"local","chain":"base","asset":"native","budget":"1"
+    }))
+    .unwrap();
+    wallets.allow(&grant, "fixture").unwrap();
+    let mut transfer: Transfer = serde_json::from_value(json!({
+        "wallet":"ops","chain":"base","asset":"native","amount":"0.001",
+        "to":"0x0000000000000000000000000000000000000001",
+        "nonce":0,"gas":21000,"max_fee":"1000000000","tip":"1000000"
+    }))
+    .unwrap();
+    let before = wallets.ledger("ops", 10).unwrap();
+    assert_eq!(
+        wallets.send(&spender, "send", &transfer).unwrap_err().code,
+        "rpc_disabled"
+    );
+    transfer.dry_run = true;
+    assert_eq!(
+        wallets.send(&spender, "dry", &transfer).unwrap()["dry_run"],
+        true
+    );
+    assert_eq!(before, wallets.ledger("ops", 10).unwrap());
+}

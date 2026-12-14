@@ -13,7 +13,7 @@ set -eu
 cd "$(dirname "$0")/.."
 BINDINGS="block2 core-foundation core-foundation-sys core-graphics core-text cocoa security-framework windows windows-sys zbus dbus web-sys wasm-bindgen jni"
 PREFIXES="objc2 windows- winrt ndk tauri-winrt"
-ALLOW="bboxy450-singularity:objc2-core-foundation bboxy450-singularity:objc2-io-surface bboxy450-singularity:block2 bboxy450-singularity:objc2 bboxy450-singularity:objc2-app-kit bboxy450-singularity:objc2-foundation bboxy450-singularity:objc2-metal bboxy450-singularity:objc2-quartz-core bboxy450-render:objc2-core-foundation bboxy450-render:objc2-core-graphics bboxy450-render:objc2-core-text bboxy450-term-mux:core-foundation bboxy450-term-mux:security-framework"
+ALLOW="bboxy450-term:objc2-core-foundation bboxy450-term:objc2-io-surface bboxy450-term:block2 bboxy450-term:objc2 bboxy450-term:objc2-app-kit bboxy450-term:objc2-foundation bboxy450-term:objc2-metal bboxy450-term:objc2-quartz-core bboxy450-render:objc2-core-foundation bboxy450-render:objc2-core-graphics bboxy450-render:objc2-core-text bboxy450-term-mux:core-foundation bboxy450-term-mux:security-framework"
 cargo metadata --no-deps --format-version 1 | BINDINGS="$BINDINGS" PREFIXES="$PREFIXES" ALLOW="$ALLOW" python3 -I -c '
 import json, os, re, sys
 bindings = set(os.environ["BINDINGS"].split()); prefixes = tuple(os.environ["PREFIXES"].split())
