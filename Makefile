@@ -949,6 +949,7 @@ bundle-files: bundle-core compile bundle-svg-fonts
 	cp '$(TARGET_DIR)/release/bboxy450-harness' '$(BUNDLE)/Contents/MacOS/bboxy450-harness'; \
 	cp '$(TARGET_DIR)/$(PROFILE)/bboxy450-term-remote' '$(BUNDLE)/Contents/MacOS/bboxy450-term-remote'; \
 	sh scripts/bundle-mail.sh copy '$(BUNDLE)'; sh scripts/bundle-mail.sh check '$(BUNDLE)'; \
+	sh scripts/bundle-whisper.sh copy '$(BUNDLE)'; \
 	rm -rf '$(BUNDLE)/Contents/Resources/remote'; \
 	if test -d '$(TARGET_DIR)/remote'; then cp -R '$(TARGET_DIR)/remote' '$(BUNDLE)/Contents/Resources/remote'; else echo 'bundle: no Linux payloads (make build-remote-linux); Linux machines will be refused' >&2; fi; \
 	rm -f '$(BUNDLE)/Contents/MacOS/bboxy450-harness.dream-c1.json'; \
@@ -961,6 +962,7 @@ bundle: bundle-files
 	if [ '$(browser_enabled)' = 1 ]; then sh scripts/bundle-browser.sh sign '$(BUNDLE)' "$$identity"; fi; \
 	codesign --force --sign "$$identity" --options runtime --timestamp=none --entitlements packaging/macos/servitor.entitlements '$(BUNDLE)/Contents/MacOS/bboxy450-servitor'; \
 	codesign --force --sign "$$identity" --options runtime --timestamp=none '$(BUNDLE)/Contents/MacOS/bboxy-mail'; \
+	codesign --force --sign "$$identity" --options runtime --timestamp=none '$(BUNDLE)/Contents/MacOS/whisper-cli'; \
 	codesign --force --sign "$$identity" --requirements '=designated => $(REQUIREMENT)' --options runtime --timestamp=none --entitlements packaging/macos/voice.entitlements '$(BUNDLE)'; \
 	codesign --verify --strict --verbose=2 '$(BUNDLE)'; printf '%s\n' '$(BUNDLE)'
 

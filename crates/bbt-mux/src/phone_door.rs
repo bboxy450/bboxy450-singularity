@@ -818,14 +818,95 @@ fn whisper_models(run_dir: &Path) -> PathBuf {
     run_dir.parent().unwrap_or(run_dir).join("whisper")
 }
 
+/// The speech model fetched on first run when `<data>/whisper` has none.
+/// Pinned by the SHA-256 Hugging Face publishes for the file (Git LFS oid).
+const SPEECH_MODEL: &str = "ggml-large-v3-turbo-q5_0.bin";
+const SPEECH_MODEL_URL: &str =
+    "https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin";
+const SPEECH_MODEL_SHA256: &str =
+    "394221709cd5ad1f40c46e6031ca61bce88931e6e088c188294c6d5a55ffa7e2";
+const SPEECH_MODEL_BYTES: u64 = 574_041_195;
+static SPEECH_FETCH: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::new(false);
+
+/// Start fetching the speech model in the background unless one is present
+/// or a fetch already runs. A partial download resumes on the next start.
+/// Only an installed release fetches: debug and test builds never download
+/// 574 MB unasked. Returns whether a fetch is running.
+pub fn prepare_speech(run_dir: &Path) -> bool {
+    let models = whisper_models(run_dir);
+    if cfg!(debug_assertions)
+        || std::env::var_os("BBOXY_TEST_CUSTODY").is_some()
+        || bboxy450_audio::WhisperCpp::model(&models).is_some()
+    {
+        return false;
+    }
+    if SPEECH_FETCH.swap(true, std::sync::atomic::Ordering::SeqCst) {
+        return true;
+    }
+    let spawned = std::thread::Builder::new()
+        .name("speech-model".into())
+        .spawn(move || {
+            if let Err(error) = fetch_speech_model(&models) {
+                eprintln!("speech model: {error}");
+            }
+            SPEECH_FETCH.store(false, std::sync::atomic::Ordering::SeqCst);
+        });
+    if spawned.is_err() {
+        SPEECH_FETCH.store(false, std::sync::atomic::Ordering::SeqCst);
+        return false;
+    }
+    true
+}
+
+fn fetch_speech_model(models: &Path) -> Result<(), String> {
+    use sha2::{Digest, Sha256};
+    use std::io::Read;
+    std::fs::create_dir_all(models).map_err(|e| e.to_string())?;
+    let part = models.join(format!("{SPEECH_MODEL}.part"));
+    let status = std::process::Command::new("/usr/bin/curl")
+        .args(["-fsSL", "--retry", "3", "-C", "-", "-o"])
+        .arg(&part)
+        .arg(SPEECH_MODEL_URL)
+        .status()
+        .map_err(|e| format!("curl: {e}"))?;
+    if !status.success() {
+        return Err(format!("curl exited with {status}; the partial file resumes next time"));
+    }
+    let mut file = std::fs::File::open(&part).map_err(|e| e.to_string())?;
+    let mut hash = Sha256::new();
+    let mut buffer = vec![0; 1 << 20];
+    loop {
+        let n = file.read(&mut buffer).map_err(|e| e.to_string())?;
+        if n == 0 {
+            break;
+        }
+        hash.update(&buffer[..n]);
+    }
+    let got = format!("{:x}", hash.finalize());
+    if got != SPEECH_MODEL_SHA256 {
+        let _ = std::fs::remove_file(&part);
+        return Err(format!("downloaded model has sha256 {got}, pinned {SPEECH_MODEL_SHA256}"));
+    }
+    std::fs::rename(&part, models.join(SPEECH_MODEL)).map_err(|e| e.to_string())
+}
+
 /// Shared local whisper.cpp backend. The caller owns the recording.
 pub fn transcribe_recording(run_dir: &Path, recording: &Path) -> Result<String, String> {
     let models = whisper_models(run_dir);
     use bboxy450_audio::Transcriber;
     let said = match bboxy450_audio::WhisperCpp::find(&models) {
         Some(whisper) => whisper.transcribe(recording).map_err(|e| e.to_string()),
+        None if bboxy450_audio::WhisperCpp::model(&models).is_none() && prepare_speech(run_dir) => {
+            let have = std::fs::metadata(models.join(format!("{SPEECH_MODEL}.part")))
+                .map_or(0, |m| m.len());
+            Err(format!(
+                "Downloading the speech model for first use: {} of {} MB. Try again when it finishes.",
+                have / 1_000_000,
+                SPEECH_MODEL_BYTES / 1_000_000
+            ))
+        }
         None => Err(format!(
-            "whisper.cpp is not set up on this Mac: brew install whisper-cpp, and put a ggml model in {}",
+            "Dictation is not set up: it needs whisper-cli (bundled with Singularity, or brew install whisper-cpp) and a ggml model in {}",
             models.display()
         )),
     };

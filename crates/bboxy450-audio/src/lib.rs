@@ -74,11 +74,17 @@ const MODELS: [&str; 6] = [
 ];
 
 impl WhisperCpp {
-    /// The installed `whisper-cli` and the best model in `model_dir`, or `None`
-    /// when either is missing.
+    /// The `whisper-cli` the app bundles beside its own executable, else one on
+    /// PATH or from Homebrew, and the best model in `model_dir`; `None` when
+    /// either is missing.
     pub fn find(model_dir: &Path) -> Option<Self> {
         let path = std::env::var_os("PATH").unwrap_or_default();
-        let binary = std::env::split_paths(&path)
+        let bundled = std::env::current_exe()
+            .ok()
+            .and_then(|exe| Some(exe.parent()?.to_path_buf()));
+        let binary = bundled
+            .into_iter()
+            .chain(std::env::split_paths(&path))
             .chain(["/opt/homebrew/bin".into(), "/usr/local/bin".into()])
             .map(|dir| dir.join("whisper-cli"))
             .find(|candidate| candidate.is_file())?;

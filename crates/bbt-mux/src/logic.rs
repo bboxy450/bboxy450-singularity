@@ -3599,6 +3599,8 @@ impl Worker {
             capability,
         )?;
         let phone_door = crate::phone_door::start(&handle, client.clone(), &config.run_dir);
+        // First run of an installed app fetches the dictation model in the background.
+        crate::phone_door::prepare_speech(&config.run_dir);
         let checkpoint_policy = CheckpointPolicy::for_ring(&config.ring);
         let implementation_workspaces = crate::mcp::workspaces::Service::open(&config.run_dir)?;
         let dream_private_provision = cfg!(debug_assertions) && identity.issued_by()
