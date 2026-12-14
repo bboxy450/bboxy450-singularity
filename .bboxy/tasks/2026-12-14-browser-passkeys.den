@@ -1,0 +1,63 @@
+module tasks.`2026-12-14-browser-passkeys`
+
+task BrowserPasskeys {
+  title "Passkeys and security keys in the bundled browser"
+  verify $ cargo nextest run -p bboxy450-term --bins -E 'test(passkey)'
+  paths "crates/bboxy450-cef", "crates/bboxy450-term/src/browser_host.rs", "packaging/macos", "Makefile"
+  brief """
+    Operator 2026-12-14: 2FA must work in the browser Singularity bundles; do both steps,
+    and start the Apple request now.
+
+    Evidence (live probe of webauthn.io in the embedded CEF 156, via browser_open + CDP):
+    PublicKeyCredential present; isUserVerifyingPlatformAuthenticatorAvailable() = false;
+    getClientCapabilities().hybridTransport = true; navigator.credentials.create() hangs
+    until aborted. Cause: the pane is windowless (Alloy style, defaults.rs WINDOWLESS), so
+    Chrome's WebAuthn dialogs never appear; the app holds no passkey entitlement; the
+    user profile runs with use-mock-keychain and password-store=basic; Info.plist has no
+    Bluetooth usage string.
+
+    Step 1 (ours):
+    1. Spike: a windowed, Chrome-style browser in the browser host process, same
+       root_cache_path/profile as the pane. Witness without screen capture: count the host
+       process's own NSWindows before and after navigator.credentials.create(); a WebAuthn
+       dialog is an extra window. If Chrome style shows no dialog either, stop and report.
+    2. When a page in the pane calls WebAuthn, hand the page to that sign-in window; cookies
+       return to the pane through the shared profile.
+    3. NSBluetoothAlwaysUsageDescription in Info.plist (phone passkeys over hybrid/QR).
+    4. The user's profile uses the real Keychain (Chrome password manager); tests and
+       fixtures keep use-mock-keychain and password-store=basic.
+
+    Step 2 (Apple, account holder of team UQB3368A84):
+    1. Create a Developer ID Application certificate (none is on this Mac; only Apple
+       Development and Apple Distribution).
+    2. Register or confirm App ID com.bboxy450.term; request the managed capability
+       "Web Browser Public Key Credential Requests" (entitlement
+       com.apple.developer.web-browser.public-key-credential) through Apple's macOS web
+       browser request form. Describe Singularity as a macOS app whose built-in Chromium
+       browser lets users sign in to arbitrary websites, needing WebAuthn/passkeys for any
+       relying party.
+    3. When granted: a Developer ID provisioning profile carrying it, embedded at
+       Contents/embedded.provisionprofile; sign with Developer ID plus the entitlement;
+       notarize. Then route WebAuthn to ASAuthorizationWebBrowserPublicKeyCredentialManager
+       / platform passkeys, and isUserVerifyingPlatformAuthenticatorAvailable becomes true.
+    Developer reports say approval can take weeks and may need follow-up with Apple support.
+
+    Acceptance: on webauthn.io a security key (or phone via QR) registers and signs in from
+    the browser pane's flow; tests never touch the login Keychain; with the entitlement,
+    Touch ID passkeys work.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"Fe1iVX+43HD04MURnK52St0LOajPNk91MKrA6Pt9MJE=\",\"signer\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\"}"
+    created = json"\"2026-12-14T21:34:25.831Z\""
+    created_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
+    delegated_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
+    id = json"\"01M9V7MW6XJS7XWAEAK8B47BQM\""
+    number = json"1794292861628201"
+    status = Open
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-14T21:34:25.831Z\""
+    updated_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
+    provenance = json"{\"digest\":\"sha256:c40419d9987d0e95e8d82d93fab6a539bca6d21653f30349a8a9cf07a8469695\",\"frontmatter_digest\":\"sha256:d0089e9b31da76ce669239ad269935e72a15fdb3d2beb44d90820db6e0f0d8df\",\"signer\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\",\"sig\":\"rA8sxZZ5V+RTlg7VDeJ0LZDADXBitaXqowTOsQLlkfIFgzaE8oXCQukyP8yGlGKHdVUppyom6kTnRHY5lnhwAQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5440\",\"event\":{\"id\":\"01M9V7MWMTB9N40VPN1P2JZ1VM\",\"sequence\":5440,\"hash\":\"197feb9e03f0f14b5b872d07930bf19c5fe6294c4203e7af7da1e72d4b1f0690\"}}"
+  }
+}
