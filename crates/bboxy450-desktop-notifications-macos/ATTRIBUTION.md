@@ -280,6 +280,17 @@ including Adobe's original notice and Reserved Font Name in
 the exact face, weight, PostScript name, upstream revision and file/license
 hashes. App resources copy those same four files to `Resources/chart-fonts`.
 
+## Bundled whisper.cpp
+
+`Contents/MacOS/whisper-cli` is an unmodified build of
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp) v1.9.6
+(`96ec4d9823e9d0211944172da35f9f29134af990`), Copyright The ggml authors,
+under the MIT License, which ships beside it as
+`Contents/Resources/whisper.cpp-LICENSE`. `scripts/bundle-whisper.sh` builds it.
+The speech model the app fetches on first run is OpenAI Whisper large-v3-turbo
+(MIT) in whisper.cpp's quantized GGML form, downloaded from
+`huggingface.co/ggerganov/whisper.cpp` and checked against a pinned SHA-256.
+
 ### Stored chart artifacts
 
 The live chart exporter adapts the project’s verified font and measurement
