@@ -31,7 +31,7 @@ const MICROPHONE: &[bbt_ui_model::draw::PathCommand] = &[
     Line([15.5, 21.]),
 ];
 
-/// Stroke a 24-unit icon into a 24-point box whose top-left is `at`.
+/// Stroke a 24-unit icon into an 18-point box whose top-left is `at`.
 fn bar_icon(
     draw: &mut DrawList,
     at: [f32; 2],
@@ -40,7 +40,7 @@ fn bar_icon(
 ) {
     draw.push(bbt_ui_model::draw::Prim::Path {
         origin: at,
-        scale: 1.,
+        scale: 0.75,
         points: icon.into(),
         stroke: bbt_ui_model::draw::PathStroke {
             width: 1.8,
@@ -105,7 +105,7 @@ impl Meter {
                 );
             }
         } else {
-            bar_icon(draw, [x - 12., y - 12.], MICROPHONE, Color::hex("#7789FA"));
+            bar_icon(draw, [x - 9., y - 9.], MICROPHONE, Color::hex("#7789FA"));
         }
     }
 }
