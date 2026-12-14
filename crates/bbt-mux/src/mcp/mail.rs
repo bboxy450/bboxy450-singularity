@@ -504,7 +504,11 @@ pub(crate) async fn execute(actor: &SeatActor, call: &Call) -> crate::store::Res
     let output = match result {
         Ok(Ok(output)) => output,
         Ok(Err(cause)) if cause.kind() == std::io::ErrorKind::NotFound => {
-            return Ok(error(op, "mail_unavailable", "bboxy-mail is not installed"));
+            return Ok(error(
+                op,
+                "mail_unavailable",
+                "bboxy-mail is not installed: Singularity bundles it; otherwise run the installer from https://github.com/bboxy450/bboxy450-mail-worker/releases/latest",
+            ));
         }
         Ok(Err(_)) | Err(_) => {
             let detail = if tool.read_only {
