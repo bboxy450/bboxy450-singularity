@@ -12,8 +12,8 @@
 #   sh scripts/bundle-mail.sh copy BUNDLE.app   fetch once (cached), check, copy
 #   sh scripts/bundle-mail.sh check BUNDLE.app  fail unless the bundled file matches the pin
 set -eu
-version=v0.2.0
-sha256=19d40bb97122c9f7521db84cb2d38b41ec4fd9e4606954060e2ece67dc8513a0
+version=v0.2.1
+sha256=ed0ca25d23d9c2adaf84a2c442c422a23854e6e424c8495891106002bf8502b2
 asset=bboxy-mail-darwin-arm64
 url=https://github.com/bboxy450/bboxy450-mail-worker/releases/download/$version/$asset
 

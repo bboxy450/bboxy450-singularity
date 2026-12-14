@@ -890,6 +890,15 @@ fn fetch_speech_model(models: &Path) -> Result<(), String> {
     std::fs::rename(&part, models.join(SPEECH_MODEL)).map_err(|e| e.to_string())
 }
 
+fn tilde(path: &Path) -> String {
+    match std::env::var_os("HOME").map(std::path::PathBuf::from) {
+        Some(home) if path.starts_with(&home) => {
+            format!("~/{}", path.strip_prefix(&home).unwrap_or(path).display())
+        }
+        _ => path.display().to_string(),
+    }
+}
+
 /// Shared local whisper.cpp backend. The caller owns the recording.
 pub fn transcribe_recording(run_dir: &Path, recording: &Path) -> Result<String, String> {
     let models = whisper_models(run_dir);
@@ -905,10 +914,11 @@ pub fn transcribe_recording(run_dir: &Path, recording: &Path) -> Result<String, 
                 SPEECH_MODEL_BYTES / 1_000_000
             ))
         }
-        None => Err(format!(
-            "Dictation is not set up: it needs whisper-cli (bundled with Singularity, or brew install whisper-cpp) and a ggml model in {}",
-            models.display()
-        )),
+        // Short, and one missing piece at a time: the pane shows one line.
+        None if bboxy450_audio::WhisperCpp::model(&models).is_none() => {
+            Err(format!("Dictation needs a speech model in {}", tilde(&models)))
+        }
+        None => Err("Dictation needs whisper-cli: reinstall Singularity or brew install whisper-cpp".into()),
     };
     said.map(|result| result.text)
 }
