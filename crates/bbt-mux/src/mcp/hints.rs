@@ -44,6 +44,7 @@ fn next(call: &Call, result: &Value) -> Vec<Value> {
             | "python_execute_orient"
             | "python_execution_get"
             | "python_execution_cancel"
+            | "cron"
     ) {
         // Runtime faults carry precise recovery data; preserve their guidance
         // instead of replacing it with the native journal's unrelated op ID.

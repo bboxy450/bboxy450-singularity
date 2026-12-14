@@ -14,6 +14,7 @@ pub(super) fn handles(name: &str) -> bool {
             | "python_execution_get"
             | "python_execution_cancel"
             | "python_execute_orient"
+            | "cron"
     )
 }
 impl Bridge {

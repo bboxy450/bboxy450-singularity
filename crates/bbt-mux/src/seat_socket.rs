@@ -2042,7 +2042,7 @@ async fn session_inner(
                         call.validate()?;
                         // Only the sidecar proxy returns caller-supplied result
                         // bytes. Never treat those as native read/receipt proof.
-                        if !matches!(call.tool.as_str(),"python_execute"|"python_execute_orient"|"python_execution_get"|"python_execution_cancel") {
+                        if !matches!(call.tool.as_str(),"python_execute"|"python_execute_orient"|"python_execution_get"|"python_execution_cancel"|"cron") {
                             Err(invalid("surface projection requires a Python runtime tool"))
                         } else { Ok(client.surface_hints(seat,generation,call,result).await) }
                     },
