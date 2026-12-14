@@ -1,0 +1,46 @@
+module tasks.`2026-12-14-bundle-bboxy-mail`
+
+task BundleBboxyMail {
+  title "Bundle bboxy-mail in the app for the next release"
+  verify $ make install
+  paths "Makefile", "scripts", "crates/bbt-mux/src/machines.rs", "crates/bboxy450-term"
+  brief """
+    Operator decision 2026-12-14: the next release bundles bboxy-mail.
+
+    Today the app ships without it. crates/bbt-mux/src/machines.rs mail_executable()
+    looks at $BBOXY450_MAIL, ~/.local/bin/bboxy-mail, then PATH. A third party must run
+    bboxy450-mail-worker's scripts/install.py, which needs Python 3 and GnuPG and installs
+    an ad-hoc signed, arm64-only binary that Gatekeeper blocks after a browser download.
+
+    Do:
+    1. make install / make release fetch the pinned bboxy450-mail-worker release asset
+       (bboxy-mail-darwin-arm64, currently v0.2.0), verify its .asc against the pinned
+       publisher key 9B07E849480C68328CA20684844ECC0587DE7AB0, and copy it to
+       Contents/MacOS/bboxy-mail. One pin in one place. No submodule.
+    2. Sign it with the app's Apple identity inside the bundle, so the release ZIP's
+       notarization/Gatekeeper story covers it.
+    3. mail_executable() prefers $BBOXY450_MAIL, then the bundled binary next to the
+       running executable, then ~/.local/bin and PATH.
+    4. Keep the standalone installer for CLI-only users; say so in the mail-worker README.
+
+    Related, optional in the same release: a bridge --listen flag (loopback or tailnet
+    address only by default) so iOS Mail can reach a Mac bridge over Tailscale.
+
+    Acceptance: the installed app has Contents/MacOS/bboxy-mail with a valid signature;
+    with ~/.local/bin/bboxy-mail absent, mail_info succeeds through the bundled binary.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"Fe1iVX+43HD04MURnK52St0LOajPNk91MKrA6Pt9MJE=\",\"signer\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\"}"
+    created = json"\"2026-12-14T19:26:11.038Z\""
+    created_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
+    delegated_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
+    id = json"\"01M9V0A1SJPK50EVTE1DBSYY5J\""
+    number = json"1794292861628200"
+    status = Open
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-14T19:26:11.038Z\""
+    updated_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
+    provenance = json"{\"digest\":\"sha256:968024ce3638e7b0f38387d0f4d231c96df197d7cec5ee6cc543ba7d1b130c04\",\"frontmatter_digest\":\"sha256:a17438f9c499af3a5fbaf24fe325e869f09bb2d74ab8a8ad5e933460b2f61d6f\",\"signer\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\",\"sig\":\"Z48U86I9sn/gP6/Kxvtzjs5oPaLFnB6kzgSSgrowRLmwNPfkn4Yg08uyGiI5H0ZCbY8AJU+nkfuOjpPhjEZSBw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5438\",\"event\":{\"id\":\"01M9V0A7XGF7AVFJ28WGQTD92R\",\"sequence\":5438,\"hash\":\"ec83ba874e9d7c66c6501cb01b731567da7c9cc93f1f6ab91b5ff1629fc579b2\"}}"
+  }
+}
