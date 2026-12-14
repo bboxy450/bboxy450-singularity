@@ -269,10 +269,19 @@ pub fn worker_host(worker: &Worker, state: bbt_proto::HostState) -> bbt_proto::G
         state,
     }
 }
-/// The native mail client installed by the Mail Servitor package.
+/// The native mail client: an explicit override, the copy the app bundles
+/// beside its own executable (scripts/bundle-mail.sh), a standalone install,
+/// then PATH.
 pub(crate) fn mail_executable() -> std::ffi::OsString {
     if let Some(path) = std::env::var_os("BBOXY450_MAIL") {
         return path;
+    }
+    if let Some(bundled) = std::env::current_exe()
+        .ok()
+        .and_then(|exe| Some(exe.parent()?.join("bboxy-mail")))
+        .filter(|path| path.is_file())
+    {
+        return bundled.into_os_string();
     }
     if let Some(dir) = std::env::var_os("HOME") {
         let installed = std::path::PathBuf::from(dir).join(".local/bin/bboxy-mail");
