@@ -282,3 +282,23 @@ fn breakdown_rows_span_the_width() {
     assert!((right - 300.).abs() < 1., "wallet balance ends at {right}");
     assert!(format!("{l:?}").contains("usage/wallets"));
 }
+
+#[test]
+fn update_button_sits_left_of_the_theme_toggle_only_when_a_release_waits() {
+    use bbt_ui::modules::title_bar::Update;
+    let ctx = context();
+    let usage = Default::default();
+    let bar = TitleBar::default();
+    let keys = |element: c::Element| format!("{element:?}");
+    assert!(!keys(bar.element_with_update(ctx, &usage, None)).contains("bar/update"));
+    let shown =
+        keys(bar.element_with_update(ctx, &usage, Some(&Update::Available("9.9.9".into()))));
+    let (update, theme) = (
+        shown.find("\"bar/update\"").unwrap(),
+        shown.find("\"bar/tbtn1\"").unwrap(),
+    );
+    assert!(update < theme, "the arrow comes before the theme toggle");
+    assert!(shown.contains("\"update\""));
+    let ready = keys(bar.element_with_update(ctx, &usage, Some(&Update::Ready("9.9.9".into()))));
+    assert!(ready.contains("\"relaunch\""));
+}

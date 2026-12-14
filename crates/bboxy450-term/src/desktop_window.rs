@@ -17,6 +17,7 @@ pub(super) enum Hit {
     Fullscreen,
     Sidebar,
     Theme,
+    Update,
     Usage,
     Background,
 }
@@ -63,6 +64,7 @@ impl Titlebar {
             (Hit::Fullscreen, "bar/win/i2"),
             (Hit::Sidebar, "bar/tbtn"),
             (Hit::Theme, "bar/tbtn1"),
+            (Hit::Update, "bar/update"),
             (Hit::Usage, "bar/usage"),
         ]
         .into_iter()
@@ -122,7 +124,7 @@ impl Titlebar {
                 Hit::Minimize => Intent::Window(Action::Minimize),
                 Hit::Fullscreen => Intent::Window(Action::ToggleFullscreen),
                 Hit::Sidebar => Intent::Sidebar,
-                Hit::Theme => Intent::Theme,
+                Hit::Theme | Hit::Update => Intent::Theme,
                 Hit::Usage => Intent::Usage,
                 Hit::Background => unreachable!(),
             });
@@ -182,6 +184,11 @@ impl crate::App {
         if self.titlebar.hit(at) == Some(Hit::Theme) {
             self.titlebar.click = None;
             self.cycle_theme();
+            return true;
+        }
+        if self.titlebar.hit(at) == Some(Hit::Update) {
+            self.titlebar.click = None;
+            self.update_clicked();
             return true;
         }
         if matches!(self.titlebar.hit(at), None | Some(Hit::Sidebar)) {

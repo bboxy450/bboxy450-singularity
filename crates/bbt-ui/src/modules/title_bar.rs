@@ -23,6 +23,16 @@ pub struct TitleBar {
     /// Saved appearance theme: "auto", "light" or "dark". The button cycles it.
     pub theme: String,
 }
+
+/// The update button's states, like Discord's: green arrow when a release is
+/// waiting, dimmed while it installs, green restart when it is ready, red on failure.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Update {
+    Available(String),
+    Installing(String),
+    Ready(String),
+    Failed(String),
+}
 impl Default for TitleBar {
     fn default() -> Self {
         Self {
@@ -33,6 +43,50 @@ impl Default for TitleBar {
             theme: "auto".into(),
         }
     }
+}
+
+/// Discord's update green.
+const UPDATE_GREEN: &str = "#3BA55D";
+
+fn update_button(update: &Update) -> c::Element {
+    let rgba = |hex: &str| ui::Color::Rgba(bbt_ui_model::draw::Color::hex(hex).0);
+    let (icon, paint) = match update {
+        Update::Available(_) => ("update", ui::Paint::solid(rgba(UPDATE_GREEN))),
+        Update::Installing(_) => (
+            "update",
+            ui::Paint {
+                color: ui::Color::Muted,
+                alpha: ui::Alpha::Value(0.5),
+            },
+        ),
+        Update::Ready(_) => ("relaunch", ui::Paint::solid(rgba(UPDATE_GREEN))),
+        Update::Failed(_) => (
+            "update",
+            ui::Paint::solid(rgba(bbt_ui_model::TOKENS.color.state.errored)),
+        ),
+    };
+    let style = plain(
+        None,
+        [STYLE.spacing.s2 as f32; 4],
+        STYLE.radius.badge as f32,
+    );
+    named(
+        "bar/update",
+        c::Element::Box(c::Box::new(
+            style,
+            vec![
+                named(
+                    "bar/update/hicon",
+                    c::Element::Icon {
+                        name: icon.into(),
+                        paint,
+                        size: ui::Length::Px(18.),
+                    },
+                )
+                .into(),
+            ],
+        )),
+    )
 }
 fn flexible(element: c::Element) -> c::Item {
     c::Item {
@@ -132,6 +186,16 @@ impl TitleBar {
     }
 
     pub fn element_with_usage(&self, ctx: ui::Context, usage: &UsageStrip) -> c::Element {
+        self.element_with_update(ctx, usage, None)
+    }
+
+    /// The bar with the top-right update button when a release is waiting.
+    pub fn element_with_update(
+        &self,
+        ctx: ui::Context,
+        usage: &UsageStrip,
+        update: Option<&Update>,
+    ) -> c::Element {
         let dots = (0..3)
             .map(|i| {
                 // .win i: 10px circles, with 6px gaps; no OS-native chrome.
@@ -235,8 +299,12 @@ impl TitleBar {
                 .into(),
             ],
         );
-        if !usage.machine.is_empty() || !usage.providers.is_empty() {
+        if let Some(update) = update {
             let at = bar.children.len() - 1;
+            bar.children.insert(at, update_button(update).into());
+        }
+        if !usage.machine.is_empty() || !usage.providers.is_empty() {
+            let at = bar.children.len() - 1 - usize::from(update.is_some());
             bar.children.insert(at, flexible(self.usage_element(usage)));
             bar.children
                 .insert(at + 1, label("bar/usage/end", "│", 400, true, false).into());

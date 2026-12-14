@@ -250,6 +250,8 @@ pub struct Scene {
     canvas_rows: BTreeMap<bbt_ui_model::SwarmId, Vec<ui::modules::sidebar::CanvasRow>>,
     pub canvas_closed: BTreeSet<bbt_ui_model::SwarmId>,
     pub usage: bbt_ui_model::usage::UsageStrip,
+    /// The title bar's update button (`updater.rs`).
+    pub update: Option<ui::modules::title_bar::Update>,
     pub sidebar_scroll: f32,
     pub sidebar_width: f32,
     pub sidebar_layout: ui::modules::composer::SidebarLayout,
@@ -507,6 +509,7 @@ impl Scene {
             closed: vec![],
             layout_revision: 0,
             usage: Default::default(),
+            update: None,
             swarms: vec![],
             tree: Some(tree(&fixture["tree"])),
             starting: None,
@@ -606,6 +609,13 @@ impl Scene {
             }
         }
         self.layout_cache.borrow_mut().take();
+    }
+
+    pub fn apply_update(&mut self, update: Option<ui::modules::title_bar::Update>) {
+        if self.update != update {
+            self.update = update;
+            self.layout_cache.borrow_mut().take();
+        }
     }
 
     pub fn apply_wallets(&mut self, lines: Vec<(String, String)>) {
@@ -855,6 +865,7 @@ impl Scene {
             closed: vec![],
             layout_revision: 0,
             usage: Default::default(),
+            update: None,
             swarms: vec![],
             tree: None,
             starting: None,
@@ -1819,7 +1830,7 @@ impl Scene {
                 theme: self.theme_setting.clone(),
                 ..Default::default()
             }
-            .element_with_usage(ctx, &self.usage)
+            .element_with_update(ctx, &self.usage, self.update.as_ref())
             .layout(Rect::new(0., 0., size[0], title), ctx, &self.metrics)
             .map_err(|e| e.to_string())?,
             {

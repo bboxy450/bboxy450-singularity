@@ -44,6 +44,7 @@ mod stall;
 mod startup_modal;
 mod swarm_folder;
 mod terminal_clipboard;
+mod updater;
 mod usage_strip;
 mod wheel;
 
@@ -96,6 +97,8 @@ pub enum UiEvent {
     FloatArtifact,
     Inbox(app_inbox::Event),
     Usage(bboxy450_usage::poller::Update),
+    /// The title bar's update button changed state (`updater.rs`).
+    Update(Option<bbt_ui::modules::title_bar::Update>),
     /// Wallet names and short balance lines for the usage popover.
     Wallets(Vec<(String, String)>),
     DocumentRetry(u64),
@@ -8941,6 +8944,7 @@ impl ApplicationHandler<UiEvent> for App {
                 self.scene.apply_usage(update);
                 self.request_redraw();
             }
+            UiEvent::Update(update) => self.update_arrived(update),
             UiEvent::Wallets(lines) => {
                 self.scene.apply_wallets(lines);
                 self.request_redraw();
@@ -10835,6 +10839,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     {
         app.start_usage();
         app.start_wallets();
+        app.start_updater();
     }
     if let Some(pair) = args.windows(2).find(|pair| pair[0] == "--settings") {
         app.open_settings(&pair[1]);
