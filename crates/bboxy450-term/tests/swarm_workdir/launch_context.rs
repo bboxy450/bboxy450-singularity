@@ -248,6 +248,8 @@ fn launch_children_receive_workflow_and_call_their_own_admitted_mcp() {
         "seat",
         "spawn",
         "bboxy450-harness",
+        "--role",
+        "executor",
         "--place",
         "tab",
         "--swarm",

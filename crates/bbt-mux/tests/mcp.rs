@@ -4928,11 +4928,12 @@ fn isolated_seat_fixture(mode: &str) {
     if mode.starts_with("harness") {
         let profiles = temp.path().join(".bboxy450-harness/profiles");
         std::fs::create_dir_all(&profiles).unwrap();
-        std::fs::write(
-            profiles.join("codex.md"),
-            "---\nname: Scripted fixture\n---\n",
-        )
-        .unwrap();
+        let profile = if mode == "harness-status-phase" {
+            "claude.md"
+        } else {
+            "codex.md"
+        };
+        std::fs::write(profiles.join(profile), "---\nname: Scripted fixture\n---\n").unwrap();
         if let Some(control) = std::env::var_os("BBOXY_RICH_TEST_CONTROL") {
             command.env("BBOXY_RICH_TEST_CONTROL", control);
         }
@@ -5324,14 +5325,11 @@ os.execv(BINARY, [BINARY, *args])
         "swarm_id": f.own.swarm, "approved_profile": "unknown-harness", "cwd": f._temp.path()
     })), "unapproved spawn profile");
     assert_eq!(f.registry().list().unwrap().len(), baseline);
-    let result = data(f.mutate(
-        f.oracle.id,
-        Ulid::new(),
-        "seat_spawn",
-        json!({
-            "swarm_id": f.own.swarm, "approved_profile": "bboxy450-harness", "cwd": f._temp.path()
-        }),
-    ));
+    let mut spawn_args = json!({
+        "swarm_id": f.own.swarm, "approved_profile": "bboxy450-harness",
+        "role": "executor", "cwd": f._temp.path()
+    });
+    let result = data(f.mutate(f.oracle.id, Ulid::new(), "seat_spawn", spawn_args.clone()));
     assert_eq!(result["status"], "applied", "{result}");
     let seat: Ulid = serde_json::from_value(result["seat_id"].clone()).unwrap();
     let pid = result["pid"].as_u64().unwrap() as i32;
@@ -5663,8 +5661,11 @@ os.execv(BINARY, [BINARY, *args])
                 }
                 assert!(
                     Instant::now() < until,
-                    "harness did not resume and continue: {}",
-                    f.screen(seat)
+                    "resume generation {}, session {:?}, expected {session}, automatic turns {}, last reason {:?}",
+                    record.generation,
+                    record.harness_session_id,
+                    starts.len(),
+                    events.last().map(|e| &e["event"]["reason"])
                 );
                 std::thread::sleep(Duration::from_millis(20));
             }
@@ -5929,7 +5930,8 @@ os.execv(BINARY, [BINARY, *args])
             .prefix("hresume-")
             .tempdir_in("/tmp")
             .unwrap();
-        let resumed=data(f.mutate(f.oracle.id,Ulid::new(),"seat_spawn",json!({"swarm_id":f.own.swarm,"approved_profile":"bboxy450-harness","cwd":f._temp.path(),"resume":session.to_string()})));
+        spawn_args["resume"] = json!(session.to_string());
+        let resumed = data(f.mutate(f.oracle.id, Ulid::new(), "seat_spawn", spawn_args));
         assert_eq!(resumed["status"], "applied", "{resumed}");
         let resumed_seat: Ulid = serde_json::from_value(resumed["seat_id"].clone()).unwrap();
         let resumed_pid = resumed["pid"].as_u64().unwrap() as i32;
