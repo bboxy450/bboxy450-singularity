@@ -8743,6 +8743,12 @@ fn mcp_attention_is_owned_by_the_admitted_receiver_and_never_grants_other_seats(
         data(f.call(own, Ulid::new(), "attention_get", json!({})))["policy"],
         set["policy"]
     );
+    let reset = json!({"destination":"#status", "class":"event", "mode":"default"});
+    let op = Ulid::new();
+    let cleared = f.mutate(own, op, "attention_set", reset.clone());
+    assert_eq!(data(cleared.clone())["policy"], before["policy"]);
+    assert!(f.registry().get(own).unwrap().attention.is_none());
+    assert_eq!(f.mutate(own, op, "attention_set", reset), cleared);
     assert_eq!(f.registry().get(f.peer.id).unwrap().attention, None);
     assert_eq!(f.registry().get(f.oracle.id).unwrap().attention, None);
 }

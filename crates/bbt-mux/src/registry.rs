@@ -366,6 +366,13 @@ impl Registry {
     /// Trusted operator path, distinct from a seat's own MCP mutation.
     /// Only a confirmed publication advances the public registry view.
     pub fn change_attention(&self, id: Ulid, edit: &bbt_proto::gui::AttentionEdit) -> Result<()> {
+        self.edit_attention(id, edit).map(drop)
+    }
+    pub(crate) fn edit_attention(
+        &self,
+        id: Ulid,
+        edit: &bbt_proto::gui::AttentionEdit,
+    ) -> Result<AttentionPolicy> {
         self.update(id, |record| {
             if record.generation != edit.generation {
                 return Err(invalid("stale attention process generation"));
@@ -394,8 +401,8 @@ impl Registry {
                     },
                 )?;
             }
-            record.attention = (!policy.rules.is_empty()).then_some(policy);
-            Ok(())
+            record.attention = (!policy.rules.is_empty()).then(|| policy.clone());
+            Ok(policy)
         })
     }
     pub fn close(

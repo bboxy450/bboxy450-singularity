@@ -14,7 +14,29 @@ use crate::{messaging::attention, registry::SeatRecord};
 
 pub(crate) enum Request {
     Get,
-    Set(AttentionRule),
+    Set(Change),
+}
+
+#[derive(serde::Deserialize)]
+#[serde(untagged)]
+pub(crate) enum Change {
+    Override(AttentionRule),
+    Reset(Reset),
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Reset {
+    pub destination: String,
+    pub class: bbt_proto::messaging::MessageClass,
+    #[serde(rename = "mode")]
+    _mode: DefaultMode,
+}
+
+#[derive(serde::Deserialize)]
+enum DefaultMode {
+    #[serde(rename = "default")]
+    Default,
 }
 
 pub(crate) fn handles(name: &str) -> bool {
@@ -32,11 +54,11 @@ pub(crate) fn catalogue() -> Vec<Value> {
         ),
         (
             "attention_set",
-            "Set one destination and class to wake, inbox or digest for your own seat only. Operator conversation always wakes. Peer delegation and own-thread replies override receiver policy, subject to the automatic wake circuit breaker. Self-authored messages stay in the inbox. Policy edits cannot reset the breaker. This never mutes traffic or changes channel grants.",
+            "Set one destination and class to wake, inbox or digest for your own seat only. Use default to remove that override. Operator conversation always wakes. Peer delegation and own-thread replies override receiver policy, subject to the automatic wake circuit breaker. Self-authored messages stay in the inbox. Policy edits cannot reset the breaker. This never mutes traffic or changes channel grants.",
             json!({
                 "destination":{"type":"string","minLength":1,"maxLength":230},
                 "class":{"enum":["conversation","event"]},
-                "mode":{"enum":["wake","inbox","digest"]}
+                "mode":{"enum":["wake","inbox","digest","default"]}
             }),
             json!(["destination","class","mode"]),
             false,
@@ -58,12 +80,7 @@ pub(crate) fn prepare(call: &Call) -> Result<Request, String> {
             let _: tools::Empty = tools::parse(&call.args)?;
             Ok(Request::Get)
         }
-        "attention_set" => {
-            let mut rule: AttentionRule = tools::parse(&call.args)?;
-            rule.destination =
-                attention::destination(&rule.destination).map_err(|e| e.to_string())?;
-            Ok(Request::Set(rule))
-        }
+        "attention_set" => Ok(Request::Set(tools::parse(&call.args)?)),
         _ => Err("unknown attention tool".into()),
     }
 }

@@ -4387,8 +4387,22 @@ impl Worker {
         };
         match tool::prepare(call) {
             Ok(tool::Request::Get) => journal.checked(actor, call, read()),
-            Ok(tool::Request::Set(rule)) => journal.effect(actor, call, || {
-                match self.registry.set_attention(actor.seat_id, actor.process_generation, rule) {
+            Ok(tool::Request::Set(change)) => journal.effect(actor, call, || {
+                let result = match change {
+                    tool::Change::Override(rule) => self.registry.set_attention(
+                        actor.seat_id, actor.process_generation, rule,
+                    ),
+                    tool::Change::Reset(reset) => self.registry.edit_attention(
+                        actor.seat_id,
+                        &bbt_proto::gui::AttentionEdit {
+                            generation: actor.process_generation,
+                            destination: reset.destination,
+                            class: reset.class,
+                            mode: None,
+                        },
+                    ),
+                };
+                match result {
                     Ok(policy) => mcp::success(
                         call.op_id,
                         serde_json::json!({"seat_id":actor.seat_id,"policy":policy}),

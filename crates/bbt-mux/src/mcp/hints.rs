@@ -51,6 +51,13 @@ fn next(call: &Call, result: &Value) -> Vec<Value> {
         if let Some(hints) = data["hints"].as_array().filter(|hints| !hints.is_empty()) {
             return hints.clone();
         }
+        if call.tool == "python_execute_orient" && data["ready"] == true {
+            return vec![tool(
+                "attention_get",
+                json!({}),
+                "Your attention set controls which messages wake this seat, arrive in a digest or wait in the inbox. Use attention.list() for overrides and attention.forget(path, kind=kind) to restore defaults. Focus remembers the current goal between Python calls without changing wakeups.",
+            )];
+        }
         if let Some(execution) = data["execution_id"].as_str()
             && !matches!(
                 data["status"].as_str(),
@@ -278,7 +285,7 @@ fn next(call: &Call, result: &Value) -> Vec<Value> {
                 }) {
                     hints.push(tool("servitor_orient",json!({}),"Building something interactive or remote: a game, a phone screen, a simulation, a CAD tool, a worker on another machine? It is a servitor. One call shows how to start, build and play one."));
                 }
-                hints.insert(0, tool("python_execute_orient",json!({}),"Start here: python_execute is your superpower. One Python program calls every MCP tool as a function, loops, filters, runs shell and edits files, and returns only the answer: faster, cheaper and quieter than a chain of tool calls. This call shows the runtime, your workspace and tools, and ready-to-run examples."));
+                hints.insert(0, tool("python_execute_orient",json!({}),"Start here: python_execute is your superpower. One Python program calls every MCP tool as a function, loops, filters, runs shell and edits files, and returns only the answer: faster, cheaper and quieter than a chain of tool calls. See attention for which messages should wake your seat and focus for the goal to remember between calls."));
             }
             return hints;
         }

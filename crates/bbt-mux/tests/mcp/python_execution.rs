@@ -719,6 +719,45 @@ oriented.hints
 }
 
 #[test]
+#[ignore = "make test-python-execute-native supplies the private host"]
+fn python_attention_and_focus_use_the_live_receiver_and_session() {
+    let f = Fixture::real();
+    let cwd = f.config.repository.canonicalize().unwrap();
+    let (seat, host) = HarnessFixture::supervised(&f, &cwd, None);
+    let orient = host.bridge_call("python_execute_orient", json!({}));
+    let info = &orient["structuredContent"];
+    assert!(info["bindings"]["attention"].is_array(), "{info}");
+    assert!(info["bindings"]["focus"].is_array(), "{info}");
+    assert!(info["hints"].as_array().unwrap().iter().any(|hint| {
+        hint["params"]["name"] == "attention_get"
+            && hint["reason"].as_str().is_some_and(|s| s.contains("wake") && s.contains("goal"))
+    }), "{info}");
+    let first = host.execute(
+        r##"assert attention.list() == []
+attention.watch("#status", kind="event")
+assert attention.list() == [{"destination":"channels/status", "class":"event", "mode":"wake"}]
+attention.set("#status", "inbox")
+focus.set("repair build")"##,
+        json!({}),
+    );
+    assert_eq!(first["structuredContent"]["result"], "repair build", "{first}");
+    let second = host.execute(
+        r##"assert focus.get() == "repair build"
+attention.forget("#status", kind="event")
+attention.forget("#status", kind="event")
+focus.clear()
+assert focus.get() is None
+attention.list()"##,
+        json!({}),
+    );
+    let expected = json!([{"destination":"channels/status","class":"conversation","mode":"inbox"}]);
+    assert_eq!(second["structuredContent"]["result"], expected, "{second}");
+    let policy = data(f.call(seat.id, Ulid::new(), "attention_get", json!({})));
+    assert_eq!(policy["policy"]["rules"], expected);
+    host.remove_sessions();
+}
+
+#[test]
 #[ignore = "make test-servitor-toolkit supplies the native host and wasm32 toolchain"]
 fn servitor_live_python_revisions_survive_refusals_and_restart() {
     let mut f = Fixture::real();

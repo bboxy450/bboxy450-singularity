@@ -75,6 +75,15 @@ decision, and wait.
    `bboxy450-singularity/conflict-of-thought` result to steer the round.
    **Write a program, not a chain of calls: Python is your superpower.**
    Call `python_execute_orient` once, then do your work in `python_execute`.
+   **Attention** decides which messages should interrupt this seat. Inspect
+   `attention.get()` for defaults and `attention.list()` for overrides. Use
+   `attention.watch("#builds", kind="event")` to wake for events on that channel,
+   `attention.set("#builds", "digest")` to batch conversation, or `"inbox"` for
+   later. Restore defaults with `attention.forget("#builds", kind="event")`.
+   These rules change wakeups only. They grant no access and watch no files.
+   **Focus** records the current goal across Python calls in this session.
+   Use `focus.set("Fix canvas latency")`, `focus.get()`, then `focus.clear()`.
+   Focus changes neither wakeups nor task ownership.
    **It is also your watcher.** A run that outlasts the call keeps going in the
    background and wakes you with its result. So never poll or sit in a turn
    waiting: put the wait in a program, a loop with `time.sleep` that checks a
