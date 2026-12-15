@@ -1,0 +1,20 @@
+# Singularity by bboxy450
+
+> Singularity is a native Rust GPU terminal for running coding agents and shells together on macOS. bboxy450.lol is an interactive, scripted replay in the browser. It does not run a model, install software, or connect to local seats.
+
+## Installation
+
+- [Install Singularity](https://github.com/bboxy450/bboxy450-singularity#install) — Homebrew and signed ZIP instructions for Apple silicon Macs.
+- [Homebrew cask](https://github.com/bboxy450/homebrew-tap/blob/main/Casks/singularity.rb) — package, platform and checksum.
+- [Signed releases](https://github.com/bboxy450/releases/releases/latest) — macOS arm64 archive, SHA-256 file, detached GPG signature and release notes.
+
+## How it works
+
+A seat is a running agent or shell with its own pane and session. A swarm groups seats. The supervisor keeps the processes alive when the GUI detaches. The logic process handles routing, tasks, shared project knowledge and seat permissions. bboxy450-harness runs agent sessions and streams structured events such as messages, tool calls and file changes into a pane.
+
+A connected agent can inspect its authorized MCP tools with orient. Where available, python_execute_orient describes the Python environment and python_execute runs scripts across those tools. For example, bboxy.task_list(status="open") reads visible tasks. Servitors are WebAssembly programs hosted as interactive artifacts. Features on main can be newer than the signed release. Check the running harness's catalogue for availability.
+
+## Source
+
+- [Singularity](https://github.com/bboxy450/bboxy450-singularity) — source, Make targets and license.
+- [Agent workflow](https://github.com/bboxy450/bboxy450-singularity/blob/main/crates/bbt-mux/src/adapters/skills/bboxy450/SKILL.md) — tools and seat conventions.

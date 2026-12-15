@@ -1,7 +1,30 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Singularity — a terminal for coding-agent swarms</title>
-<meta name="description" content="A GPU terminal for running agent swarms. Every agent gets a seat, every seat a live pane. Signed builds for macOS on Apple silicon.">
+<title>Singularity · bboxy450</title>
+<link rel="canonical" href="https://bboxy450.lol/">
+<link rel="alternate" type="text/plain" title="Singularity for agents" href="https://bboxy450.lol/llms.txt">
+<link rel="help" href="https://github.com/bboxy450/bboxy450-singularity#install">
+<meta name="application-name" content="Singularity">
+<meta name="installation" content="https://github.com/bboxy450/bboxy450-singularity#install">
+<script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@type": "SoftwareApplication",
+  "name": "Singularity",
+  "alternateName": "bboxy450-singularity",
+  "url": "https://bboxy450.lol/",
+  "author": {"@type": "Organization", "name": "bboxy450", "url": "https://github.com/bboxy450"},
+  "applicationCategory": "DeveloperApplication",
+  "operatingSystem": "macOS",
+  "processorRequirements": "Apple silicon (arm64)",
+  "description": "A Rust GPU terminal for coding agents and shells. Each seat has a live pane. Seats share tasks, messages and project knowledge. The website is an interactive browser replay of bboxy450-harness sessions.",
+  "installUrl": "https://github.com/bboxy450/bboxy450-singularity#install",
+  "downloadUrl": "https://github.com/bboxy450/releases/releases/latest",
+  "softwareHelp": "https://github.com/bboxy450/bboxy450-singularity#working-from-a-harness",
+  "sameAs": "https://github.com/bboxy450/bboxy450-singularity"
+}
+</script>
+<meta name="description" content="Singularity by bboxy450 is a GPU terminal that runs coding agents together in live panes. This page replays sample sessions. Install for Apple silicon macOS from https://github.com/bboxy450/bboxy450-singularity#install">
 <meta property="og:title" content="Singularity">
 <meta property="og:description" content="A GPU terminal for running agent swarms.">
 <meta property="og:image" content="https://bboxy450.lol/og.png">
@@ -23,7 +46,7 @@
   .pane .term { overflow: hidden; display: flex; flex-direction: column; justify-content: flex-end; }
   .pane .term .lines { white-space: pre; overflow: hidden; }
 </style>
-<script src="tokens.js"></script><script src="logs.js"></script><script src="lab.js"></script><script src="components.js"></script><script src="fixtures.js"></script><script src="harness.js"></script><script src="harness-demo.js"></script><script src="real.js"></script>
+<script src="tokens.js"></script><script src="logs.js"></script><script src="lab.js"></script><script src="components.js"></script><script src="fixtures.js"></script><script src="harness.js"></script><script src="harness-demo.js"></script><script src="sessions.js"></script>
 </head><body class="live">
 <canvas id="glow"></canvas>
 <div id="app"></div>

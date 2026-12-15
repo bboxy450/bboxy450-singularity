@@ -289,8 +289,13 @@
     const head = el('div', { class: 'hx-head' }), feed = el('div', { class: 'hx-feed' }), scroller = el('div', { class: 'hx-scroll' }, feed);
     const comp = composer(opts, { profiles: () => opts.profiles || [], openProfiles: () => { if (!menu) toggleMenu(); } });
     const node = el('div', { class: 'hx' + (opts.compact ? ' compact' : '') }, head, scroller, comp);
-    let stick = true;
-    scroller.addEventListener('scroll', () => { stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40; });
+    let stick = true, glideTop = -1;
+    scroller.addEventListener('scroll', () => {
+      // A glide is still far from the bottom on its first frame.
+      if (scroller.scrollTop !== glideTop) {
+        stick = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight < 40;
+      }
+    });
     // follow the tail with a critically damped glide (~180ms), never a jump; a new target retargets mid-glide
     let glide = 0, vel = 0;
     const follow = () => {
@@ -301,7 +306,8 @@
         const dt = Math.min(0.05, (now - t0) / 1000), w = 2 * Math.PI / 0.18; t0 = now;
         const gap = scroller.scrollHeight - scroller.clientHeight - scroller.scrollTop;
         vel += (w * w * gap - 2 * w * vel) * dt; scroller.scrollTop += vel * dt;
-        if (!stick || Math.abs(gap) < 0.5 && Math.abs(vel) < 4) { if (stick) scroller.scrollTop = scroller.scrollHeight; glide = 0; vel = 0; return; }
+        if (!stick || Math.abs(gap) < 0.5 && Math.abs(vel) < 4) { if (stick) scroller.scrollTop = scroller.scrollHeight; glideTop = scroller.scrollTop; glide = 0; vel = 0; return; }
+        glideTop = scroller.scrollTop;
         glide = requestAnimationFrame(step);
       };
       glide = requestAnimationFrame(step);
@@ -644,7 +650,7 @@
       menu = profileMenu(s, opts, () => toggleMenu(false)); node.append(menu); drawHead();
     }
     node.addEventListener('click', () => { if (menu) toggleMenu(false); });
-    function reset() { s = fresh(); nodes.clear(); feed.replaceChildren(); if (menu) toggleMenu(false); drawHead(); }
+    function reset() { stick = true; s = fresh(); nodes.clear(); feed.replaceChildren(); if (menu) toggleMenu(false); drawHead(); }
     drawHead();
     return { node, apply, reset, setProfiles(list) { opts.profiles = list; }, openProfiles() { if (!menu) toggleMenu(); }, compose(o) { comp.hx.set(o); }, get state() { return s; } };
   }
@@ -746,7 +752,7 @@
   // run time, so a stored session plays like a live one. The fold sees the same envelope shapes a live gateway sends.
   function play(v, envs, opts) {
     opts = opts || {};
-    const speed = opts.speed || 1; let timer = null, i = 0, stopped = false, clock = 0;
+    const speed = opts.speed || 1; let timer = null, i = 0, stopped = false, paused = false, clock = 0;
     const HOLD = { read: 380, search: 520, execute: 1500, edit: 700, other: 600 };
     const queue = [], done = new Map();
     for (const env of envs) if (env.event.type === 'item_completed') done.set(env.event.item, env.event.body);
@@ -770,14 +776,28 @@
       else if (e.type === 'turn_ended') queue.push([300, env]);
       else queue.push([0, env]);
     }
+    // Prime the public demo with a real frame, even with reduced motion.
+    function advance() {
+      const [wait, env] = queue[i++];
+      clock += wait;
+      v.apply({ ...env, ts_ms: clock });
+    }
+    while (i < queue.length && clock < opts.startMs) advance();
     function step() {
-      if (stopped) return;
+      if (stopped || paused) return;
       if (i >= queue.length) { if (opts.onEnd) opts.onEnd(); if (!opts.loop) return; timer = setTimeout(() => { v.reset(); i = 0; clock = 0; step(); }, (opts.rest || 7000) / speed); return; }
-      const [wait, env] = queue[i];
-      timer = setTimeout(() => { clock += wait; v.apply({ ...env, ts_ms: clock }); i++; step(); }, wait / speed);
+      timer = setTimeout(() => { advance(); step(); }, queue[i][0] / speed);
     }
     step();
-    return { stop() { stopped = true; clearTimeout(timer); } };
+    return {
+      stop() { stopped = true; clearTimeout(timer); },
+      pause(value) {
+        if (stopped || paused === value) return;
+        paused = value;
+        if (paused) clearTimeout(timer);
+        else step();
+      }
+    };
   }
 
   // demo profiles for the lab and the public showcase: the shapes of a real profiles/ directory, no machine's actual config
