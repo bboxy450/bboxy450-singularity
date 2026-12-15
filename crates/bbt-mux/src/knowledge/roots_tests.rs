@@ -612,6 +612,23 @@ async fn den_record_lowers_to_markdown_for_a_plugin_provider_and_reads_back_exac
         crate::knowledge::den::render(&raised.path, &raised.metadata, &raised.body, None).unwrap(),
         source
     );
+    // #99: a native commit may assign a permanent id. Only the projection
+    // matching that reference can change, never the source or other fields.
+    let mut committed = fetched.clone();
+    let new_id = Ulid::from(5000_u128);
+    committed.reference.external_id = None;
+    committed.reference.id = new_id.to_string();
+    committed.frontmatter["id"] = json!(new_id);
+    assert!(lowering::raise(&committed).is_err());
+    committed.reference.external_id = Some("00000000-0000-0000-0000-000000001388".into());
+    assert_eq!(lowering::raise(&committed).unwrap().unwrap(), raised);
+    assert!(lowering::mark(committed.clone()).frontmatter.get("den_state").is_none());
+    committed.frontmatter["title"] = json!("Outside edit");
+    assert!(lowering::raise(&committed).unwrap_err().contains("title"));
+    committed.frontmatter["title"] = fetched.frontmatter["title"].clone();
+    committed.frontmatter["id"] = json!(Ulid::from(5001_u128));
+    assert!(lowering::raise(&committed).unwrap_err().contains("id"));
+
     // An update through the Markdown reference is lowered again from the source.
     let mut front = fetched.frontmatter.clone();
     front["status"] = json!("blocked");
