@@ -262,12 +262,28 @@ fn native_bundle_fixture_child() {
     ] {
         fs::write(p.join(name), format!("fixture {name}")).unwrap();
     }
-    // Use Mach-O markers for the three binaries the recipe never executes.
+    // Use Mach-O markers for the binaries the recipe never executes.
     let mach_o_magic = [0xcf, 0xfa, 0xed, 0xfe];
     let write_code = |path: &Path, marker: &[u8]| {
         fs::write(path, [mach_o_magic.as_slice(), marker].concat()).unwrap();
     };
     write_code(&p.join("target/debug/bboxy450-singularity"), b"fixture binary");
+    // Keep downloads and host caches out of the private signing fixture.
+    for (script, name) in [("mail", "bboxy-mail"), ("whisper", "whisper-cli")] {
+        write_code(&p.join("tools").join(name), name.as_bytes());
+        fs::write(
+            p.join(format!("scripts/bundle-{script}.sh")),
+            format!(r#"set -eu
+file="$2/Contents/MacOS/{name}"
+case "$1" in
+    copy) cp "$FIXTURE_ROOT/tools/{name}" "$file" && chmod +x "$file" ;;
+    check) test -x "$file" ;;
+    *) exit 2 ;;
+esac
+"#),
+        )
+        .unwrap();
+    }
     // The recipe runs only the helper's engine probe before signing.
     let helper = p.join("target/debug/bboxy450-servitor");
     executable(
@@ -401,7 +417,7 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    assert_eq!(calls.len(), 3);
+    assert_eq!(calls.len(), 5);
     let child = &calls[0];
     assert_eq!(
         p.join(child.last().unwrap()),
@@ -414,7 +430,12 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     ] {
         assert!(child.windows(2).any(|args| args == pair), "{child:?}");
     }
-    let signed = &calls[1];
+    for (call, name) in calls[1..3].iter().zip(["bboxy-mail", "whisper-cli"]) {
+        assert_eq!(p.join(call.last().unwrap()), macos.join(name));
+        assert!(call.windows(2).any(|args| args == ["--sign", "fixture-only-identity"]));
+        assert!(call.windows(2).any(|args| args == ["--options", "runtime"]));
+    }
+    let signed = &calls[3];
     let entitlements: Vec<_> = signed
         .windows(2)
         .filter(|pair| pair[0] == "--entitlements")
@@ -431,7 +452,7 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
         .position(|arg| arg == "--requirements")
         .unwrap();
     assert_eq!(signed[at + 1], format!("=designated => {REQUIREMENT}"));
-    assert!(calls[2].iter().any(|arg| arg == "--verify"));
+    assert!(calls[4].iter().any(|arg| arg == "--verify"));
     assert!(
         p.join("target/debug/Singularity.app/Contents/MacOS/bboxy450-singularity")
             .is_file()
@@ -499,10 +520,12 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     assert_eq!(
         code_names,
         [
+            "bboxy-mail",
             "bboxy450-harness",
             "bboxy450-servitor",
             "bboxy450-singularity",
-            "bboxy450-term-remote"
+            "bboxy450-term-remote",
+            "whisper-cli"
         ]
     );
     let worker_calls = || {
@@ -586,7 +609,7 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     );
     assert_eq!(
         fs::read_to_string(p.join("calls")).unwrap().lines().count(),
-        3,
+        5,
         "failed signed build must not fall back to ad-hoc signing"
     );
     let lookups = fs::read_to_string(p.join("lookups")).unwrap();
@@ -614,9 +637,9 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    assert_eq!(calls.len(), 5);
-    let at = calls[3].iter().position(|arg| arg == "--sign").unwrap();
-    assert_eq!(calls[3][at + 1], "-");
+    assert_eq!(calls.len(), 7);
+    let at = calls[5].iter().position(|arg| arg == "--sign").unwrap();
+    assert_eq!(calls[5][at + 1], "-");
     assert_eq!(
         fs::read(&packaged_worker).unwrap(),
         fs::read(&fake_worker).unwrap()
@@ -629,7 +652,7 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     assert_eq!(preparation.len(), 3);
     assert_eq!(preparation[2]["exit_code"], 0);
     assert_eq!(preparation[2]["proof_present"], false);
-    for args in &calls[1..] {
+    for args in &calls[3..] {
         assert_eq!(
             p.join(args.last().unwrap()),
             p.join("target/debug/Singularity.app"),
