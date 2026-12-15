@@ -12,7 +12,7 @@ use bboxy450_term_desktop_core::{
     run_without_native, tray_menu,
 };
 use objc2::{
-    DefinedClass, MainThreadOnly, define_class, msg_send,
+    AnyThread, DefinedClass, MainThreadOnly, define_class, msg_send,
     rc::Retained,
     runtime::{AnyObject, ProtocolObject, Sel},
     sel,
@@ -23,7 +23,7 @@ use objc2_app_kit::{
     NSView, NSWindow,
 };
 use objc2_foundation::{
-    MainThreadMarker, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString,
+    MainThreadMarker, NSData, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString,
     NSUserDefaults, NSValue, ns_string,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -216,11 +216,16 @@ pub struct Tray {
 impl Tray {
     pub fn install(callback: Callback) -> Result<Self, Error> {
         let mtm = MainThreadMarker::new().ok_or(Error::MainThreadRequired)?;
-        let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
-            ns_string!("terminal"),
-            Some(ns_string!("Singularity")),
-        )
-        .ok_or_else(|| Error::Native("terminal status symbol unavailable".into()))?;
+        // The monochrome bboxy450 mark; as a template the menu bar tints it.
+        let mark = NSData::with_bytes(include_bytes!("tray.svg"));
+        let image = NSImage::initWithData(NSImage::alloc(), &mark)
+            .or_else(|| {
+                NSImage::imageWithSystemSymbolName_accessibilityDescription(
+                    ns_string!("terminal"),
+                    Some(ns_string!("Singularity")),
+                )
+            })
+            .ok_or_else(|| Error::Native("status image unavailable".into()))?;
         image.setTemplate(true);
         image.setSize(NSSize::new(18., 18.));
         let mut native = NativeMenu::new(mtm, callback);
