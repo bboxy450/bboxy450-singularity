@@ -142,6 +142,44 @@ decision, and wait.
 
 Use `browser_pane {url}` to share your seat’s Chromium with the native window. `browser_open`, `browser_cdp`, `browser_screenshot` and `browser_close` act on that same page and accept the returned `pane` ID.
 
+## Improvement loops
+
+**When the result can be scored, run the work as a loop, not as a conversation.**
+`loop` in `python_execute` is loop theory as an executable: a locked scorer, one
+editable surface, one change per iteration, keep or discard, and nobody in the
+iteration. It is how a seat, or a whole swarm, improves something overnight.
+
+```python
+result = loop.run(worktree, surface=["candidate.py"], locked=["score.py"],
+                  oracle=["python3", "score.py"], propose=propose, program="program.md",
+                  budget={"iterations": 20, "plateau": 5}, task=task_path)
+```
+
+- **The oracle is locked.** It is a command whose last stdout line is JSON
+  `{"metric": number}`. Name every file it depends on in `locked`; a candidate
+  that touches one is discarded, so the loop cannot optimise the score instead
+  of the goal.
+- **One change inside the surface.** `propose(state)` edits files in the worktree
+  and returns one line saying what it tried. It is a plain function, an argv for
+  a headless agent (the prompt arrives on stdin), or a function that delegates
+  the iteration to a worker seat and waits for its report. That last form is the
+  swarm loop: workers propose, the oracle decides, the Oracle seat edits the program.
+- **Keep or discard, both recorded.** A better score is a signed commit on the
+  task branch; anything else is reset. Every attempt is a row in
+  `.loop/ledger.jsonl`; read it with `loop.ledger(worktree)`.
+- **Bounded.** A budget is required and is counted from the ledger, so a restart
+  cannot reset it. An interrupted iteration is settled once on the next call, and
+  a second runner on the same worktree is refused.
+- **A plateau means the direction is spent.** Add the winning approach to the
+  program's `## Banned` list and run again: same worktree, same ledger.
+- **Clock.** Start `loop.run` in one `python_execute` call and end the turn; the
+  completion wake brings the result. For an oracle slower than a day, a `cron`
+  wake runs `loop.step`.
+
+The worktree is a linked Git worktree the loop may reset (`workspace_prepare`
+gives one). A kept candidate is only a commit; landing it follows the task's
+ordinary rules.
+
 ## Retries
 
 Omit `op_id` unless you are retrying: each tool mints one and returns it. A
