@@ -77,6 +77,8 @@ mod tests {
             assert_eq!([at(x,y),at(x+w-1,y+h-1),at(x+w,y)],[255,255,0],"{name}");
         }
         assert!(atlas.image("old",[8.,8.],1.).is_err());
+        // An evicted bitmap its owner never registers again is skipped, not fatal.
+        assert!(atlas.skips("old") && atlas.skips("never") && !atlas.skips("kept"));
     }
 
     #[test]
@@ -216,6 +218,8 @@ pub struct IconAtlas {
     /// Valid bitmaps that arrived after the atlas filled. They draw nothing
     /// until the next repack; a full atlas must not end the frame, and so the app.
     refused: HashSet<String>,
+    /// Unregistered keys already named on stderr.
+    missing: HashSet<String>,
     /// The submission each bitmap was last registered or drawn in; startup
     /// assets hold `PINNED` and are never evicted.
     seen: HashMap<String, u64>,
@@ -238,6 +242,7 @@ impl IconAtlas {
             rects: HashMap::new(),
             bitmaps: HashMap::new(),
             refused: HashSet::new(),
+            missing: HashSet::new(),
             seen: HashMap::new(),
             frame: 0,
             full: false,
@@ -314,8 +319,22 @@ impl IconAtlas {
         Ok([x as f32, y as f32, width as f32, height as f32])
     }
     /// A bitmap the full atlas could not hold; the caller skips its draw.
+    #[cfg(test)]
     pub(super) fn is_refused(&self, name: &str) -> bool {
         self.refused.contains(name)
+    }
+    /// A bitmap this frame cannot draw: refused by a full atlas, evicted by a
+    /// repack and not registered again, or never registered. The caller skips
+    /// the draw; one missing picture must not end the frame, and so the app.
+    /// Each unregistered key is named once on stderr.
+    pub(super) fn skips(&mut self, name: &str) -> bool {
+        if self.bitmaps.contains_key(name) {
+            return false;
+        }
+        if !self.refused.contains(name) && self.missing.insert(name.into()) {
+            eprintln!("unregistered bitmap skipped: {name}");
+        }
+        true
     }
     /// An insert failed and no repack has made room yet.
     pub(super) fn is_full(&self) -> bool {

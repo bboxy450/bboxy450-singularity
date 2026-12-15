@@ -10488,7 +10488,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     qos::startup(hook_args.first().map_or("", String::as_str));
     if cfg!(debug_assertions) && hook_args.len() == 2 && hook_args[0] == "--qos-witness" {
         qos::startup(&hook_args[1]);
-        println!("{}", serde_json::json!({"role": hook_args[1], "requested_class": bbt_rt::qos::requested_class()}));
+        println!("{}", serde_json::json!({"role": hook_args[1], "requested_class": bbt_rt::qos::requested_class(), "nofile": qos::raise_descriptor_limit()}));
         return Ok(());
     }
     if hook_args.first().map(String::as_str) == Some(bboxy450_term::restart::FLAG) {
