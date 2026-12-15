@@ -18,7 +18,8 @@
 //! this process and says so in [`Stage::note`]. The helper ends when its stdin closes.
 //!
 //! On the wire a message is `u32 length, u8 kind, body`, as in [`crate::servitor`]:
-//! the helper sends [`HELLO`] once with its engine's name, then one [`SHOWN`] for each [`STEP`].
+//! HELLO carries the engine name. A trailing STEP_DELTA advertises support for
+//! numbered replies. Plain STEP always gets the original full SHOWN.
 
 #![allow(
     clippy::disallowed_methods,
@@ -40,6 +41,78 @@ use std::{
 const STEP: u8 = 32;
 const HELLO: u8 = 48;
 const SHOWN: u8 = 49;
+const STEP_DELTA: u8 = 33;
+const FULL: u8 = 50;
+const PATCH: u8 = 51;
+
+// One ordered pipe, one outstanding request. Both endpoints count replies from
+// zero on this connection only. A load (even a rejected swap) forces a full base.
+// Keep at most 4 MiB per endpoint and skip small frames where a scan buys little.
+// Adapted from bboxy450-term servitor::delta. Keep origin and credit reuse:
+// https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
+#[derive(Default)]
+struct Replies {
+    serial: u64,
+    base: Vec<u8>,
+}
+
+impl Replies {
+    const CACHEABLE: std::ops::RangeInclusive<usize> = 1024..=4 << 20;
+
+    fn encode(&mut self, body: Vec<u8>, load: bool) -> (u8, Vec<u8>) {
+        let patch = if !load && !self.base.is_empty() && self.base.len() == body.len() {
+            Some(crate::servitor::delta(&self.base, &body))
+        } else {
+            None
+        };
+        let (kind, mut bytes) = if !Self::CACHEABLE.contains(&body.len()) {
+            self.base = Vec::new();
+            (FULL, body)
+        } else {
+            self.base = body;
+            self.base.shrink_to_fit();
+            match patch {
+                Some(bytes) if bytes.len() + 64 <= self.base.len() => (PATCH, bytes),
+                _ => (FULL, self.base.clone()),
+            }
+        };
+        bytes.extend(self.serial.to_le_bytes());
+        self.serial += 1;
+        (kind, bytes)
+    }
+
+    fn decode(&mut self, kind: u8, mut bytes: Vec<u8>, load: bool) -> io::Result<Answer> {
+        let end = bytes
+            .len()
+            .checked_sub(8)
+            .ok_or_else(|| refused("short stage serial"))?;
+        if bytes[end..] != self.serial.to_le_bytes() {
+            return Err(refused("out of order stage reply"));
+        }
+        bytes.truncate(end);
+        let body = match kind {
+            FULL => bytes,
+            PATCH if !load && !self.base.is_empty() && bytes.len() < self.base.len() => {
+                // This buffer is disposable. Stage keeps its last decoded checkpoint
+                // separately and drops the entire helper on any error.
+                let mut base = std::mem::take(&mut self.base);
+                if !crate::servitor::apply(&mut base, &bytes) {
+                    return Err(refused("invalid stage patch"));
+                }
+                base
+            }
+            _ => return Err(refused("unexpected stage reply")),
+        };
+        let answer = decode_answer(&body)?;
+        self.base = if Self::CACHEABLE.contains(&body.len()) {
+            body
+        } else {
+            Vec::new()
+        };
+        self.serial += 1;
+        Ok(answer)
+    }
+}
 
 /// The most draws one frame may hold, here or over the wire.
 // Even if every draw is a Look (85 bytes), leave room in MAX_MESSAGE for
@@ -235,6 +308,7 @@ impl Drop for CloseStage {
 }
 
 struct Helper {
+    replies: Option<Replies>,
     watcher: Option<std::thread::JoinHandle<()>>,
     to: BufWriter<ChildStdin>,
     from: BufReader<ChildStdout>,
@@ -258,6 +332,7 @@ impl Helper {
             .name("bboxy450-stage watch".into())
             .spawn(move || watching.run(child))?;
         let mut helper = Helper {
+            replies: None,
             watcher: Some(watcher),
             to,
             from,
@@ -265,7 +340,14 @@ impl Helper {
             limit,
         };
         let engine = helper.within(|helper| match read_message(&mut helper.from)? {
-            Some((HELLO, body)) => Cursor(&body).string(),
+            Some((HELLO, body)) => {
+                let mut hello = Cursor(&body);
+                let engine = hello.string()?;
+                if hello.0 == [STEP_DELTA] {
+                    helper.replies = Some(Replies::default());
+                }
+                Ok(engine)
+            }
             _ => Err(refused("the helper did not say hello")),
         })?;
         Ok((helper, engine))
@@ -286,10 +368,16 @@ impl Helper {
         input: &Input,
     ) -> io::Result<Answer> {
         self.within(|helper| {
-            write_message(&mut helper.to, (STEP, encode_step(load, dt, input)))?;
+            let request = if helper.replies.is_some() {
+                STEP_DELTA
+            } else {
+                STEP
+            };
+            write_message(&mut helper.to, (request, encode_step(load, dt, input)))?;
             helper.to.flush()?;
-            match read_message(&mut helper.from)? {
-                Some((SHOWN, body)) => decode_answer(&body),
+            match (read_message(&mut helper.from)?, &mut helper.replies) {
+                (Some((kind, body)), Some(replies)) => replies.decode(kind, body, load.is_some()),
+                (Some((SHOWN, body)), None) => decode_answer(&body),
                 _ => Err(io::Error::new(
                     io::ErrorKind::UnexpectedEof,
                     "the helper stopped",
@@ -466,11 +554,13 @@ pub fn serve(mut from: impl Read, to: impl Write) -> io::Result<()> {
     let mut to = BufWriter::new(to);
     let mut hello = vec![];
     put(&mut hello, crate::engine_name().as_bytes());
+    hello.push(STEP_DELTA);
     write_message(&mut to, (HELLO, hello))?;
+    let mut replies = Replies::default();
     to.flush()?;
     let mut play = Play::default();
     while let Some((kind, body)) = read_message(&mut from)? {
-        if kind != STEP {
+        if kind != STEP && kind != STEP_DELTA {
             return Err(io::Error::new(
                 io::ErrorKind::InvalidData,
                 "unknown stage message",
@@ -484,17 +574,18 @@ pub fn serve(mut from: impl Read, to: impl Write) -> io::Result<()> {
         );
         // Publish state with the frame it produced. A lost reply cannot rewind a shown frame.
         let world = if shown.stopped { None } else { play.world() };
-        write_message(
-            &mut to,
-            (
-                SHOWN,
-                encode_answer(&Answer {
-                    shown,
-                    accepted,
-                    world,
-                }),
-            ),
-        )?;
+        let bytes = encode_answer(&Answer {
+            shown,
+            accepted,
+            world,
+        });
+        let reply = if kind == STEP_DELTA {
+            replies.encode(bytes, load.is_some())
+        } else {
+            replies = Replies::default();
+            (SHOWN, bytes)
+        };
+        write_message(&mut to, reply)?;
         to.flush()?;
     }
     Ok(())
@@ -862,6 +953,65 @@ mod tests {
             decode_step(&encode_step(None, 0.5, &input)).unwrap().0,
             None
         );
+    }
+
+    #[test]
+    fn numbered_replies_preserve_frames_and_checkpoints() {
+        let (mut tx, mut rx) = (Replies::default(), Replies::default());
+        let mut answer = Answer {
+            shown: Shown {
+                draws: Some(vec![Draw::Sky { rgb: 7 }]),
+                ..Shown::default()
+            },
+            accepted: true,
+            world: Some(vec![1; 4096]),
+        };
+        for (load, expected, len, fill) in [
+            (true, FULL, 4096, 1),
+            (false, PATCH, 4096, 1),
+            (false, PATCH, 4096, 1),
+            (true, FULL, 4096, 1),
+            (false, FULL, 4096, 2),
+            (false, FULL, 2048, 2),
+            (false, FULL, 8, 2),
+            (false, FULL, 8, 2),
+        ] {
+            answer.accepted = load;
+            answer.world = Some(vec![fill; len]);
+            answer.world.as_mut().unwrap()[0] = tx.serial as u8;
+            answer.shown.size[0] += 1.;
+            let raw = encode_answer(&answer);
+            let (kind, bytes) = tx.encode(raw.clone(), load);
+            assert_eq!(kind, expected);
+            if kind == PATCH {
+                assert!(bytes.len() < 64);
+            }
+            let restored = rx.decode(kind, bytes.clone(), load).unwrap();
+            assert_eq!(encode_answer(&restored), raw);
+            assert!(rx.decode(kind, bytes, load).is_err(), "duplicate");
+        }
+        assert!(tx.base.is_empty() && rx.base.is_empty());
+    }
+
+    #[test]
+    fn patches_require_an_intact_base_on_the_same_connection() {
+        let empty = 0_u64.to_le_bytes().to_vec();
+        assert!(
+            Replies::default()
+                .decode(PATCH, empty.clone(), false)
+                .is_err()
+        );
+        let mut rx = Replies {
+            serial: 0,
+            base: vec![0; 1024],
+        };
+        assert!(rx.decode(PATCH, empty.clone(), true).is_err());
+        assert!(rx.decode(PATCH, vec![0; 7], false).is_err());
+        let mut broken = vec![0, 0, 0, 0, 1, 0, 0, 0, 42, 1];
+        broken.extend(empty);
+        assert!(rx.decode(PATCH, broken, false).is_err());
+        assert_eq!(rx.serial, 0);
+        assert!(rx.base.is_empty(), "never reuse a partially patched buffer");
     }
 
     #[test]
