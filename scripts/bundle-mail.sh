@@ -44,6 +44,11 @@ case "$action" in
         test -x "$target" || { echo "bundle-mail: $target is missing" >&2; exit 1; }
         reported=$("$target" --version)
         [ "$reported" = "bboxy450-mail-worker ${version#v}" ] || { echo "bundle-mail: $target reports '$reported', pinned $version" >&2; exit 1; }
+        # The mail tools pass --mailbox to each of these (crates/bbt-mux/src/mcp/mail.rs).
+        # 0.3.0 shipped a client without it and every mail tool failed.
+        for command in attachment changes draft grant inbox info install-swarm pane pause read receipt resume revoke send setup show-draft thread triage wait; do
+            "$target" "$command" --help 2>&1 | grep -q -- --mailbox || { echo "bundle-mail: $target $command has no --mailbox" >&2; exit 1; }
+        done
         ;;
     *)
         echo "usage: $0 copy|check BUNDLE.app" >&2
