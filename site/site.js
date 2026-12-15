@@ -1,7 +1,7 @@
 // Public site layer over the showcase: a Download action in the title bar and a launcher-style panel for it.
 // On a phone the full-window mock does not fit, so the panel stands alone.
 (function () {
-  const VERSION = '0.3.0';
+  const VERSION = '0.3.1';
   const ZIP = 'bboxy450-singularity-' + VERSION + '-macos-arm64.zip';
   const REL = 'https://github.com/bboxy450/releases/releases/download/singularity-v' + VERSION + '/';
   const el = Lab.el;
