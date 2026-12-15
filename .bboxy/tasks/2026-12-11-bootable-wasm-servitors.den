@@ -40,16 +40,17 @@ task BootableWasmServitors {
     """
 
   managed {
-    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"2\",\"public_key\":\"O2MbNWp7AqQqSt+OWLF2tvUBJvjvEnQriWrg57kDWKw=\",\"signer\":\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\"}"
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"14\",\"public_key\":\"DkaudWNxbp/QZA7MF93YsQE9EH2rp6T5Kc8zmBZfqmo=\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\"}"
     created = json"\"2026-12-11T22:21:45.852Z\""
     created_by = json"\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\""
     delegated_by = json"\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\""
     id = json"\"01M9KK5CG7W8XN8H89GHENT6WX\""
     number = json"1794292861628172"
-    status = Open
+    reconciliation = json"[{\"by\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"disposition\":\"cancelled\",\"evidence\":[\"Operator request in this thread: close all the tasks\",\"reports/2026-12-12-servitor-stage-integration.den\"],\"fresh_accepted\":false,\"kind\":\"historical\",\"op_id\":\"01M9Q6NBR64GD4N6V4ZS0JYET2\",\"previous_status\":\"open\",\"reason\":\"Operator requested closing all tasks. The native bodies and replica witness landed and are recorded in the closed native integration. The remaining launcher and management work is closed without a completion claim.\"}]"
+    status = Done
     swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
-    updated = json"\"2026-12-11T23:30:04.704Z\""
-    updated_by = json"\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\""
-    provenance = json"{\"digest\":\"sha256:1ac8e250e20cbc97bc072f3cd9e6b53354b0f248f28b646f117f52bfae7e2715\",\"frontmatter_digest\":\"sha256:965c93d7ae7572aee369f4396caa02c782c40c05ae478ba28211fc085accba3a\",\"signer\":\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\",\"sig\":\"mmZHvxcmloJ379O3E+hjFUDRirNRCGPIV+3dhxn7o3GhzAh2jiB0WBLdw4M/ZAJUhK7uqUI2Kb5KdWJm3zvaAw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5261\",\"event\":{\"id\":\"01M9KQ2FWM1096BRDC6WV7Q99Q\",\"sequence\":5261,\"hash\":\"158ec32b2ed81211890fb9b245f42dcf9f856d6f5255b7dfbf199fff8743a46e\"}}"
+    updated = json"\"2026-12-13T08:00:15.845Z\""
+    updated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    provenance = json"{\"digest\":\"sha256:1ac8e250e20cbc97bc072f3cd9e6b53354b0f248f28b646f117f52bfae7e2715\",\"frontmatter_digest\":\"sha256:8d83f8502005dc971cb0c07618e3bba7f1fa3e310f175aa0e7043db0745a6709\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"oegCXRgammNi7PDkbRWsrr7lABteloF9H8vo7uryawAuZ492yfCthBQZOLH79J189ozHK2RzYqA+NUpIWqU5BA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5394\",\"event\":{\"id\":\"01M9Q6NCJX0CG1C2SMME7Z42HN\",\"sequence\":5394,\"hash\":\"7593e824bb86bbd702bccfa9076275f29b1f6e76132ffca06753dc281fc311a5\"}}"
   }
 }

@@ -1,0 +1,26 @@
+module tasks.`2026-12-13-mail-mcp-cli-parity`
+
+task MailMcpCliParity {
+  title "Share the Rust mail CLI with the top-level mail MCP"
+  verify $ make land
+  paths "crates/bbt-mux/src/mcp/mail.rs", "crates/bbt-mux/src/mcp/mail.py", "crates/bbt-mux/src/machines.rs", "crates/bbt-mux/src/logic.rs", "crates/bbt-mux/tests/mcp.rs", "verification"
+  brief """
+    Direct operator request, owned by Nyx Copperwing. Make top-level mailbox operations match the bboxy-mail CLI, including outbound mail. Build on the existing Rust CLI and Worker API, remove the Python mail implementation, keep named profiles independently addressable, and preserve existing MCP read results. If the Rust CLI needs additional machine-readable options, work in the dedicated bboxy450-mail-worker worktree as well. Model and test new process lifecycle or mutation paths as applicable. Use disposable identities and loopback for writes, and verify the signed app and real MCP after landing. Do not send another production message during verification.
+    """
+
+  managed {
+    assignee = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"15\",\"public_key\":\"nC4PXpZwNVSuD9bphXTnWt+MiMYbzs1SwGlN6EQt82U=\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\"}"
+    created = json"\"2026-12-13T16:06:39.846Z\""
+    created_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    delegated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    id = json"\"01M9R2G045VR7NXZAVFG1CM5PW\""
+    number = json"1794292861628198"
+    role = json"\"solo\""
+    status = Claimed
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-13T16:07:05.040Z\""
+    updated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    provenance = json"{\"digest\":\"sha256:dee3bad1344b0e8a90245d705a76d044234c087f73eeb7e48b2c537e62740b3b\",\"frontmatter_digest\":\"sha256:c81de6c83ae376968fb40a9630b2717bb0882029430ef00edbb5c30c719820e3\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"HMaDSzjeEXYWA1M0BHHjRA2QZyM1AX7E2r9aceZvMqN/D/0GRUu4WouTx8qGjWuijt9ckzkRTPvD7vmkRlAwDQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5426\",\"event\":{\"id\":\"01M9R2GS667JDQHA4W8BC6CMQS\",\"sequence\":5426,\"hash\":\"ce0a25ca85efe0fb044809f2266e343db6566aa37e90cfd488558018abf8ec2a\"}}"
+  }
+}

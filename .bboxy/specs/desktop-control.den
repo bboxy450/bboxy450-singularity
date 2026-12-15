@@ -1,0 +1,164 @@
+module specs.`desktop-control`
+
+spec DesktopControl {
+  title "Desktop control: any harness drives the screen of a remote machine or VM through one Python name"
+  intent "A seat calls desktop.* in python_execute to see and operate the graphical desktop of a machine from Settings, over the existing ssh carrier, with VNC as the first backend and a guest agent for the accessibility tree as the second."
+  body """
+    # Desktop control
+
+    Operator, 2026-12-14: "how can we bring this into bboxy to be built in? so any harness can use bboxy desktop control MCP using our python execution sdk", then "we want something we can use on remote machines and VMs with desktop". Status: backlog, not started. Task: [[tasks/2026-12-14-desktop-control-vnc]]. Parent: [[epics/backlog]].
+
+    ## Purpose
+
+    Agents can already drive a terminal, a browser page and an iPhone simulator. They cannot operate a graphical desktop: an installer, a native app under test, a VM console, a settings window. This spec adds that as one more device in the Python SDK, built for machines other than the operator's own.
+
+    ## Evidence: how Codex does it
+
+    Read from the copy installed on this machine on 2026-12-14 (imports and strings only, never run): `~/.codex/computer-use/Codex Computer Use.app`, bundle id `com.openai.sky.CUAService`, and the `@oai/sky` 0.7.21 package inside ChatGPT.app with its `docs/` folder.
+
+    | Fact | Source |
+    |---|---|
+    | A background helper app holds the OS permissions; the model never touches the OS directly | `Info.plist` (`LSUIElement`), entitlements |
+    | It reads apps through the Accessibility API and captures with ScreenCaptureKit | imported `AXUIElement*`, `AXObserver*`, `SCStream`, `SCContentFilter` |
+    | State is "a screenshot and accessibility tree"; the tree has stable element ids, a text query filter, and is returned as a diff from the previous read | `docs/sky-window-api.md`, `docs/sky-full-desktop-api.md` |
+    | Actions: click by element index or pixel, type_text, press_key, scroll, drag, a named secondary accessibility action | tool description strings, docs |
+    | Keys go "to the current focus in this window, without activating it"; raising a window is a separate call | `docs/sky-full-desktop-api.md` |
+    | The model writes JavaScript in a Node REPL MCP server (`cua_repl`: js, js_reset, turn_ended) | `unified-computer-use/.mcp.json` |
+    | A viewer shows the controlled screen; its transport is noVNC or WebRTC | enum `CODEX_COMPUTER_USE_VIEWER_TRANSPORT_NOVNC` / `_WEBRTC`, VideoToolbox imports |
+    | The same library ships Linux binaries and Windows docs, so an agent runs on the target | `package.json` bin `sky_linux_arm64`, `sky_linux_x64`; `docs/skills/oai_sky_lib/` |
+    | Unconfirmed: how pixel clicks and raw keys are injected. No `CGEventPost` import; `dlopen`/`dlsym` and a PrivateFrameworks path are present | `nm -u`, strings |
+
+    So VNC is not how Codex controls; it is one way Codex shows the screen. For remote machines we use it for both.
+
+    ## Design
+
+    One noun: **desktop**. One Python name: `desktop`. One family of MCP tools: `desktop_*`. Two backends behind them, chosen per machine, invisible to the caller.
+
+    | Backend | Needs on the target | Gives | When |
+    |---|---|---|---|
+    | `vnc` | An RFB server reachable from the target's own loopback | Pixels, pointer, keys, clipboard text | Phase 1. Works for any Linux or Windows VM, QEMU and UTM guests, and a Mac with Screen Sharing |
+    | `agent` | A small bboxy binary installed by the first attach, like the remote harness payload | Accessibility tree as rows with stable ids, actions by id, diffs | Phase 3. Per OS: AT-SPI over D-Bus on Linux, UI Automation on Windows, Accessibility on macOS |
+
+    The agent backend adds the tree; it does not replace VNC, which stays the source of pixels, the viewer and the fallback for apps with no tree.
+
+    ### Machines and transport
+
+    A desktop target is a machine from Settings (`[machines.<id>]`, decision [[d1794292861628138-remote-seats-ssh-and-fly-over-the-link]]). Phase 1 supports ssh hosts. The mux opens an ssh port forward to the RFB port on the target's loopback and speaks RFB through it. No VNC port is exposed on any network and bboxy stores no new credential: ssh authenticates, and the RFB server binds to localhost with its own password or none.
+
+    A machine may carry `desktop = { backend = "vnc", port = 5900, password_env = "..." }`. Absent, `desktop.up` starts a private display.
+
+    ### Python surface
+
+    Mirrors `ios`, so there is nothing new to learn.
+
+    | Call | Result |
+    |---|---|
+    | `desktop.up(machine, size="1280x800")` | Ensures a desktop session exists and returns a session handle. On headless Linux it starts a private virtual display and an RFB server bound to localhost (Xvfb with x11vnc in phase 1), owned by the session |
+    | `desktop.connect(machine)` | Attaches to an RFB server that already exists there (a VM console, Screen Sharing) without starting anything |
+    | `d.screen()` | Phase 1: a screenshot artifact plus size and cursor position. Phase 3: also the tree as rows `{id, role, label, value, states, rect}`, as a diff unless `full=True`, filterable with `query=` |
+    | `d.tap(x, y)` or `d.tap(id_or_label)` | Pointer press and release. By id or label needs the agent backend; on `vnc` a label is refused with `desktop_needs_tree` |
+    | `d.type(text)`, `d.key("ctrl+s")` | Text and key chords as RFB key events (X11 keysyms) |
+    | `d.scroll(x, y, dy)`, `d.drag(x0, y0, x1, y1)` | Wheel and drag |
+    | `d.clipboard(text=None)` | Read or set clipboard text |
+    | `d.wait(change=True, timeout=5)` | Returns when the framebuffer changed or the timeout passed; replaces sleep-and-look loops |
+    | `d.pane()` | Shows the live screen in a Singularity pane; a person can watch and take over |
+    | `d.down()` | Ends the session; stops only what `up` started |
+
+    Screenshots are artifacts, so a reply embeds one with `![[artifact:ID]]`. Coordinates are framebuffer pixels of the screenshot the caller last received.
+
+    ### Sessions
+
+    State per session: machine, backend, owner seat, generation, RFB connection state (`connecting`, `ready`, `lost`), last framebuffer sequence, and the list of remote processes `up` started (exact pids). A session belongs to the seat that opened it and ends with that seat, with `d.down()`, or after an idle limit. A lost tunnel moves it to `lost`; the next call reconnects once and otherwise fails with `desktop_lost`. An action carries the framebuffer sequence it was decided on; the reply carries the sequence after it.
+
+    ### Viewer
+
+    `d.pane()` draws the session framebuffer through the existing artifact and pane path. Pointer and keys from the pane go to the same RFB connection, so a person and an agent share one screen, as with the browser pane ([[tasks/2026-11-27-browser-pane]]). Operator input while an agent action is in flight is ordered by the mux, never interleaved inside one action. No noVNC, no browser: the mux already holds the frames.
+
+    ### Authority and receipts
+
+    - Desktop tools are off by default. A grant names seat or swarm and machine; Oracle-class seats see `desktop_*` only for machines they may spawn on.
+    - Every action is an event in the seat's log (tool, machine, session, arguments without typed text when `secret=True`, framebuffer sequence before and after), queryable with `sql`.
+    - The operator's own Mac is not a default target. It becomes one only when listed in Settings with Screen Sharing on, and then through the same path as any remote Mac. This keeps the rule against injecting input into the operator's foreground apps.
+
+    ### RFB client
+
+    A Rust client inside the mux. Candidate: `vnc-rs` 0.5.3 (async on tokio, MIT or Apache-2.0, Tight, ZRLE and CopyRect). Its maintenance state is unverified; the task decides between depending on it and a small own client (RFB 3.8 with Raw, CopyRect and ZRLE is a few hundred lines), and records the choice in ATTRIBUTION.md. Security types in phase 1: None and VNC Authentication, both only ever inside the ssh tunnel.
+
+    ## Failure cases
+
+    | Case | Behavior |
+    |---|---|
+    | Machine has no desktop session and `connect` is used | `desktop_no_display`, with the hint to call `desktop.up` |
+    | Xvfb or x11vnc missing on the target | `desktop_missing_tool` naming the package; nothing is installed without the operator's package manager consent recorded in the machine entry |
+    | RFB security type not supported (Apple type 30) | `desktop_auth_unsupported` naming the type |
+    | Tunnel drops mid-action | The action's outcome is `unknown`; the reply says so and returns the fresh screen; no automatic replay of input |
+    | Target resolution changes | The session accepts the new size; coordinates from an older screenshot are refused with `desktop_stale_screen` |
+    | Seat closes or mux restarts | Sessions end; remote processes started by `up` are stopped by exact pid; nothing else on the target is touched |
+    | Two seats on one machine | Each `up` gets its own display number; `connect` to a shared console is allowed and labelled shared |
+
+    ## Invariants
+
+    - No input reaches a machine without a live grant for that seat and machine.
+    - Every input event sent has exactly one receipt; an unknown outcome is recorded as unknown, never as done.
+    - A session stops only remote processes it started.
+    - An RFB server started by `up` listens on loopback only.
+    - Typed text marked secret never appears in a receipt, a log or a screenshot caption.
+
+    These are stateful contracts: the session lifecycle and the ordering of agent and operator input get a TLA+ model with a broken control ([[d365-mandatory-formal-verification]]).
+
+    ## Acceptance
+
+    Phase 1 is accepted when `make test-desktop` passes unattended:
+
+    1. It starts a throwaway Linux container with sshd, Xvfb, x11vnc and a small fixture GUI app.
+    2. Through `python_execute`, `desktop.up` connects, `d.screen()` returns an image whose pixels match the fixture window, `d.tap` on a button and `d.type` into a field change the fixture, and the next `d.screen()` shows it.
+    3. The fixture app's own log confirms the click and the text, so the verdict does not rest on a screenshot alone.
+    4. Killing the tunnel mid-session yields `desktop_lost` and then a clean reconnect; `d.down()` leaves no Xvfb or x11vnc process.
+    5. A seat without the grant is refused.
+    6. No operator, no OS prompt, no input to the host desktop.
+
+    ## Phases
+
+    | # | Phase | Proof |
+    |---|---|---|
+    | 1 | `vnc` backend, ssh hosts, Linux targets, `desktop.*` and `desktop_*`, receipts, grant | `make test-desktop` as above |
+    | 2 | Viewer pane with operator take-over | Headless capture of a window with a desktop pane, pixel-checked; a scripted click through the pane changes the fixture |
+    | 3 | `agent` backend on Linux: AT-SPI tree as rows, diff, query, actions by id | Same fixture driven by label with no coordinates |
+    | 4 | Windows targets: VNC first, then UI Automation in the agent | A Windows VM fixture |
+    | 5 | macOS targets | Needs the open question below answered first |
+    | 6 | Fly machines and VM consoles (QEMU and UTM built-in VNC) | One of each |
+
+    ## Open questions
+
+    - macOS Screen Sharing offers Apple's undocumented security type 30 alongside classic VNC authentication. Whether a current macOS still accepts a plain VNC password client, and whether implementing type 30 is worth it, is unverified. One open-source project implements type 30 in Python, so it is possible.
+    - Wayland-only desktops: wayvnc covers wlroots compositors with a headless backend; GNOME and KDE differ. Phase 1 is X11 through Xvfb only.
+    - Whether the guest agent is a WASM servitor with a native body ([[specs/servitor-bodies]]) or a plain binary in the remote payload. It needs OS accessibility calls either way.
+    - Frame cost: a full-HD framebuffer over ssh. Budget and encoding choice are set by measurement in phase 1.
+
+    ## Prior art and credit
+
+    - Inspired by OpenAI's Codex Computer Use (Sky): tree plus screenshot state, tree diffs, element ids, input without activation, a live viewer. No code or text copied.
+    - Inspired by Cua Driver (https://cua.ai/docs/cua-driver/guide/getting-started/linux): AT-SPI over D-Bus with Xvfb for headless Linux.
+    - RFB is the protocol of VNC (RFC 6143).
+
+    ## Sources
+
+    - https://docs.rs/crate/vnc-rs/latest and https://github.com/HsuJv/vnc-rs
+    - https://bugzilla.gnome.org/show_bug.cgi?id=570284 and https://issues.apache.org/jira/browse/GUACAMOLE-1133 (Apple security type 30)
+    - https://glama.ai/mcp/servers/@baryhuang/mcp-remote-macos-use (a client that speaks type 30)
+    - https://support.apple.com/guide/remote-desktop/apdbed09830/mac
+    - https://man.archlinux.org/man/wayvnc.1.en
+    - https://docs.rs/crate/waydriver/0.3.2/source/README.md
+  """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"3\",\"public_key\":\"Y9QhAn4nWrFp2PMUVeW8LRNzSnH1NPUdXpQO5xClKdk=\",\"signer\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\"}"
+    created = json"\"2026-12-15T02:17:23.794Z\""
+    created_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
+    id = json"\"01M9VQV0ADFFYA62FKNASAF06Q\""
+    number = json"1794292861628202"
+    updated = json"\"2026-12-15T02:17:23.794Z\""
+    updated_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
+    provenance = json"{\"digest\":\"sha256:f8a54ec217567b62bbdb828aeed35cce1822e63ec6329506ae582344c89d1d0e\",\"frontmatter_digest\":\"sha256:4d669ab8108cf867dbd237e891629f523e4b60b9f667f14a82b4901c695c29ca\",\"signer\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\",\"sig\":\"Zph6YQWBYHgyHGrEsnodwVrpEPZpAl58QfmsZBx4crHAKoXMgWZ6VOojPzXNo1K0w8GXt1eqX5Z9Mrtb8dwzDg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5450\",\"event\":{\"id\":\"01M9VQV67H6BSRN2CQFQXDNFK8\",\"sequence\":5450,\"hash\":\"f023d925de76542e5e1331ef1d52d5f7a1aff3f505c7e939ee17af3eb5da17d3\"}}"
+  }
+}

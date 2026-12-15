@@ -1,0 +1,57 @@
+module tasks.`2026-12-10-native-lanterndelve2`
+
+task NativeLanterndelve2 {
+  title "Run LanternDelve 2 directly as an interactive Singularity WASM artifact"
+  verify $ make test-wasm-artifacts
+  paths "ATTRIBUTION.md", "crates/bboxy450-wasm/**", "crates/bboxy450-term/src/**", "crates/bboxy450-term/tests/swarm_workdir/**", "crates/bbt-mux/src/**", "Makefile", "verification/**"
+  brief """
+    Play the original LanternDelve 2 WASM inline in the assistant reply and in the document viewer through the shared Markdown layout, native image renderer and focused input handler. Verify both with real game input and captured frames. Preserve the existing live and pinned revisions and canvas export. Install the signed build and return the admitted game tag in the operator's thread.
+
+    ## Report from seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE
+
+    The original WASM ran inline in chat and task documents. Keyboard input changed the rendered frames in both views. The signed Mac game build was installed and verified.
+
+    ```json
+    {
+      "op_id": "01M9KQ3KT3TQKJTCZY4JG2J1QE",
+      "commit": "c1bb5656dd1192d950db91312ac4894de3636d91",
+      "report": "[[reports/2026-12-11-native-lanterndelve2-closeout.den]]",
+      "verify_result": {
+        "command": "make test-wasm-artifacts",
+        "exit_code": 0,
+        "evidence": [
+          {
+            "criterion": "Inline game input in replies and documents",
+            "reference": "/Users/feral/mydev/bboxy450-term-wasm2/target/native-lanterndelve2-39w4y6a5/inline-game.json"
+          },
+          {
+            "criterion": "Signed installation",
+            "reference": "/Users/feral/mydev/bboxy450-term-wasm2/target/native-lanterndelve2-39w4y6a5/inline-signature.json"
+          }
+        ]
+      }
+    }
+    ```
+    """
+
+  managed {
+    allowed_paths = json"[\"ATTRIBUTION.md\",\"crates/bboxy450-wasm/**\",\"crates/bboxy450-term/src/**\",\"crates/bboxy450-term/tests/swarm_workdir/**\",\"crates/bbt-mux/src/**\",\"Makefile\",\"verification/**\",\"crates/bbt-render/src/**\",\"crates/bboxy450-harness\",\"crates/bboxy450-harness/src/frontends/gui/rich.rs\",\"crates/bbt-doc/**\"]"
+    assignee = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"11\",\"public_key\":\"gnqmgf5FwpJwgBTrl4s/SpiA4Q7EPFS6QBdpAL9vmRo=\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\"}"
+    closed = json"{\"by\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"op_id\":\"01M9KQ3QZCQSHGTY73Y0GCMP93\"}"
+    created = json"\"2026-12-11T00:40:02.805Z\""
+    created_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    delegated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    id = json"\"01M9H8NW4Y326NM8P4HRZVJ8HW\""
+    number = json"1794292861628167"
+    report = json"{\"commit\":\"c1bb5656dd1192d950db91312ac4894de3636d91\",\"op_id\":\"01M9KQ3KT3TQKJTCZY4JG2J1QE\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-11-native-lanterndelve2-closeout.den]]\",\"reported_by\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"summary\":\"The original WASM ran inline in chat and task documents. Keyboard input changed the rendered frames in both views. The signed Mac game build was installed and verified.\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-11T23:30:46.768Z\""
+    updated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    verify_result = json"{\"command\":\"make test-wasm-artifacts\",\"evidence\":[{\"criterion\":\"Inline game input in replies and documents\",\"reference\":\"/Users/feral/mydev/bboxy450-term-wasm2/target/native-lanterndelve2-39w4y6a5/inline-game.json\"},{\"criterion\":\"Signed installation\",\"reference\":\"/Users/feral/mydev/bboxy450-term-wasm2/target/native-lanterndelve2-39w4y6a5/inline-signature.json\"}],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:818e5b86d1b99f3d9ed3e63a9e6a3d5eb6debed5db951cf9a9244ba55acce924\",\"frontmatter_digest\":\"sha256:39cac9050a2ddf447598f4ec3045c40cd93d31ba0a009bb98afab3cd1ba3e2c7\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"Go8Vc6av35ZNE2aGm5lKk/O7tk8y9BC/wLwNID5O+7HGPlRr7576a56fP6kBN59AiDcIYmFzeJGS2O2b99NmDQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5273\",\"event\":{\"id\":\"01M9KQ3RZMCKA92G1GW25RYSQA\",\"sequence\":5273,\"hash\":\"ea6cc64416249668bd5538948ca5cd764f9245626080d70fd802579bf56ce6b3\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

@@ -27,17 +27,18 @@ task PhoneLinkKeysAndRelay {
     """
 
   managed {
-    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"2\",\"public_key\":\"8UAUeMzsVg4tN6m2I9sjsUIXKGOJJB92T91tX3lvPjs=\",\"signer\":\"seat:01M98YM48QXNAQBXRQR84951HB\"}"
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"14\",\"public_key\":\"DkaudWNxbp/QZA7MF93YsQE9EH2rp6T5Kc8zmBZfqmo=\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\"}"
     created = json"\"2026-12-08T00:25:28.627Z\""
     created_by = json"\"seat:01M98YM48QXNAQBXRQR84951HB\""
-    delegated_by = json"\"seat:01M98YM48QXNAQBXRQR84951HB\""
+    delegated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
     id = json"\"01M99GN1EJK07ARGK8WG203PW5\""
     number = json"1794292861628157"
-    status = Open
+    reconciliation = json"[{\"by\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"disposition\":\"cancelled\",\"evidence\":[\"Operator request in this thread: close all the tasks\"],\"fresh_accepted\":false,\"kind\":\"historical\",\"op_id\":\"01M9Q6QPXGBQ9N27D99NBQ783M\",\"previous_status\":\"open\",\"reason\":\"The operator requested closure of all tasks in this swarm. This open record had no current assignee or accepted verification.\"}]"
+    status = Done
     swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
-    updated = json"\"2026-12-08T00:25:28.627Z\""
-    updated_by = json"\"seat:01M98YM48QXNAQBXRQR84951HB\""
-    provenance = json"{\"digest\":\"sha256:dbe4a9ad79dafba66d276b37b50779a399afac69df92f8db16d9074498373c34\",\"frontmatter_digest\":\"sha256:5596d07d264f2111790c1d34d07ee99799ae973ed92c8edb7ed23ef9c61a2a74\",\"signer\":\"seat:01M98YM48QXNAQBXRQR84951HB\",\"sig\":\"a0dhzHl+CU22tW8xGtyVQOy5Ppiw1zxOA5uXRW66qaLPRWyNMx36rHY1y8fLop8YzjiYRiGpYl1CSKmzSUcKBA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/3032\",\"event\":{\"id\":\"01M99GN7ASNE6S1PX35M1JMHBS\",\"sequence\":3032,\"hash\":\"d6a18ba0cf88b9c33fcc0ef9c8e2c9d638af2b8ef93aa67db40f8d2a680fb02f\"}}"
+    updated = json"\"2026-12-13T08:01:32.713Z\""
+    updated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    provenance = json"{\"digest\":\"sha256:dbe4a9ad79dafba66d276b37b50779a399afac69df92f8db16d9074498373c34\",\"frontmatter_digest\":\"sha256:7357e792f7360038d45a3edd219977ada6859b3411d9f3129c082b7ef25e0cfe\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"ukCIoF79t2gpI+doTq0XVjQ5E+7l+tiSe31dRQCfxVOg6J62eJweHnrMsbAvb/Yunj1RL40zptnw9Ltt7ItRAQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5398\",\"event\":{\"id\":\"01M9Q6QQNDYFVS6QQVJ61PHFDH\",\"sequence\":5398,\"hash\":\"6fab34f69b035dd4ebf1f17bc6dcc4a46bb8671b032ddb5971bd7e8dee26f751\"}}"
     body_tail = json"\"\\n\""
   }
 }

@@ -1,0 +1,41 @@
+module tasks.`2026-12-02-harness-runtime-improvements`
+
+task HarnessRuntimeImprovements {
+  title "Improve Bboxy Harness replay, recovery, controls and native defaults"
+  verify $ make -C crates/bboxy450-harness test && make test-harness-native && make test-formal
+  paths "crates/bboxy450-harness", "crates/bboxy450-harness/**", "crates/bbt-mux/src/mcp/**", "crates/bbt-mux/tests/**", "crates/bboxy450-term/tests/swarm_workdir/**", ".bboxy/interfaces/app-harness.den", "verification/**"
+  brief """
+    ROLE: SOLO. Operator directed this seat to self-assign and implement the full reviewed improvement set. Use one isolated implementation worktree based on term origin/main, with its harness submodule prepared on a signed source branch based on harness origin/main. Land harness and its term integration through the repositories' existing landing targets. Keep every implementation and fixture independent.
+
+    1. Match expected outgoing model requests in offline scripted runs and report the first differing field. Cover a two-round tool call and a broken fixture.
+    2. Keep the source session and draft usable until a replacement profile proves ready. Test failed ACP startup, cancellation and duplicate readiness before committing a switch.
+    3. Allow one durable, bounded wake waiting on an authorized task reaching reported, or deadline expiry. Reuse existing completion delivery and verify restart, duplicate settlement and authority changes.
+    4. Check final native requests after recall insertion, account for provider input/output limits and report a typed oversize result while preserving the current input and deterministic compaction.
+    5. Extend the read-only seat status with bounded, sourced evidence for current wait and deadline. Test running tool, retry and disconnected backend distinctions.
+    6. Use yolo approval and all authorized, available tools by default on native, headless, embedded and ACP runs. Only explicit settings narrow the defaults. Apply any tool restriction at dispatch as well as advertisement wherever Bboxy owns dispatch, including nested Python. Preserve authenticated seat grants. Managed native launches inherit this default so a saved profile can narrow it, while an explicit CLI override still reaches the harness.
+    7. Expose a GUI action for conversation forks at closed-turn boundaries with the selected prompt staged for editing. The parent log and workspace files stay byte-identical.
+    8. Share bounded output previews and immediately visible failure reasons across tool cards using existing spills and disclosure.
+    9. Reuse one definition for local command metadata, dispatch and ACP advertisement. Reject invalid arguments before inference.
+    10. Add an independent, local ACP interoperability fixture. Drive initialization, streamed tool work, cancellation and reopen against real processes, with one turn ending and no repeated effects.
+    11. After a model declines or cannot complete a request, offer a Bboxy-native recovery action to choose another available profile for the conversation. Keep the original outcome in history and put the request in an editable draft after the replacement is ready, for an explicit new submission. Use the profile-switch recovery and draft-custody paths. Verify visible recovery, failed-switch draft retention, and zero unsolicited prompt dispatches.
+
+    Use the existing actor, log, policy, registry and gateway. Add unattended tests and follow the formal contract conventions for stateful changes. Record actual evidence and removals. Each code commit ends with the task trailer.
+    """
+
+  managed {
+    allowed_paths = json"[\"crates/bboxy450-harness\",\"crates/bboxy450-harness/**\",\"crates/bbt-mux/src/mcp/**\",\"crates/bbt-mux/tests/**\",\"crates/bboxy450-term/tests/swarm_workdir/**\",\".bboxy/interfaces/app-harness.den\",\"verification/**\",\"crates/bbt-mux/src/logic.rs\",\"crates/bboxy450-harness-wake-up/src/rich.rs\",\"crates/bbt-mux/src/messaging/service.rs\",\"crates/bbt-mux/src/messaging/service/task_wait.rs\",\"ATTRIBUTION.md\",\"crates/bboxy450-harness-wake-up/tests/rich_socket.rs\",\"crates/bboxy450-term/tests/formal_contracts/models.rs\",\"crates/bboxy450-harness-wake-up/src/launch.rs\",\"scripts/rich-launch-context-control.py\",\"crates/bboxy450-term/tests/formal_contracts/launch_environment.rs\"]"
+    assignee = json"\"seat:01M8WKYZ63KN322J5SD1KBCDXX\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"YXAHSS/4DtDJaRbpK3DZt+E6id8AOE4L5oxbFMcLuoU=\",\"signer\":\"seat:01M8WKYZ63KN322J5SD1KBCDXX\"}"
+    created = json"\"2026-12-03T00:38:47.943Z\""
+    created_by = json"\"seat:01M8WKYZ63KN322J5SD1KBCDXX\""
+    delegated_by = json"\"seat:01M8WKYZ63KN322J5SD1KBCDXX\""
+    id = json"\"01M8WNDV41VJ8T742ECKJK6M8A\""
+    number = json"1794292861628126"
+    role = json"\"solo\""
+    status = Claimed
+    swarm = json"\"01M649102FBS60QWNPZS5VAGF9\""
+    updated = json"\"2026-12-03T07:13:26.096Z\""
+    updated_by = json"\"seat:01M8WKYZ63KN322J5SD1KBCDXX\""
+    provenance = json"{\"digest\":\"sha256:0d7097fa1e9693d4c8ec84452715a97d3282749df61c985d214cc592e621531f\",\"frontmatter_digest\":\"sha256:203bd15b54e190253d7075bbb714932670dd8233ec0704c411f61c05add431d3\",\"signer\":\"seat:01M8WKYZ63KN322J5SD1KBCDXX\",\"sig\":\"Ri4vvfNfqkLVmODEw44LQ2MtGHdZ26KoIaXxu95PBZe6u14DlR+itqoNlGs86vYlr1NTIdI9o252ZSuaaAJ8Dw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/2772\",\"event\":{\"id\":\"01M8XC0END5GBV4697DA31C60C\",\"sequence\":2772,\"hash\":\"c177e55163e3717c14f34d8e73f5d663c3e962372d94ea8a41b0d03a7a76cf7f\"}}"
+  }
+}

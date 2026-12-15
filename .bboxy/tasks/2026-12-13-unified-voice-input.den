@@ -1,0 +1,26 @@
+module tasks.`2026-12-13-unified-voice-input`
+
+task UnifiedVoiceInput {
+  title "Unify text input and dictation on mobile and in the desktop harness"
+  verify $ make test
+  paths "crates/bboxy450-term/src", "crates/bboxy450-term/tests", "verification"
+  brief """
+    Direct operator request for Nyx Copperwing. Start implementation after [[tasks/2026-12-13-mail-mcp-cli-parity.den]] settles. The mobile implementation lives in the Singularity iOS repository, with its own Make targets and simulator. Route all mobile fields that prompt for user text, including renaming, through a shared input based on the harness composer. Put the mic inside every input and remove the harness's top-right microphone. Use the current field's normal Send or Save action with dictated text. While recording, show a polished in-field waveform responsive to audio levels. Put the mic and recording state inside the desktop harness composer too, using the existing Super Whisper CPP transcription path. Preserve the owner's draft and input target across cancellation, shutdown, and late transcriptions. Verify each input surface and the real native flow with simulator or fixture audio, without operator interaction; land each repository through its own gate.
+    """
+
+  managed {
+    assignee = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"15\",\"public_key\":\"nC4PXpZwNVSuD9bphXTnWt+MiMYbzs1SwGlN6EQt82U=\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\"}"
+    created = json"\"2026-12-13T16:23:23.025Z\""
+    created_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    delegated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    id = json"\"01M9R3EKSJFYCCYW087Z4RXDPB\""
+    number = json"1794292861628199"
+    role = json"\"solo\""
+    status = Claimed
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-13T16:23:28.414Z\""
+    updated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    provenance = json"{\"digest\":\"sha256:c7f1319e9b46cc4f0589443d537c5f33abda2a685247e63de2bd8698473445f3\",\"frontmatter_digest\":\"sha256:034d4c7451d6a6e2015088b85169c6c2ad2d85e7ed0fadacfcca40286770e7f8\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"KWOiTcl7w9qyf+PuWZxm/QR26bL5pI7w92oRazrmUETIs6KUgbskESXcLLZsYJN04o3GcHOwvT3zoM1Z8yRhBQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5430\",\"event\":{\"id\":\"01M9R3ESGHQX3ZYTD5G6860PP1\",\"sequence\":5430,\"hash\":\"9e5a50fe8c25fb87173764214eac84264844c99b18318730b5ebe145a44ab256\"}}"
+  }
+}

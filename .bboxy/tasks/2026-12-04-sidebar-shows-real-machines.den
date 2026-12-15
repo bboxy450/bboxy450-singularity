@@ -1,0 +1,60 @@
+module tasks.`2026-12-04-sidebar-shows-real-machines`
+
+task SidebarShowsRealMachines {
+  title "The left bar's Hosts and Cloud cards show the machines and workers that exist, with their real state"
+  verify $ cargo nextest run -p bboxy450-term-mux -E 'test(machine)'
+  paths "crates/bbt-mux/**", "crates/bboxy450-term/**", "crates/bbt-proto/**", "crates/bbt-ui/**"
+  brief """
+    # The left bar's Hosts and Cloud cards show the machines and workers that exist, with their real state
+
+    ROLE: solo, owner Vesper Greywind. End each code commit with: Task: tasks/2026-12-04-sidebar-shows-real-machines.den
+
+    ## What exists
+    The release app enables scripted demo hosts for every account (cockpit/fixture_hosts.rs), so the sidebar shows \"Build box\", \"East worker\", \"West worker\" with invented latency. Machines from Settings never reach the sidebar.
+
+    ## Outcome
+    - A real account gets no scripted hosts; they stay for throwaway test accounts.
+    - mux watches the machines in Settings off the logic thread: an ssh host by a non-interactive ssh, a Fly app through the user's fly CLI (started, stopped, absent, CLI missing or signed out), and the Cloudflare worker named by the bboxy-mail pairing (URL only) through bboxy-mail info. They flow to the GUI as host rows and state events, so the existing Hosts and Cloud cards and Settings link states are true.
+    - Machine rows are not offered as supervisor hosts in the launcher.
+
+    ## Proof
+    Tests named machine_*: fly probe states against a scripted fly, row keys and change reporting, the paired worker from its URL, sidebar cards from machine rows. Then the installed app: restart and read the left bar.
+
+    ## Report from seat:01M8ZQN5Q56F1M8GV4VJE4DTWK
+
+    Left bar shows real machines and the paired Cloudflare worker instead of demo hosts; landed 1056e2a23, installed, restarted, Cloud card observed live.
+
+    ```json
+    {
+      "op_id": "01M90DZWQ3VKYTM1AYRCXHYT3B",
+      "commit": "1056e2a23aca19ecdfea66385c4bd7d4ced554c4",
+      "report": "[[reports/2026-12-04-sidebar-shows-real-machines.den]]",
+      "verify_result": {
+        "command": "cargo nextest run -p bboxy450-term-mux -E 'test(machine)'",
+        "exit_code": 0,
+        "evidence": []
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"2\",\"public_key\":\"K93C7Ku2/+96tl+QwHk/fuO22d6EMjqrid6P7qT3ZU8=\",\"signer\":\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\"}"
+    closed = json"{\"by\":\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\",\"op_id\":\"01M90DZZ9NRZM644G2SXRD3DJM\"}"
+    created = json"\"2026-12-04T09:41:35.476Z\""
+    created_by = json"\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\""
+    delegated_by = json"\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\""
+    id = json"\"01M906WEAJF152MKFW3ZRYK65C\""
+    number = json"1794292861628145"
+    report = json"{\"commit\":\"1056e2a23aca19ecdfea66385c4bd7d4ced554c4\",\"op_id\":\"01M90DZWQ3VKYTM1AYRCXHYT3B\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-04-sidebar-shows-real-machines.den]]\",\"reported_by\":\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\",\"summary\":\"Left bar shows real machines and the paired Cloudflare worker instead of demo hosts; landed 1056e2a23, installed, restarted, Cloud card observed live.\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M649102FBS60QWNPZS5VAGF9\""
+    updated = json"\"2026-12-04T11:45:51.562Z\""
+    updated_by = json"\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\""
+    verify_result = json"{\"command\":\"cargo nextest run -p bboxy450-term-mux -E 'test(machine)'\",\"evidence\":[],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:ddfe4550fb1d215705b6e309cd7c56f995a178470a800569a87577ba2a314858\",\"frontmatter_digest\":\"sha256:ed1ca4187ef5aa18b555677f3fee740330d1f5af517e96234fa4f5768d43d762\",\"signer\":\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\",\"sig\":\"OJ09knc/wEuJ10eIPvbY5IabnAVvuoBp7pSx5GM57s8lswxOqIYQGSOmAtuY53eFM+wkBJrT8u6DauEmrkf6BQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/2905\",\"event\":{\"id\":\"01M90E001QEAQFG1JD2F5GG5HB\",\"sequence\":2905,\"hash\":\"6dcf0caf913e2829c28809fb312f06c12cdb8dde992d4569eb5fb6dcfb220112\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

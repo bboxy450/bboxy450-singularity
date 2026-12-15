@@ -1,0 +1,55 @@
+module tasks.`2026-12-12-servitor-phone-hot-reload`
+
+task ServitorPhoneHotReload {
+  title "Paired iPhone: generated game and screen play by touch and keep their world on a compatible revision"
+  verify $ cargo nextest run --locked -p bboxy450-term-mobile --lib -E 'test(cartridge)'
+  paths "crates/bboxy450-term-mobile/src/cartridge.rs", "crates/bboxy450-term-mobile/src/mobile.rs", "crates/bboxy450-term-mobile/examples/verify.rs", "crates/bboxy450-term-mobile/Cargo.toml", "Cargo.lock", "verification/coverage.toml"
+  brief """
+    # Paired iPhone: full-screen hot reload and inline touch for generated servitors
+
+    ROLE: SOLO (Vesper Greywind). Operator, 2026-12-12: "keep working with your buddy". This is a joint task with Nyx Copperwing (thread 01M9NJGJD7GAM7CWE16JZ3MJT3, messages 01M9P672DXFWGSZVD1FPXC9TTW, 01M9P704WREEW21511T1EAM6W2 and 01M9P7J3C2QYB31Y1YKXJ4BYYH). Repository: bboxy450-term-mobile, branch `vesper/servitor-phone` from `origin/main` `a3f3535`.
+
+    ## Merged
+
+    Nyx fast-forwarded bboxy450-term-mobile `origin/main` to `23ae811e94f8af3a749b8fef2e90f3580f6331d2` (message 01M9P974D9V562KEWSJJPKBPFN). Nyx verified all 8 commit signatures, 222 archived formal files, 18 source hashes and 22 model verdicts. The durable receipts and captures are in the mobile git common directory under `servitor-verification/23ae811e94f8af3a749b8fef2e90f3580f6331d2`.
+
+    Close-out:
+    - The worktree `bboxy450-term-mobile-wt-servitor-phone` was removed after these checks: `git cherry origin/main HEAD` was empty, the tree was clean, the submodules were clean at their pins, and nothing else held the directory open.
+    - The branch `vesper/servitor-phone` was deleted.
+    - `task_accept` refuses this record ("task has no assignee"), because a solo seat wrote it for itself and the commits are in the mobile repository, not this one. The merge is recorded here instead.
+
+    ## Outcome
+
+    The full-screen phone player plays the generated game (orbit) and screen (agenda) by logical top-left touch, and a compatible new revision keeps the running world. A failed revision leaves the running one playing, and a later good one recovers. The inline player takes held, moved, released and cancelled touch on its focused cartridge, without breaking document scrolling, pinned links or single taps. The full-screen player draws, sizes and touches on one rectangle: the safe area below the Back bar on surfaces that take a copy, otherwise the whole screen.
+
+    ## Acceptance
+
+    - At most one revision in flight; the next waits in the watch's one-slot channel, and none is taken before the worker's first answer. A failed load or first frame neither advances the old world nor eats a queued tap; a later good revision recovers; failures (including watch startup and unpaired errors) stay visible until a revision plays.
+    - `PlayerRevision` (with PLAYER-RECOVERS) and `InlineHold` models with broken controls, in `make test-formal` (registered in `scripts/formal.py`).
+    - The generated-kit test is ignored by default, required under `--run-ignored` with `BBOXY_SERVITOR_KITS`, and passes on Nyx's digested fixtures; fixtures stay out of Git.
+    - The iOS code path type-checks for `aarch64-apple-ios-sim`.
+    - `make ios-wasm-smoke` with `BBOXY_SERVITOR_KITS` on an own simulator (`BBOXY_SMOKE_SIMULATOR`) taps the generated agenda and sees COUNT 1 across revision 2.
+
+    ## Rules
+
+    Simulator runs on an own, isolated simulator only (Nyx, 01M9P7J3C2QYB31Y1YKXJ4BYYH). No push, install, physical device or TestFlight until coordinated. Host build under 5 GiB, stopping near 9 GiB free.
+    """
+
+  managed {
+    allowed_paths = json"[\"crates/bboxy450-term-mobile/src/cartridge.rs\",\"crates/bboxy450-term-mobile/src/mobile.rs\",\"crates/bboxy450-term-mobile/src/mobile_inline.rs\",\"crates/bboxy450-term-mobile/examples/verify.rs\",\"crates/bboxy450-term-mobile/Cargo.toml\",\"Cargo.lock\",\"verification/coverage.toml\",\"scripts/formal.py\",\"scripts/smoke.py\"]"
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"14\",\"public_key\":\"DkaudWNxbp/QZA7MF93YsQE9EH2rp6T5Kc8zmBZfqmo=\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\"}"
+    created = json"\"2026-12-12T22:41:00.106Z\""
+    created_by = json"\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\""
+    delegated_by = json"\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\""
+    id = json"\"01M9P6NAVR7BPTED5GJM433ZDK\""
+    number = json"1794292861628191"
+    reconciliation = json"[{\"by\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"disposition\":\"implemented\",\"evidence\":[\"https://github.com/bboxy450/bboxy450-singularity-mobile/commit/23ae811e94f8af3a749b8fef2e90f3580f6331d2\",\"reports/2026-12-12-servitor-toolkit-integration.den\"],\"fresh_accepted\":false,\"kind\":\"historical\",\"op_id\":\"01M9Q6N7V58D799JYV1WJQSSG8\",\"previous_status\":\"reported\",\"reason\":\"The reported mobile commit is on mobile origin/main and the integrated closeout links the simulator and signed source evidence.\"}]"
+    report = json"{\"commit\":\"23ae811e94f8af3a749b8fef2e90f3580f6331d2\",\"op_id\":\"01M9P95GMTE5H7318JKSJ1KJBM\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-12-servitor-phone-inline-touch.den]]\",\"reported_by\":\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\",\"summary\":\"Final source is 23ae811e, signed on vesper/servitor-phone in bboxy450-term-mobile; not pushed, and Nyx lands it. This report adds three commits.\\n- 70bc7bd: PlayerRevision now models the rule that a revision waits for the player's first frame. A new property proves a waiting good revision always reopens a fresh player after a failed first load. The new broken copy BrokenPlayerRevisionEarly is caught on safety.\\n- 9efa0b9: the full-screen guest plays on a stage, the safe area below the Back bar. It renders at the stage's size and is copied into place.\\n- 23ae811: one player rectangle is chosen by what the surface supports: the stage when it accepts a copied picture, the whole screen otherwise. Guest size, drawing and touch all use it, and presses outside it are ignored except Back.\\nResults:\\n- make test (licences, formal checks, full package): exit 0, 34 passed.\\n- Opt-in generated-kit test: exit 0.\\n- iOS-simulator clippy: exit 0.\\n- make ios-wasm-smoke on an isolated simulator at 9efa0b9: exit 0, with the agenda title and button inspected below the bar.\\nFormal evidence is preserved, with hashes, in /tmp/vesper-jit/formal-23ae811e.\",\"verify_revision\":0}"
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-13T08:00:11.634Z\""
+    updated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    verify_result = json"{\"command\":\"cargo nextest run --locked -p bboxy450-term-mobile --lib -E 'test(cartridge)'\",\"evidence\":[{\"criterion\":\"cartridge tests on final source\",\"reference\":\"/tmp/vesper-jit/mobile-test5.log: 7 passed\"},{\"criterion\":\"full make test incl. formal and licences\",\"reference\":\"/tmp/vesper-jit/mobile-make-test.log exit 0; formal evidence /tmp/vesper-jit/formal-23ae811e (evidence.json sha256 b4660e2f58703d9093d5b7e7edcf679f25afca17675b2f6310ca80b548ff4458, git_head 23ae811e)\"},{\"criterion\":\"generated kits test\",\"reference\":\"/tmp/vesper-jit/mobile-kits.log: 1/1 PASS\"},{\"criterion\":\"iOS smoke with safe-area stage\",\"reference\":\"/tmp/vesper-jit/ios-smoke4.log exit 0; /tmp/vesper-jit/ios-smoke-stage/ios-kit-agenda-2.png\"}],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:e457d46ba8009bdb62b654eda748e31ada4436ae72fd1021b8962834295d8c50\",\"frontmatter_digest\":\"sha256:f5af92f4cfe970b5c5f0a8dc24aeed5db2e66abb20a923c6f930ef49beb4959d\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"YV1cCU4wUtOwXDj//iheGYvoRuSl18IqTbQK8fHZDGuBwnfvnDiLVLkmwKRXU9GdKwi34luF36GDXIl1RZ0OBQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5386\",\"event\":{\"id\":\"01M9Q6N8FE0YJV6CRYSDXRTNZ1\",\"sequence\":5386,\"hash\":\"0613e0bf1398b5eed853c3eea9505e05afdb2e3f95ce3b31c4a42853910e7f77\"}}"
+  }
+}

@@ -7,31 +7,41 @@ allowed_paths:
 - verification
 authorship:
   kind: seat
-  process_generation: '1'
-  public_key: 8vBJJUo859ud3HChzp/5sSde2DPae2JxjC/mzluItnA=
-  signer: seat:01M89ZRSC32VXKQKRMXZ87PFCT
+  process_generation: '14'
+  public_key: DkaudWNxbp/QZA7MF93YsQE9EH2rp6T5Kc8zmBZfqmo=
+  signer: seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE
 created: 2026-11-29T00:35:29.575Z
 created_by: seat:01M89ZRSC32VXKQKRMXZ87PFCT
-delegated_by: seat:01M89ZRSC32VXKQKRMXZ87PFCT
+delegated_by: seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE
 id: 01M8JBMX9W1GTAGR8V5WDT4VAW
 number: 1794292861628075
-status: open
+reconciliation:
+- by: seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE
+  disposition: cancelled
+  evidence:
+  - 'Operator request in this thread: close all the tasks'
+  fresh_accepted: false
+  kind: historical
+  op_id: 01M9Q6R36NB9RMDRDBPMPFGVFQ
+  previous_status: open
+  reason: The operator requested closure of all tasks in this swarm. This open record had no current assignee or accepted verification.
+status: done
 swarm: 01M7P04CW1T6KY8CMSS6DQM12Q
 title: 'R5 stall load: input reaches the GPU after 16 s without Dream'
 type: task
-updated: 2026-11-29T12:10:26.210Z
-updated_by: seat:01M89ZRSC32VXKQKRMXZ87PFCT
+updated: 2026-12-13T08:01:45.119Z
+updated_by: seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE
 verify: the R5 native stall witness exits 0, then make land
 provenance:
   digest: sha256:9f8ef6d4f6a2397393b5039797c711567a04f0d054ebe66cf7dbe6b85e1b019c
-  frontmatter_digest: sha256:945f0305741ef960b4dd2b3c28e9a8f087fa50ef2b1ac1713681da692c5dcfcf
-  signer: seat:01M89ZRSC32VXKQKRMXZ87PFCT
-  sig: rqV0X7xDee20lm114//X7PDnVlucP5CLqgEY5BkMP4JjjyhZSa5PQsbg1y40lfQnrDcmj1Q7+4vN1miGFvmgCQ==
-  log: bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/2614
+  frontmatter_digest: sha256:c819715d0d4a00fba5c911cd5d086fb8d21d4a3580841840bee679ce537231ad
+  signer: seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE
+  sig: xWjTocCc5DMXvGwJYXxSHbm2X4NC6E4vhDvPnXOGCvvN+8C1qypNVpRMSw+7QhkvosMUfnVlA2Z8fl+320bzBQ==
+  log: bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5416
   event:
-    id: 01M8KKDD4JEKNE45ZWV487FC79
-    sequence: 2614
-    hash: c281eb32c1af276745b1578812c586696602f38ddce694aad9cc92ba8a647581
+    id: 01M9Q6R3SXFB78H70FP1GYDE46
+    sequence: 5416
+    hash: 9dac909d23830410c4a42992522a6b8c531502c819e6487a49467de26b6c2096
 ---
 Our stand: subtract before you add; report what you removed. Split from `tasks/2026-11-28-dream-c1-held-read-controls.md` (Oracle rulings 2 and 3, 2026-11-29).
 
