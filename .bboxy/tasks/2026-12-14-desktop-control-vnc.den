@@ -5,38 +5,33 @@ task DesktopControlVnc {
   verify $ make test-desktop
   paths "crates/**", "Makefile", "scripts/**", "verification/**", "Cargo.toml", "Cargo.lock", "ATTRIBUTION.md", "AGENTS.md"
   brief """
-    # Desktop control, phase 1
+    # Desktop control, phase 2: a real Linux witness
 
-    ROLE: EXECUTOR. Backlog item under [[epics/backlog]]: do not start until the operator or an Oracle delegates it. Operator, 2026-12-14: "we want something we can use on remote machines and VMs with desktop".
+    ROLE: EXECUTOR. Backlog item under [[epics/backlog]]: do not start until the operator or an Oracle delegates it.
 
-    Governing spec: [[specs/desktop-control]]. Read it first; it holds the evidence, the design, the failure cases, the invariants and the acceptance list. This brief only orders the work.
+    Governing spec: [[specs/desktop-control]]. Phase 1 is landed: `desktop` is in the Python SDK (`crates/bboxy450-harness/src/python_execute/worker.py`, classes `Desktop` and `_Screen`; harness commit `7b542312dc27029a475b58e873c27e169e914287`), tested against a scripted ssh and a VNC server inside the test. This task proves it on a real machine. The plan before 2026-12-15 (a Rust crate, MCP tools and a mux session owner) is withdrawn; do not build those.
 
     ## Outcome
 
-    A seat with the grant calls `desktop.up("machine")` in `python_execute`, gets screenshots of a Linux machine's graphical desktop, clicks and types on it, and ends the session, with every action receipted and nothing left running on the machine.
+    `make test-desktop` passes unattended: `desktop.up` starts a real Xvfb and x11vnc on a Linux target over ssh, a click and typed text change a fixture app, the app's own log confirms both, and `desktop.down` leaves no process behind.
 
     ## Build this, in order
 
-    1. RFB client. Decide between depending on `vnc-rs` and a small own client (spec, section RFB client). Record the choice and credit in ATTRIBUTION.md. Security types None and VNC Authentication only.
-    2. Tunnel. An ssh port forward to the target's loopback RFB port, using the machine entries that `machine_list` already reads (`crates/bbt-mux/src/machines.rs`). No new credential store.
-    3. Session owner in the mux: the state in the spec's Sessions section, reconnect once, idle end, stop by exact pid.
-    4. `desktop.up`: start Xvfb and x11vnc on the target, loopback only, one display number per session. Refuse with `desktop_missing_tool` when they are absent.
-    5. MCP tools `desktop_*` and the Python name `desktop`, shaped like `ios`. Screenshots are artifacts.
-    6. Grant and receipts as in the spec's Authority section.
-    7. `make test-desktop`: the container fixture and the six acceptance steps in the spec. Unattended.
-    8. Formal: a TLA+ model of the session lifecycle with a broken control, an entry in `verification/coverage.toml` for any new crate, contracts in `verification/contracts.toml`.
-    9. Words: the seat skill and `python_execute_orient` name `desktop` beside `ios`.
+    1. A throwaway Linux container with sshd, Xvfb, x11vnc and a small fixture GUI app that logs each click and each text change to a file. A private ssh key made by the test; no operator key, no prompt.
+    2. `make test-desktop`: through `python_execute`, run `desktop.up`, `d.start` the fixture, `d.shot`, `d.tap`, `d.type`, `d.wait`, `d.pixel`, then read the fixture's log over ssh and compare. Then `desktop.down` and check that no Xvfb or x11vnc is left.
+    3. Controls: a target without Xvfb gives `desktop_missing_tool`; killing sshd mid-session gives `desktop_lost`; a second `up` finds the first desktop.
+    4. Fix whatever the real server shows wrong in `Desktop.UP`, `Desktop.DOWN` or the RFB client, with the harness test updated to match. Measure one 1280x800 `d.shot` over ssh and record the time in the spec's open question on frame cost.
+    5. When the container runtime is absent the target says so and exits non-zero; it never passes by skipping.
 
     ## Rules
 
-    - A new crate is `bboxy450-desktop` (reusable outside the terminal), with a workspace version and a coverage entry.
     - No input is ever sent to the host's own desktop, in the product or in a test.
-    - Phases 2 to 6 of the spec are separate tasks, created when they start.
+    - Later phases of the spec are separate tasks, created when they start.
 
     ## Latitude
 
-    The names of the MCP tools, the frame encoding and the container image are yours. The Python call names, the error codes and the invariants in the spec are not.
-  """
+    The container image, the fixture toolkit and where the Make target lives (harness or Singularity) are yours. The Python call names and the error codes in the spec are not.
+    """
 
   managed {
     authorship = json"{\"kind\":\"seat\",\"process_generation\":\"3\",\"public_key\":\"Y9QhAn4nWrFp2PMUVeW8LRNzSnH1NPUdXpQO5xClKdk=\",\"signer\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\"}"
@@ -47,8 +42,8 @@ task DesktopControlVnc {
     number = json"1794292861628203"
     status = Open
     swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
-    updated = json"\"2026-12-15T02:17:43.094Z\""
+    updated = json"\"2026-12-15T16:35:01.139Z\""
     updated_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
-    provenance = json"{\"digest\":\"sha256:93bff12e12832458b5e04d482c0125d575f29f5d40be4e843393ec2a25a9afca\",\"frontmatter_digest\":\"sha256:0218ecd1182825ffeea86d1b46cf7fa74885cda87fc6c55a4055b3e0bd8fa72c\",\"signer\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\",\"sig\":\"bs7oNjQ2EiZM3+o4BJG3D2HcpYVgCJ8bhpm5Fd3nwq6CLUwyUBFg+CLba2YWmdfzfSVmeslp3HYnl2dptfg5AA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5452\",\"event\":{\"id\":\"01M9VQVKHVTMF4KZHQSTPV82W1\",\"sequence\":5452,\"hash\":\"ed9d2456d8479fbd2b4282bc12597adbe13eca8bf8ae1f0ac56666c80a1cf43a\"}}"
+    provenance = json"{\"digest\":\"sha256:d81737f109ed3383745645a02c4ad65386a6ec76a7118c51edde969405a12d4b\",\"frontmatter_digest\":\"sha256:5267962a0fdd23b99eb514eb70e92244019cbe68419a4d2ec39e310548031363\",\"signer\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\",\"sig\":\"QRusad2Shy0nA8+QPrgko8+3QfRryy8kfchu/3aT2/CNgEzeYtwo+ZpNqqjLWbYdwPYG2pQI4RSWjL9qVIerCQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5465\",\"event\":{\"id\":\"01M9X8XC03FZQDR211T3EW9EQC\",\"sequence\":5465,\"hash\":\"b09a7dc709d7726fc1132961e5842774b0f17825190288cb512cd321256b501f\"}}"
   }
 }

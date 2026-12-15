@@ -6,7 +6,7 @@ spec DesktopControl {
   body """
     # Desktop control
 
-    Operator, 2026-12-14: "how can we bring this into bboxy to be built in? so any harness can use bboxy desktop control MCP using our python execution sdk", then "we want something we can use on remote machines and VMs with desktop". Status: backlog, not started. Task: [[tasks/2026-12-14-desktop-control-vnc]]. Parent: [[epics/backlog]].
+    Operator, 2026-12-14: "how can we bring this into bboxy to be built in? so any harness can use bboxy desktop control MCP using our python execution sdk", then "we want something we can use on remote machines and VMs with desktop". Status: phase 1 landed 2026-12-15 as `desktop` in the Python SDK (https://github.com/bboxy450/bboxy450-harness/commit/7b542312dc27029a475b58e873c27e169e914287); the rest is backlog. Operator, 2026-12-15: "we have attention and focus api in python, a lot of those things should be exposed via our python SDK and be easy to use" and "agents should be able to do more by just fully tapping into python sdk". So desktop control is a program in the SDK beside `ios`, not a mux subsystem. Task: [[tasks/2026-12-14-desktop-control-vnc]]. Parent: [[epics/backlog]].
 
     ## Purpose
 
@@ -30,135 +30,135 @@ spec DesktopControl {
 
     So VNC is not how Codex controls; it is one way Codex shows the screen. For remote machines we use it for both.
 
+    ## Evidence: Freefall
+
+    Read on 2026-12-15 from https://github.com/walidboulanouar/freefall at commit `98e1c3279f3461b33b78219e845ab64a439cf6e6` (MIT). Code and docs only, never built or run, so "done" below means its source and tests say so.
+
+    Freefall drives the user's own desktop: a Python brain plans one command per line, and a per-OS client captures, reads accessibility and acts. It has no RFB, no ssh and no remote sessions, so the transport here stays ours. Its client side carries over.
+
+    | Piece | Where | State there | Use here |
+    |---|---|---|---|
+    | OS seams `Capture`, `Accessibility`, `Input`, process probe, with fakes | `clients/core/src/backend.rs`, `fakes.rs` | Done | The shape of our backends; fakes make every test unattended |
+    | Command grammar: `click X Y`, `type "text"`, `press KEY+KEY`, `scroll`, `drag`, `wait`, and by element `press #N`, `type #N "text"`, `focus #N` | `clients/core/src/lines.rs` | Done | The wire form of `d.tap`, `d.type`, `d.key`, `d.scroll`, `d.drag` |
+    | Element table: tree to numbered rows with normalized roles; password fields and everything under them never listed | `clients/core/src/privacy.rs`, `clients/linux/src/atspi.rs`, `clients/windows/src/uia.rs` | Mapping done; Linux tree walk not built | The rows of `d.screen()` |
+    | Target binding: pid plus process start time, fail closed on reuse | `privacy.rs`, `clients/linux/src/proc.rs` | Done | Stop-by-pid that survives pid reuse |
+    | Change gate: a frame is kept when a 96x60 grey thumbnail differs, or on a 2 s heartbeat | `src/freefall/capture/gate.py` | Done | `d.wait(change=True)` and the frame budget |
+    | Windows UI Automation read and acting without the pointer | `clients/windows/src/uia_win.rs`, `wnd.rs`, `proc.rs` | Done; capture not built | Windows phase |
+    | macOS input to one app: Accessibility press, focus and set value first, else `CGEvent.postToPid`; the real pointer never moves | `app/Sources/FreefallClient/Executor.swift`, `EventPoster.swift`, `AX.swift` | Done, tested against its fixture app | macOS phase; a public-API answer to the unconfirmed Codex row above |
+    | Safety: dry-run default, agent events tagged, user input interrupts, confirmations denied without UI | `clients/core/src/safety.rs` | Done | Dry-run mode and viewer take-over |
+    | Linux backends (X11, Wayland, AT-SPI walk) | `clients/linux/src/lib.rs` | Not built: "the real Linux backends are not built yet" | Nothing to take; we build these |
+
+    Not taken: the brain, voice, model providers, the companion overlay and its MCP server. Seats, `python_execute` and our MCP already do that job.
+
     ## Design
 
-    One noun: **desktop**. One Python name: `desktop`. One family of MCP tools: `desktop_*`. Two backends behind them, chosen per machine, invisible to the caller.
+    One noun: **desktop**. One Python name: `desktop`, in the harness worker (`crates/bboxy450-harness/src/python_execute/worker.py`) beside `ios`, `attention` and `focus`. Like `ios` it is a program over tools the machine already has: `ssh` and the VNC protocol (RFB, RFC 6143), spoken by about 370 lines of Python with no dependency. There is no MCP tool family, no mux session owner, no Rust crate and no grant type: those were planned and are removed. A concept returns only when a phase below shows it is needed.
 
-    | Backend | Needs on the target | Gives | When |
-    |---|---|---|---|
-    | `vnc` | An RFB server reachable from the target's own loopback | Pixels, pointer, keys, clipboard text | Phase 1. Works for any Linux or Windows VM, QEMU and UTM guests, and a Mac with Screen Sharing |
-    | `agent` | A small bboxy binary installed by the first attach, like the remote harness payload | Accessibility tree as rows with stable ids, actions by id, diffs | Phase 3. Per OS: AT-SPI over D-Bus on Linux, UI Automation on Windows, Accessibility on macOS |
+    ### Transport
 
-    The agent backend adds the tree; it does not replace VNC, which stays the source of pixels, the viewer and the fallback for apps with no tree.
-
-    ### Machines and transport
-
-    A desktop target is a machine from Settings (`[machines.<id>]`, decision [[d1794292861628138-remote-seats-ssh-and-fly-over-the-link]]). Phase 1 supports ssh hosts. The mux opens an ssh port forward to the RFB port on the target's loopback and speaks RFB through it. No VNC port is exposed on any network and bboxy stores no new credential: ssh authenticates, and the RFB server binds to localhost with its own password or none.
-
-    A machine may carry `desktop = { backend = "vnc", port = 5900, password_env = "..." }`. Absent, `desktop.up` starts a private display.
+    `host` is anything `ssh host` reaches without a prompt (`BatchMode=yes`). The VNC server listens on the target's own loopback; `ssh -W 127.0.0.1:port host` carries the bytes over the worker's pipe, so no local port is opened, no VNC port is on a network, and ssh is the only credential. With no host, `desktop.connect(port=...)` reaches a server on this machine, for local VM consoles (QEMU, UTM).
 
     ### Python surface
 
-    Mirrors `ios`, so there is nothing new to learn.
-
     | Call | Result |
     |---|---|
-    | `desktop.up(machine, size="1280x800")` | Ensures a desktop session exists and returns a session handle. On headless Linux it starts a private virtual display and an RFB server bound to localhost (Xvfb with x11vnc in phase 1), owned by the session |
-    | `desktop.connect(machine)` | Attaches to an RFB server that already exists there (a VM console, Screen Sharing) without starting anything |
-    | `d.screen()` | Phase 1: a screenshot artifact plus size and cursor position. Phase 3: also the tree as rows `{id, role, label, value, states, rect}`, as a diff unless `full=True`, filterable with `query=` |
-    | `d.tap(x, y)` or `d.tap(id_or_label)` | Pointer press and release. By id or label needs the agent backend; on `vnc` a label is refused with `desktop_needs_tree` |
-    | `d.type(text)`, `d.key("ctrl+s")` | Text and key chords as RFB key events (X11 keysyms) |
-    | `d.scroll(x, y, dy)`, `d.drag(x0, y0, x1, y1)` | Wheel and drag |
-    | `d.clipboard(text=None)` | Read or set clipboard text |
-    | `d.wait(change=True, timeout=5)` | Returns when the framebuffer changed or the timeout passed; replaces sleep-and-look loops |
-    | `d.pane()` | Shows the live screen in a Singularity pane; a person can watch and take over |
-    | `d.down()` | Ends the session; stops only what `up` started |
+    | `desktop.up(host, name="main", size="1280x800")` | Makes sure the named private desktop exists on the host and connects. The first call starts `Xvfb` and `x11vnc -localhost -nopw`; later calls, from any seat, find them. State is one directory on the target (`$XDG_RUNTIME_DIR/bboxy-desktop-<name>`: pids, display, port, logs) |
+    | `desktop.connect(host=None, port=5900)` | Attaches to a VNC server that already exists. Starts and stops nothing |
+    | `desktop.down(host, name="main")` | Stops the two processes `up` started, each only while its pid is still that program, and removes the directory: `stopped` or `absent` |
+    | `d.shot(path=None)` | Writes the screen as a PNG and returns the path |
+    | `d.pixel(x, y)` | One colour as `(r, g, b)`: a check that needs no image model |
+    | `d.tap((x, y), button="left", count=1)`, `d.move`, `d.drag(start, end)`, `d.scroll(dy, dx, at=None)` | Pointer events. Points are pixels of the last shot; a point outside the screen is refused |
+    | `d.type(text)`, `d.key("ctrl+s")` | Text and chords as X11 keysyms |
+    | `d.clipboard(text=None)` | Offer text to the desktop, or read what it last copied |
+    | `d.wait(timeout=5)` | True once the screen changes (an RFB incremental update), false on timeout; replaces sleep-and-look loops |
+    | `d.start("xterm")` | Start a program on a desktop made by `up`, detached, on its display |
+    | `d.size`, `d.title`, `d.display`, `d.close()` | The rest; `with desktop.up(host) as d:` closes for you |
 
-    Screenshots are artifacts, so a reply embeds one with `![[artifact:ID]]`. Coordinates are framebuffer pixels of the screenshot the caller last received.
+    A connection lives for one `python_execute` run. The desktop itself lives on the target until `down`, so the next run calls `up` or `connect` again and finds the same screen.
 
-    ### Sessions
+    ### Authority and record
 
-    State per session: machine, backend, owner seat, generation, RFB connection state (`connecting`, `ready`, `lost`), last framebuffer sequence, and the list of remote processes `up` started (exact pids). A session belongs to the seat that opened it and ends with that seat, with `d.down()`, or after an idle limit. A lost tunnel moves it to `lost`; the next call reconnects once and otherwise fails with `desktop_lost`. An action carries the framebuffer sequence it was decided on; the reply carries the sequence after it.
+    A seat that can run `sh("ssh host ...")` can already reach the machine, so `desktop` adds no authority and needs no grant. The record of what was done is the `python_execute` source and its nested `ssh` commands in the seat's event log (`sql`). Per-action receipts and a per-machine grant are not built; they come back if desktops are ever offered to seats that may not use ssh.
 
-    ### Viewer
+    This Mac's own screen is not a target: `desktop.connect(port=5900)` on macOS is refused by name. Security type None only: a server that wants a password (type 2) or Apple's type 30 is refused with `desktop_auth_unsupported`, since ssh is the lock.
 
-    `d.pane()` draws the session framebuffer through the existing artifact and pane path. Pointer and keys from the pane go to the same RFB connection, so a person and an agent share one screen, as with the browser pane ([[tasks/2026-11-27-browser-pane]]). Operator input while an agent action is in flight is ordered by the mux, never interleaved inside one action. No noVNC, no browser: the mux already holds the frames.
+    ### What Freefall still gives
 
-    ### Authority and receipts
-
-    - Desktop tools are off by default. A grant names seat or swarm and machine; Oracle-class seats see `desktop_*` only for machines they may spawn on.
-    - Every action is an event in the seat's log (tool, machine, session, arguments without typed text when `secret=True`, framebuffer sequence before and after), queryable with `sql`.
-    - The operator's own Mac is not a default target. It becomes one only when listed in Settings with Screen Sharing on, and then through the same path as any remote Mac. This keeps the rule against injecting input into the operator's foreground apps.
-
-    ### RFB client
-
-    A Rust client inside the mux. Candidate: `vnc-rs` 0.5.3 (async on tokio, MIT or Apache-2.0, Tight, ZRLE and CopyRect). Its maintenance state is unverified; the task decides between depending on it and a small own client (RFB 3.8 with Raw, CopyRect and ZRLE is a few hundred lines), and records the choice in ATTRIBUTION.md. Security types in phase 1: None and VNC Authentication, both only ever inside the ssh tunnel.
+    Nothing in phase 1 is taken from Freefall. Its element table, role maps, password-field rule, pid-plus-start-time binding and acting-without-the-pointer methods are the starting point for the tree phases below, adapted with credit when they are built.
 
     ## Failure cases
 
     | Case | Behavior |
     |---|---|
-    | Machine has no desktop session and `connect` is used | `desktop_no_display`, with the hint to call `desktop.up` |
-    | Xvfb or x11vnc missing on the target | `desktop_missing_tool` naming the package; nothing is installed without the operator's package manager consent recorded in the machine entry |
-    | RFB security type not supported (Apple type 30) | `desktop_auth_unsupported` naming the type |
-    | Tunnel drops mid-action | The action's outcome is `unknown`; the reply says so and returns the fresh screen; no automatic replay of input |
-    | Target resolution changes | The session accepts the new size; coordinates from an older screenshot are refused with `desktop_stale_screen` |
-    | Seat closes or mux restarts | Sessions end; remote processes started by `up` are stopped by exact pid; nothing else on the target is touched |
-    | Two seats on one machine | Each `up` gets its own display number; `connect` to a shared console is allowed and labelled shared |
+    | `Xvfb` or `x11vnc` missing on the target | `desktop_missing_tool` naming it; nothing is installed |
+    | Server wants a password or Apple type 30 | `desktop_auth_unsupported` naming the types offered |
+    | ssh cannot reach the host, or the link drops | `desktop_lost`, followed by ssh's own words; no input is replayed |
+    | Target resolution changes | The session takes the new size; a point outside it is refused and asks for a new shot |
+    | A host, name or size that is not one | Refused before ssh runs; a host starting with `-` is never passed to ssh |
+    | Two seats on one machine | The same `name` is the same shared desktop; different names get different displays |
+    | `down` after a reboot, pids reused | Only a pid that is still `Xvfb` or `x11vnc` is stopped |
 
     ## Invariants
 
-    - No input reaches a machine without a live grant for that seat and machine.
-    - Every input event sent has exactly one receipt; an unknown outcome is recorded as unknown, never as done.
-    - A session stops only remote processes it started.
-    - An RFB server started by `up` listens on loopback only.
-    - Typed text marked secret never appears in a receipt, a log or a screenshot caption.
-
-    These are stateful contracts: the session lifecycle and the ordering of agent and operator input get a TLA+ model with a broken control ([[d365-mandatory-formal-verification]]).
+    - An X display and VNC server started by `up` listen on loopback only.
+    - `down` stops only the processes `up` started, matched by pid and program name.
+    - No input is sent to this machine's own screen.
+    - A link that drops is reported as lost; input is never replayed on its own.
 
     ## Acceptance
 
-    Phase 1 is accepted when `make test-desktop` passes unattended:
+    **Phase 1, landed.** `python_execute::tests::desktop_drives_a_remote_screen_through_ssh_and_vnc` in the harness, unattended: a scripted `ssh` stands in for the machine and a VNC server inside the test for its screen. It checks the pixel before and after a click, that `wait` saw exactly that change, every pointer and key event the server received in order, the PNG bytes, the clipboard round trip, and each refusal (password server, this Mac's port 5900, missing tools, unreachable host, bad host, name, size and key), and that `up`, `-W` and `down` reached ssh with the right desktop name. Run 2026-12-15: 45 of 45 `python_execute` tests pass.
 
-    1. It starts a throwaway Linux container with sshd, Xvfb, x11vnc and a small fixture GUI app.
-    2. Through `python_execute`, `desktop.up` connects, `d.screen()` returns an image whose pixels match the fixture window, `d.tap` on a button and `d.type` into a field change the fixture, and the next `d.screen()` shows it.
-    3. The fixture app's own log confirms the click and the text, so the verdict does not rest on a screenshot alone.
-    4. Killing the tunnel mid-session yields `desktop_lost` and then a clean reconnect; `d.down()` leaves no Xvfb or x11vnc process.
-    5. A seat without the grant is refused.
-    6. No operator, no OS prompt, no input to the host desktop.
+    **Phase 2, not done.** The same calls against a real Linux machine: a throwaway container with sshd, Xvfb, x11vnc and a fixture app whose own log confirms the click and the text. Until this passes, `up`'s remote script and x11vnc's behaviour are unverified.
 
     ## Phases
 
-    | # | Phase | Proof |
+    | # | Phase | State |
     |---|---|---|
-    | 1 | `vnc` backend, ssh hosts, Linux targets, `desktop.*` and `desktop_*`, receipts, grant | `make test-desktop` as above |
-    | 2 | Viewer pane with operator take-over | Headless capture of a window with a desktop pane, pixel-checked; a scripted click through the pane changes the fixture |
-    | 3 | `agent` backend on Linux: AT-SPI tree as rows, diff, query, actions by id | Same fixture driven by label with no coordinates |
-    | 4 | Windows targets: VNC first, then UI Automation in the agent | A Windows VM fixture |
-    | 5 | macOS targets | Needs the open question below answered first |
-    | 6 | Fly machines and VM consoles (QEMU and UTM built-in VNC) | One of each |
+    | 1 | `desktop` in the Python SDK: `up`, `connect`, `down` and the session calls, over ssh and RFB | Landed, harness `7b54231`, bumped in Singularity `e5957ee` |
+    | 2 | Real Linux witness in a container (`make test-desktop`); fix what it finds | Open. Needs a running container runtime on the gate machine |
+    | 3 | `d.pane()`: the live screen in a Singularity pane with operator take-over | Open |
+    | 4 | Rows: `d.screen()` returns the accessibility tree as `{id, role, label, value, rect}` and `d.tap("Label")` works, through a small helper on the target (AT-SPI on Linux), adapted from Freefall's element table and role maps | Open |
+    | 5 | Windows targets: any VNC server first, then UI Automation rows adapted from Freefall's Windows client | Open |
+    | 6 | macOS targets. Remote needs the Screen Sharing question answered. A local helper that acts in one app without moving the pointer needs Accessibility and Screen Recording granted once by the operator, so it is outside the unattended set | Open |
+    | 7 | VNC password authentication (DES) for servers that cannot run without one; Fly machines | Open, only when a real target needs it |
 
     ## Open questions
 
     - macOS Screen Sharing offers Apple's undocumented security type 30 alongside classic VNC authentication. Whether a current macOS still accepts a plain VNC password client, and whether implementing type 30 is worth it, is unverified. One open-source project implements type 30 in Python, so it is possible.
     - Wayland-only desktops: wayvnc covers wlroots compositors with a headless backend; GNOME and KDE differ. Phase 1 is X11 through Xvfb only.
-    - Whether the guest agent is a WASM servitor with a native body ([[specs/servitor-bodies]]) or a plain binary in the remote payload. It needs OS accessibility calls either way.
-    - Frame cost: a full-HD framebuffer over ssh. Budget and encoding choice are set by measurement in phase 1.
+    - Whether the rows helper is a WASM servitor with a native body ([[specs/servitor-bodies]]), a plain binary, or a script sent over ssh like `up`'s shell script. It needs OS accessibility calls either way.
+    - Frame cost: phase 1 asks for raw pixels only, about 4 MB for a 1280x800 shot over ssh. Measure in phase 2; add ZRLE only if it is slow.
+    - How Codex injects pixel clicks stays unconfirmed. It no longer blocks us: Freefall shows a public-API path on macOS.
 
     ## Prior art and credit
 
+    - Freefall (https://github.com/walidboulanouar/freefall, MIT, commit `98e1c3279f3461b33b78219e845ab64a439cf6e6`): read as evidence. Nothing in phase 1 is copied or adapted from it; the tree phases will adapt its element table and role maps and say so in ATTRIBUTION.md then.
+    - The RFB client is written from RFC 6143.
     - Inspired by OpenAI's Codex Computer Use (Sky): tree plus screenshot state, tree diffs, element ids, input without activation, a live viewer. No code or text copied.
     - Inspired by Cua Driver (https://cua.ai/docs/cua-driver/guide/getting-started/linux): AT-SPI over D-Bus with Xvfb for headless Linux.
     - RFB is the protocol of VNC (RFC 6143).
 
     ## Sources
 
+    - https://github.com/walidboulanouar/freefall
     - https://docs.rs/crate/vnc-rs/latest and https://github.com/HsuJv/vnc-rs
     - https://bugzilla.gnome.org/show_bug.cgi?id=570284 and https://issues.apache.org/jira/browse/GUACAMOLE-1133 (Apple security type 30)
     - https://glama.ai/mcp/servers/@baryhuang/mcp-remote-macos-use (a client that speaks type 30)
     - https://support.apple.com/guide/remote-desktop/apdbed09830/mac
     - https://man.archlinux.org/man/wayvnc.1.en
     - https://docs.rs/crate/waydriver/0.3.2/source/README.md
-  """
+    """
 
   managed {
     authorship = json"{\"kind\":\"seat\",\"process_generation\":\"3\",\"public_key\":\"Y9QhAn4nWrFp2PMUVeW8LRNzSnH1NPUdXpQO5xClKdk=\",\"signer\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\"}"
     created = json"\"2026-12-15T02:17:23.794Z\""
     created_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
     id = json"\"01M9VQV0ADFFYA62FKNASAF06Q\""
+    intent = json"\"A seat calls desktop.* in python_execute to see and operate the graphical desktop of another machine or a VM. It is a program in the Python SDK beside ios, over ssh and the VNC protocol; accessibility rows and a viewer pane are later phases.\""
     number = json"1794292861628202"
-    updated = json"\"2026-12-15T02:17:23.794Z\""
+    updated = json"\"2026-12-15T16:34:59.944Z\""
     updated_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
-    provenance = json"{\"digest\":\"sha256:f8a54ec217567b62bbdb828aeed35cce1822e63ec6329506ae582344c89d1d0e\",\"frontmatter_digest\":\"sha256:4d669ab8108cf867dbd237e891629f523e4b60b9f667f14a82b4901c695c29ca\",\"signer\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\",\"sig\":\"Zph6YQWBYHgyHGrEsnodwVrpEPZpAl58QfmsZBx4crHAKoXMgWZ6VOojPzXNo1K0w8GXt1eqX5Z9Mrtb8dwzDg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5450\",\"event\":{\"id\":\"01M9VQV67H6BSRN2CQFQXDNFK8\",\"sequence\":5450,\"hash\":\"f023d925de76542e5e1331ef1d52d5f7a1aff3f505c7e939ee17af3eb5da17d3\"}}"
+    provenance = json"{\"digest\":\"sha256:f3dd8f9856f810919d31560ec72ef5884e5908c326dd2621ec09a452696eb406\",\"frontmatter_digest\":\"sha256:65352c85916730af4190cc80862d7c37b6bf09029f9ae83e7d10de9226d426e0\",\"signer\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\",\"sig\":\"QWZ6ptjFBh5stNtQPW9VIpz288bPGDZAjFa/kdzt0IfoxAue1eXMSjMjg6UE1MFob53zmLqPCreTh9Jbdsf+AQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5463\",\"event\":{\"id\":\"01M9X8XATVY1NWNXA29WSDYBHC\",\"sequence\":5463,\"hash\":\"d884fdbab1160f5d0696db4e249792260fa157ffae3d2108d9d8ab00a0092ff3\"}}"
   }
 }
