@@ -417,7 +417,7 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    assert_eq!(calls.len(), 5);
+    assert_eq!(calls.len(), 7);
     let child = &calls[0];
     assert_eq!(
         p.join(child.last().unwrap()),
@@ -430,12 +430,19 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     ] {
         assert!(child.windows(2).any(|args| args == pair), "{child:?}");
     }
-    for (call, name) in calls[1..3].iter().zip(["bboxy-mail", "whisper-cli"]) {
+    // Every loose executable carries the hardened runtime before the app is
+    // sealed; notarization (scripts/notarize.sh) requires it.
+    for (call, name) in calls[1..5].iter().zip([
+        "bboxy-mail",
+        "whisper-cli",
+        "bboxy450-harness",
+        "bboxy450-term-remote",
+    ]) {
         assert_eq!(p.join(call.last().unwrap()), macos.join(name));
         assert!(call.windows(2).any(|args| args == ["--sign", "fixture-only-identity"]));
         assert!(call.windows(2).any(|args| args == ["--options", "runtime"]));
     }
-    let signed = &calls[3];
+    let signed = &calls[5];
     let entitlements: Vec<_> = signed
         .windows(2)
         .filter(|pair| pair[0] == "--entitlements")
@@ -452,7 +459,7 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
         .position(|arg| arg == "--requirements")
         .unwrap();
     assert_eq!(signed[at + 1], format!("=designated => {REQUIREMENT}"));
-    assert!(calls[4].iter().any(|arg| arg == "--verify"));
+    assert!(calls[6].iter().any(|arg| arg == "--verify"));
     assert!(
         p.join("target/debug/Singularity.app/Contents/MacOS/bboxy450-singularity")
             .is_file()
@@ -609,7 +616,7 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     );
     assert_eq!(
         fs::read_to_string(p.join("calls")).unwrap().lines().count(),
-        5,
+        7,
         "failed signed build must not fall back to ad-hoc signing"
     );
     let lookups = fs::read_to_string(p.join("lookups")).unwrap();
@@ -637,9 +644,9 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    assert_eq!(calls.len(), 7);
-    let at = calls[5].iter().position(|arg| arg == "--sign").unwrap();
-    assert_eq!(calls[5][at + 1], "-");
+    assert_eq!(calls.len(), 9);
+    let at = calls[7].iter().position(|arg| arg == "--sign").unwrap();
+    assert_eq!(calls[7][at + 1], "-");
     assert_eq!(
         fs::read(&packaged_worker).unwrap(),
         fs::read(&fake_worker).unwrap()
@@ -652,7 +659,7 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     assert_eq!(preparation.len(), 3);
     assert_eq!(preparation[2]["exit_code"], 0);
     assert_eq!(preparation[2]["proof_present"], false);
-    for args in &calls[3..] {
+    for args in &calls[5..] {
         assert_eq!(
             p.join(args.last().unwrap()),
             p.join("target/debug/Singularity.app"),
