@@ -2,231 +2,92 @@ module specs.`voice`
 
 spec Voice {
   title "Voice: a streaming conversation with a seat, served by a headless node"
-  intent "Give a seat ears and a mouth on its node, so the operator can talk with its agent from any client, hands-free, with tools, interruption and no per-minute bill"
-  status draft
-  acceptance "A spoken request reaches the focused seat as an ordinary user turn and the agent's reply is spoken while it streams, with no call leaving the operator's own machines",
-             "The node runs the whole voice session with no window, on macOS and on Linux; a client only captures, cancels echo and plays",
-             "Speaking over the reply stops playback within 150 ms and interrupts the turn through the seat's existing interrupt, at most once per interruption",
-             "A late transcript or late audio from an earlier turn, seat or session is never sent, inserted or played",
-             "The whole loop runs unattended from fixture audio with stand-in backends, and its session model has a broken control that fails",
-             "Measured on this machine while a build runs: final transcript within 500 ms of the end of speech, first audio within 400 ms of the agent's first finished sentence"
+  intent "Hold the research and the design sketch for talking with a seat's agent hands-free, until the technology or the need makes it worth building"
+  status parked
+  acceptance "Parked: nothing here is approved for implementation",
+             "On return, a scripted bake-off on a Mac and on a Linux server without a GPU replaces every reported number below before any design line is trusted",
+             "On return, a spoken request reaches the seat as an ordinary user turn, the reply is spoken while it streams, speaking over it interrupts the turn, and no call leaves the operator's machines"
   body """
     # Voice: a streaming conversation with a seat
 
-    Draft for an operator decision, not implementation approval. Research date 2026-12-16. Revised the same day after the operator's direction: "we treat desktop client as a remote compute, bboxy singularity should be able to also run in headless mode on a server or remote machine and provide voice over conversation". The session and every model therefore run on the node of [[specs/nodes]]; a window or a phone is only an audio endpoint. Follows [[tasks/2026-12-13-unified-voice-input]], which put dictation in the composer; this spec is the step the `bboxy450-audio` README names as next: speech generation and streaming in both directions.
+    **Parked on 2026-12-16 by the operator. Not to be implemented.** Decision: [[decisions/d1794292861628249-voice-conversation-parked]]. Operator: "since we did research and we don't see really easy low hanging fruit the way it works right now is great for our purposes but let's not implement this". Dictation into the composer stays as it is ([[tasks/2026-12-13-unified-voice-input]]). This record keeps what was learned so the next look starts from here.
 
-    ## Finding: bboxy needs ears and a mouth, not a voice model
+    ## Context on that date
 
-    A seat already has a brain. Its agent holds the context, the tools, the permissions and the task. So a voice conversation is two streams attached to a seat:
+    - Code (origin/main 590dd92e0): `bboxy450-audio` has the `Transcriber` trait and `WhisperCpp`, one `whisper-cli` process per recording. The composer mic (`rich_pane/voice.rs`, `voice.m`) records a temp WAV and inserts the text. The phone uploads a WAV for Mac-side whisper or dictates on the device. Nothing speaks.
+    - Machine: Apple M4, 10 cores, 24 GB, macOS 27. Installed: `whisper-cli`, `whisper-server`, `whisper-stream`, `llama-server`, model `ggml-large-v3-turbo.bin` (1.6 GB).
+    - Measured here: a 6.1 s clip through `whisper-cli` took 2.93 s, then 1.91 s, reloading the model each run. `say` rendered 6.1 s of speech in 1.09 s. Nothing else was run, and nothing on Linux.
+    - Operator direction the same day: the desktop is remote compute; a headless node on a server ([[specs/nodes]], still a draft with its phases unbuilt) must provide the conversation, and a window or phone is only a client.
 
-    - ears: microphone audio becomes the text of an ordinary user turn;
-    - mouth: the agent's streamed message text becomes audio.
+    ## Why it was not low-hanging
 
-    Tool use needs no voice-specific work, because the turn goes through the same composer path as typed text. Interrupting is the seat's existing interrupt. This rules out the speech-to-speech models as the core (see Rejected), and it means the only things to choose are a speech-to-text backend, a text-to-speech backend, turn detection and echo cancellation.
+    - The node must run on Linux, so Apple's free on-device recognition and synthesis cannot be its backends. That leaves a new runtime and model downloads as the audio crate's first dependency.
+    - Audio has to cross the network between client and node: a new pipe, echo cancellation on every client, and a session state machine with barge-in, reconnects and its formal model.
+    - The agent's first token and its tool runs take seconds to minutes. Fast local speech does not make that a conversation.
+    - Open speech-to-speech models were English only or needed a data-centre GPU, with little tool calling.
 
-    ## The loop
+    ## Look again when
 
-        endpoint: mic -> echo cancel -> audio frames up the voice pipe
-        node:     speech detect -> streaming transcript -> end of turn
-                  -> user turn to the seat -> agent text deltas -> speakable sentences
-                  -> speech synthesis -> audio frames down the voice pipe
-        endpoint: playback
-        barge-in: node hears speech during playback -> tells the endpoint to flush -> interrupts the turn
+    - an open streaming recogniser and a synthesiser run together on a CPU-only Linux server in one maintained runtime, with numbers we measured ourselves; or
+    - an open full-duplex speech model calls tools or hands work to an agent, fits in about 16 GB, and speaks the languages we use; or
+    - agents answer fast enough that a spoken exchange feels like one (first words well under a second, most turns); or
+    - the headless node's first phase lands, which removes half of the plumbing below; or
+    - dictation stops being enough for how the operator works.
 
-    | Stage | Job | Runs on | Lives in |
-    |---|---|---|---|
-    | Capture, echo cancel, playback | One audio device owner; frames out, frames in | Endpoint (window, phone) | `crates/bboxy450-term/src/voice.m` on the Mac (today: AVAudioRecorder to a temp WAV); the phone's `apps/ios/main.m` |
-    | Voice pipe | Audio frames and a few events between endpoint and node | Both | A door request today, an ALPN on the mesh later (see Design) |
-    | Speech detect, end of turn | Mark speech start and end; decide the speaker has finished | Node | `bboxy450-audio`, new |
-    | Listener | Frames in, partial and final text out | Node | `bboxy450-audio`, a streaming trait beside `Transcriber` |
-    | Session | The state machine: whose turn it is, which seat and endpoint own it, what to drop | Node | mux, beside the seat it serves (today a dictation `Session` lives in the window: `rich_pane/voice.rs`) |
-    | Speakable | Markdown deltas in, short spoken sentences out (pure text) | Node | `bboxy450-audio`, new |
-    | Speaker | Sentences in, PCM frames out | Node | `bboxy450-audio`, new trait |
+    On return: search again first. Every figure marked reported below is from blogs or vendors in late 2026 and they disagreed with each other.
 
-    The harness already emits what the mouth needs: `Event::ItemDelta` with `Delta::Text` for the agent message and tool-call items for progress (`bboxy450-harness/src/protocol/mod.rs`).
+    ## Finding that should survive
 
-    ## What exists here today (observed 2026-12-16, origin/main 590dd92e0)
+    A seat already has a brain with tools, context and permissions. Voice is ears (audio becomes the text of an ordinary user turn) and a mouth (the agent's streamed text becomes audio) attached to that seat. Tool use needs no voice-specific work, and interrupting is the seat's existing interrupt. A speech-to-speech model would be a second brain without the seat's authority.
 
-    - `bboxy450-audio`: `Transcriber` trait and `WhisperCpp`, which runs one `whisper-cli` process per recording. No dependencies.
-    - Composer mic: `rich_pane/voice.rs` records to a temp WAV, then calls `phone_door::transcribe_recording`; it already drops a result whose owner seat changed.
-    - Phone: records and uploads a WAV for Mac-side whisper, or dictates on the device.
-    - Installed: `whisper-cli`, `whisper-server`, `whisper-stream`, `llama-server`; model `ggml-large-v3-turbo.bin` (1.6 GB). Machine: Apple M4, 10 cores, 24 GB, macOS 27.
-    - Measured: a 6.1 s clip through `whisper-cli` took 2.93 s, then 1.91 s, each run reloading the 1.6 GB model. `say` rendered the same 6.1 s of speech to a file in 1.09 s.
+    ## Research, late 2026
 
-    So today's path is about 2 to 3 s from end of speech to text, and nothing speaks. Batch whisper per utterance is the first thing a conversation cannot afford.
-
-    ## Research: what runs on premise
-
-    Figures marked reported come from blogs or vendors and disagree between sources; only the measurements above were taken here. The first task is a bake-off on this machine (see Plan).
-
-    ### Speech to text
-
-    | Option | Streaming | Reported speed and accuracy | Languages | License | Cost to adopt |
-    |---|---|---|---|---|---|
-    | whisper.cpp large-v3-turbo (have) | No; segments after a pause | Measured above; 0.7 to 1.2 s reported when warm | 99 | MIT | Keep the model warm in `whisper-server` |
-    | NVIDIA Parakeet TDT v3 | Yes with the realtime end-of-utterance variant | 0.1 to 0.2 s per utterance on Apple Silicon; English short-form WER 6.3% against 7.8% for whisper turbo | 25 European | CC-BY-4.0 | New runtime: sherpa-onnx (ONNX, Rust crate), FluidAudio (CoreML, Swift) or parakeet-rs |
-    | Apple SpeechAnalyzer | Yes, volatile then final results | 2 to 3 times faster than whisper; accuracy claims conflict | Fewer than whisper | Part of macOS 26+ and iOS 26+ | Cannot run on a Linux node, so it cannot be the node's backend |
-    | Moonshine | Yes | Small (about 245M); independent numbers not found | Mainly English | MIT | New runtime |
-    | Kyutai STT | Yes, with word timestamps | Built for conversation | English, French | Check model card | GPU or MLX; heavier |
-
-    ### Text to speech
-
-    | Option | Reported speed | Quality | License | Cost to adopt |
+    | Part | Option | Reported | License | Note |
     |---|---|---|---|---|
-    | macOS AVSpeechSynthesizer / `say` | Measured 5.6 times real time to a file; 185 voices installed | Good with premium voices, plainer than neural models | Part of macOS and iOS | Cannot run on a Linux node |
-    | Kokoro-82M | Several times real time on CPU (sources range from 2.5 to 96) | Best for its size | Apache-2.0; some packagings pull GPL espeak-ng | New runtime; sherpa-onnx ships it |
-    | Kyutai Pocket TTS (100M) | About 6 times real time on an M4 Air CPU; streams; clones a voice | Good | Check model card | New runtime; Rust port and sherpa-onnx example exist |
-    | Piper | Very fast | Low | GPL-3.0 | Not recommended |
-    | Chatterbox | About 2 times real time, 470 ms first chunk | High, cloning | MIT, reported retired August 2026 | Not recommended |
-    | Orpheus, Dia, Zonos | Need a GPU for interactive use | High | Mixed | Not for this machine |
+    | Ears | whisper.cpp large-v3-turbo (have) | 0.7 to 1.2 s warm; measured cold above | MIT | 99 languages; no streaming partials; likely too slow on a CPU-only server |
+    | Ears | NVIDIA Parakeet TDT v3 | 0.1 to 0.2 s per utterance on Apple Silicon; English WER 6.3% against 7.8% for whisper turbo | CC-BY-4.0 | 25 European languages; a realtime variant signals end of utterance |
+    | Ears | Apple SpeechAnalyzer | 2 to 3 times faster than whisper; accuracy claims conflict | macOS and iOS 26+ | Client-side only; cannot serve a Linux node |
+    | Ears | Moonshine; Kyutai STT | Streaming; few independent numbers | MIT; check card | Mainly English; Kyutai wants a GPU or MLX |
+    | Mouth | Kokoro-82M | Several times real time on CPU | Apache-2.0 | Some packagings pull GPL espeak-ng |
+    | Mouth | Kyutai Pocket TTS (100M) | About 6 times real time on an M4 Air CPU; streams | Check card | Rust port exists |
+    | Mouth | macOS AVSpeechSynthesizer | Measured 5.6 times real time | macOS and iOS | Cannot serve a Linux node |
+    | Mouth | Piper; Chatterbox; Orpheus | | GPL; retired; needs GPU | Not candidates |
+    | Turn | Silero VAD | A few MB | MIT | `whisper-server --vad` already takes it |
+    | Turn | Pipecat Smart Turn v3.2 | 8 MB, about 65 ms on CPU; one paper reports 58.9% recall | BSD-2 | Measure before trusting |
+    | Echo | macOS VoiceProcessingIO | Needs time to converge; ducks audio; fails on some device pairs | macOS | Must sit on the client, beside the speaker |
+    | Runtime | sherpa-onnx | Streaming ASR, VAD, Kokoro and Pocket TTS in one library; macOS, Linux, Windows; CPU or GPU | Apache-2.0 | The one candidate covering ears and mouth on every node |
+    | Whole brain | Moshi; NVIDIA PersonaPlex; Qwen3-Omni | Full duplex (first two); 24 GB to 80 GB | CC-BY-4.0; NVIDIA; Apache-2.0 | English only or turn-based; little tool calling |
+    | Cloud | Gemini Live; OpenAI realtime; Deepgram; ElevenLabs | 0.02 to 0.18 USD per minute, about 70 to 650 USD a month at two hours a day | | The cloud model still would not be the seat's agent |
 
-    ### Turn taking and echo
+    Not needed: a voice framework, media server or WebRTC. This is not a call between two people; speech down is generated faster than real time and buffered, audio up feeds a recogniser that tolerates jitter, and the tailnet already gives reachability and encryption.
 
-    - Speech detection: Silero VAD (MIT, a few MB). `whisper-server` and `whisper-cli` already accept `--vad` with a Silero model.
-    - End of turn: a pause is not the end of a thought. Pipecat Smart Turn v3.2 (BSD-2, 8 MB, about 65 ms on CPU, 23 languages) reads the audio after the VAD reports silence. A 2026 paper reports it misses many ends of turn (58.9% recall), so treat it as an improvement to measure, not a given. Parakeet's realtime variant carries its own end-of-utterance signal.
-    - Echo: without cancellation the mouth triggers the ears. macOS VoiceProcessingIO (`setVoiceProcessingEnabled`) gives echo cancellation, noise suppression and gain control in one switch. Known limits: it must be set before the engine starts, it needs a short time to converge, it changes gain and ducks other audio, and it fails with some mismatched input and output devices. Fallback: half duplex (ears closed while the mouth is open, a key interrupts).
+    ## Design sketch, unapproved
 
-    ### Runtimes
+        client: mic -> echo cancel -> audio frames up the voice pipe
+        node:   speech detect -> streaming transcript -> end of turn -> user turn to the seat
+                -> agent text deltas -> speakable sentences -> synthesis -> audio frames down
+        client: playback
+        barge-in: node hears speech during playback -> flush to the client -> interrupt the turn once
 
-    | Runtime | Gives | Costs |
-    |---|---|---|
-    | Apple frameworks | Capture, echo cancel and playback at a Mac or iPhone endpoint | Nothing to ship. Their STT and TTS are out: the node must also run on Linux |
-    | Processes behind a trait (`whisper-server`, a TTS process) | What the crate does today; `whisper-server` runs on Linux with or without a GPU | One process per backend to supervise; no streaming partials from whisper; whisper turbo on a CPU-only server is likely too slow (not measured) |
-    | sherpa-onnx (Apache-2.0, official Rust crate, static link) | Streaming ASR (Parakeet, zipformer), Silero VAD, Kokoro and Pocket TTS in one library, on macOS, Linux and Windows, CPU or GPU. The one candidate that covers ears and mouth on every node | ONNX Runtime as the audio crate's first dependency, or one supervised child process; models to download |
-    | Pipecat, LiveKit Agents, Wyoming | Whole pipelines with transports | Python or a media server beside the node; see Rejected |
+    - **Node** owns the session and every model, with no window and no audio device. **Client** owns the microphone, the speaker, echo cancellation and the mic indicator.
+    - **Voice pipe:** one request that turns a door connection into the pipe for one seat, later the ALPN `bboxy/voice/1` on the mesh. Up: audio (20 ms, 16 kHz mono PCM), played position, toggle. Down: audio with its turn generation, flush, transcript text, state. Raw PCM first; Opus only if mobile data measures badly.
+    - **Session:** one per seat, one client per session, five states (off, listening, hearing, waiting, speaking). Dictation is the same session with send and speak off.
+    - **Speakable:** a pure function from Markdown deltas to short spoken sentences; code blocks become a language and a line count; tables, links and paths are skipped; the full text stays on screen. Tool calls give at most one spoken progress phrase each.
+    - **Where code would go:** streaming Listener and Speaker traits, speech detect and Speakable in `bboxy450-audio`; the session in mux beside the seat.
 
-    ### Cloud, for comparison only
+    Invariants to model as VoiceSession, each with a broken control: nothing from an older turn generation is sent or played; a transcript reaches only the seat that owned the session when its audio was captured; a seat has at most one session and a session one client; one barge-in causes at most one interrupt; a client that loses the pipe closes its microphone on its own and a reconnect replays nothing; a dead backend returns the session to listening and never blocks typing.
 
-    Reported list prices, late 2026, conflicting between sources: Gemini Live about 0.02 to 0.03 USD per minute, OpenAI realtime about 0.02 to 0.18, Deepgram voice agent 0.05 to 0.075, ElevenLabs 0.08, all before LLM or tool cost in most cases. At two hours of conversation a day that is roughly 70 to 650 USD a month, and the cloud voice model would still not be the seat's agent: it would have to call the seat as a tool. On premise the marginal cost is electricity on a machine already owned.
+    Targets to confirm by measurement: final transcript within 500 ms of the end of speech; silence within 150 ms plus one round trip of a barge-in; first audio within 400 ms of the agent's first finished sentence; models within 2.5 GB; a Linux server without a GPU carries one conversation.
 
-    ## Rejected
+    ## Open when we return
 
-    - Speech-to-speech models as the core (Moshi, NVIDIA PersonaPlex, Qwen3-Omni). Full duplex and natural, but English only (Moshi, PersonaPlex), 24 GB or a data-centre GPU, little or no tool calling, and a second brain with none of the seat's context or authority.
-    - A voice framework, media server or WebRTC. Audio does cross the network now, but this is not a call between two people. Speech down is generated faster than real time and buffered at the endpoint; audio up feeds a recogniser that tolerates jitter. An ordered stream on the connection the client already has is enough, and the tailnet already gives reachability and encryption. Revisit only for a client outside the tailnet.
-    - A wake word. An always-open microphone needs its own model, its own false triggers and its own trust story. The session is toggled.
-    - A cloud fallback. It would add an account, a key and a bill to a path that works without them.
-
-    ## Design
-
-    ### Where it runs
-
-    The node owns the session and every model. It needs no window and no audio device, and it keeps the session's state when a client goes away. An endpoint owns only what needs the room: the microphone, the speaker and echo cancellation, which must sit beside the speaker because it needs the played signal. One build of the node serves voice on macOS and Linux; a Mac running the window is a node with a local endpoint.
-
-    | | Endpoint (window, phone) | Node (headless) |
-    |---|---|---|
-    | Owns | Audio device, echo cancel, playback buffer, the mic indicator | Session, speech detect, Listener, Speakable, Speaker, the seat |
-    | Sends | Audio frames, played position | Audio frames, partial and final text, state, flush |
-    | When the other side vanishes | Closes the mic, stops playback | Session goes off, pending audio dropped, the seat's turn continues |
-
-    ### The voice pipe
-
-    One request, shaped like the door's existing `harness` request, turns a connection into the pipe for one seat: `{"voice":{"seat":…,"generation":…}}`. On the mesh of [[specs/nodes]] the same frames ride a stream under a new ALPN, `bboxy/voice/1`.
-
-    | Direction | Frame | Meaning |
-    |---|---|---|
-    | up | audio | 20 ms of 16 kHz mono 16-bit PCM |
-    | up | played | How far playback of the current utterance got, so the node knows what was heard |
-    | up | toggle | Open or close the ears; dictation or conversation |
-    | down | audio | Synthesised PCM with its turn generation |
-    | down | flush | Drop everything queued below this generation, now |
-    | down | text | Partial or final transcript, for the composer |
-    | down | state | off, listening, hearing, waiting, speaking |
-
-    Raw PCM is 256 kbit/s up and about 384 kbit/s down, which a LAN or Wi-Fi carries without thought. Opus (about 24 to 32 kbit/s) is added if a measurement on a phone's mobile data shows the need, as a frame kind, not a new transport. The pipe replaces the door's `blob`-then-`transcribe` pair for speech.
-
-    ### One session, and dictation is its smallest case
-
-    A voice session belongs to one seat identity and one endpoint, and has one of five states: off, listening, hearing, waiting, speaking. Dictation is the same session with send and speak turned off, so there is one voice concept on every client. The temp-WAV recorder (`bboxy_record`, 600 s cap) is replaced by a frame stream.
-
-    | Event | From | Effect |
-    |---|---|---|
-    | Toggle on | Endpoint | off to listening; the endpoint shows the open microphone |
-    | Speech starts | Node's speech detect | listening to hearing; partial text goes down to the composer |
-    | Speech starts while speaking | Node's speech detect | Send flush, raise the turn generation; if speech lasts past 300 ms, interrupt the seat's turn once |
-    | End of turn | Speech detect plus end-of-turn check | Send the text as a user turn marked spoken; hearing to waiting |
-    | Agent text delta | Harness | Feed Speakable; first finished sentence moves waiting to speaking |
-    | Tool call starts | Harness | Speak at most one short progress phrase per tool run, from the tool's title |
-    | Turn ends, queue played | Harness, endpoint's played frame | Back to listening |
-    | Toggle off, pipe closed, seat closed | Endpoint or node | off: pending results dropped; the endpoint closes the mic and stops playback on its own |
-    | A second endpoint asks for the same seat | Another client | The session moves to it explicitly; the first endpoint is told off. Never two at once |
-
-    ### Speakable
-
-    Agent output is Markdown written for the eye. Speakable is a pure function over the text stream: speak prose sentence by sentence as each completes; say a code block as its language and line count; skip tables, links and paths; stop after a spoken budget and say that the rest is on screen. The full text always stays in the transcript. A turn marked spoken also carries one line telling the agent that the user is listening, so it leads with a short plain answer.
-
-    ### The slow agent
-
-    Local speech adds well under a second. The agent's first token and its tool runs take seconds to minutes, and no speech model changes that. The answer inside this design is spoken progress from tool-call items. A small local model that chats while the seat works (`llama-server` is installed) is a second brain; it is left out until the progress phrases prove insufficient.
-
-    ### Endpoints
-
-    - Mac window: VoiceProcessingIO in `voice.m` for capture, echo cancel and playback. When the node is this Mac the pipe is local.
-    - Phone: the same three jobs with iOS voice processing, over the door it already dials. No model on the phone. Its on-device dictation stays as the offline fallback for typing a draft.
-    - Later, if wanted: a browser page (the browser gives echo cancellation; it needs HTTPS, which the tailnet can serve) and a Linux desktop endpoint.
-
-    ### Agents
-
-    Python names, so a seat can use and test the same parts: `voice.say(text)`, `voice.listen(seconds)`, `voice.on(seat)`, `voice.off()`. They grant no microphone access the operator has not switched on.
-
-    ## Invariants (to be modelled as VoiceSession, with a broken control each)
-
-    State: session state, owner seat identity, owner endpoint, turn generation, playback queue, pipe up or down. Explore delayed and duplicate transcripts, audio frames arriving after flush, toggle off mid-turn, pipe loss and reconnect mid-utterance, endpoint A to B to A, seat focus A to B to A, backend process death.
-
-    - Nothing from an older turn generation is sent or played.
-    - A transcript is inserted or sent only into the seat that owned the session when its audio was captured.
-    - A seat has at most one session and a session at most one endpoint; an open microphone always shows its indicator on that endpoint.
-    - An endpoint that loses the pipe closes its microphone and goes silent without being told. The node never waits for an endpoint, and a reconnect never plays or sends anything from before the loss.
-    - One barge-in causes at most one seat interrupt.
-    - After off, the microphone closes and playback stops (liveness, assuming the audio callback is served).
-    - A backend that dies or stalls returns the session to listening with a notice; it never blocks typing or sending.
-
-    `verification/coverage.toml` moves `bboxy450-audio` from implementation-tests to a contract model when the session lands.
-
-    ## Budgets (targets; the bake-off confirms or corrects them)
-
-    | Budget | Target |
+    | Question | Leaning on 2026-12-16 |
     |---|---|
-    | End of speech to final transcript | 500 ms |
-    | Barge-in to silence | 150 ms plus one network round trip |
-    | Extra delay a remote endpoint adds to either direction | One round trip plus a 20 ms frame |
-    | Agent's first finished sentence to first audio | 400 ms |
-    | Listening in silence | Under 2% of one core |
-    | Models in memory | 2.5 GB |
-    | Baseline node | A Linux server with no GPU carries one conversation inside these budgets |
-
-    The Mac is shared with builds on all ten cores, so every latency there is measured while `make land` runs. A GPU on the node is used when present and never required.
-
-    ## Plan
-
-    1. The node-side loop with no audio hardware: the voice pipe, the session, Speakable and barge-in, driven by a file-backed endpoint, with `whisper-server` kept warm as the first ears (installed, runs on Linux) and one synthesis process as the first mouth. This proves the parts that are ours on a headless node.
-    2. Bake-off, scripted, on this Mac and on one Linux server without a GPU: whisper turbo warm, Parakeet v3 and a streaming zipformer for ears; Kokoro and Pocket TTS for the mouth. One fixture corpus that includes the vocabulary we actually say (crate names, commands, seat names). Report word error rate, time to final, time to first audio, memory, and the same under load.
-    3. Endpoints: the Mac window, then the phone, each only capture, echo cancel and playback over the pipe.
-    4. Adopt the winners behind the two traits. sherpa-onnx is the expected single runtime; the bake-off decides whether it is linked or run as a supervised process.
-
-    Tests run unattended: the file-backed endpoint, stand-in backend processes as the crate already uses, no microphone permission. A separate opt-in target round-trips real models (speech synthesis to WAV to transcript) and asserts the words.
-
-    ## Decisions needed
-
-    | # | Decision | Recommended | Alternatives |
-    |---|---|---|---|
-    | 1 | Who is the brain | The seat's agent only | Add a small local chat model in front; a speech-to-speech model |
-    | 2 | Where voice runs | Settled by the operator, 2026-12-16: on the headless node; clients are endpoints | |
-    | 3 | Node backends | One cross-platform runtime (sherpa-onnx expected), confirmed by the bake-off | whisper.cpp and a separate synthesis process; GPU-only models |
-    | 4 | Baseline server | Linux without a GPU must carry a conversation | Require a GPU and take the larger models |
-    | 5 | Languages | Say which you speak to it: English and European languages allow Parakeet; anything else keeps whisper, which wants a GPU on a server | |
-    | 6 | Activation | Toggle hands-free with a visible indicator | Push to talk only; wake word |
-    | 7 | Transport | Raw PCM on the existing door connection, then the mesh; Opus only if measured | WebRTC |
-    | 8 | Clients after window and phone | None until asked | Browser page; Linux desktop |
-    | 9 | Cloud | None | Optional paid backend behind the same traits |
-
-    ## Gaps
-
-    - No candidate except whisper turbo and `say` was run here, and nothing was run on Linux. Every other number is reported.
-    - The headless node of [[specs/nodes]] is still a draft with its phases unbuilt. Voice needs only its first phase (the node with no window); until then the node is the Mac app's own backend and the pipe is a door request.
-    - Bandwidth and delay on a phone's mobile data are unmeasured; they decide Opus.
-    - Licenses for Kyutai models, Parakeet packagings and Kokoro's phonemizer need reading from the model cards before anything ships in the bundle.
-    - Echo cancellation quality with speakers at normal volume is unknown until tried; it decides whether full barge-in works without headphones.
-    - SpeechAnalyzer's handling of technical vocabulary is unknown.
+    | Who is the brain | The seat's agent only |
+    | Node backends | One cross-platform runtime, chosen by the bake-off |
+    | Languages spoken to it | Unanswered; decides Parakeet or whisper |
+    | Activation | A toggle with a visible indicator; no wake word |
+    | Cloud | None |
 
     ## Sources
 
@@ -248,8 +109,8 @@ spec Voice {
     created_by = json"\"seat:01MA039H1PV2HKKFKBA5PGQCE5\""
     id = json"\"01MA03K4CVSHMBY1VGXQXY586N\""
     number = json"1794292861628245"
-    updated = json"\"2026-12-16T19:03:26.789Z\""
+    updated = json"\"2026-12-16T19:27:54.383Z\""
     updated_by = json"\"seat:01MA039H1PV2HKKFKBA5PGQCE5\""
-    provenance = json"{\"digest\":\"sha256:bb9c28b07b102845a2833aff6cf3f34b7bc602d45833989ec2d766c8d83442c1\",\"frontmatter_digest\":\"sha256:8646faad7e2976fc9d02aab1ed27fced63e7c9c686f0502674d6e86cae8eccc9\",\"signer\":\"seat:01MA039H1PV2HKKFKBA5PGQCE5\",\"sig\":\"z+g1g8zjUOzFL2rXkQ0tAemLz3+GMOcG0g3/K+9mwXr4EWIn2u+o0KHf9WosQ8rj0jiKtufchtUq2zVD1+5rDw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5682\",\"event\":{\"id\":\"01MA03SVXTSXBRFZSZ0AD9S521\",\"sequence\":5682,\"hash\":\"c753db2955f0eb5c4267503025d777c4e95b1b676b383e83395f7955f84f8f9f\"}}"
+    provenance = json"{\"digest\":\"sha256:723a20d534cb9236ff4707749b1260f3c9af627c7c9abf72900210dbbe5be1c8\",\"frontmatter_digest\":\"sha256:63f19037ed73a163b4ca5ec138d453daaf98f496c2b243df1e44a178c239ba20\",\"signer\":\"seat:01MA039H1PV2HKKFKBA5PGQCE5\",\"sig\":\"BZAldC+Amrekqa2L/w9cGNQfvNQujzUc0m9pq7cTRnYiqQfNNqc98pnYUpR60gwpNegKtcNm3OogdGrIWqzLCg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5691\",\"event\":{\"id\":\"01MA056N44BMWS49F8KCNAJF5F\",\"sequence\":5691,\"hash\":\"6066042aa60b852aa1d49367699dc23182bdb66fd626536b9e6195a42996f70a\"}}"
   }
 }
