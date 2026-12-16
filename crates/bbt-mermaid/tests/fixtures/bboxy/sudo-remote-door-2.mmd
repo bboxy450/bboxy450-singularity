@@ -1,0 +1,17 @@
+sequenceDiagram
+  participant You
+  participant Grok as Grok in the car
+  participant Door as Remote door
+  participant Oracle as Swarm Oracle
+  You->>Grok: what needs me?
+  Grok->>Door: inbox()
+  Door-->>Grok: 1. term Oracle asks: land the SVG fix now?
+  Grok-->>You: reads item 1 aloud
+  You->>Grok: answer one, yes land it
+  Grok->>Door: answer(1, yes land it)
+  Door->>Oracle: Answer, marked answered from the car
+  Door-->>Grok: applied
+  You->>Grok: tell harness swarm to pause builds
+  Grok->>Door: tell(harness, pause builds)
+  Door->>Oracle: operator message, door Remote
+  Door-->>Grok: delivered to the harness Oracle
