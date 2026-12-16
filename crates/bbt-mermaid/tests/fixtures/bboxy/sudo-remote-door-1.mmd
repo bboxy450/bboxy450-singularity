@@ -2,7 +2,7 @@ flowchart LR
   You["You, driving"] -->|voice| Car["Grok in the Tesla"]
   Car -->|your Grok account| XAI["xAI servers"]
   XAI -->|"HTTPS + token"| Tunnel["Tunnel: stable public URL"]
-  Tunnel -->|loopback only| Door["Remote door: 4 tools"]
+  Tunnel -->|loopback only| Door["Remote door: 5 tools"]
   Door -->|"operator paths, same as sudo"| Mux["bboxy mux logic"]
   Mux --> S1["Swarm A: Oracle + seats"]
   Mux --> S2["Swarm B: Oracle + seats"]

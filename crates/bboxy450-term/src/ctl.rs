@@ -153,7 +153,7 @@ pub const USAGE: &str = "usage: bboxy450-singularity ctl <noun> <verb> [args] [f
   app resize <cols>x<rows>                the window (offscreen or real) to that cell grid
   app stop                                orderly shutdown through the admitted app relay
   remote serve [--port 7450] [--scopes view,answer,tell] [--name grok-car] [--token-file F]
-                                          MCP over HTTP on loopback for a voice assistant: status, inbox, answer, tell
+                                          MCP over HTTP on loopback for a voice assistant: orient, status, inbox, answer, tell
 Flags on every verb: --json (default) | --human, --op ULID (an idempotent retry), --as LABEL or
 BBOXY_CTL_ISSUER (who issues it, #269), --run-dir DIR or BBOXY_RUN_DIR, --endpoint FILE.
 A <seat> is a seat id or a unique seat name. Each reply is one JSON line

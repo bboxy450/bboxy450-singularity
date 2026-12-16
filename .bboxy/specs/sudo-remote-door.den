@@ -1,7 +1,7 @@
 module specs.`sudo-remote-door`
 
 spec SudoRemoteDoor {
-  title "Sudo remote door: talk to every swarm by voice through an assistant you already have (Grok in the car first), over four MCP tools"
+  title "Sudo remote door: talk to every swarm by voice through an assistant you already have (Grok in the car first), over five MCP tools"
   intent "A voice assistant the operator already has (Grok in a Tesla, the Grok phone app) connects to one small HTTPS MCP endpoint on the operator's machine and can say what every swarm is doing, read out what needs the operator, answer it, and pass the operator's words to a swarm, with no new app and no authority beyond a revocable client grant."
   status Draft
   body """
@@ -35,7 +35,7 @@ spec SudoRemoteDoor {
       You["You, driving"] -->|voice| Car["Grok in the Tesla"]
       Car -->|your Grok account| XAI["xAI servers"]
       XAI -->|"HTTPS + token"| Tunnel["Tunnel: stable public URL"]
-      Tunnel -->|loopback only| Door["Remote door: 4 tools"]
+      Tunnel -->|loopback only| Door["Remote door: 5 tools"]
       Door -->|"operator paths, same as sudo"| Mux["bboxy mux logic"]
       Mux --> S1["Swarm A: Oracle + seats"]
       Mux --> S2["Swarm B: Oracle + seats"]
@@ -47,12 +47,15 @@ spec SudoRemoteDoor {
     - **The tunnel** is a transport plugin ([[d364-launch-defaults]]). Recommended first: Tailscale Funnel, since [[nodes]] and [[mobile]] already assume a tailnet. A Cloudflare named tunnel is the alternative.
     - **Grok is a walkie-talkie, not a sudo seat.** It never gets `sudo_as`, spawn or close. Each swarm's Oracle keeps doing the work; the car only hears and speaks.
 
-    ## 3. The four tools
+    ## 3. The five tools
 
-    Results are plain sentences of at most 600 characters, with names instead of ids, so they can be spoken. Each ends with what to say next when more exists.
+    **The assistant is told what it is connected to.** Operator, 2026-12-16: "grok when it connects to our system should be informed about all the pieces of singularity and what it can do". The MCP `initialize` reply carries one description (`ABOUT` in `remote.rs`): what Singularity is, its pieces (swarms, seats, roles with the oracle as supervisor, tasks, the knowledge base, messages, questions and approvals, worktrees, Python, panes, servitors), what each tool does, and that everything else is reached by asking an oracle through `tell`. The `orient` tool returns the same text, for a client that ignores `initialize` instructions. It is for the model, so it is not held to the spoken length.
+
+    Results of the other four are plain sentences of at most 600 characters, with names instead of ids, so they can be spoken. Each ends with what to say next when more exists.
 
     | Tool | Scope | Says | Built from |
     |---|---|---|---|
+    | `orient()` | `view` | The description above | a constant |
     | `status(swarm?)` | `view` | "What swarms do we have?" Every swarm in one line: seats working, waiting, failed, idle. With a name: that swarm's seats and what each is working on | `SwarmList`, `ListSeats` |
     | `inbox()` | `view` | What needs the operator, oldest first, numbered 1 to 5: open questions and approvals, then new operator-inbox messages (each spoken once) | `Questions` ([[mobile]] §3), operator `List` |
     | `answer(number, reply)` | `answer` | Applies the reply to that item; reports `applied` or who already answered | `Answer` ([[mobile]] §3) |
@@ -174,8 +177,8 @@ spec SudoRemoteDoor {
     created_by = json"\"seat:01M9ZXZB9FDAS2PPT97PCKVEQT\""
     id = json"\"01M9ZY6XVDK1TWN5FBB3QAH4QM\""
     number = json"1794292861628236"
-    updated = json"\"2026-12-16T18:59:26.449Z\""
+    updated = json"\"2026-12-16T19:01:36.050Z\""
     updated_by = json"\"seat:01M9ZXZB9FDAS2PPT97PCKVEQT\""
-    provenance = json"{\"digest\":\"sha256:d14694bee791dad39f3f7da13a6d2c0ffec52c3cc47485613c2c320ac8165870\",\"frontmatter_digest\":\"sha256:9e5129d1ce4c930656c4c03c54f56eabed42ba304dcec6890b4039d69fa40952\",\"signer\":\"seat:01M9ZXZB9FDAS2PPT97PCKVEQT\",\"sig\":\"iCsLVrW9sTLKBfHfRvaMJ8Z52CoahlNSvjFMpR50YGkgoeger8MiTKhJJJIQrB3X/9m2SEAts000dEX+GqnjDg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5658\",\"event\":{\"id\":\"01MA03JHC5S77KSQBXFGC67XD5\",\"sequence\":5658,\"hash\":\"3990ec89fda944530b0d6f44eed7ddf28ea495c48601d571dc0c7393e526904a\"}}"
+    provenance = json"{\"digest\":\"sha256:36def204b39bceed86a6693e92347bd3b5db96a6b09142d0493060fd01357498\",\"frontmatter_digest\":\"sha256:1c478854eaf52edb6af9f0ff19410850ffe36ec3dd226013a598cf464d1c08c4\",\"signer\":\"seat:01M9ZXZB9FDAS2PPT97PCKVEQT\",\"sig\":\"TRpJXEmeqKtOqgi+lwv+AR/yElsNQk8zo7u7YgtclaHK4dKOy1evWPTTcFSKlcirmt8vDfEdVKxcGei+zNm6Cg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5680\",\"event\":{\"id\":\"01MA03PFTD3N2BN9MDGAEPZMVW\",\"sequence\":5680,\"hash\":\"72874cff3f4231a0a995265a635031ed30af318fda907184b49ad923bf2f790f\"}}"
   }
 }
