@@ -26,6 +26,7 @@ mod knowledge;
 mod message;
 mod plugin;
 mod records;
+mod remote;
 mod seat;
 mod task;
 mod ui;
@@ -151,6 +152,8 @@ pub const USAGE: &str = "usage: bboxy450-singularity ctl <noun> <verb> [args] [f
   app status                              actual backend, GUI, events and custody readiness
   app resize <cols>x<rows>                the window (offscreen or real) to that cell grid
   app stop                                orderly shutdown through the admitted app relay
+  remote serve [--port 7450] [--scopes view,answer,tell] [--name grok-car] [--token-file F]
+                                          MCP over HTTP on loopback for a voice assistant: status, inbox, answer, tell
 Flags on every verb: --json (default) | --human, --op ULID (an idempotent retry), --as LABEL or
 BBOXY_CTL_ISSUER (who issues it, #269), --run-dir DIR or BBOXY_RUN_DIR, --endpoint FILE.
 A <seat> is a seat id or a unique seat name. Each reply is one JSON line
@@ -235,6 +238,7 @@ use knowledge::knowledge_commands;
 use message::message_commands;
 use plugin::plugin_commands;
 use records::record_commands;
+use remote::remote_commands;
 use seat::seat_commands;
 use task::task_commands;
 use ui::ui_commands;
@@ -256,6 +260,7 @@ commands! {
         dream_commands,
         app_commands,
         canvas_commands,
+        remote_commands,
     ]
 }
 
@@ -277,6 +282,7 @@ const NOUN_VERBS: &[&[Verb]] = &[
     dream::VERBS,
     app::VERBS,
     canvas::VERBS,
+    remote::VERBS,
 ];
 const fn verb_count(parts: &[&[Verb]]) -> usize {
     let (mut n, mut i) = (0, 0);
@@ -356,6 +362,7 @@ const NOUN_PARSERS: &[NounParse] = &[
     identity::parse,
     app::parse,
     canvas::parse,
+    remote::parse,
 ];
 
 /// Parses everything after `ctl`; returns the endpoint file override and the command.
@@ -646,6 +653,9 @@ pub fn parse_full(args: &[String]) -> Result<Parsed, String> {
             "tier",
             "sha256",
             "resume",
+            "port",
+            "token-file",
+            "scopes",
         ]
         .contains(&k.as_str())
     }) {
@@ -2031,6 +2041,20 @@ fn run_verb_output(
             parsed.human,
         );
     }
+    if matches!(parsed.command, Command::RemoteServe { .. }) {
+        // The door is the operator's to open: a seat, or sudo acting inside the app,
+        // is refused as at the ctl door, and it would block the caller forever.
+        if admitted.is_some() || std::env::var_os("BBOXY_SEAT_ID").is_some() {
+            return Err(bbt_mux::ctl_door::REFUSAL.into());
+        }
+        return remote::serve(
+            out,
+            op.unwrap_or_else(fresh),
+            parsed.human,
+            &endpoint_file,
+            parsed.command,
+        );
+    }
     let mut client = match admitted {
         Some((endpoint, issuer)) => Client::connect(endpoint).and_then(|mut client| {
             client.issue(issuer.to_owned())?;
@@ -2547,6 +2571,7 @@ mod tests {
             events::PARSE_SAMPLES,
             app::PARSE_SAMPLES,
             canvas::PARSE_SAMPLES,
+            remote::PARSE_SAMPLES,
         ]
         .concat();
         assert_eq!(
