@@ -3986,6 +3986,13 @@ class QosTests(unittest.TestCase):
                 'print(json.dumps(dict(background=ctypes.CDLL(None).getpriority(4,os.getpid()),'
                 'priority=int(subprocess.check_output(["ps","-o","pri=","-p",str(os.getpid())],text=True)))))')
 
+    @staticmethod
+    def default_floor():
+        # A caller already clamped to utility (a seat's command runner reads 20)
+        # cannot raise its children. There the witness is that the child was
+        # not lowered further; an unclamped caller still requires more than 20.
+        return min(21, int(subprocess.check_output(["ps", "-o", "pri=", "-p", str(os.getpid())], text=True)))
+
     def assert_role(self, snapshot, role):
         # ps reports a dynamic scheduling priority: background may read 3,
         # default 30, etc. Query the native Darwin background flag separately.
@@ -3994,7 +4001,7 @@ class QosTests(unittest.TestCase):
             self.assertGreater(snapshot["priority"], 4)
             self.assertLessEqual(snapshot["priority"], 20)
         elif role == "default":
-            self.assertGreater(snapshot["priority"], 20)
+            self.assertGreaterEqual(snapshot["priority"], self.default_floor(), snapshot)
 
     def test_mixed_nextest_tests_select_their_own_effective_policy(self):
         root = SOURCE.parents[1]
@@ -4012,14 +4019,15 @@ fn priority() -> i32 {
     let output = std::process::Command::new("ps").args(["-o", "pri=", "-p", &std::process::id().to_string()]).output().unwrap();
     String::from_utf8(output.stdout).unwrap().trim().parse().unwrap()
 }
+#[allow(dead_code)] fn floor() -> i32 { std::env::var("QOS_DEFAULT_FLOOR").unwrap().parse().unwrap() }
 #[test] fn ordinary() { let p=priority(); assert!(p>4 && p<=20, "{p}"); }
-#[test] fn actual_private_control_invalid_ulids_and_unsafe_revision_emit_no_new_frame() { let p=priority(); assert!(p>20, "{p}"); }
+#[test] fn actual_private_control_invalid_ulids_and_unsafe_revision_emit_no_new_frame() { let p=priority(); assert!(p>=floor(), "{p}"); }
 '''
             (own / "src/lib.rs").write_text(witness)
             (own / "tests").mkdir()
             (own / "tests/it.rs").write_text(witness.split("#[test]", 1)[0] + '''
 mod gates_seats {
-    #[test] fn ordinary_case() { let p=super::priority(); assert!(p>20, "{p}"); }
+    #[test] fn ordinary_case() { let p=super::priority(); assert!(p>=super::floor(), "{p}"); }
 }
 mod ordinary {
     #[test] fn ordinary_case() { let p=super::priority(); assert!(p>4 && p<=20, "{p}"); }
@@ -4030,7 +4038,7 @@ mod ordinary {
             inner.chmod(0o700)
             triple = "AARCH64_APPLE_DARWIN" if os.uname().machine == "arm64" else "X86_64_APPLE_DARWIN"
             environment = dict(os.environ, BBOXY_CACHE_MODE="off", BBOXY_CARGO_TARGET_DIR=str(own / "target"),
-                               QOS_INNER_TRACE=str(own / "trace"), QOS_RUNNER_KEY="CARGO_TARGET_" + triple + "_RUNNER",
+                               QOS_INNER_TRACE=str(own / "trace"), QOS_DEFAULT_FLOOR=str(self.default_floor()), QOS_RUNNER_KEY="CARGO_TARGET_" + triple + "_RUNNER",
                                QOS_EXPECTED_RUNNER=str(inner), **{"CARGO_TARGET_" + triple + "_RUNNER": str(inner)})
             result = subprocess.run(["sh", "-c", '. scripts/cache-env.sh; cd "$1"; cargo nextest run --offline --lib --test it --test-threads 1', "fixture", directory],
                                     cwd=root, env=environment, capture_output=True, text=True, timeout=90)
