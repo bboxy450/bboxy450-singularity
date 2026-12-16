@@ -131,6 +131,25 @@ spec DesktopControl {
     - Frame cost: phase 1 asks for raw pixels only, about 4 MB for a 1280x800 shot over ssh. Measure in phase 2; add ZRLE only if it is slow.
     - How Codex injects pixel clicks stays unconfirmed. It no longer blocks us: Freefall shows a public-API path on macOS.
 
+    ## This Mac, under a grant
+
+    Decided 2026-12-16 by the solo seat on the operator's delegation, from operator feedback mail of 2026-12-16 ([[tasks/2026-12-16-seat-acts-on-this-mac]]): a seat could not finish an Apple sign-in that needed the operator's signed-in browser, and the operator clicked four times by hand.
+
+    **Choice: the local screen is one more `desktop` target, `desktop.local()`.** Not chosen: attaching to the operator's browser over its remote protocol. That needs the browser started with remote debugging, which opens every signed-in session to any local process, works differently in Zen, Firefox and Chrome, and still cannot reach iCloud passkeys. A signed helper with the passkey entitlement waits on Apple and covers the browser only. The screen route covers every app with the API seats already know, and it is how Codex does it: a helper holds the OS permissions and the model never touches the OS.
+
+    | Part | Rule |
+    |---|---|
+    | OS permission | The signed app holds Screen Recording and Accessibility. macOS asks the operator once per machine; nothing asks again. Tests never use it: they run the same code against the fake backend and a headless target |
+    | Grant | `desktop.local()` succeeds only while the operator holds an open grant for that seat. The operator gives it from the seat's question card or with `ctl desktop grant <seat> [--task path] [--minutes N]`. A seat cannot grant itself or another seat |
+    | Scope | One seat, one task, a time limit (default 15 minutes, at most 2 hours). It ends when the task closes, the seat closes or the time runs out, whichever is first |
+    | Visible | While a grant is open the window shows a banner naming the seat and the task, with Stop. The seat's row on the phone shows the same |
+    | Revocation | Stop on the banner, `ctl desktop revoke <seat>`, or closing the task. The next action of the seat is refused; nothing is queued |
+    | Log | Every action is a nested call of a `python_execute` run, so it is a row of `sql`'s `calls` table with its arguments, tied to the task through `runs`. Grant, use and revocation are signed bus events |
+    | Refusal | Without a grant the error reads: "This Mac's screen needs the operator's desktop grant for this seat: ask with a question card." The standing rule holds for every ungranted seat: no OS input, no capture of the operator's desktop |
+    | Never | Typing into a password or passkey sheet, approving a macOS permission prompt, or reading Keychain. Those stay the operator's |
+
+    Build order: the grant and its refusal with a fake backend (unattended test), the banner, then the macOS backend behind the same seams as the Freefall table above. Task: [[tasks/2026-12-16-desktop-local-grant]].
+
     ## Prior art and credit
 
     - Freefall (https://github.com/walidboulanouar/freefall, MIT, commit `98e1c3279f3461b33b78219e845ab64a439cf6e6`): read as evidence. Nothing in phase 1 is copied or adapted from it; the tree phases will adapt its element table and role maps and say so in ATTRIBUTION.md then.
@@ -151,14 +170,14 @@ spec DesktopControl {
     """
 
   managed {
-    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"3\",\"public_key\":\"Y9QhAn4nWrFp2PMUVeW8LRNzSnH1NPUdXpQO5xClKdk=\",\"signer\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\"}"
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"Qbp2W0UPzl5bL+DVNo5GJ3VJ8BGBMKIBPrwPepMqZuY=\",\"signer\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\"}"
     created = json"\"2026-12-15T02:17:23.794Z\""
     created_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
     id = json"\"01M9VQV0ADFFYA62FKNASAF06Q\""
     intent = json"\"A seat calls desktop.* in python_execute to see and operate the graphical desktop of another machine or a VM. It is a program in the Python SDK beside ios, over ssh and the VNC protocol; accessibility rows and a viewer pane are later phases.\""
     number = json"1794292861628202"
-    updated = json"\"2026-12-15T16:34:59.944Z\""
-    updated_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
-    provenance = json"{\"digest\":\"sha256:f3dd8f9856f810919d31560ec72ef5884e5908c326dd2621ec09a452696eb406\",\"frontmatter_digest\":\"sha256:65352c85916730af4190cc80862d7c37b6bf09029f9ae83e7d10de9226d426e0\",\"signer\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\",\"sig\":\"QWZ6ptjFBh5stNtQPW9VIpz288bPGDZAjFa/kdzt0IfoxAue1eXMSjMjg6UE1MFob53zmLqPCreTh9Jbdsf+AQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5463\",\"event\":{\"id\":\"01M9X8XATVY1NWNXA29WSDYBHC\",\"sequence\":5463,\"hash\":\"d884fdbab1160f5d0696db4e249792260fa157ffae3d2108d9d8ab00a0092ff3\"}}"
+    updated = json"\"2026-12-16T23:10:40.950Z\""
+    updated_by = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
+    provenance = json"{\"digest\":\"sha256:b11365bbe2e4778bee9730dc239f0b2531ebbe75ade0b314c751f7078d96b8dc\",\"frontmatter_digest\":\"sha256:5e65558adddb852bad9c3a9d92e3fa11c27644258f8a629825deb5edbe1e94ec\",\"signer\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\",\"sig\":\"QGzo4o8SY6ssHABVNuDJgfqBD6Rh3EucUi0VFYuTUZO/un9CiV7Pk5VE520Z4kGe/cHxwceZMh8yphmj0vRjDA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5767\",\"event\":{\"id\":\"01MA0HYJD4CNPABBX7JVT51X6P\",\"sequence\":5767,\"hash\":\"a8a9c7c654ac6b5fc8fe179baf0e7f46b95b378d1c935d734f6219e7971ebad1\"}}"
   }
 }
