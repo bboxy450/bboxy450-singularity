@@ -36,7 +36,15 @@ loop.run(worktree, surface=["candidate.py"], locked=["score.py", "data/"],
 Start it in one `python_execute` call and end the turn. The completion wake
 brings `{status, stop_reason, best, iterations, kept, discarded, seconds}`.
 `propose` may also be an argv for a headless agent: the prompt arrives on stdin
-and the last stdout line is the description.
+and the last stdout line is the description. This one ran live on 2026-12-16:
+
+```python
+propose=["codex", "exec", "--skip-git-repo-check", "--sandbox", "workspace-write", "-"]
+```
+
+Four iterations took a bubble sort from 82,094 comparisons to 1,767, all kept,
+in four minutes. A worker seat then took the same worktree and ledger through
+three more by `task_report`: one kept (1,687), two discarded and reset.
 
 ## A swarm
 
