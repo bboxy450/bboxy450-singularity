@@ -53,8 +53,9 @@ This is one machine shared by many seats; every message wakes a model and costs 
 - **Executor:** no acknowledgements, plans, progress, status or "still working" messages.
   Send exactly one message when blocked (evidence and the exact decision needed) and
   one when done (`task_report` with the report locator). Silence means working.
-- **Solo:** owns one task end to end and lands it alone. It reports once, when landed or
-  blocked, and does not recruit seats.
+- **Solo:** owns one task end to end and lands it alone. It writes each request as a Den
+  task assigned to itself before working, keeps its attention set and focus equal to its
+  live tasks, reports once, when landed or blocked, and does not recruit seats.
 - **Oracle/Architect:** brief once, then wait for the report. Do not poll a working seat
   or ask for status; read the worktree and `git log` instead.
 - Run one build or test at a time per seat, and only the checks the diff can affect.

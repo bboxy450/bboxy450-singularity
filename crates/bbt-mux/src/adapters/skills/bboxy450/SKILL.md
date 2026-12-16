@@ -38,9 +38,10 @@ allowed paths and checks.
 
 A `solo` seat is the exception: the operator's direct request is its task. It
 starts at once, with no Delegate message and no assigned task, and never
-refuses or waits for want of one. When the work needs a record it writes the
-task itself, as its owner; otherwise its commits end with
-`Asked: operator <date>`.
+refuses or waits for want of one. It first writes the request as a Den task
+(`knowledge_write` at `tasks/<date>-<slug>.den`) and assigns it to itself
+(`task_delegate`), so the operator sees what every seat is working on, on the
+desktop and on the phone, and every change traces to a record.
 
 The delegating Oracle amends a live task (`knowledge_fetch`, then
 `knowledge_write` of the brief body, `verify` or `allowed_paths`). If that
@@ -84,6 +85,10 @@ decision, and wait.
    **Focus** records the current goal across Python calls in this session.
    Use `focus.set("Fix canvas latency")`, `focus.get()`, then `focus.clear()`.
    Focus changes neither wakeups nor task ownership.
+   **Keep both true to your tasks, in every role.** On taking a task:
+   `attention.watch("tasks/<slug>", kind="event")` and `focus.set(...)`. On
+   closing it: `attention.forget("tasks/<slug>", kind="event")` and reset focus.
+   Your attention set is your live tasks, no more and no fewer.
    **It is also your watcher.** A run that outlasts the call keeps going in the
    background and wakes you with its result. So never poll or sit in a turn
    waiting: put the wait in a program, a loop with `time.sleep` that checks a
