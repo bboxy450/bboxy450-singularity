@@ -41,6 +41,11 @@ test-dream-c1-qos:
 	sh scripts/quarantine-test.sh --locked -p bboxy450-term-mux -p bboxy450-harness-wake-up --lib --test it --test dream_c1 --target-dir '$(TARGET_DIR)' -E "(not binary(it)|test(/^dream_c1::/))&test(/(^|::)$${qos_test}$$/)" || qos_status=1; \
 	done <'$(TARGET_DIR)/qos-c1-selection.txt'; exit $$qos_status
 
+.PHONY: test-loop
+test-loop: init-submodules
+	@set -eu; . scripts/cache-env.sh; \
+	$(MAKE) -C crates/bboxy450-harness $@ TARGET_DIR='$(abspath $(TARGET_DIR))'
+
 .PHONY: test-dream-c1-qos
 test-dream-c1-integration:
 	@set -eu; . scripts/cache-env.sh; \
@@ -325,6 +330,7 @@ help:
 	  'make test-question-answer-formal Check first-answer models with native Yarn/TLC and Java TLC' \
 	  'make test-real-sessions          Every machine-local harness session log through the face parsers; skips when none exist' \
 	  'make test-harness-source         The whole harness suite built from this workspace source (never crates.io releases)' \
+	  'make test-loop                   The keep-or-discard loop in python_execute: verdicts, restart, lock, worker proposer' \
 	  'make test-rich-pane              Private rich keyboard/IME, layout persistence and offscreen parity' \
 	  'make bench-budgets               Four-view actual drain/composition p99; load and heap UNMEASURED' \
 	  'make install-reopen              Oracle: signed install, GUI-only replace, rendered source receipt/rollback' \

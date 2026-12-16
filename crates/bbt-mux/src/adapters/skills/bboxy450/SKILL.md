@@ -161,15 +161,17 @@ result = loop.run(worktree, surface=["candidate.py"], locked=["score.py"],
   of the goal.
 - **One change inside the surface.** `propose(state)` edits files in the worktree
   and returns one line saying what it tried. It is a plain function, an argv for
-  a headless agent (the prompt arrives on stdin), or a function that delegates
-  the iteration to a worker seat and waits for its report. That last form is the
-  swarm loop: workers propose, the oracle decides, the Oracle seat edits the program.
+  a headless agent (the prompt arrives on stdin), or `{"task": path, "seat": id}`
+  for a worker seat. That last form is the swarm loop: each report of the task is
+  one proposal, and each verdict returns to the worker as a `task_reject` reason.
+  A worker in such a loop makes one change, leaves it uncommitted, and reports.
 - **Keep or discard, both recorded.** A better score is a signed commit on the
   task branch; anything else is reset. Every attempt is a row in
   `.loop/ledger.jsonl`; read it with `loop.ledger(worktree)`.
 - **Bounded.** A budget is required and is counted from the ledger, so a restart
   cannot reset it. An interrupted iteration is settled once on the next call, and
-  a second runner on the same worktree is refused.
+  a second runner on the same worktree is refused. `"usage": 80` in the budget
+  stops the loop once an AI account is that percent used.
 - **A plateau means the direction is spent.** Add the winning approach to the
   program's `## Banned` list and run again: same worktree, same ledger.
 - **Clock.** Start `loop.run` in one `python_execute` call and end the turn; the
@@ -178,7 +180,7 @@ result = loop.run(worktree, surface=["candidate.py"], locked=["score.py"],
 
 The worktree is a linked Git worktree the loop may reset (`workspace_prepare`
 gives one). A kept candidate is only a commit; landing it follows the task's
-ordinary rules.
+ordinary rules. The full recipe is `recipes/loops.md`; `make test-loop` proves it.
 
 ## Retries
 
