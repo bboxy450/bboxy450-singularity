@@ -328,6 +328,26 @@ These results assume atomic pure steps at exactly those finite bounds; they do
 not prove external effect execution, arbitrary Rust, wall-clock progress,
 restart persistence or general TLC completeness.
 
+## Check a recorded run
+
+Use `bbt_yarn::protocol::check_trace` when an adapter interprets a protocol.
+Start at a known model state. For each input, independently record the visible
+post-state and the decision at the adapter boundary. For acceptance, put the
+ordered dispatches in `Decision::Accepted { next: (), effects }`. For rejection
+or ignore, record the actual reason. Include inputs that leave state unchanged.
+
+```rust,ignore
+let state = check_trace(state, p::step, |s| (s.left(), s.right()), records)?;
+```
+
+[The runnable example](tests/protocol_runtime.rs) swaps two slots twice.
+Even when the final state matches, reversing, dropping or duplicating a dispatch
+fails at its zero-based input index. The returned state can start another chunk.
+Capture every input and dispatch independently. Regenerating observations from
+`step` would hide adapter errors. This checks the given trace under one decision
+per input. It cannot detect missing suffixes, prove all schedules, or establish
+that dispatched work completed.
+
 ## Required claims and structured verification
 
 With `model` and `macros`, make the project contract explicit:
