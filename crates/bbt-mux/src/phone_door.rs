@@ -471,12 +471,29 @@ async fn all_questions(client: &LogicClient) -> Result<Vec<Value>, String> {
 
 /// The `seats` message: open seats as the phone shows them, in the order the Mac
 /// lists them, and beside them every live swarm, so one with no seat still shows.
-async fn seat_rows(client: &LogicClient) -> Result<Value, String> {
+/// `titles` is this connection's memory of task titles: a task is read once, when a
+/// seat first carries it, never on every tick. An unreadable task is remembered blank.
+async fn seat_rows(client: &LogicClient, titles: &mut HashMap<Ulid, String>) -> Result<Value, String> {
     let seats = client.gui_seats().await.map_err(|e| e.to_string())?;
     let origin = crate::mcp::Origin {
         door: crate::mcp::Door::Ctl,
         issued_by: Some("phone".into()),
     };
+    for seat in &seats {
+        if seat.record.lifecycle != bbt_proto::registry::Lifecycle::Open {
+            continue;
+        }
+        for task in &seat.record.tasks {
+            if !titles.contains_key(task) {
+                let title = task_document(client, origin.clone(), seat.record.swarm, *task)
+                    .await
+                    .ok()
+                    .and_then(|doc| doc["title"].as_str().map(str::to_owned))
+                    .unwrap_or_default();
+                titles.insert(*task, title);
+            }
+        }
+    }
     let swarms = swarms(client, origin).await;
     let window = client
         .window_journal
@@ -485,13 +502,14 @@ async fn seat_rows(client: &LogicClient) -> Result<Value, String> {
     let order = window
         .as_ref()
         .map_or(&[][..], |window| window.swarms.as_slice());
-    Ok(seat_message(seats, swarms, order))
+    Ok(seat_message(seats, swarms, order, titles))
 }
 
 fn seat_message(
     mut seats: Vec<GuiSeat>,
     mut swarms: Vec<SwarmRecord>,
     order: &[WindowSwarm],
+    titles: &HashMap<Ulid, String>,
 ) -> Value {
     // These vectors are the order the desktop sidebar draws. Newly registered
     // rows follow in registry order until the window places them.
@@ -546,6 +564,10 @@ fn seat_message(
                 "activity": state.get("activity").cloned().unwrap_or(Value::Null),
                 "title": seat.state.title,
                 "detail": seat.state.detail,
+                // What the seat is working on: its assigned tasks' titles, first assigned first.
+                "tasks": seat.record.tasks.iter()
+                    .filter_map(|task| titles.get(task).filter(|title| !title.is_empty()))
+                    .collect::<Vec<_>>(),
             })
         })
         .collect();
@@ -1387,6 +1409,7 @@ async fn serve(
     };
     // Seats are sent on request, then again whenever their rows change.
     let mut watching: Option<Value> = None;
+    let mut task_titles: HashMap<Ulid, String> = HashMap::new();
     let mut watching_usage: Option<Value> = None;
     // One swarm's Tasks and Chat, re-read every third tick: a task read scans the
     // swarm's workspace, so it runs at a third of the seat rate.
@@ -1407,7 +1430,7 @@ async fn serve(
                         send(&mut write, &reply).await?;
                     }
                     Ok(Request::Seats {}) => {
-                        let reply = match seat_rows(&client).await {
+                        let reply = match seat_rows(&client, &mut task_titles).await {
                             Ok(rows) => {
                                 watching = Some(rows.clone());
                                 rows
@@ -1535,7 +1558,7 @@ async fn serve(
                     }
                 }
                 if watching.is_some()
-                    && let Ok(rows) = seat_rows(&client).await
+                    && let Ok(rows) = seat_rows(&client, &mut task_titles).await
                     && watching.as_ref() != Some(&rows)
                 {
                     send(&mut write, &rows).await?;
@@ -1615,12 +1638,19 @@ mod tests {
                 .map(|row| serde_json::from_value::<Ulid>(row["id"].clone()).unwrap())
                 .collect::<Vec<_>>()
         };
-        let unsaved = seat_message(seats.clone(), swarms.clone(), &[]);
+        let unsaved = seat_message(seats.clone(), swarms.clone(), &[], &HashMap::new());
         assert_eq!(ids(&unsaved["swarms"]), [next, first, unplaced]);
         assert_eq!(ids(&unsaved["seats"]), [Ulid(6), Ulid(7), Ulid(8), Ulid(9)]);
-        let saved = seat_message(seats, swarms, &order);
+        // Seat 7 holds two tasks; one could not be read and is remembered blank.
+        let mut seats = seats;
+        seats[1].record.tasks = vec![Ulid(70), Ulid(71)];
+        let titles = HashMap::from([(Ulid(70), "Fix the header".to_owned()), (Ulid(71), String::new())]);
+        let saved = seat_message(seats, swarms, &order, &titles);
         assert_eq!(ids(&saved["swarms"]), [first, next, unplaced]);
         assert_eq!(ids(&saved["seats"]), [Ulid(9), Ulid(7), Ulid(6), Ulid(8)]);
+        // Each row says what its seat is working on; a seat without a task says nothing.
+        assert_eq!(saved["seats"][1]["tasks"], json!(["Fix the header"]));
+        assert_eq!(saved["seats"][0]["tasks"], json!([]));
     }
 
     #[test]
