@@ -1,0 +1,59 @@
+module tasks.`2026-12-16-seat-acts-on-this-mac`
+
+task SeatActsOnThisMac {
+  title "A seat can act on this Mac's own screen or the operator's signed-in browser, under a grant"
+  verify $ cargo nextest run --locked -p bbt-mux -E 'test(/desktop_local/)'
+  paths "crates/bbt-mux/**", "crates/bboxy450-term/**", "crates/bboxy450-harness/**", ".bboxy/specs/desktop-control.den"
+  brief """
+    # A seat acts on this Mac, with consent
+
+    Source: operator feedback mail to code@maksim.sh, 2026-12-16 13:17 PST (mailbox default, uid 13), "bboxy feedback: a seat can't use the operator's own Mac screen or browser". Governing spec to amend: [[specs/desktop-control]].
+
+    ## What happened
+
+    Seat Nyx Copperwing (gitkb-mobile TestFlight work, gitkb-mobile#45) needed an App Store Connect API key. Creating one needs a signed-in Apple session; the operator was signed in, in Zen on this Mac, and asked the seat to do it. The seat could not:
+
+    - `desktop` refuses this Mac: "This Mac's own screen is not a target." It reaches other machines over ssh only.
+    - `browser_pane` is a separate unsigned Chromium: no Zen session, no iCloud Keychain passkeys, so Apple passkey sign-in fails.
+    - No computer-use tool in the seat.
+    - ssh to localhost plus Screen Sharing would work but walks around the desktop tool's stated limit and needs the macOS password; the seat rightly refused.
+
+    The operator clicked four times in a browser they were already signed in to. One human step kept "fully automatic" from being automatic.
+
+    ## Outcome
+
+    One supported, permissioned route, chosen in the spec before code:
+
+    1. `desktop.local()` or similar: this Mac's screen as a target, behind an explicit operator grant and the macOS Screen Recording and Accessibility prompts, visible in the GUI while it runs; or
+    2. the operator's real browser profile: attach to Zen, Firefox or Chrome over its remote protocol with consent, or a signed helper with the passkey entitlement so the browser pane reuses the operator's sessions and passkeys.
+
+    Either way: scoped to a task, every action logged, easy to revoke.
+
+    ## Constraints
+
+    - The standing rule stays for ungranted seats: no OS keystroke injection, no capture of the operator's desktop.
+    - Tests stay unattended: the grant path is tested with a throwaway identity and a headless target, never the operator's session.
+
+    ## Acceptance
+
+    - [ ] The spec names the chosen route, the grant, its scope, its log and its revocation.
+    - [ ] A granted seat completes a click-through on the local target; an ungranted seat is refused with the grant named in the error.
+    - [ ] Every action of a granted session is a queryable log row tied to its task.
+    """
+
+  managed {
+    assignee = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"Qbp2W0UPzl5bL+DVNo5GJ3VJ8BGBMKIBPrwPepMqZuY=\",\"signer\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\"}"
+    created = json"\"2026-12-16T21:58:34.035Z\""
+    created_by = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
+    delegated_by = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
+    id = json"\"01MA0DTGB262GX0GCJN7Z2NEK6\""
+    number = json"1794292861628254"
+    role = json"\"solo\""
+    status = Claimed
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-16T21:58:35.036Z\""
+    updated_by = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
+    provenance = json"{\"digest\":\"sha256:2989409dee6e7a84f3dd48ceb10f7234e4d349439c02c340e3c0e14f1de33adb\",\"frontmatter_digest\":\"sha256:f8f3c457509783d22a57ad63e738674b7b2dfd992a9f2d6ff3207a6188c0fd07\",\"signer\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\",\"sig\":\"DZlaBWURp5HAPlbwHKLrr4TIEqSjDHEcgn03wK1gYkK7xbNz7piWTaK8tCNqMfm1UxzTDGPRU/41i1zXMapsDg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5710\",\"event\":{\"id\":\"01MA0DTHWZ3KKKGPFGNHXQ9KKF\",\"sequence\":5710,\"hash\":\"27e9f2e794ae0e7bbe6e8d3afba7f33d1168da2caea7c10ebc6dced5b0cc1647\"}}"
+  }
+}

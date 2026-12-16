@@ -1,0 +1,39 @@
+module tasks.`2026-12-16-attention-follows-tasks-in-the-host`
+
+task AttentionFollowsTasksInTheHost {
+  title "The host keeps a seat's attention set equal to its live tasks; phone shows focus"
+  verify $ cargo nextest run --locked -p bboxy450-term-mux --lib -E 'test(attention)'
+  paths "crates/bbt-mux/**", "crates/bbt-proto/**"
+  brief """
+    # Attention follows tasks, held by the host
+
+    Left over from [[tasks/2026-12-16-solo-work-is-a-den-task]] (operator, 2026-12-16: "keep attention set up to date all the time"). Today the rule is prose in the seat skill and the solo prompt (term 5e234113c). Prose drifts; the host can hold it.
+
+    ## Outcome
+
+    - `task_delegate` and `task_reassign` add the assignee's `tasks/<slug>` event watch; `task_close`, `task_reject` to another seat and `task_reconcile` remove it. The skill's prose rule shrinks to one line saying the host does it.
+    - The phone's seat row and the desktop sidebar show the seat's `focus` line with its task.
+
+    ## Acceptance
+
+    - [ ] After delegate, accept and close, `attention.list()` equals the seat's live tasks with no seat action.
+    - [ ] A broken control: with the hook removed, the test fails.
+    - [ ] Landed on main.
+    """
+
+  managed {
+    assignee = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"Qbp2W0UPzl5bL+DVNo5GJ3VJ8BGBMKIBPrwPepMqZuY=\",\"signer\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\"}"
+    created = json"\"2026-12-16T22:38:29.025Z\""
+    created_by = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
+    delegated_by = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
+    id = json"\"01MA0G3K4YGT0SBNHWRXAF0P86\""
+    number = json"1794292861628257"
+    role = json"\"solo\""
+    status = Claimed
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-16T22:38:30.071Z\""
+    updated_by = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
+    provenance = json"{\"digest\":\"sha256:c0556298e3f7410e5b0c6fc835ef295a87a47a3af8dd3107872c3c59e3834c84\",\"frontmatter_digest\":\"sha256:f09e2c2c27756f9c26e174a56708f2b62aa3b4bb8303873417e7b7df6fed66ec\",\"signer\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\",\"sig\":\"81oWsMUdJpJnBwOsmgwmMEBXwJGQv25L0uJGm3mamWRNf3CxuSyNVTSRBWyFQHP2tLOcXNJq1IVIp4SS3Yw0DQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5729\",\"event\":{\"id\":\"01MA0G3MSM5JRVTB9ZTA9Q35RE\",\"sequence\":5729,\"hash\":\"607a2a0d6d401d2f935d447ea7b94729169e55f3debb4604b887a9627bc58583\"}}"
+  }
+}
