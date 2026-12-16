@@ -143,6 +143,20 @@ spec SudoRemoteDoor {
     - [ ] A live witness against a running app: questions, answer and operator messages through a real `ctl` connection.
     - [ ] A TLA+ model of the door's retry and answer-once behaviour with a broken control.
 
+    ## Provenance
+
+    How this came to exist, so it can be traced from either end.
+
+    | Step | Evidence |
+    |---|---|
+    | Ask | Operator, 2026-12-16, to seat `01M9ZXZB9FDAS2PPT97PCKVEQT` (Marrow Finch 2, solo): "sudo MCP - when im driving tesla i want to be able to control all my swarms in bboxy singularity from grok", then "do recommended decisions implement this and land this on main" |
+    | Research | §1 above, fetched 2026-12-16; sources named per row |
+    | Direction | Operator, same day: piggyback on existing voice assistants; "Grok is basically an external layer on top of singularity"; talk to a swarm's supervisor, switch swarms, wait for replies |
+    | Code | https://github.com/bboxy450/bboxy450-singularity/commit/e315670b2 : `crates/bboxy450-term/src/ctl/remote.rs`, wired in `crates/bboxy450-term/src/ctl.rs`. Signed, ends `Asked: operator 2026-12-16` |
+    | This record | https://github.com/bboxy450/bboxy450-singularity/commit/590dd92e0 with fixtures `crates/bbt-mermaid/tests/fixtures/bboxy/sudo-remote-door-{1,2,3}.mmd` |
+    | Checks | `cargo nextest run --locked -p bboxy450-term --lib -E 'test(/ctl::/)'` exit 0, 62 passed; `cargo nextest run --locked -p bboxy450-mermaid` exit 0, 29 passed; `make test-licenses` exit 0. No `make land`, by the operator's instruction |
+    | Task and report | [[tasks/2026-12-16-sudo-remote-door]], [[reports/2026-12-16-sudo-remote-door]] |
+
     ## Decisions
 
     Operator, 2026-12-16: "do recommended decisions".
@@ -160,8 +174,8 @@ spec SudoRemoteDoor {
     created_by = json"\"seat:01M9ZXZB9FDAS2PPT97PCKVEQT\""
     id = json"\"01M9ZY6XVDK1TWN5FBB3QAH4QM\""
     number = json"1794292861628236"
-    updated = json"\"2026-12-16T17:55:16.505Z\""
+    updated = json"\"2026-12-16T18:59:26.449Z\""
     updated_by = json"\"seat:01M9ZXZB9FDAS2PPT97PCKVEQT\""
-    provenance = json"{\"digest\":\"sha256:f3df772c4455234d6b930014a19533f59a2085b7ce8f3f169f4d6e9719547f42\",\"frontmatter_digest\":\"sha256:8fb8446ebba7aaba555502b215422ed3c0eb241ace8c7c270fa99b6731b4a516\",\"signer\":\"seat:01M9ZXZB9FDAS2PPT97PCKVEQT\",\"sig\":\"iu+31XxpCGfRWXyxXrmn7X0OP2VpyocusWBQA/Lk66o9R/51QS5YvCtQuHGehZ6XcSJ7mA7m8yfEOab3NMvgDA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5631\",\"event\":{\"id\":\"01M9ZZX7T9PMVMJF8VJQMFVN4Q\",\"sequence\":5631,\"hash\":\"34c27287b0bb166e5f7f1ccf6d9c3f2c57730694f52963192ddf0d315ce8f59f\"}}"
+    provenance = json"{\"digest\":\"sha256:d14694bee791dad39f3f7da13a6d2c0ffec52c3cc47485613c2c320ac8165870\",\"frontmatter_digest\":\"sha256:9e5129d1ce4c930656c4c03c54f56eabed42ba304dcec6890b4039d69fa40952\",\"signer\":\"seat:01M9ZXZB9FDAS2PPT97PCKVEQT\",\"sig\":\"iCsLVrW9sTLKBfHfRvaMJ8Z52CoahlNSvjFMpR50YGkgoeger8MiTKhJJJIQrB3X/9m2SEAts000dEX+GqnjDg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5658\",\"event\":{\"id\":\"01MA03JHC5S77KSQBXFGC67XD5\",\"sequence\":5658,\"hash\":\"3990ec89fda944530b0d6f44eed7ddf28ea495c48601d571dc0c7393e526904a\"}}"
   }
 }
