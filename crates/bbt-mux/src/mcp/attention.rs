@@ -94,6 +94,36 @@ pub(crate) fn view(record: &SeatRecord) -> Result<Value, String> {
         "policy":record.attention.clone().unwrap_or_default(),
         "defaults":attention::defaults(&record.role),
         "always_wake":["operator_conversation","delegated_task","own_thread_reply"],
+        // The seat's live tasks, from the one record that holds them: a task
+        // brief or amendment always wakes its assignee, so no rule repeats it.
+        "tasks":record.tasks,
         "muted":record.muted
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use ulid::Ulid;
+
+    // The attention set is the seat's live tasks, read from its record: taking a
+    // task adds it and closing removes it with no rule written by the seat.
+    #[test]
+    fn attention_view_lists_the_seats_live_tasks_without_a_rule() {
+        let mut record = SeatRecord::new(Ulid::new(), Ulid::new(), "Solo", "zsh");
+        assert_eq!(view(&record).unwrap()["tasks"], json!([]));
+        let (first, second) = (Ulid::new(), Ulid::new());
+        record.tasks = vec![first, second];
+        let seen = view(&record).unwrap();
+        assert_eq!(seen["tasks"], json!([first, second]));
+        assert_eq!(seen["policy"], json!({"rules":[]}));
+        assert!(
+            seen["always_wake"]
+                .as_array()
+                .unwrap()
+                .contains(&json!("delegated_task"))
+        );
+        record.tasks.retain(|task| *task != first);
+        assert_eq!(view(&record).unwrap()["tasks"], json!([second]));
+    }
 }

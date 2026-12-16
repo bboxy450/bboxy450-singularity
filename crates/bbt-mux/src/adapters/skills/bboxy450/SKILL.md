@@ -85,10 +85,9 @@ decision, and wait.
    **Focus** records the current goal across Python calls in this session.
    Use `focus.set("Fix canvas latency")`, `focus.get()`, then `focus.clear()`.
    Focus changes neither wakeups nor task ownership.
-   **Keep both true to your tasks, in every role.** On taking a task:
-   `attention.watch("tasks/<slug>", kind="event")` and `focus.set(...)`. On
-   closing it: `attention.forget("tasks/<slug>", kind="event")` and reset focus.
-   Your attention set is your live tasks, no more and no fewer.
+   **Your tasks are already in your attention.** The host wakes you for a task's
+   brief and every amendment, and `attention.get()` lists your live tasks; write
+   no rule for them. On taking a task `focus.set(...)`; on closing it, reset focus.
    **It is also your watcher.** A run that outlasts the call keeps going in the
    background and wakes you with its result. So never poll or sit in a turn
    waiting: put the wait in a program, a loop with `time.sleep` that checks a
