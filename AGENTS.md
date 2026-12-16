@@ -114,7 +114,7 @@ authorized release brief.
 | `make smoke` | Private unsigned install, throwaway identity, headless smoke; no operator |
 | `make install` | Release app signed with the approved Apple Development identity, installed in `~/Applications` |
 | `make install-unsigned` | Ad-hoc-only debug app in `target/install-unsigned`, for tests; never replaces the trusted app by default |
-| `make release` | Identity-signed macOS ZIP, SHA256 and detached GPG signature |
+| `make release` | Developer ID signed, notarized and stapled macOS ZIP (scripts/notarize.sh), SHA256 and detached GPG signature. Every release is notarized |
 | `make package-crate CRATE=name` | Package/sign one crate without publishing |
 | `make publish-release` | Signed tag and GitHub app release; only on an authorized release brief |
 | `make land` = `make push` | **Lean land, the default for code changes** (see “Smart landing”). `scripts/land-fast.sh`: rebase, signed-commit check, clippy and the lib/bin tests of the crates the diff touches plus each changed integration-test file, `cargo check` of their dependents, push. `LAND_MODE=wide` also tests every dependent. Only when push is authorized. **Read [LAND.md](LAND.md) first** |

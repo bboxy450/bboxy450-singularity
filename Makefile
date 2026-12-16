@@ -456,7 +456,7 @@ help:
 	  'make restart-recover            Hard restart (window, logic, supervisor) resuming every running seat' \
 	  'make restart                    Hard clean restart: stop everything, open the installed app, resume no seat' \
 	  'make install-unsigned            Debug app, ad-hoc only, target/install-unsigned' \
-	  'make release                    Signed app ZIP, SHA256 and detached GPG signature' \
+	  'make release                    Notarized Developer ID app ZIP, SHA256 and detached GPG signature' \
 	  'make package-crate CRATE=name    Package and GPG-sign one crate, without publishing' \
 	  'make sync-release-inputs         Refresh packaged copies of canonical build inputs' \
 	  'make sync-tokens                 Regenerate canonical web design tokens and release inputs' \
@@ -969,6 +969,8 @@ bundle: bundle-files
 	codesign --force --sign "$$identity" --options runtime --timestamp=none --entitlements packaging/macos/servitor.entitlements '$(BUNDLE)/Contents/MacOS/bboxy450-servitor'; \
 	codesign --force --sign "$$identity" --options runtime --timestamp=none '$(BUNDLE)/Contents/MacOS/bboxy-mail'; \
 	codesign --force --sign "$$identity" --options runtime --timestamp=none '$(BUNDLE)/Contents/MacOS/whisper-cli'; \
+	codesign --force --sign "$$identity" --options runtime --timestamp=none '$(BUNDLE)/Contents/MacOS/bboxy450-harness'; \
+	codesign --force --sign "$$identity" --options runtime --timestamp=none '$(BUNDLE)/Contents/MacOS/bboxy450-term-remote'; \
 	codesign --force --sign "$$identity" --requirements '=designated => $(REQUIREMENT)' --options runtime --timestamp=none --entitlements packaging/macos/voice.entitlements '$(BUNDLE)'; \
 	codesign --verify --strict --verbose=2 '$(BUNDLE)'; printf '%s\n' '$(BUNDLE)'
 
@@ -1097,6 +1099,7 @@ smoke-installed:
 
 release: bundle
 	@set -eu; mkdir -p '$(DIST_DIR)'; \
+	sh scripts/notarize.sh '$(BUNDLE)' '$(TEAM)' '$(APP_VERSION)' '$(REQUIREMENT)'; \
 	ditto -c -k --sequesterRsrc --keepParent '$(BUNDLE)' '$(ARCHIVE)'; \
 	(cd '$(DIST_DIR)' && shasum -a 256 '$(notdir $(ARCHIVE))' >'$(notdir $(ARCHIVE)).sha256'); \
 	gpg --batch --yes --local-user '$(GPG_KEY)' --armor --detach-sign '$(ARCHIVE)'; \
