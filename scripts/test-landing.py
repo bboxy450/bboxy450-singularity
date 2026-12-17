@@ -921,6 +921,23 @@ embedded=[]
         ])
         self.assertNotIn("full a", selected, "a is a dependency, not a harness dependent")
 
+    def test_harness_serialized_timing_families_come_from_the_pinned_harness_gate(self):
+        real = landing.harness_serialized_families(Path(__file__).resolve().parents[1])
+        self.assertIn("dream::resolve::selected_helper_process_tests::", real)
+        script = self.harness / "scripts/land.py"
+        self.assertEqual(landing.harness_serialized_families(self.repo.root), ())
+        script.parent.mkdir(parents=True, exist_ok=True)
+        script.write_text('SERIALIZED_LIB_FAMILIES = (\n    "dream::c1::",  # gate\n)\n')
+        self.assertEqual(landing.harness_serialized_families(self.repo.root), ("dream::c1::",))
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run, \
+             patch.object(landing, "repository", return_value=self.repo.root):
+            landing.lean_test(landing.HARNESS_PACKAGE, "--lib")
+        argv = run.call_args.args[0]
+        self.assertEqual(argv[argv.index("-E") + 1], "not (test(/^dream::c1::/))")
+        script.write_text("FAMILIES = ()\n")
+        with self.assertRaises(landing.Refusal):
+            landing.harness_serialized_families(self.repo.root)
+
     def test_embedded_library_keeps_resolved_consumer_json_features(self):
         packages = landing.metadata(self.repo.root)
         packages["bboxy450-term"] = packages["b"]
@@ -987,8 +1004,10 @@ wire={package="bboxy450-harness-wake-up",path="../bboxy450-harness-wake-up"}
         path.write_text(path.read_text() + "# ordinary lock change\n")
         self.repo.commit("Private ordinary lock update")
         selected = landing.lean(self.repo.base + "..HEAD", root=self.repo.root)
-        self.assertEqual(selected, ["test a --lib", "test b --lib",
-                                    "test bboxy450-harness --lib", "test c --lib"])
+        self.assertEqual(selected, [
+            "harness-check bboxy450-harness --lib --no-default-features --features embedded",
+            "harness-test bboxy450-harness --lib --no-default-features --features embedded",
+            "test a --lib", "test b --lib", "test c --lib"])
 
     def test_source_tree_or_non_gitlink_cannot_receive_pointer_policy(self):
         with patch.object(landing, "changed_paths", return_value=[landing.HARNESS_PATH,

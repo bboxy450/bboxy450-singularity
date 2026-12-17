@@ -660,21 +660,27 @@ def lean(range_spec, *, root=None, wide=False):
     packages = metadata(root)
     lines = []
     bump = harness_pointer_bump(range_spec, root=root)
+    # Term consumes the harness only through its embedded library features. Its
+    # default features, standalone fixtures and serialized timing families belong
+    # to the harness repository's own gate, whether a pointer bump or a broad
+    # change (Cargo.lock, toolchain) touched it.
+    harness = bump or HARNESS_PACKAGE in result["touched"]
     full = set()
-    if bump:
+    if harness:
         if HARNESS_PACKAGE not in packages:
             raise Refusal("harness pointer changed without its workspace package")
         selection = harness_library_selection(packages, root)
         lines += [shlex.join([kind, HARNESS_PACKAGE, *selection])
                   for kind in ("harness-check", "harness-test")]
+    if bump:
         owners = {HARNESS_PACKAGE} | (HARNESS_CONSUMER_OWNERS & set(packages))
         full = dependent_closure(owners, package_dependencies(packages)) - {HARNESS_PACKAGE}
     if wide:
-        full |= set(result["affected"]) - ({HARNESS_PACKAGE} if bump else set())
+        full |= set(result["affected"]) - ({HARNESS_PACKAGE} if harness else set())
     for name in sorted(full):
         lines.append(shlex.join(["full", name]))
     for name in result["touched"]:
-        if name in full or (bump and name == HARNESS_PACKAGE):
+        if name in full or (harness and name == HARNESS_PACKAGE):
             continue
         package = packages[name]
         base = Path(package["manifest_path"]).parent.resolve()
@@ -719,7 +725,7 @@ def lean(range_spec, *, root=None, wide=False):
             if "test" in target["kind"] and target["name"] in tests:
                 lines.append(shlex.join(integration(target)))
     check = sorted(set(result["affected"]) - set(result["touched"]) - full
-                   - ({HARNESS_PACKAGE} if bump else set()))
+                   - ({HARNESS_PACKAGE} if harness else set()))
     if check:
         lines.append(" ".join(["check", *check]))
     return lines
@@ -746,9 +752,28 @@ def restrict_selection(argv, expression):
     return [*argv[:split], "-E", expression, *argv[split:]]
 
 
+def harness_serialized_families(root=None):
+    """The harness lib-test families its own gate runs optimized and one at a
+    time (SERIALIZED_LIB_FAMILIES in the pinned harness scripts/land.py). They
+    measure real processes against millisecond deadlines and flake in a
+    concurrent debug pass, so the lean land leaves them to that gate."""
+    path = Path(root or repository()) / HARNESS_PATH / "scripts/land.py"
+    if not path.exists():
+        return ()  # No harness gate here: exclude nothing, run every test.
+    for node in ast.parse(path.read_text()).body:
+        if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and getattr(node.targets[0], "id", None) == "SERIALIZED_LIB_FAMILIES"):
+            families = ast.literal_eval(node.value)
+            if families and all(isinstance(f, str) and f.endswith("::") for f in families):
+                return families
+    raise Refusal(f"{path}: no SERIALIZED_LIB_FAMILIES tuple of '::' prefixes")
+
+
 def lean_test(package, selection):
     argv = shlex.split(selection)
     family = DREAM_C1_GATE_TESTS.get(package)
+    if package == HARNESS_PACKAGE and (families := harness_serialized_families()):
+        family = " | ".join(f"test(/^{re.escape(f)}/)" for f in families)
     if family:
         argv = restrict_selection(argv, f"not ({family})")
     # Crates can have no unit tests here. An explicit integration selection must
