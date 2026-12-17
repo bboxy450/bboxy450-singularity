@@ -142,6 +142,8 @@ spec DesktopControl {
     | Part | Rule |
     |---|---|
     | Helper | `bboxy450-harness screen` serves the main display as RFB 3.8 on its stdin and stdout (`src/screen.rs`). The run that called `desktop.local()` is its only client; no port is opened and it ends when the screen is closed. Same shape as Codex: one process holds the OS permissions and does the capture and the input, and the model's code only speaks a protocol to it |
+    | One app | `desktop.local(app="Name")`: the screen is that app's front window, captured by window id, covered or not. Pointer and key events are posted to the app's process (`CGEventPostToPid`), so the operator's pointer and focus stay theirs. With no app it is the whole main display and the session's own input. An unknown name raises `desktop_local_no_window` with the apps that have one |
+    | Stop | The operator's own Esc ends the helper: a listen-only event tap sees key presses, and events the helper posts carry a mark that tells them apart. The seat's next call raises `desktop_lost`. A macOS notification says a seat is using the screen. Built in harness `0c1d7c41411f4b7475ba3287f10449bfc9a1da06`; unproven on the real display |
     | Units | The framebuffer is in points, the unit macOS input uses, so a pixel of a shot is the coordinate of a click on any display scale |
     | Consent | macOS attributes the helper to the app that started the seat and asks the operator once for each of the two permissions. Until both are allowed the call raises `desktop_local_permission:` with the setting to change. Nothing in bboxy answers a macOS prompt |
     | Which host | Only a run hosted by the harness binary, or by a binary with the harness installed beside it, can start the helper. Any other host raises `desktop_local_unavailable` |
@@ -153,26 +155,7 @@ spec DesktopControl {
 
     ### What Codex's helper does
 
-    Read with REA 7.1.0 on Ghidra 12.2 from `~/.codex/computer-use/Codex Computer Use.app/Contents/MacOS/SkyComputerUseService` (sha256 `b64e219f30c6…`), strings and symbol names only, Swift demangler skipped; evidence `ev_50b6f0d1c4053c9022cdd98868429e11573d331e9637b9a69c7991097237adf5`. Nothing was run and no function was decompiled, so each line is a name in the binary, not observed behaviour.
-
-    | Codex | Evidence (name in the binary) | Ours today |
-    |---|---|---|
-    | Input goes to one app's process, not to the whole session | `CGEventAPI … postToPid(_:pid:)`; no import of `CGEventPost` | `CGEventPost` to the session: the real pointer moves and the front app gets the keys |
-    | The real pointer stays the operator's; the agent has a drawn one | `VirtualCursor`, `createVirtualCursorIfNeeded` | none |
-    | The target app is kept from taking focus | `focusEnforcer`, `activationEventSuppression` (an event tap) | none |
-    | A click is an accessibility press when it can be, a posted event when it must | `AXPress`, `AXRaise`, `alwaysSimulateClick`, `sendClick(to:at:insideWebView:…)` | posted events only |
-    | Its own events are told from the operator's | `SynthesizedEvent`, `synthesizedActionWasPerformed`, `startMonitoring` on a `CGEventTap` | not told apart |
-    | Windows are captured by id, covered or not | `…WithSkyLight(windowIDs:rect:)` (private SkyLight), `SCScreenshotManager` | whole main display, `CGDisplayCreateImage` |
-    | Keys are a virtual key, modifiers and a string | `SAIVirtualKeyPress initWithKeyCode:modifiers:string:`, `createKeyboardEvent`, `SetUnicodeString` | the same shape |
-    | The human watches over a viewer transport | `CODEX_COMPUTER_USE_VIEWER_TRANSPORT_NOVNC`, `…_WEBRTC` | RFB already; a viewer pane is phase 3 |
-    | The human can take the screen back | `CODEX_COMPUTER_USE_CONTROL_ACTION_TYPE_TAKE_CONTROL` | none |
-    | Codex reaches the helper on a socket | `computeruse.sock` | a pipe owned by the run |
-
-    The lesson: Codex does not share the screen with the operator, it works beside them. One app is the target, its windows are captured by id, input is posted to its process, and the operator's pointer and focus are left alone. That is the next step for `desktop.local(app=…)`: [[tasks/2026-12-16-desktop-local-targets-one-app]].
-
-    Where we are behind Codex, in order of worth:
-
-    1. **No visible sign and no Stop.** Codex shows "using your computer" over the screen and Esc cancels. Ours shows nothing while a seat drives the screen. Task:
+    Read with REA 7.1.0 on Ghidra 12.2 from `~/.codex/computer-use/Codex Computer Use.app/Contents/MacOS/SkyComputerUseService` (sha256 `b64e219f30c6…`), strings and symbol names only, Swift demangler skipped; evidence `ev_50b6f0d1c4053c9022cdd98868429e11573d331e9637b9a69c7991097237adf5`. Nothing was run and no function was decompiled, so each line is a name in the binary, not observed behaviour
     """
 
   managed {
@@ -182,9 +165,8 @@ spec DesktopControl {
     id = json"\"01M9VQV0ADFFYA62FKNASAF06Q\""
     intent = json"\"A seat calls desktop.* in python_execute to see and operate the graphical desktop of another machine or a VM. It is a program in the Python SDK beside ios, over ssh and the VNC protocol; accessibility rows and a viewer pane are later phases.\""
     number = json"1794292861628202"
-    updated = json"\"2026-12-17T00:21:29.915Z\""
+    updated = json"\"2026-12-17T00:35:29.859Z\""
     updated_by = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
-    provenance = json"{\"digest\":\"sha256:d7933c675dd82f89ef21620340ada8f7d8f5cf47910df493976ed486cbeb471c\",\"frontmatter_digest\":\"sha256:49bec3096907ff30b66a120833e742e85b02571cb33f44a7bbf6d96800edd5dd\",\"signer\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\",\"sig\":\"6nvBmOp5MUxgfZr5Y5E+MU02p9+iUOypQfJd+027dKmK3jWAE47MJUqKrbRBoIlxlgXrU2YxJUSinHVAgqoRBQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5809\",\"event\":{\"id\":\"01MA0P07SDHT1HJE3SR3SNACCA\",\"sequence\":5809,\"hash\":\"024ab5bbd23aa9b8ae50bbb621f283dadede59ccaf5cbf7f4d613c775d4a25eb\"}}"
-    body_tail = json"\" \""
+    provenance = json"{\"digest\":\"sha256:9ac26d182a479694abb15f96be6408baf7995326b14d816f398665fd3f4912c7\",\"frontmatter_digest\":\"sha256:d74c59160f54e309aeee456945fc656f1996b1251bc913391a0ed41c590bbdfd\",\"signer\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\",\"sig\":\"OPbyN+QHvxzCQa8CET3hKWhNdiyQQUr1yR/goBrIei0EEZnFEMCNfLdg4asiTmbpRBiUOQNjQb/ZHEBdjOE+CA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5823\",\"event\":{\"id\":\"01MA0PSW2QX5DEZNZQMYC69FBY\",\"sequence\":5823,\"hash\":\"86f48f4e1538577d01529c5ab729e21be8aac264a5b5feee00ce1d01967cf8be\"}}"
   }
 }

@@ -14,16 +14,18 @@ task DesktopLocalTargetsOneApp {
 """
 
   managed {
+    assignee = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
     authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"Qbp2W0UPzl5bL+DVNo5GJ3VJ8BGBMKIBPrwPepMqZuY=\",\"signer\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\"}"
     created = json"\"2026-12-17T00:21:30.744Z\""
     created_by = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
     delegated_by = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
     id = json"\"01MA0P07VCJEPXWJR6DAF82Q49\""
     number = json"1794292861628269"
-    status = Open
+    role = json"\"solo\""
+    status = Claimed
     swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
-    updated = json"\"2026-12-17T00:21:30.744Z\""
+    updated = json"\"2026-12-17T00:21:51.345Z\""
     updated_by = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
-    provenance = json"{\"digest\":\"sha256:b1ab341d1c5f33671fa6eb91f6f54165c2e3df08e80f55742a9ca31f6497e473\",\"frontmatter_digest\":\"sha256:451fca7e50f882a2338375220034f54788df50f1a691e512d448d362a38193c0\",\"signer\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\",\"sig\":\"rXGviVBOkTvUqZxqjuDXr8e6hKb+1T45Nl3y8o8oG8nxsSQZOqImNXY/k8av6oDpSPZgCtZba2MRDgpVs/qAAw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5811\",\"event\":{\"id\":\"01MA0P08K9KQCQXHMVBCR10YQV\",\"sequence\":5811,\"hash\":\"d5ec304396c92b6841180ab10b40a549af5b61c4c59347adeccc4a71bc82c7cb\"}}"
+    provenance = json"{\"digest\":\"sha256:b1ab341d1c5f33671fa6eb91f6f54165c2e3df08e80f55742a9ca31f6497e473\",\"frontmatter_digest\":\"sha256:0f2e7f54318d1e01fd73cd297ce1504cd868f80675521db5b4d8d5478b293fa1\",\"signer\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\",\"sig\":\"gDF2+U79QPFzSviaVyiD/akHdR5LJVapFFAyVemP6LydBwbjcHFwm++uys9nn3tk3ChqElg6OfoMvekxBqc5Cw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5821\",\"event\":{\"id\":\"01MA0P0WQ2RT2ZQRSM1Q27QYJS\",\"sequence\":5821,\"hash\":\"46a97bfac48e7a2d5efaa8e4e11f1c221d214acccc7af1d259d2af0a653c3985\"}}"
   }
 }
