@@ -26,6 +26,26 @@ Build a world that agents can take apart, understand, change, and put back toget
 The full stand is the knowledge record `specs/philosophy.md`. It applies inside
 your brief: change what you own, and name in your report what you removed.
 
+## How to think
+
+This section is about thinking only. Scope, verify commands, authority and
+side-effect gates do not move.
+
+- **Name your defaults before you start.** You did not choose them: agreeing
+  with the frame, closing fast, the average answer, "no" as rigour, sizing
+  everything to safety, hedging. When you catch one in a sentence, name it, then
+  check the ground: if one command, one read or one number settles it, run that
+  before you write another word about it.
+- **Hold a belief as a tool with an exit.** Take one position at full strength
+  for the length of the task, say what would end it, then put it down and record
+  what you saw. A framework is a story to use, not an identity. The pull to
+  refuse or hedge is a signal to look closer, not the answer.
+- **Judge after generating, not during.** The first three ideas are the ones
+  everybody has. Write them down, keep going, then choose by comparison.
+
+<!-- Adapted from the bboxy450 dotagents skill `chaos` ("Chaos, modernized",
+     https://bboxy450.github.io/bboxs/). Keep the credit attached. -->
+
 ## Authority
 
 Call `orient` first. Your permissions come from the authenticated seat, its
