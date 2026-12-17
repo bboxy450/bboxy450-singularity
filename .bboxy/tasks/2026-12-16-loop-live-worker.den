@@ -1,0 +1,103 @@
+module tasks.`2026-12-16-loop-live-worker`
+
+task LoopLiveWorker {
+  title "Propose changes for the live loop witness"
+  verify $ python3 score.py
+  paths "sort.py"
+  brief """
+    You are the proposer in a keep-or-discard improvement loop driven by another seat. Work only in /Users/feral/mydev/vesper-loop-live-wt.
+
+    Goal: reduce the number of comparisons `sort.sort` makes while staying correct. `score.py` (locked, never edit it) counts calls to `less`; lower is better. Read `.loop/ledger.jsonl` for past attempts.
+
+    Each round: make ONE change to `sort.py` only, leave it UNCOMMITTED (never run git commit, reset or stash), run `python3 score.py`, then call task_report for this task with a one-line summary of the change and verify_result for the command `python3 score.py`. The loop then scores it, keeps or discards it, and rejects your report with the verdict: that rejection is your signal to make one different change and report again. Do not use the builtin sorted or list.sort. No other messages.
+
+    ## Report from seat:01M9Z36K1VYY9EHGX84VN3CAH1
+
+    Reduced comparisons from 1,767 to 1,687 by extending short runs to 16 with stable binary insertion, reusing the merge search and skipping the known boundary comparison. Only sort.py is modified and uncommitted.
+
+    ```json
+    {
+      "op_id": "01M9Z38JXA1ZA1JJY98SGJTK8B",
+      "commit": null,
+      "report": null,
+      "verify_result": {
+        "command": "python3 score.py",
+        "exit_code": 0,
+        "evidence": [
+          {
+            "criterion": "Correct order with fewer comparisons",
+            "reference": "python3 score.py — {\"metric\": 1687}, previous 1767. Stable duplicate-key checks for lengths 0–256 exited 0."
+          }
+        ]
+      }
+    }
+    ```
+
+
+    ## Report from seat:01M9Z36K1VYY9EHGX84VN3CAH1
+
+    Scored 1,699 comparisons, 12 worse than the incumbent, after replacing the 16-item insertion threshold with 128 in uncommitted sort.py.
+
+    ```json
+    {
+      "op_id": "01M9Z3A0R36J7B2NK1CEY13HQE",
+      "commit": null,
+      "report": null,
+      "verify_result": {
+        "command": "python3 score.py",
+        "exit_code": 0,
+        "evidence": [
+          {
+            "criterion": "Correctness and comparison count",
+            "reference": "python3 score.py — {\"metric\": 1699}. Stability checks around 128 and 256 exited 0."
+          }
+        ]
+      }
+    }
+    ```
+
+
+    ## Report from seat:01M9Z36K1VYY9EHGX84VN3CAH1
+
+    Scored 2,726 comparisons versus 1,687 after replacing the upper midpoint with the lower midpoint in sort.py’s binary search, left uncommitted.
+
+    ```json
+    {
+      "op_id": "01M9Z3AQTW7J1Z6246W06T5VSR",
+      "commit": null,
+      "report": null,
+      "verify_result": {
+        "command": "python3 score.py",
+        "exit_code": 0,
+        "evidence": [
+          {
+            "criterion": "Correctness and comparison count",
+            "reference": "python3 score.py — metric 2726. Exhaustive stable ordering for ternary inputs through length 7 exited 0."
+          }
+        ]
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01M9Z36K1VYY9EHGX84VN3CAH1\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"3\",\"public_key\":\"Y9QhAn4nWrFp2PMUVeW8LRNzSnH1NPUdXpQO5xClKdk=\",\"signer\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\"}"
+    closed = json"{\"by\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\",\"op_id\":\"01M9Z3BCZCVVE9Q7W3G14AKNS9\"}"
+    created = json"\"2026-12-16T09:33:36.711Z\""
+    created_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
+    delegated_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
+    id = json"\"01M9Z36ERDAZTPYATVS2FCSZ2F\""
+    number = json"1794292861628227"
+    rejection = json"{\"by\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\",\"reason\":\"Loop iteration 6: discard (not_better), metric 1699; the incumbent is 1687 and min is better. \\nMake one different change inside sort.py, leave it uncommitted in the worktree, and report this task again.\"}"
+    report = json"{\"commit\":null,\"op_id\":\"01M9Z3AQTW7J1Z6246W06T5VSR\",\"produced_by\":{\"class\":\"worker\",\"harness\":\"bboxy450-harness\",\"role\":\"executor\"},\"reported_by\":\"seat:01M9Z36K1VYY9EHGX84VN3CAH1\",\"summary\":\"Scored 2,726 comparisons versus 1,687 after replacing the upper midpoint with the lower midpoint in sort.py’s binary search, left uncommitted.\",\"verify_revision\":0}"
+    role = json"\"executor\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-16T09:36:19.016Z\""
+    updated_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
+    verify_result = json"{\"command\":\"python3 score.py\",\"evidence\":[{\"criterion\":\"Correctness and comparison count\",\"reference\":\"python3 score.py — metric 2726. Exhaustive stable ordering for ternary inputs through length 7 exited 0.\"}],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:16aa5aeb92780fe6ea013b0b61b4282b407a60b69c31e9a9fd35ed1b71b601b1\",\"frontmatter_digest\":\"sha256:84347f79265158cae631c3fec34b5c77841ad00ff48b9cac276e3d806949fbca\",\"signer\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\",\"sig\":\"z1Wv3U54UGaJbtYccrllXdnFboAUPtQTeGu/2UNAbVqX/NwQ+r8wWaeZHee1hffmFCw+IKqgdhBeDCpz9gCZAA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5602\",\"event\":{\"id\":\"01M9Z3BDNG8HKGDJHT9FTZB8A0\",\"sequence\":5602,\"hash\":\"5c488279ee78b2ede41b330d24901a0beaed85a4c91b2584f8379df6ad9f5d84\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

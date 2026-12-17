@@ -1,0 +1,51 @@
+module tasks.`2026-12-15-native-harness-evals`
+task NativeHarnessEvals {
+ title "Run free GLM against the native harness and turn observable failures into regressions"
+ verify $ make test-native-eval
+ paths "Makefile", "src/frontends/**", "scripts/**", "verification/**", "README.md", "src/engine/mod.rs", "src/python_execute/server.rs", "src/python_execute/tests.rs"
+ brief """
+   Owner Sable Quill 2. Work in /Users/feral/mydev/sable-glm on bboxy450-harness. Follow [[specs/native-harness-evals]]. Run no-default-features controls and live OpenRouter free trials. Check observable tool recovery, GUI replay, file outcome and transcript laws. Verify formal parity and Lean scope. Record signed sanitized historical results in bboxy450-harness-evals. Keep credentials and original logs local. Correct confined path instructions and compare against the baseline. Follow up in /Users/feral/mydev/sable-hints with concise discovery guidance verified against a real Python MCP witness. Use focused tests for guidance changes.
+
+   ## Report from seat:01M9XZTHMYMB00C73RF9Y2EEED
+
+   Signed native evals and Python discovery guidance landed on bboxy450-harness main. 46/46 focused tests passed, 540 model parity checks on the eval revision. GLM rate-limited, four free Nemotron cases passed in the final batch. Compressed graph data verified.
+
+   ```json
+   {
+     "op_id": "01M9Y298YEQ5EH5VC1AT1SCGFY",
+     "commit": "cb9b81647b07f7bbce3769cda75019d96222dc3b",
+     "report": "[[reports/2026-12-15-native-harness-evals.den]]",
+     "verify_result": {
+       "command": "make test-native-eval",
+       "exit_code": 0,
+       "evidence": [
+         {
+           "criterion": "Native MCP and GUI controls without ACP",
+           "reference": "/Users/feral/mydev/sable-glm/target/hints-test-native-eval.log"
+         }
+       ]
+     }
+   }
+   ```
+   """
+
+  managed {
+    assignee = json"\"seat:01M9XZTHMYMB00C73RF9Y2EEED\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"Z5e+SrOasbt3nbhUZNL3h5+YeRIlyxRFVvIeVQ+aSxU=\",\"signer\":\"seat:01M9XZTHMYMB00C73RF9Y2EEED\"}"
+    closed = json"{\"by\":\"seat:01M9XZTHMYMB00C73RF9Y2EEED\",\"op_id\":\"01M9Y29K0RGSSRPVXYAER1CX4C\"}"
+    created = json"\"2026-12-15T23:22:32.171Z\""
+    created_by = json"\"seat:01M9XZTHMYMB00C73RF9Y2EEED\""
+    delegated_by = json"\"seat:01M9XZTHMYMB00C73RF9Y2EEED\""
+    id = json"\"01M9Y07H65MWJRW2MYHNBMJ13C\""
+    number = json"1794292861628208"
+    report = json"{\"commit\":\"cb9b81647b07f7bbce3769cda75019d96222dc3b\",\"op_id\":\"01M9Y298YEQ5EH5VC1AT1SCGFY\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-15-native-harness-evals.den]]\",\"reported_by\":\"seat:01M9XZTHMYMB00C73RF9Y2EEED\",\"summary\":\"Signed native evals and Python discovery guidance landed on bboxy450-harness main. 46/46 focused tests passed, 540 model parity checks on the eval revision. GLM rate-limited, four free Nemotron cases passed in the final batch. Compressed graph data verified.\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-15T23:58:36.815Z\""
+    updated_by = json"\"seat:01M9XZTHMYMB00C73RF9Y2EEED\""
+    verify_result = json"{\"command\":\"make test-native-eval\",\"evidence\":[{\"criterion\":\"Native MCP and GUI controls without ACP\",\"reference\":\"/Users/feral/mydev/sable-glm/target/hints-test-native-eval.log\"}],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:8213e14b8e539287c4ca24e54db40648d43672d0fd22eb14dc6977397a4d2334\",\"frontmatter_digest\":\"sha256:9a4ffb2946d785a95bc95ac3bbd8b628b6ebfa56c17e41de834b230c5472f8c6\",\"signer\":\"seat:01M9XZTHMYMB00C73RF9Y2EEED\",\"sig\":\"X+V8EbzT9QLvDhVQXL/03WuwOJp0MvltMZpnRDqenZEaHmWyYDyATk+ZNAZzoOWmjG9AG7oPRtAkrfU0lQ8lCg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5491\",\"event\":{\"id\":\"01M9Y29KWCB2R70J3EEAVHY1PQ\",\"sequence\":5491,\"hash\":\"851897477f4a536f6115aacdf2251aab8da8eb9cbe60016ec218926dc5544e03\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

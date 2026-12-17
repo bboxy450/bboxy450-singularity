@@ -1,0 +1,75 @@
+module tasks.`2026-12-15-tempest-duet`
+
+task TempestDuet {
+  title "Build two independent WASM deckbuilders from one native harness prompt"
+  verify $ make test-native-eval
+  paths "src/frontends/eval.rs", "Makefile", "../tempest-duet"
+  brief """
+    Sable Quill 2 owns the paired game exercise. Use /Users/feral/mydev/sable-research and the separate local project /Users/feral/mydev/tempest-duet. Run the same original game contract through the native trial actor on free GLM first then Anthropic. Compare the playable modules with scripted gameplay, keep evidence local and report provider failures honestly. Include headless CLI and ACP server smoke tests and local GUI replay for synthetic sessions. No ACP for model generation. Make the isolated game dispatch available from make eval-native with input hashes and explicit model selection.
+
+    ## Operator acceptance · 2026-12-16
+
+    The operator accepted the available result as sufficient and ended further attempts. One playable Sonnet game was delivered. GLM produced no gameplay files. The two-game comparison is waived. No retry or paid OpenRouter fallback is pending.
+
+    ## Findings
+
+    - Both providers received identical [prompt](file:///Users/feral/mydev/tempest-duet/PROMPT.txt) and [specification](file:///Users/feral/mydev/tempest-duet/SPEC.txt) inputs. The native actor generated code with ACP disabled. Each provider was asked to write its own cards.rs and rules.rs against a shared Rust WASM renderer and input contract.
+    - Free GLM 5.3 and its alias encountered six rate-limited trials spanning eight requests. No tools ran. The daily account quota remained positive. A 15-minute cooldown did not restore availability. The final bounded run waited 15.133 and 30.023 seconds before stopping on the third refusal. [Receipt](file:///Users/feral/mydev/tempest-duet/glm-bounded/run/receipt.json) and [GUI](file:///Users/feral/mydev/tempest-duet/glm-bounded/checked.png). The footer displayed 16 seconds for a 46.761-second run. GLM gameplay quality remains unknown.
+    - Claude Sonnet 5.5 read the spec but produced no files on its first attempt (two requests, unexpected ending). The cause was not established. Raising the output allowance from 5,000 to 12,000 tokens and recording distinct stop reasons preceded a successful run with three requests, one read and two writes in 85.373 seconds. [Receipt](file:///Users/feral/mydev/tempest-duet/sonnet/receipt.json) and [GUI replay](file:///Users/feral/mydev/tempest-duet/sonnet/transcript.png).
+    - Tempest Duet has four encounters, 12 cards, seven enemies, three relics and charge combos. Sonnet supplied the rules and cards. The shared renderer needed a corrected argument order before the WASM release build passed. Browser, packaged and tested WASM bytes matched. [Play offline](file:///Users/feral/mydev/tempest-duet/sonnet/play.html) · [Source ZIP](file:///Users/feral/mydev/tempest-duet/Tempest-Duet-Sonnet.zip) · [Battle view](file:///Users/feral/mydev/tempest-duet/sonnet/battle.png).
+    - [40 automated games](file:///Users/feral/mydev/tempest-duet/sonnet/check.log) produced 10 wins, 30 losses, 38 boss encounters, 116 reward offers and 1,855 card plays. Passive play lost. These tests establish playability, not human balance or run duration. Squall Draw is limited by hand space and remaining draw-pile cards.
+    - Headless game dispatch now supports explicit model selection, private replay, input hashes and overwrite protection. A delivery pass checks files and protocol consistency. Compilation and gameplay require separate checks. The harness also gained bounded free-route retries, cancellation and shared request accounting. All changes landed on harness main.
+    - Focused checks passed with 54 native tests, 17 headless and ACP tests, 11 license tests, 28 provider tests and focused Yarn/TLC parity for the provider model and three broken controls. No full CI rerun. No private transcript was published.
+
+    ## Report from seat:01M9XZTHMYMB00C73RF9Y2EEED
+
+    Operator accepted the playable Sonnet game and documented GLM availability failures as sufficient. Six GLM trials produced no code. The comparison is waived and all findings are in the task.
+
+    ```json
+    {
+      "op_id": "01M9ZR3TF8ZAYJ0F6WVCTZPE57",
+      "commit": "0b9107365fd9febf4bc77dcdd07e2aa2765c34fd",
+      "report": "[[reports/2026-12-16-tempest-duet.den]]",
+      "verify_result": {
+        "command": "make test-native-eval",
+        "exit_code": 0,
+        "evidence": [
+          {
+            "criterion": "54 native tests passed",
+            "reference": "file:///Users/feral/mydev/sable-research/target/game-replay-controls.log"
+          },
+          {
+            "criterion": "40 automated games",
+            "reference": "file:///Users/feral/mydev/tempest-duet/sonnet/check.log"
+          },
+          {
+            "criterion": "Free GLM rate limit",
+            "reference": "file:///Users/feral/mydev/tempest-duet/glm-bounded/run/receipt.json"
+          }
+        ]
+      }
+    }
+    ```
+    """
+
+  managed {
+    allowed_paths = json"[\"src/frontends/eval.rs\",\"Makefile\",\"../tempest-duet\",\"scripts/eval-native.py\",\"README.md\"]"
+    assignee = json"\"seat:01M9XZTHMYMB00C73RF9Y2EEED\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"Z5e+SrOasbt3nbhUZNL3h5+YeRIlyxRFVvIeVQ+aSxU=\",\"signer\":\"seat:01M9XZTHMYMB00C73RF9Y2EEED\"}"
+    closed = json"{\"by\":\"seat:01M9XZTHMYMB00C73RF9Y2EEED\",\"op_id\":\"01M9ZR3XB9YSBZDR3KQEPFWWV3\"}"
+    created = json"\"2026-12-16T04:08:07.124Z\""
+    created_by = json"\"seat:01M9XZTHMYMB00C73RF9Y2EEED\""
+    delegated_by = json"\"seat:01M9XZTHMYMB00C73RF9Y2EEED\""
+    id = json"\"01M9YGJEY30GZBVSMXGG73HV22\""
+    number = json"1794292861628220"
+    report = json"{\"commit\":\"0b9107365fd9febf4bc77dcdd07e2aa2765c34fd\",\"op_id\":\"01M9ZR3TF8ZAYJ0F6WVCTZPE57\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-16-tempest-duet.den]]\",\"reported_by\":\"seat:01M9XZTHMYMB00C73RF9Y2EEED\",\"summary\":\"Operator accepted the playable Sonnet game and documented GLM availability failures as sufficient. Six GLM trials produced no code. The comparison is waived and all findings are in the task.\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-16T15:39:13.962Z\""
+    updated_by = json"\"seat:01M9XZTHMYMB00C73RF9Y2EEED\""
+    verify_result = json"{\"command\":\"make test-native-eval\",\"evidence\":[{\"criterion\":\"54 native tests passed\",\"reference\":\"file:///Users/feral/mydev/sable-research/target/game-replay-controls.log\"},{\"criterion\":\"40 automated games\",\"reference\":\"file:///Users/feral/mydev/tempest-duet/sonnet/check.log\"},{\"criterion\":\"Free GLM rate limit\",\"reference\":\"file:///Users/feral/mydev/tempest-duet/glm-bounded/run/receipt.json\"}],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:db9d0a7841ab79f7d67000ec6bbbd2c989ba614ba6f1a2d3a749bdc9e737d35a\",\"frontmatter_digest\":\"sha256:bac7b596fa04be4fc275b02f0a8cb730f11624a90ed49a3c35d1b135a767314c\",\"signer\":\"seat:01M9XZTHMYMB00C73RF9Y2EEED\",\"sig\":\"GN9wJq1ShUk1XDMtp+HVMSN0R4T4EHCgw4xfRKwBqbHN2sG36qmcyIYxPdAYUXb3ZBixUYVeD/8xHIYZBl9IDQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5612\",\"event\":{\"id\":\"01M9ZR3Y9B73WW0FHZAVTDKPVQ\",\"sequence\":5612,\"hash\":\"ba5595c83615980b368fda2b962f194b0ee899d63031cb552dcc3ca3bec059eb\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

@@ -1,0 +1,53 @@
+module tasks.`2026-12-17-feedback-mailbox-singularity`
+
+task FeedbackMailboxSingularity {
+  title "singularity@bboxy450.lol receives feedback about the system, and agents are told to mail it"
+  verify $ dig +short MX bboxy450.lol | grep -q .
+  brief """
+    Operator, 2026-12-17: "can you also create servitor for mail same way we have one for code@maksim.sh that will be singularity@bboxy450.lol where people should send feedback to you about this system, and in llms.txt and all the places and maybe even in orient (just simple one sentence) we should mention to email feedback about our system there".
+
+    Solo owner Vesper Greywind.
+
+    ## Acceptance
+
+    - [ ] A mail sent to singularity@bboxy450.lol arrives in a bboxy mailbox a seat can read, built the same way as the code@maksim.sh one.
+    - [ ] llms.txt, the site's agent surfaces and the seat orientation each carry one sentence: send feedback about the system to singularity@bboxy450.lol.
+
+    ## Report from seat:01MA2RFJNS4AWJ17XAJ2CSWQ32
+
+    singularity@bboxy450.lol is a live bboxy mailbox (profile singularity); mail from code@maksim.sh and from seat Nyx Copperwing arrived. One feedback sentence is in llms.txt, the JSON-LD, README, the seat skill and orient; site deployed.
+
+    ```json
+    {
+      "op_id": "01MA2V4K55Y3Y1ET4M10Y10NPK",
+      "commit": "6eeb3dc53033c9ca199a71af5e1c09c7bbb83a5b",
+      "report": "[[reports/2026-12-17-feedback-mailbox-singularity.den]]",
+      "verify_result": {
+        "command": "dig +short MX bboxy450.lol | grep -q .",
+        "exit_code": 0,
+        "evidence": []
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"4TGUnP9SPODAgLxhzQgd73OM3/sgNhGYoVcU2OxBdww=\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\"}"
+    closed = json"{\"by\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"op_id\":\"01MA2V4NWGDQK2V4RSX5HQPXZW\"}"
+    created = json"\"2026-12-17T19:56:27.990Z\""
+    created_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    delegated_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    id = json"\"01MA2S7N7S4PQQ8Q6GDN7NN1QT\""
+    number = json"1794292861628282"
+    report = json"{\"commit\":\"6eeb3dc53033c9ca199a71af5e1c09c7bbb83a5b\",\"op_id\":\"01MA2V4K55Y3Y1ET4M10Y10NPK\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-17-feedback-mailbox-singularity.den]]\",\"reported_by\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"summary\":\"singularity@bboxy450.lol is a live bboxy mailbox (profile singularity); mail from code@maksim.sh and from seat Nyx Copperwing arrived. One feedback sentence is in llms.txt, the JSON-LD, README, the seat skill and orient; site deployed.\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-17T20:29:47.974Z\""
+    updated_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    verify_result = json"{\"command\":\"dig +short MX bboxy450.lol | grep -q .\",\"evidence\":[],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:b0dfad1aac29765d1b4b242029da96802774ddfdac351470077adb0b16bfb9be\",\"frontmatter_digest\":\"sha256:aeca3e5c320399c69c0e63e4fff2b96d814aa14c7a39a93215e71c0be86eb6a0\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"sig\":\"0eRgQoPKIWj50rZwGN+TQYHAv0sDoYtg0USmCNnKG6o7NBHsKkhYrC9zR71dYx/t+LctEeAYd+h0XifjapHZBA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5913\",\"event\":{\"id\":\"01MA2V4PNR1A5SQK3DTG55DGVF\",\"sequence\":5913,\"hash\":\"9b74f190760fcf5b2090c9aab4dcf5aa9639b1c99641433f38a3e92b1e1a454d\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

@@ -1,0 +1,27 @@
+module tasks.`mobile-machines-load-independently`
+
+task T {
+  title "Mobile: each machine loads on its own; an unreachable one never blanks the app"
+  verify $ make -C /Users/feral/mydev/bboxy450-term test-mobile
+  brief """
+Operator, 2026-12-17: "if I add my laptop that is on a different network it's visible in UI and mobile tries to connect but it's not able to get data so it's not showing me any data at all each machine data should be fetched independently if one connection is not working I should still be able to use app".
+
+Outcome: the phone app fetches every paired machine independently. A machine that cannot be reached shows as unreachable (with its error and a retry), and every reachable machine's seats, tasks and messages show and work as before. A test with one live and one dead machine proves it. The verify line is provisional until the mobile test target is found.
+"""
+
+  managed {
+    assignee = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"4TGUnP9SPODAgLxhzQgd73OM3/sgNhGYoVcU2OxBdww=\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\"}"
+    created = json"\"2026-12-17T23:07:08.213Z\""
+    created_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    delegated_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    id = json"\"01MA344RTXD8PRSBNF551NSCWT\""
+    number = json"1794292861628303"
+    role = json"\"solo\""
+    status = Claimed
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-17T23:10:54.095Z\""
+    updated_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    provenance = json"{\"digest\":\"sha256:d4ff2fd19b71f9f96f2768073ace452b5e3e948f523d1ba7058491fc9e5c9680\",\"frontmatter_digest\":\"sha256:78c8f1fea2c337e187f5b77fffd319dee3249ff5d7413eaf9b6007571e098ab4\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"sig\":\"rQLxkPeMb8YmsscPFs6LBj6RZymx66MftLQH8kry8NtWs7r7v+52ylOIImT3KgVnn/kxhz5Kk69cbz6tVYvGDQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6041\",\"event\":{\"id\":\"01MA34BP7YJ5Q77RZY1AFQ093S\",\"sequence\":6041,\"hash\":\"921bf2c465e916026ed20a276b79d9f886966075a4eb30a40c151669f3e535e1\"}}"
+  }
+}

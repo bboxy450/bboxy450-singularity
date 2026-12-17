@@ -1,0 +1,29 @@
+module tasks.`release-0-3-6`
+
+task T {
+  title "Release Singularity 0.3.6"
+  verify $ gh release view singularity-v0.3.6 --repo bboxy450/releases --json tagName -q .tagName | grep -q singularity-v0.3.6
+  brief """
+Operator, 2026-12-17: "once you accept all tasks - cut a release next". Solo owner Vesper Greywind.
+
+0.3.6 carries what landed after v0.3.5: phone door + restart hardening, KB evidence locators and Mermaid degrade, harness eval ledger, quiet wake cards, focus/attention reminders on python_execute results, one-app desktop taps through Accessibility.
+
+Steps as 0.3.5: version bump commit, `make release`, signed tag v0.3.6, GitHub release singularity-v0.3.6 in bboxy450/releases, cask bump in bboxy450/homebrew-tap, site VERSION and deploy. Tests: only what the diff needs, on the operator's word; no full suite.
+"""
+
+  managed {
+    assignee = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"4TGUnP9SPODAgLxhzQgd73OM3/sgNhGYoVcU2OxBdww=\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\"}"
+    created = json"\"2026-12-17T22:51:04.830Z\""
+    created_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    delegated_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    id = json"\"01MA337CGMY31818C7GYYDM2XK\""
+    number = json"1794292861628302"
+    role = json"\"solo\""
+    status = Claimed
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-17T22:51:05.878Z\""
+    updated_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    provenance = json"{\"digest\":\"sha256:87c3e950a3a43f5ef728a63dc1023f17d0e2e8f3501bccb7ffb36456aeb72683\",\"frontmatter_digest\":\"sha256:666e873b080c240fb5de43350893478a7014ea3a120a49e6734aa29787787280\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"sig\":\"ORtRBmfSZDspxmaSTS92PKxblcUaXB2t2y239sZRce2BetQ0iv3Y+oehdZpXwFLubCNTBKqinwismJirP/hzCw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6035\",\"event\":{\"id\":\"01MA337DW507AAQSXXQ53R62PS\",\"sequence\":6035,\"hash\":\"0ff28f490ce3cd6a1812caae9e13cce89127017ba8b788594ba84d6dbc04e12f\"}}"
+  }
+}

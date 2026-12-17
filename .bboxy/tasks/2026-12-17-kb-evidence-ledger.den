@@ -1,0 +1,58 @@
+module tasks.`2026-12-17-kb-evidence-ledger`
+
+task KbEvidenceLedger {
+  title "KB evidence ledger: checked evidence, drift, verified stamp, four-state score, Mermaid degrades"
+  verify $ cargo nextest run --locked -p bboxy450-term-mux --lib -E 'test(/evidence/)'
+  brief """
+    Operator, 2026-12-17: "implement all the TAKE propositions, land them fast into main, only run tests needed, cover new features with tests". Source: [[reports/2026-12-17-langchain-openwiki-lessons-for-kb]].
+
+    Outcome, each with a test:
+    1. A record's evidence is a checked field: path, lines and the content hash seen when it was written.
+    2. A model-free drift check lists only the records whose evidence changed or vanished.
+    3. A record is verified only after a recheck passes; stale_after marks it not current.
+    4. A four-state score (supported, stale, invented, unverified) as a locked scorer line for loop.run.
+    5. A Mermaid block that fails validation degrades to text instead of blocking the record.
+
+    Operator, same day: "everything we can learn from LEDGER eval we should also introduce into our eval system for harness"; "evalling our tooling is important and we want to be smart about this".
+    6. Harness native eval: one outcome per trial (passed, failed, fault, unavailable), one denominator, a final score line, and a matched before/after comparison, each tested without a model.
+
+    ## Report from seat:01MA2RFJNS4AWJ17XAJ2CSWQ32
+
+    OpenWiki Takes landed: den evidence lines with model-free drift, verified/stale_after, four-state score; Mermaid degrades instead of blocking (35 copied fixtures removed); harness eval gets one outcome per trial, score line and matched compare; wake card is one line.
+
+    ```json
+    {
+      "op_id": "01MA313WRR3FE2BT49F7YCTABG",
+      "commit": "0476f9a907bb073bae33783a3418aa0daacb3247",
+      "report": "[[reports/2026-12-17-kb-evidence-ledger]]",
+      "verify_result": {
+        "command": "cargo nextest run --locked -p bboxy450-den -E 'test(/evidence/)'",
+        "exit_code": 0,
+        "evidence": []
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"4TGUnP9SPODAgLxhzQgd73OM3/sgNhGYoVcU2OxBdww=\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\"}"
+    closed = json"{\"by\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"op_id\":\"01MA313ZWCSHC1T9RS1ZP6PKVH\"}"
+    created = json"\"2026-12-17T22:01:23.192Z\""
+    created_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    delegated_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    id = json"\"01MA30CCMZ4YTZZ8KWYVCDK1DJ\""
+    number = json"1794292861628294"
+    report = json"{\"commit\":\"0476f9a907bb073bae33783a3418aa0daacb3247\",\"op_id\":\"01MA313WRR3FE2BT49F7YCTABG\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-17-kb-evidence-ledger]]\",\"reported_by\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"summary\":\"OpenWiki Takes landed: den evidence lines with model-free drift, verified/stale_after, four-state score; Mermaid degrades instead of blocking (35 copied fixtures removed); harness eval gets one outcome per trial, score line and matched compare; wake card is one line.\",\"verify_revision\":1}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-17T22:14:16.936Z\""
+    updated_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    verify = json"\"cargo nextest run --locked -p bboxy450-den -E 'test(/evidence/)'\""
+    verify_result = json"{\"command\":\"cargo nextest run --locked -p bboxy450-den -E 'test(/evidence/)'\",\"evidence\":[],\"exit_code\":0}"
+    verify_revision = json"1"
+    provenance = json"{\"digest\":\"sha256:6e9b1a4fd80daa1f6342f198df1d206a69cadb3d3af17d53f3a824df9b2b5a40\",\"frontmatter_digest\":\"sha256:178b4460ee8d1778fd015bbc0facda65dd7473c4b6ead346eedd104f4a99e207\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"sig\":\"6pPvcypDGQwsXRl+su1f84Hgn0w9nbX/SJnfNDdwoiSByoia/I4NUmrjFXc6uwLslAL/XaiRwFexwj90dIkgCw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5987\",\"event\":{\"id\":\"01MA3140PHCFDCR1WPB0QMV171\",\"sequence\":5987,\"hash\":\"93ebb2b66e3236c2317c2b02c6ad98365478689f992472f78367e1e4f3255508\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

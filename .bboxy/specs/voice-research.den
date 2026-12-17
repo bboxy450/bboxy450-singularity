@@ -1,0 +1,271 @@
+module specs.`voice-research`
+
+spec VoiceResearch {
+  title "Talk to Boxy while harnesses work"
+  intent "Record voice implementation evidence, choices and a falsifiable design for conversational steering"
+  status parked
+  acceptance "Research only. Preserve source traces, architecture, inventory and unattended test design. No implementation approval."
+  body """
+    # Talk to Boxy while work continues
+
+    17 December 2026 · Research and design options. [[specs/voice]] and [[decisions/d1794292861628249-voice-conversation-parked]] remain parked. No rollout or change to local-only policy. Read the first two sections for the decision, the traces for evidence, and the last sections for candidates and how to disprove the recommendation.
+
+    ## What should happen
+
+    You ask “Where are we on the phone build?” while a seat is testing. Boxy answers from the last observed build event, including its age. Halfway through you say “Wait, leave signing alone. Only test the simulator.” Speaking cuts the sound. The build continues. Once the target and correction are clear the seat receives one steering request bound to that turn. Boxy says “The phone seat accepted the correction” only on admission. It can say “Running the simulator tests” only when it sees that run. A signing operation already started may still finish. If freshness matters, say that immediately.
+
+    **Recommendation.** Give the operator one continuous conversation and each worker its existing execution lifetime. The fast part remembers who “it” means, answers from observations and keeps listening. The harness still owns planning, tools and execution. A conversational model can propose an action. It cannot decide that the action happened. No second task tree, new global scheduler, terminal typing, screen reader or mandatory cloud account.
+
+    The important change to the parked sketch is separating three interrupts. Silence the speaker locally, amend a named turn remotely, cancel that turn explicitly. None implies another. A user asking “why?” must be able to get an answer without changing the work. One voice can follow several workers without giving every worker a microphone.
+
+    ## Proposed architecture
+
+    ```mermaid
+    flowchart LR
+      C[Mac or phone] <-->|audio and playout position| V[Headless voice session]
+      V <-->|questions and evidence| R[Scoped status and inbox]
+      V -->|final intent and target| A[Existing operator authority]
+      A -->|start, queue or steer| H[Seat and harness]
+      H -->|receipts and observed progress| R
+      C -->|mute or stop playback| C
+    ```
+
+    | Owner | What crosses the boundary | What must remain true |
+    |---|---|---|
+    | Device | Mic frames, device time, output cursor, mute and route changes | Stop audio immediately on local mute. Only the active device may send. No network round trip to silence output. |
+    | Voice session | Speech in and out, provisional words, stable utterances, references to visible seats and last spoken facts | Keep a short conversation independent of long tool runs. Typed and spoken corrections share the same target. |
+    | Existing operator interface | Scoped reads and proposed actions with authenticated identity, seat ID, generation, task, expected turn and message ID | Check authority and current identity at execution. Never trust a name, transcript, tool output or speaker match as a grant. |
+    | Harness | Native submission and events | Admit, queue or decline according to capabilities. No implied cancel. A worker can finish with no caller attached. |
+    | Presentation | A timestamped snapshot plus ordered changes and links | Coalesce repeated progress per task. Surface decisions, failures and completion. Speak one short sentence, show the rest. |
+
+    The diagram describes logical boundaries. Start with one session in the existing node process. A replaceable WASM servitor could present the conversation, captions and target picker through the artifact runtime. Keep device access and credentials in the host. Watch the live target, mic, latest evidence and playback position. Dismiss to end capture and speech, leaving tasks running. Do not require a new servitor to hold permanent authority.
+
+    ## What the implementations actually do
+
+    ### Skydive and Skyfall
+
+    [OpenAI’s announcement](https://openai.com/index/meet-skydive/) describes acting during a spoken request, switching between text and speech in one session, and showing actions and annotations. The [deployment safety material](https://deploymentsafety.openai.com/gpt-6-1-terra/skydive) is another public boundary. These establish product behavior. They do not establish the internal speech model, exact audio pipeline, or that Skydive uses the public Live API. Early work can be a read or speculative lookup. It does not justify committing a half-heard instruction.
+
+    [Owain Lewis’s Skyfall at d934fa9](https://github.com/owainlewis/skyfall/tree/d934fa9062916eaa71dc67441366d507ab904592) matches the description. A native command panel, open source around proprietary Apple recognition and optional Codex planning. It does not reproduce the continuous spoken conversation. Follow [the architecture](https://github.com/owainlewis/skyfall/blob/d934fa9062916eaa71dc67441366d507ab904592/ARCHITECTURE.md) and these Swift paths under Sources/Skyfall.
+
+    1. [LiveSpeech.swift lines 29–87](https://github.com/owainlewis/skyfall/blob/d934fa9062916eaa71dc67441366d507ab904592/Sources/Skyfall/LiveSpeech.swift#L29-L87) negotiates the analyzer format, finalizes through the end of the audio and accumulates final segments separately from preview text. [Speech.swift lines 49–65](https://github.com/owainlewis/skyfall/blob/d934fa9062916eaa71dc67441366d507ab904592/Sources/Skyfall/Speech.swift#L49-L65) forces on-device recognition on the older path. US English and local assets constrain coverage. Typed input survives missing assets.
+    2. [Controller.swift](https://github.com/owainlewis/skyfall/blob/d934fa9062916eaa71dc67441366d507ab904592/Sources/Skyfall/Controller.swift#L19-L115) invalidates an operation UUID on stop. An early final waits for Finish. Capture is capped at 30 seconds and finalization at six. Stale callbacks and a changed foreground target must lose authority. [Commands.swift](https://github.com/owainlewis/skyfall/blob/d934fa9062916eaa71dc67441366d507ab904592/Sources/Skyfall/Commands.swift) handles whole commands locally. No screenshot for an app launch.
+    3. An unmatched request gets a window-specific sharing decision. [Screen.swift](https://github.com/owainlewis/skyfall/blob/d934fa9062916eaa71dc67441366d507ab904592/Sources/Skyfall/Screen.swift) captures a bounded window image. [Terra.swift](https://github.com/owainlewis/skyfall/blob/d934fa9062916eaa71dc67441366d507ab904592/Sources/Skyfall/Terra.swift#L177) uses a warm Codex app-server over stdio with fresh ephemeral read-only threads. Provider, tools and sandbox are checked. [Planner.swift](https://github.com/owainlewis/skyfall/blob/d934fa9062916eaa71dc67441366d507ab904592/Sources/Skyfall/Planner.swift) constrains the result. Review and recheck the target before an effect. Continuation is explicit.
+    4. The project reports 46–272 ms after the last audio buffer on a tiny synthetic example versus 2.69–4.60 seconds for a completed WAV through Codex. Different timing boundaries, one recognition failure, no conversational benchmark. Copy the separation of preview, authority and effect. Replace window identity with seat generation and turn identity.
+
+    ### Desktop evidence from the distributed Mac build
+
+    Static inspection of the [Codex Mac distribution](https://persistent.oaistatic.com/codex-app-prod/Codex.dmg), mounted read-only on the research date. The download now contained ChatGPT.app, com.openai.codex, 26.1215.22330 build 43690. Contents/Resources/webview.asar SHA-256 `f63ba856411bb1eaafebb466c889badb954b3e1a05edc8d1449a7b11013a0d5b`. The URL moves. Match the hash before using these chunk names. No launch, account, microphone, network trace of a call or proprietary code in the KB.
+
+    | Bundled webview asset | Evidence and interpretation |
+    |---|---|
+    | async/814243.fd619459d3.js | Browser media availability checks, mono input with noise suppression in a configuration, WebRTC peer, audio transceiver, offer, oai-events data channel, remote SDP answer, sender track replacement and remote track playback. Preparation can precede attaching the mic. |
+    | async/574892.1784e1a4c5.js | Conversation and host IDs, app-server sideband startup alongside data-channel bootstrap, existingCall with callId and version v3, voice backend observer branch, alternate sendThreadRealtimeStartRequest. Retries attachment without initial items on a specific unsupported-items error. Contains client delegation parsing, transcript delta/done, error and closed handling, appendText and appendSpeech. |
+    | async/749749.7467f067ef.js | Client checks realtimeVoiceSessionId support, uses extension request with voiceSessionId or sends thread/realtime/start through the ordinary request path. |
+    | async/463330.c3128fa4d2.js | Separate Presence voice implementation also contains getUserMedia, offer, oai-events, output selection, session.closed and disposal. A search hit for WebRTC alone cannot identify the Codex path. |
+
+    Interpretation — the app can connect media and then bind a call to a thread, with separate paths for injecting context and speech. Seeing these branches does not prove which one a particular account runs, whether the service always chooses it, or the precise server-side VAD. Do not equate a dictation microphone, Presence, meetings, Skydive and Codex conversation. Reproduce by inspecting Info.plist, hashing the archive, enumerating the ASAR file table and following the named request and media symbols together. No need to record the user.
+
+    ### Codex CLI and app-server
+
+    [OpenAI Codex source fb14bc4](https://github.com/openai/codex/tree/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs) is a separate snapshot, not a claim about the desktop’s embedded commit.
+
+    ```mermaid
+    sequenceDiagram
+      participant T as TUI
+      participant M as Local voice helper
+      participant V as Realtime service
+      participant A as Thread and agent
+      T->>M: Start attempt with device selection
+      M-->>T: SDP offer
+      T->>V: Create call
+      V-->>T: Answer and call identity
+      T->>M: Apply answer
+      M->>V: Microphone media
+      V-->>M: Spoken output
+      T->>A: Associate call with thread
+      V->>A: Delegation over sideband
+      A-->>V: Progress and result
+    ```
+
+    One supported arrangement, with logical arrows. Startup can overlap. Other transports exist.
+
+    - [Slash command](https://github.com/openai/codex/blob/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs/tui/src/slash_command.rs#L147) names /voice and /voice settings. [Chat widget](https://github.com/openai/codex/blob/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs/tui/src/chatwidget/realtime.rs#L307-L425) checks support, owns a local call lock even for remote threads, chooses devices and channel, assigns attempt and thread IDs and starts an abortable offer. [Call creation](https://github.com/openai/codex/blob/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs/tui/src/realtime_call.rs#L86) distinguishes cloud routing from provider selection. A visible command does not guarantee a usable package or account.
+    - [Session actor](https://github.com/openai/codex/blob/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs/realtime-webrtc/src/session.rs#L86-L193) checks packaged files and connects a build-matched helper. [Helper protocol](https://github.com/openai/codex/blob/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs/voice-host/README.md) uses inherited pipes, length-prefixed bounded JSON, hello/ready, runtime init, transport and device steps, close and EOF cleanup. Ordered oai-events opening indicates transport readiness, not audible sound. The README still describes receive and TUI as future work. The source below supersedes that statement for this checkout.
+    - [Processing](https://github.com/openai/codex/blob/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs/voice-host/src/processing.rs#L107) uses Rubato resampling, Sonora echo, gain and noise processing and Opus encoding. [Track](https://github.com/openai/codex/blob/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs/voice-host/src/audio_track.rs) advances RTP by samples. 20 ms encoded frames. Device callbacks and bounded buffers have different timing. [Playout](https://github.com/openai/codex/blob/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs/voice-host/src/playout.rs#L47) builds a GStreamer jitter and Opus decode pipeline per audible epoch. [Sink](https://github.com/openai/codex/blob/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs/voice-host/src/audio_sink.rs) feeds bounded CPAL output. Mute and generation boundaries invalidate pending audio. A stale buffer crossing unmute may cost the start of a word. Test that explicitly.
+    - [Protocol definitions](https://github.com/openai/codex/blob/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs/app-server-protocol/src/protocol/v2/realtime.rs#L317-L495) distinguish WebSocket, WebRTC offer and existing call. The experimental [method table](https://github.com/openai/codex/blob/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs/app-server-protocol/src/protocol/common.rs#L1211) includes thread/realtime/start, appendAudio, appendText, appendSpeech and stop. WebRTC does not require relaying every audio frame as JSON. [Sideband](https://github.com/openai/codex/blob/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs/core/src/realtime_conversation/sideband.rs) handles separate control traffic and reconnect delay.
+    - [Conversation manager](https://github.com/openai/codex/blob/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs/core/src/realtime_conversation.rs#L102-L127) separately bounds audio input and output events at 256 entries each, text and handoff queues at 64 each, with 200 ms handoff flush interval. These are queue counts and a batching interval, not end-to-end latency. Source defaults include gpt-realtime-1.5 and gpt-live-1.1-codex in different paths. They do not establish production defaults.
+    - [Frameless parser](https://github.com/openai/codex/blob/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs/codex-api/src/endpoint/realtime_websocket/protocol_frameless_bidi.rs#L71-L95) accepts delegation.created for a client item, gathers input_text and binds item ID. [V2 parser](https://github.com/openai/codex/blob/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs/codex-api/src/endpoint/realtime_websocket/protocol_v2.rs#L142) has a separate handoff representation. [Core admission](https://github.com/openai/codex/blob/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs/core/src/session/realtime_handoff.rs#L183-L265) has a text fallback and a history-aware path. The latter prepares and reserves a handoff, checks cached receiving turn or start-if-idle, otherwise allows StartOrSteer, then admits user input with a UUID and media identity. It can reject stale resumptions. This is more precise than pasting the transcript into a terminal.
+    - [TUI delivery](https://github.com/openai/codex/blob/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs/tui/src/app/realtime_delivery.rs#L54) tracks replayed text separately. [Widget limits](https://github.com/openai/codex/blob/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs/tui/src/chatwidget/realtime.rs#L54-L71) cap pending transcript cells and speech deliveries. Preserve speaker role and distinguish replay from live audio. Read [integration cases](https://github.com/openai/codex/blob/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs/app-server/tests/suite/v2/realtime_conversation.rs) and [transcript cases](https://github.com/openai/codex/blob/fb14bc4c0c2b1efced20db43222b42a312b6ad16/codex-rs/app-server/tests/suite/v2/realtime_transcript_tests.rs) when implementing. These upstream tests were inspected as source inventory, not run here.
+
+    ### Public APIs are different contracts
+
+    **GPT-Live** is the closest published pattern to the requested conversation. [Training](https://developers.openai.com/api/training/gpt-live) explains continuous listen/speak decisions including backchannels. [Client delegation](https://developers.openai.com/api/docs/guides/live-delegation) lets the application run the backend. Managed Responses delegation is another option, with less control over what reaches the conversation. Prefer client delegation for an opt-in hosted comparison.
+
+    1. Start a Live session with client delegation. Buffer speaker-separated session.input_transcript.delta and session.output_transcript.delta with start_ms and end_ms. Keep the audio clock separate from wall time. Conversation history is application state.
+    2. session.delegation.created supplies an offset and delegation ID and target. **It does not carry the requested work.** Resolve against timed transcript and current task context. If events arrive out of order, wait for sufficient stable context for that action only. Ask for a short clarification if negation, target or wording is uncertain. Never interpret a missing transcript as permission to repeat the previous command.
+    3. Run the authorized operation asynchronously. Correlate returned observations with the original delegation_id. session.thinking.append can add silent facts, session.commentary.append asks for spoken paraphrase. The documented limit is 500 tokens per append. Keep exact commands, hashes and consequential confirmations in a deterministic visual or text readback. A spoken paraphrase can change meaning.
+    4. Keep IDs local to that session. On reconnect fetch actual task state before generating a summary. Neither a transcript nor a model statement is the work ledger. Do not replay a completed effect because a commentary event was lost.
+
+    **Realtime** uses a different [conversation event protocol](https://developers.openai.com/api/docs/guides/realtime-conversations), [client events](https://developers.openai.com/api/reference/resources/realtime/client-events) and [server controls](https://developers.openai.com/api/docs/guides/voice-server-controls?api=realtime). WebRTC can carry client media while the server handles sensitive tools on a second connection. WebSocket clients own buffering and must track played samples. In a turn-based setup select server VAD, semantic endpointing or explicit commit. Speech onset, end of a phrase and intent to interrupt are different signals. On interruption cancel generation where needed, flush local audio and reconcile unheard output with conversation.item.truncate using the assistant item, content index and actually played audio_end_ms. Do not blindly truncate twice when the transport already handles it. Route completed function arguments by call ID, validate, return function_call_output and request a continuation when the protocol requires it. A long job should return an admission receipt quickly and publish later observations separately.
+
+    This is why a provider switch cannot just change an endpoint. Public Live delegation, Codex’s internal delegation.created, Realtime function calls, and a local recognizer final all convey different evidence. Normalize only the proposed intent, the stable target and the receipt. Preserve provider-specific turn timing in its adapter.
+
+    ## Where Boxy is today
+
+    Pinned [Singularity tree](https://github.com/bboxy450/bboxy450-singularity/tree/1d2fd78c08ba4bf5bc5dad45ce4d48c74e91142f) and the harness submodule it names. The local checkout was behind main. These references use Git objects from upstream.
+
+    | Source | Existing behavior | Consequence |
+    |---|---|---|
+    | [Composer](https://github.com/bboxy450/bboxy450-singularity/blob/1d2fd78c08ba4bf5bc5dad45ce4d48c74e91142f/crates/bboxy450-term/src/rich_pane/voice.rs#L160), [phone door](https://github.com/bboxy450/bboxy450-singularity/blob/1d2fd78c08ba4bf5bc5dad45ce4d48c74e91142f/crates/bbt-mux/src/phone_door.rs#L993), [audio crate](https://github.com/bboxy450/bboxy450-singularity/blob/1d2fd78c08ba4bf5bc5dad45ce4d48c74e91142f/crates/bboxy450-audio/src/lib.rs) | Completed recording through WhisperCpp and model discovery. | Keep this dictation fallback. Starting a new recognizer on every small frame would discard context and pay repeated startup. |
+    | [Remote operator door](https://github.com/bboxy450/bboxy450-singularity/blob/1d2fd78c08ba4bf5bc5dad45ce4d48c74e91142f/crates/bboxy450-term/src/ctl/remote.rs#L7-L15) and [tell](https://github.com/bboxy450/bboxy450-singularity/blob/1d2fd78c08ba4bf5bc5dad45ce4d48c74e91142f/crates/bboxy450-term/src/ctl/remote.rs#L282) | Loopback MCP facade with status, inbox, answer and tell, scoped to a grant. Tell sends a text message to a seat inbox. The facade can wait for a reply. | Reuse the operations inside the trust boundary. Never wait in the audio callback or infer native steering from tell. No public tunnel needed. |
+    | [Mux](https://github.com/bboxy450/bboxy450-singularity/blob/1d2fd78c08ba4bf5bc5dad45ce4d48c74e91142f/crates/bbt-mux/src/logic.rs#L10587-L10607) | This path selects Now for a batch containing authenticated Oracle input and a known Codex turn. Other scheduling has Next and Later. | Do not spoof a role to make voice fast. Verify the operator route and capability per target. |
+    | [Native wake](https://github.com/bboxy450/bboxy450-singularity/blob/1d2fd78c08ba4bf5bc5dad45ce4d48c74e91142f/crates/bboxy450-harness-wake-up/src/native.rs#L1205-L1227) and [adapter](https://github.com/bboxy450/bboxy450-singularity/blob/1d2fd78c08ba4bf5bc5dad45ce4d48c74e91142f/crates/bbt-mux/src/adapters/native.rs#L30-L36) | Checks binding and runtime. Now sends turn/steer with threadId, expectedTurnId, clientUserMessageId and input, then matches returned turnId. Otherwise thread/queue/add checks the queued echo and ID. | Admission is observable. Model consumption and actual execution still need separate evidence. |
+    | [Boxy harness ACP](https://github.com/bboxy450/bboxy450-harness/blob/a18c39defc85464af4e199657f372b1af9a64c21/src/backend/acp_agent.rs#L716-L735) and [preempt](https://github.com/bboxy450/bboxy450-harness/blob/a18c39defc85464af4e199657f372b1af9a64c21/src/backend/acp_agent.rs#L1313-L1337) | Can steer a supported running session or hold early input while capability is unknown. A fallback queues and may interrupt an already-sent prompt. | Generic input is unsafe for a promise to leave work running. Use a proven non-preempting queue, or retain an explicit next-turn draft and say so. |
+
+    ### Conversation contract
+
+    | Heard | Decision | Evidence to speak |
+    |---|---|---|
+    | “Where are we?” | Read latest authorized snapshot and recent changes. Do not wake every seat. | “Two tests passed. Last update 18 seconds ago. Signing is unknown.” |
+    | “Why did it fail?” | Retrieve linked failure and command. If inference is needed, delegate a read-only question independently. | Separate error text, hypothesis and unknowns. Cite the run on screen. |
+    | “Start a simulator run” | Bind target and create through the ordinary authorized task or user-turn path. | Name task only after creation. If busy, state queue position only when observed. |
+    | “Actually, only iOS” | Resolve against the last explicitly selected task and expected active turn. | State steered, queued, draft, declined or delivery unknown. Never silently change modes. |
+    | “Hold on” or new speech | Duck, then cut output on credible interruption. Preserve work. | Do not answer over the user. A short “mm-hm” can allow resumption. |
+    | “Stop the build on seat B” | Bind the specific operation. A harness interrupt may leave a subprocess running. | Distinguish cancel requested, turn ended and process exited. |
+    | “Yes” | Resolve only one still-live question with its ID, exact choice and current authority. | Expired, ambiguous or changed questions require new context. Speech alone cannot expand scope. |
+    | “What about the other one?” | Use recent explicit focus and candidates. | If multiple plausible seats, offer their names. Do not guess. |
+
+    **State and delivery.** Maintain a short session epoch, device owner, capture sequence, output epoch and rendered sample cursor. For each accepted intent remember the authenticated principal, stable seat and generation, task and turn, utterance ID, revision and existing message ID. Map delegation retries to that same message. No global conversation lock. Read, dispatch and playback have separate bounded queues. Overflow may drop stale audio with a visible gap. Never silently discard a committed instruction. On timeout after send mark unknown and reconcile by ID. Do not resend to a fresh turn if the original vanished. If no deduplication or receipt lookup exists at the receiving boundary, at-most-once effects across crashes remain unproven. Require that boundary before automatic retry.
+
+    **Audio.** Negotiate device rate, resample once per consumer, use a monotonic sample clock. Start with 10 ms processing blocks and 20 ms Opus packets for network trials. Feed the actual rendered output into echo cancellation, account for route delay, avoid two competing echo cancellers. A short local pre-roll protects initial consonants. Never retain it across mute. Support push-to-talk for bad echo or noisy rooms. Pause playback on a candidate interruption, resume on a false alarm, discard old synthesis on a confirmed correction. Distinguish generated, buffered, rendered and plausibly heard. The device cursor is only a rendering estimate. On Bluetooth or device changes reset the echo reference and timing. Do not infer that silence authorizes a tool.
+
+    **Transport and privacy.** Keep local mode on operator machines including recognition, synthesis and conversation processing. Do not silently fall back to remote inference. Begin with local audio and an in-process fake transport. For remote phone or node trials compare WebRTC with a bounded authenticated binary stream over the existing connection. WebRTC provides media machinery at the cost of signaling, ICE and possible relay operation. A reliable stream is simpler on a LAN but old audio can block new audio. Measure loss and reconnect. At 24 kHz mono PCM16 one direction costs 48,000 bytes/s before framing, 64,000 with base64. Two directions for an hour are 345.6 MB raw. Keep control independent of stalled media. If hosted mode is chosen later, disclose what leaves, use server-held credentials and short-lived client admission, restrict tools per session and revoke at disconnect. No audio retention by default, no third-party screen sharing, no credentials or unfiltered logs in prompts. A desktop source can contain instructions or play malicious audio. Treat both as untrusted. Use the existing approval mechanism for privileged effects.
+
+    **Speaking policy.** Priority goes to direct questions, then decisions and failures, then milestones. Coalesce “still working” updates. Keep one pending summary per task and replace obsolete summaries. When the operator is speaking, queue the result silently. After reconnect summarize the latest verified state once. Never speak hidden reasoning. Use concise reasons from visible evidence. Always leave a text trail with the actual command, exit, source and time where allowed.
+
+    ## Technology choices
+
+    **First comparison.** Keep the current Whisper path as control. Benchmark sherpa-onnx online ASR with Silero and clause-sized Kokoro or Piper on a CPU-only Linux node and Mac. Compare with Moonshine plus Pocket TTS if latency or prosody misses. A common engine can simplify deployment but offline TTS per segment is not token-streaming inference. Compare warm speech response on identical audio, including time to decide the clause is stable. For status questions start with direct reads and templates. For open conversation compare a small local language model grounded in the same facts with a read-only harness question. Neither gets the worker’s unrestricted tool context.
+
+    **Direct duplex experiment.** [AmphionLive’s desktop design](https://github.com/AmphionTeam/AmphionLive/blob/49e48cc838116ecb9f689a948df797dd7669ceaf/docs/architecture/desktop.md) describes VoiceControl-9B consuming microphone audio, producing speech, requesting a named tool or asking for vision assistance. Swift checks and executes. Optional Qwen3-VL-4B-Instruct is separate. Its Chrome-only end-to-end preview and reported best-case tool time are insufficient to establish Boxy latency or generality. Replace the GUI actions with a fake status lookup and a reversible sandbox steering request. Measure tool argument accuracy during overlap. Nine billion parameters at 16 bits require roughly 18 GB for weights alone, at four bits about 4.5 GB before runtime, caches and codecs. This arithmetic does not establish usable quantization or fit. Test the exact checkpoint. Smaller conversation models in the family do not necessarily have the same tool behavior.
+
+    **Turn-taking references.** [Pipecat Smart Turn](https://docs.pipecat.ai/api-reference/server/utilities/turn-detection/smart-turn-overview) addresses whether the speaker finished. [LiveKit adaptive interruptions](https://docs.livekit.io/agents/logic/turns/adaptive-interruption-handling/) address whether to stop an ongoing answer. Measure both independently. Plain energy VAD cannot distinguish a cough, “yes”, “no, wait” and “uh-huh” reliably.
+
+    **Hosted comparisons, outside local-only mode.** Use recorded synthetic fixtures and separate explicit configuration if ever enabled. Compare the same backend and output rubric. Do not ship several providers initially.
+
+    | Service | What to investigate | Failure to test |
+    |---|---|---|
+    | [OpenAI Live](https://developers.openai.com/api/docs/guides/live-delegation) | Simultaneous conversation and client delegation | A delegation preceding its transcript and a late result for a superseded request |
+    | [OpenAI Realtime](https://developers.openai.com/api/docs/guides/realtime-conversations) | Explicit turn and tool lifecycle, RTC or socket media | Unheard speech surviving in context |
+    | [Gemini Live](https://ai.google.dev/gemini-api/docs/live-tools) | Asynchronous tools and model-specific response scheduling | Configuration that cannot schedule a delayed answer as expected |
+    | [Amazon Nova Sonic](https://docs.aws.amazon.com/nova/latest/nova2-userguide/sonic-output-events.html) | Bidirectional event stream with output content lifecycle | Partial content mistaken for final |
+    | [Deepgram Voice Agent](https://developers.deepgram.com/docs/voice-agent-message-flow) | Speech, agent and playback events | Stale buffered output after speech onset |
+    | [ElevenLabs Agents](https://elevenlabs.io/docs/eleven-agents/customization/tools/tool-configuration/tool-interruptions) | Tool-level interruption policy and [client tools](https://elevenlabs.io/docs/eleven-agents/customization/tools/client-tools) | Cancelling conversation while an external effect continues |
+
+    **Inventory.** 51 repository READMEs retrieved on the research date. Links follow upstream. Rows identify evaluation roles, not recommendations to install or claims that every service, model or dataset is open source. Skyfall and Codex are pinned separately above. Before distributing, pin code revision, model checksum, voice, tokenizer, phonemizer, native libraries and notices separately. Verify rights for the actual bundle. For example [Piper licensing](https://github.com/OHF-Voice/piper1-gpl/blob/main/docs/LICENSING.md) and [Pocket voice cards](https://huggingface.co/kyutai/tts-voices) deserve their own checks.
+
+    | Layer | Project | Evaluation question or use |
+    |---|---|---|
+    | Recognition | [openai/whisper](https://github.com/openai/whisper) | Reference transcription baseline for accuracy. Batch timing is a poor proxy for response onset. |
+    | Recognition | [ggerganov/whisper.cpp](https://github.com/ggerganov/whisper.cpp) | Existing native baseline. Compare long-lived inference with the current per-recording process. |
+    | Recognition | [SYSTRAN/faster-whisper](https://github.com/SYSTRAN/faster-whisper) | CTranslate2 alternative for server throughput. Measure buffering before calling it streaming. |
+    | Recognition | [Collabora/WhisperLive](https://github.com/Collabora/WhisperLive) | Study chunk transport and incremental Whisper output. Check duplicate text across overlaps. |
+    | Recognition | [futo-org/whisper-acft](https://github.com/futo-org/whisper-acft) | Short-context fine-tuning experiment. Test short commands and verify weight terms. |
+    | Recognition | [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | First CPU candidate. Try online transducer recognition, VAD and offline TTS through one runtime. Time synthesis per clause. |
+    | Recognition | [moonshine-ai/moonshine](https://github.com/moonshine-ai/moonshine) | Streaming challenger for short utterances. Check exact model, language and legacy license exceptions. |
+    | Recognition | [alphacep/vosk-api](https://github.com/alphacep/vosk-api) | Offline incremental baseline for constrained commands. Test unusual seat names. |
+    | Recognition | [NVIDIA/NeMo](https://github.com/NVIDIA/NeMo) | Parakeet and streaming ASR research path. Select checkpoint and export before making hardware claims. |
+    | Recognition | [kyutai-labs/delayed-streams-modeling](https://github.com/kyutai-labs/delayed-streams-modeling) | Streaming STT and TTS research. Measure finalization lag and hardware requirements separately. |
+    | Recognition | [FluidInference/FluidAudio](https://github.com/FluidInference/FluidAudio) | Apple Neural Engine option for local recognition and audio analysis. Does not solve Linux. |
+    | Recognition | [argmaxinc/WhisperKit](https://github.com/argmaxinc/WhisperKit) | Core ML Whisper option on Apple devices. Compare cold preparation and energy. |
+    | Turn taking | [snakers4/silero-vad](https://github.com/snakers4/silero-vad) | Speech activity estimates. Combine with semantic completion or explicit finish. |
+    | Turn taking | [dscripka/openWakeWord](https://github.com/dscripka/openWakeWord) | Optional activation only. Code and packaged model licenses differ. Never use wake detection as identity. |
+    | Turn taking | [KoljaB/RealtimeSTT](https://github.com/KoljaB/RealtimeSTT) | Prototype early transcription and endpoint heuristics. Inspect revision churn and false starts. |
+    | Media | [RustAudio/cpal](https://github.com/RustAudio/cpal) | Rust device callbacks. Exercise sample format, route loss and buffer jitter. |
+    | Media | [HEnquist/rubato](https://github.com/HEnquist/rubato) | Rust resampler. Measure group delay and clock drift. |
+    | Media | [webrtc-rs/webrtc](https://github.com/webrtc-rs/webrtc) | Rust peer implementation. Budget ICE, negotiation, codec and device integration. |
+    | Media | [algesten/str0m](https://github.com/algesten/str0m) | Sans-I/O WebRTC alternative for host-owned scheduling. Host owns timing and sockets. |
+    | Media | [livekit/livekit](https://github.com/livekit/livekit) | Media server for rooms and multi-device routing. Avoid a server dependency for one local mic. |
+    | Media | [livekit/rust-sdks](https://github.com/livekit/rust-sdks) | Rust room client if LiveKit is selected. Check native packaging. |
+    | Media | [daily-co/daily-python](https://github.com/daily-co/daily-python) | Hosted media SDK comparison. Client availability does not make the service self-hosted. |
+    | Synthesis | [hexgrad/kokoro](https://github.com/hexgrad/kokoro) | 82M open-weight candidate. Benchmark phonemization, punctuation and streaming by clause. |
+    | Synthesis | [kyutai-labs/pocket-tts](https://github.com/kyutai-labs/pocket-tts) | CPU streaming challenger. Python and PyTorch footprint in reference setup. Check each voice license. |
+    | Synthesis | [OHF-Voice/piper1-gpl](https://github.com/OHF-Voice/piper1-gpl) | Lightweight offline speech baseline. GPL implementation and separate voice cards need review. |
+    | Synthesis | [FunAudioLLM/CosyVoice](https://github.com/FunAudioLLM/CosyVoice) | Multilingual streaming candidate. Compare first chunk and resource use. |
+    | Synthesis | [resemble-ai/chatterbox](https://github.com/resemble-ai/chatterbox) | Expressive voice comparison. Keep cloning outside initial scope. |
+    | Synthesis | [myshell-ai/MeloTTS](https://github.com/myshell-ai/MeloTTS) | Multilingual CPU comparison. Test number and path pronunciation. |
+    | Synthesis | [coqui-ai/TTS](https://github.com/coqui-ai/TTS) | Broad model collection. Check maintenance and checkpoint-specific rights before selection. |
+    | Synthesis | [KoljaB/RealtimeTTS](https://github.com/KoljaB/RealtimeTTS) | Prototype incremental text segmentation and engine swaps. Audit cancellation propagation. |
+    | Speech models | [Kyutai-labs/moshi](https://github.com/Kyutai-labs/moshi) | Mimi codec and parallel conversational streams. Study overlap. Tool correctness remains a separate test. |
+    | Speech models | [NVIDIA/personaplex](https://github.com/NVIDIA/personaplex) | Full-duplex role and voice conditioning. License acceptance and hardware are deployment constraints. |
+    | Speech models | [AmphionTeam/AmphionLive](https://github.com/AmphionTeam/AmphionLive) | Strongest direct open research match for audio to named tool. See detailed caveats below. |
+    | Speech models | [OpenBMB/MiniCPM-o](https://github.com/OpenBMB/MiniCPM-o) | Omni and duplex research. Pin a specific variant and check interruption and tool concurrency. |
+    | Speech models | [QwenLM/Qwen3-Omni](https://github.com/QwenLM/Qwen3-Omni) | Multimodal comprehension and speech generation. Streaming output alone does not establish simultaneous listening. |
+    | Speech models | [fixie-ai/ultravox](https://github.com/fixie-ai/ultravox) | Audio input to language and tool decisions. Pair text output variants with a synthesizer. |
+    | Runtime | [microsoft/onnxruntime](https://github.com/microsoft/onnxruntime) | Shared CPU inference option. Verify operators, thread counts and acceleration fallback per graph. |
+    | Runtime | [huggingface/candle](https://github.com/huggingface/candle) | Rust tensor runtime. Model port effort can outweigh integration savings. |
+    | Runtime | [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) | Local short-answer and constrained intent candidate. Keep the existing harness for work. |
+    | Runtime | [Blaizzy/mlx-audio](https://github.com/Blaizzy/mlx-audio) | Apple Silicon model comparison across speech tasks. Not the headless Linux backend. |
+    | Runtime | [ml-explore/mlx-examples](https://github.com/ml-explore/mlx-examples) | Apple research examples and baseline implementations. |
+    | Runtime | [google-ai-edge/LiteRT](https://github.com/google-ai-edge/LiteRT) | Device inference option where model conversion and operator coverage permit. |
+    | Orchestration | [livekit/agents](https://github.com/livekit/agents) | Reference for session lifecycles, turn detection, interruption and playout. Verify which plugins require hosted services. |
+    | Orchestration | [pipecat-ai/pipecat](https://github.com/pipecat-ai/pipecat) | Frame-based prototype with configurable transports and turn strategies. Check interruption through each processor. |
+    | Orchestration | [TEN-framework/ten-framework](https://github.com/TEN-framework/ten-framework) | Modular realtime agents. Compare lifecycle cost against a direct host path. |
+    | Orchestration | [gradio-app/fastrtc](https://github.com/gradio-app/fastrtc) | Small demonstration transport. Useful for scripted media experiments before native UI. |
+    | Orchestration | [huggingface/speech-to-speech](https://github.com/huggingface/speech-to-speech) | Inspect cascaded STT, language and synthesis stages. Instrument queueing. |
+    | Orchestration | [OpenAI/openai-agents-js](https://github.com/OpenAI/openai-agents-js) | Browser voice and tool orchestration reference. Hosted inference remains external. |
+    | Orchestration | [openai/openai-realtime-agents](https://github.com/openai/openai-realtime-agents) | Study specialist delegation and supervisor patterns. Sample credentials and permissions need replacement. |
+    | Orchestration | [soniox/soniox_examples](https://github.com/soniox/soniox_examples) | Commercial streaming ASR client examples for comparison. No offline inference implied. |
+    | Orchestration | [Anil-matcha/open-skydive](https://github.com/Anil-matcha/open-skydive) | Cross-platform screen and voice planner with safety gate and MCP. Compare authority design without adding desktop automation. |
+
+    ## How to establish that this works
+
+    Research only. Proposed thresholds below are design targets, never measurements. The [earlier local study](https://github.com/bboxy450/bboxy450-singularity/blob/1d2fd78c08ba4bf5bc5dad45ce4d48c74e91142f/.bboxy/specs/voice.den) measured a 6.1-second clip at 2.93 and 1.91 seconds through separate Whisper CLI runs and 1.09 seconds for whole-clip synthesis with say. These numbers have different boundaries from streaming latency. No new inference benchmark, GPU sizing test, account call, hardware echo test or user recording was run.
+
+    ### Smallest informative build sequence
+
+    1. **No agent dependency for audio.** Feed a virtual mic prerecorded multichannel fixtures and use a timestamped sink. Play a canned status fact during a 30-second fake job. Speak over it, ask again, mute and reconnect. Demonstrate no job cancellation and no stale playback. Keep dictation intact.
+    2. **One real target.** Use an isolated harness with a disposable identity, simulated slow tool and visible revision counter. Submit a typed correction and the same recorded correction to separate runs. Compare actual native receipts and the next tool’s arguments. Verify an unrelated question does not reach the worker. Replay with an incapable ACP adapter. The process must continue or the UI must report that no steer was sent.
+    3. **Two seats and phone.** Switch A to B to A while recognition finishes. Run the phone and Mac as competing audio owners. Inject stale events, backgrounding and a failed node. Validate per-seat progress with no cross-talk. Handoff should end old capture before enabling the new owner. Keep the task active on disconnect.
+    4. **Only then compare conversation engines.** Use identical event fixtures with a local cascade, AmphionLive where feasible and an optional hosted reference if separately enabled. Keep the smallest implementation meeting the evidence and speech criteria. Do not add a room server or model router unless a measured requirement forces it.
+
+    ### Benchmark sheet
+
+    - Build a versioned corpus of 100 distinct utterances across ten categories with minimal pairs. Include pauses, negations, short acknowledgments, changes of mind, identical seat names, spelled identifiers, numbers, mixed typed and spoken input, background speech and double-talk. Include “do X … actually don’t”, “stop talking” versus “stop task B”, “queue” versus “do it now”, and “yes” after the question expires. Generate fixtures locally. Repeat with different voices, rates and room impulse responses. Keep an unseen evaluation subset.
+    - Run cold and warm on Apple Silicon and CPU-only Linux with identical model files where supported. Record CPU, RAM, OS, thread count, commit, quantization, model and fixture hashes. Repeat under a concurrent build. Test local, 40/150 ms RTT, 1/5 percent loss, reorder and a five-second disconnect. Hardware acoustics still require separate instrumented loopback validation. No operator prompt or operator desktop needed.
+    - Timestamp mic onset, last voiced sample, first partial, stable text, endpoint, dispatch, native receipt, first useful fact, first synthesized sample, first rendered sample, interruption onset and last stale rendered sample. Compute p50, p95 and maximum per class. Use monotonic intervals at one endpoint or calibrated clock offsets. Overlapping stages make the sum of independent p95s misleading. Exclude filler from first useful response and report time to actual completion separately.
+    - Initial goals for warm local status at p95 are under 1 s from end of speech to useful rendered speech and under 150 ms from interruption onset to silence. Example serial budget in ms is 250 endpoint + 150 final recognition + 100 lookup + 300 synthesis + 100 playout = 900, leaving 100 margin. Native duplex can overlap these. Report cold starts separately. Never substitute a quick acknowledgment for answer latency.
+    - Measure WER and exact target, action, negation and argument accuracy, false cuts per 100 backchannels, missed interruptions, self-trigger rate, audio underruns, lost first syllables, time to reconnect, peak memory, CPU, power where instrumented and interference with build time. Zero observed unauthorized effects, duplicate effects, wrong-target mutations, false completion claims and post-mute transmitted fixtures are hard gates. Zero in a finite corpus is not proof of zero risk.
+    - For hosted comparisons record billed input and output audio, context, tool tokens, session duration including silence, retries, transport and relay charges from actual usage. Compare cost per successful correction and per hour at fixed duty cycle. For local inference include machine time, memory and power. No price or performance ranking without measurements.
+
+    ### State model for an implementation
+
+    | State | Initial and finite instance | Owner and actions |
+    |---|---|---|
+    | Session and devices | Detached, two devices, three epochs, muted | Host attaches, transfers, revokes, detaches |
+    | Output | Silent, two utterances, three chunks each, rendered cursor zero | Renderer queues, plays, ducks, cuts, advances epoch |
+    | Targets | A and B, two generations each, idle or one of two turns | Harness starts, completes, restarts, rejects stale input |
+    | Intents | Empty, two IDs each with two revisions | Session previews, finalizes, supersedes, requests, times out |
+    | Receipts | None, queued, admitted, declined, unknown, observed effect | Receiver deduplicates and admits atomically with identity check. Transport delays, reorders, duplicates and drops replies |
+
+    Safety requires one capture owner per session, no obsolete audio after epoch change, no mutation from a partial, at most one effect per intent, no command on a replacement turn, no claim stronger than observed evidence and no task cancellation on barge-in or detach. Check A → B → A explicitly. Liveness under fair local scheduling requires mute and cut even with a dead backend. With eventual stable connectivity and a responsive receiver each admitted request should become observable or explicitly unresolved. A permanent outage cannot promise completion. Keep local timeout and reconciliation separate.
+
+    Before implementing, map these actions into repository Yarn and TLA+ contracts, compare native and TLC reachability, transitions, deadlock and liveness, and retain counterexamples. Broken controls should remove generation checks, reuse a message ID incorrectly, drop deduplication, accept partial text, treat transport write as completion, replay old audio, or couple barge-in to cancel. Each must fail its corresponding invariant. Pair each with an unattended real API or process witness. Bounds abstract codecs, linguistic mistakes, physical mute timing, networks and unbounded histories. The audio and process experiments remain necessary.
+
+    ## Limits and decision
+
+    Static source and packaged paths establish mechanisms. No public evidence here establishes private training architecture, the production feature flag mix, actual audio retention under a specific account, every possible tool in the ecosystem, or measured Boxy conversational quality. Read the exact provider and model terms before enabling data transfer. The most important unresolved product question is measurable locally. Can a spoken correction reach the intended live turn while a slow tool keeps running, with an honest answer when it cannot? That is the first demonstration worth building.
+  """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"iajl2+/qs6726pq/ilsXaOYFFJWp/dRnTZyIIx2lItg=\",\"signer\":\"seat:01MA348MW1M8PFBMX4GV5CFD9R\"}"
+    created = json"\"2026-12-17T23:21:52.198Z\""
+    created_by = json"\"seat:01MA348MW1M8PFBMX4GV5CFD9R\""
+    id = json"\"01MA34ZR55ZFCYS6MV3YH8QM5F\""
+    number = json"1794292861628305"
+    updated = json"\"2026-12-17T23:22:24.997Z\""
+    updated_by = json"\"seat:01MA348MW1M8PFBMX4GV5CFD9R\""
+    provenance = json"{\"digest\":\"sha256:02e5344b75f20af71aefd132794127f6ee487878916ee1dac5756a8a5fca64d1\",\"frontmatter_digest\":\"sha256:dad89e59298ce3ac770e8f56482901d98ad40be1c83fc5b3450bc641860009cc\",\"signer\":\"seat:01MA348MW1M8PFBMX4GV5CFD9R\",\"sig\":\"ggm25fLeOuSap6+EifHP+9/Y/1grHGDLi5URvK4ybHNBncHDTArJ96N2OnKSfREuszuVYgKpzqHC8XcV9Dw5AQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6052\",\"event\":{\"id\":\"01MA350RYCRGVMRAN2V4W8BDE9\",\"sequence\":6052,\"hash\":\"91c6896d6a752bd2395cf8e97a1a5027b1803eab0bb91217d3e55acd5aa04cd0\"}}"
+  }
+}

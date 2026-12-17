@@ -1,0 +1,26 @@
+module tasks.`2026-12-17-voice-research`
+
+task VoiceResearch {
+  title "Research real-time voice for Singularity"
+  verify $ git grep -q "turn/steer" origin/main -- .bboxy/specs/voice-research.den && git cat-file -e origin/main:.bboxy/tasks/2026-12-17-voice-research.den
+  paths ".bboxy/tasks/", ".bboxy/specs/voice-research.den"
+  brief """
+    Outcome — Research live speech and steering for Boxy while harnesses work. Acceptance — Trace Skyfall and Codex Desktop/CLI against primary evidence, map architecture and open alternatives, preserve research and task records on GitHub. KB only.
+    """
+
+  managed {
+    assignee = json"\"seat:01MA348MW1M8PFBMX4GV5CFD9R\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"iajl2+/qs6726pq/ilsXaOYFFJWp/dRnTZyIIx2lItg=\",\"signer\":\"seat:01MA348MW1M8PFBMX4GV5CFD9R\"}"
+    created = json"\"2026-12-17T23:12:12.836Z\""
+    created_by = json"\"seat:01MA348MW1M8PFBMX4GV5CFD9R\""
+    delegated_by = json"\"seat:01MA348MW1M8PFBMX4GV5CFD9R\""
+    id = json"\"01MA34E2S0F10PXFF9NX1XZBYX\""
+    number = json"1794292861628304"
+    role = json"\"solo\""
+    status = Claimed
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-17T23:12:19.946Z\""
+    updated_by = json"\"seat:01MA348MW1M8PFBMX4GV5CFD9R\""
+    provenance = json"{\"digest\":\"sha256:baccb6000311e55ace2e930c677364dd09282775f85a643f7e6708fb0525bd81\",\"frontmatter_digest\":\"sha256:ac37ad2dff340b89c719f8c3a232aa75b972c590850eb48139d46496e2238e77\",\"signer\":\"seat:01MA348MW1M8PFBMX4GV5CFD9R\",\"sig\":\"1Dx95wxNCsfUBAi5fKvHMOpkZfZhFu7vuUj7Cf1Pll6/EtE7TUTx/LIvLFs8UNNFEDrXVQtzHvoNEYel5V2ZCw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6045\",\"event\":{\"id\":\"01MA34EA2HZGP2XGPHM3CDVD4N\",\"sequence\":6045,\"hash\":\"e44dfb84819937fd6211f305e820d9f02fa5bba83405be60cfba30e44b37b7ac\"}}"
+  }
+}
