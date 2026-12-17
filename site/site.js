@@ -1,7 +1,7 @@
 // Public site layer over the showcase: a Download action in the title bar and a launcher-style panel for it.
 // Credit reuse per https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 (function () {
-  const VERSION = '0.3.3';
+  const VERSION = '0.3.4';
   const ZIP = 'bboxy450-singularity-' + VERSION + '-macos-arm64.zip';
   const REL = 'https://github.com/bboxy450/releases/releases/download/singularity-v' + VERSION + '/';
   const el = Lab.el;
