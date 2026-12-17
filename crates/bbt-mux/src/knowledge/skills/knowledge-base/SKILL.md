@@ -93,6 +93,15 @@ Discover related records and load project context before drafting. Avoid duplica
 intent; preserve the source document's terminology. The host supplies identity,
 number, timestamps and signed provenance, so templates must not invent these.
 
+## Tie facts to their source
+
+A spec, interface, decision or invariant that states how code behaves names that code
+with one `evidence` line per fact source: `evidence "path#L10-L24@<hash>"`. Get the line
+with `bboxy450-den evidence --hash path#L10-L24`. Add `verified date"…"` only when every
+evidence line checks, and `stale_after date"…"` when the fact has a shelf life.
+`bboxy450-den evidence .bboxy` lists only the records whose sources changed: fix those,
+re-hash, and leave the rest alone.
+
 ## Drafts and committed checkpoints
 
 `knowledge_write` saves a **draft** that other harnesses can read immediately.

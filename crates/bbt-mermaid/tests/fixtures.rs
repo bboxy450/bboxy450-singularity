@@ -37,8 +37,28 @@ fn fixtures(sub: &str) -> Vec<(String, String)> {
     v
 }
 
+/// Every Mermaid block in the repository's `.bboxy` records, read where it lives:
+/// no copy to keep in step. A block the engine cannot draw is not here; the viewer
+/// shows its source instead (`every_bboxy_mermaid_block_lays_out_or_degrades`).
+fn bboxy() -> Vec<(String, String)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.bboxy");
+    let mut blocks = Vec::new();
+    mermaid_blocks(&root, &mut blocks);
+    let mut seen = std::collections::HashMap::<String, usize>::new();
+    blocks
+        .into_iter()
+        .filter(|(_, block)| render(block, &MonoMeasure::default(), &Style::default()).is_ok())
+        .map(|(file, block)| {
+            let n = seen.entry(file.clone()).or_default();
+            *n += 1;
+            (format!("{file}#{n}"), block)
+        })
+        .collect()
+}
+
 fn all() -> Vec<(String, String)> {
-    let mut v = fixtures("bboxy");
+    let mut v = bboxy();
+    v.extend(fixtures("regressions"));
     v.extend(fixtures("docs"));
     v.extend(fixtures("state"));
     v.extend(fixtures("cards"));
@@ -105,15 +125,6 @@ fn mermaid_blocks(dir: &Path, out: &mut Vec<(String, String)>) {
     }
 }
 
-fn normalized(s: &str) -> String {
-    s.lines()
-        .map(str::trim_end)
-        .collect::<Vec<_>>()
-        .join("\n")
-        .trim()
-        .to_string()
-}
-
 fn geo(src: &str) -> Geometry {
     render(src, &MonoMeasure::default(), &Style::default()).unwrap()
 }
@@ -167,7 +178,7 @@ fn path_intersects_node(points: &[Point], r: Rect) -> bool {
 // keeps: harness-spec §Refinement pass 2 — 30px message pitch and 4px label gap
 #[test]
 fn sequence_message_pitch_labels_and_participant_heads_match_refinement() {
-    let g = geo(include_str!("fixtures/bboxy/c1-live-seats-2.mmd"));
+    let g = geo(include_str!("fixtures/regressions/c1-live-seats-2.mmd"));
     assert_eq!(g.edges.len(), 9, "exercise regular and self messages");
     for pair in g.edges.windows(2) {
         assert_eq!(pair[1].points[0].y - pair[0].points[0].y, 30.0);
@@ -387,31 +398,30 @@ fn remote_delivery_fixture_is_the_generated_card_diagram() {
 }
 
 // keeps: spec document-viewer §Build order — real corpus fixtures, no overlap, border endpoints and deterministic layout
+// A new diagram in a record never blocks the record: one the engine can draw joins
+// the corpus every layout check above runs on, read from the record itself; one it
+// cannot draw is listed here and shown as source by the viewer
+// (bbt-doc `every_real_bboxy_mermaid_block_lays_out_or_shows_its_source`).
+// Inspired by: OpenWiki's Mermaid repair, https://github.com/langchain-ai/openwiki (MIT).
 #[test]
-fn every_bboxy_mermaid_block_has_a_fixture() {
+fn every_bboxy_mermaid_block_lays_out_or_degrades() {
     let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.bboxy");
     let mut blocks = Vec::new();
     mermaid_blocks(&root, &mut blocks);
+    let drawn = bboxy();
+    for (file, block) in &blocks {
+        if let Err(error) = render(block, &MonoMeasure::default(), &Style::default()) {
+            println!("{file}: shown as source ({error})");
+        }
+    }
     assert!(
-        !blocks.is_empty(),
-        "no mermaid blocks found under {}",
+        drawn.len() >= 11,
+        "the real corpus must be present: {} of {} blocks under {} draw",
+        drawn.len(),
+        blocks.len(),
         root.display()
     );
-    let bboxy = fixtures("bboxy");
-    let have: Vec<String> = bboxy.iter().map(|(_, s)| normalized(s)).collect();
-    for (file, block) in &blocks {
-        assert!(
-            have.contains(&normalized(block)),
-            "{file}: a mermaid block has no fixture in tests/fixtures/bboxy; add it as <spec>-<n>.mmd:\n{block}"
-        );
-    }
-    let want: Vec<String> = blocks.iter().map(|(_, s)| normalized(s)).collect();
-    for (name, fixture) in bboxy {
-        assert!(
-            want.contains(&normalized(&fixture)),
-            "tests/fixtures/bboxy/{name}: fixture has no mermaid block under .bboxy; remove it or restore its source block:\n{fixture}"
-        );
-    }
+    println!("{} of {} .bboxy Mermaid blocks join the layout corpus", drawn.len(), blocks.len());
 }
 
 // keeps: spec document-viewer §Build order — real corpus fixtures, no overlap, border endpoints and deterministic layout

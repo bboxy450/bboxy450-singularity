@@ -9,6 +9,7 @@
 mod ast;
 mod checker;
 mod eval;
+pub mod evidence;
 mod lean;
 mod lower;
 mod parser;

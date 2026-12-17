@@ -389,3 +389,56 @@ fn a_clean_run_says_what_it_checked_and_an_empty_run_is_not_success() {
     assert_eq!(stdout.lines().count(), 1);
     assert!(stdout.starts_with("{\"path\":"));
 }
+
+#[test]
+fn evidence_reports_only_drifted_records_and_ends_with_the_score_line() {
+    use std::ffi::OsStr;
+    let temp = Temp::new();
+    let root = &temp.0;
+    fs::create_dir_all(root.join("src")).unwrap();
+    fs::create_dir_all(root.join("kb")).unwrap();
+    fs::write(root.join("src/a.rs"), "alpha\nbeta\n").unwrap();
+    fs::write(root.join("src/b.rs"), "gamma\n").unwrap();
+    let run = |args: &[&str]| {
+        let mut all: Vec<&OsStr> = vec![OsStr::new("evidence"), OsStr::new("--root"), root.as_os_str()];
+        all.extend(args.iter().map(OsStr::new));
+        let out = cli(&all);
+        (out.status.code(), String::from_utf8(out.stdout).unwrap())
+    };
+    // --hash prints the locator to paste.
+    let (code, a) = run(&["--hash", "src/a.rs#L1"]);
+    assert_eq!(code, Some(0));
+    let a = a.trim().to_owned();
+    assert!(a.starts_with("src/a.rs#L1@") && a.len() == "src/a.rs#L1@".len() + 12, "{a}");
+    let b = run(&["--hash", "src/b.rs"]).1.trim().to_owned();
+    assert_eq!(run(&["--hash", "src/a.rs#L9"]).0, Some(2), "no such lines");
+    let spec = |name: &str, lines: &str| {
+        let lower = name.to_lowercase();
+        fs::write(
+            root.join(format!("kb/{lower}.den")),
+            format!("module kb.{lower}\n\nspec {name} {{\n  intent \"x\"\n{lines}}}\n"),
+        )
+        .unwrap();
+    };
+    spec("Quiet", &format!("  evidence \"{a}\"\n  verified date\"2026-12-17\"\n"));
+    spec("Moved", &format!("  evidence \"{b}\"\n  verified date\"2026-12-17\"\n"));
+    let kb = root.join("kb");
+    let kb = kb.to_str().unwrap();
+    let (code, out) = run(&["--check", "--today", "2026-12-17", kb]);
+    assert_eq!(code, Some(0), "{out}");
+    assert_eq!(out.trim(), r#"{"metric":1.0000,"supported":2,"stale":0,"invented":0,"unverified":0}"#);
+
+    fs::write(root.join("src/b.rs"), "delta\n").unwrap();
+    let (code, out) = run(&["--check", "--today", "2026-12-17", kb]);
+    assert_eq!(code, Some(1), "--check fails on drift");
+    assert!(out.contains("moved.den:5: stale evidence src/b.rs"), "{out}");
+    assert!(out.contains("moved.den: verified is stronger than its evidence"), "{out}");
+    assert!(!out.contains("quiet.den"), "an unchanged record is not mentioned: {out}");
+    assert_eq!(out.lines().last().unwrap(), r#"{"metric":0.5000,"supported":1,"stale":1,"invented":0,"unverified":0}"#);
+    // Without --check it is a scorer: same lines, exit 0.
+    assert_eq!(run(&["--today", "2026-12-17", kb]).0, Some(0));
+    // stale_after in the past flags an otherwise sound record.
+    spec("Old", &format!("  evidence \"{a}\"\n  stale_after date\"2026-01-01\"\n"));
+    let (_, out) = run(&["--today", "2026-12-17", kb]);
+    assert!(out.contains("old.den: stale_after 2026-01-01 has passed"), "{out}");
+}

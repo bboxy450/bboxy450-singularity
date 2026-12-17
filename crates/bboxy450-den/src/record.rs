@@ -40,8 +40,8 @@ const MACHINE: [&str; 11] = [
     "scenario",
     "include",
 ];
-/// Top-level fields a record may repeat (an epic's lines).
-const REPEATABLE: [&str; 2] = ["channel", "gate"];
+/// Top-level fields a record may repeat (an epic's lines, a record's evidence).
+const REPEATABLE: [&str; 3] = ["channel", "gate", "evidence"];
 /// Fields whose values are links to other records.
 const LINKS: [&str; 8] = [
     "serves",
