@@ -1,0 +1,29 @@
+module tasks.`2026-12-16-desktop-local-targets-one-app`
+
+task DesktopLocalTargetsOneApp {
+  title "desktop.local(app=...) works beside the operator: one app's windows, input posted to its process"
+  verify $ cargo nextest run --locked -p bboxy450-harness --test desktop_local
+  paths "crates/bboxy450-harness/**"
+  brief """
+[[specs/desktop-control]], "What Codex's helper does". Whole-screen `desktop.local()` moves the operator's pointer and types into the front app. Codex targets one app instead.
+
+- `desktop.local(app="Name")`: the screen is that app's front window, captured by window id (covered or not), in points.
+- Pointer and key events are posted to the app's process (`CGEventPostToPid`), so the operator's pointer and focus stay theirs.
+- Needs the macOS permissions granted first: prove each step on the real display before the next, starting with capture.
+- The fake screen keeps the protocol under test; the real path gets one scripted witness on a throwaway app the test starts itself.
+"""
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"Qbp2W0UPzl5bL+DVNo5GJ3VJ8BGBMKIBPrwPepMqZuY=\",\"signer\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\"}"
+    created = json"\"2026-12-17T00:21:30.744Z\""
+    created_by = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
+    delegated_by = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
+    id = json"\"01MA0P07VCJEPXWJR6DAF82Q49\""
+    number = json"1794292861628269"
+    status = Open
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-17T00:21:30.744Z\""
+    updated_by = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
+    provenance = json"{\"digest\":\"sha256:b1ab341d1c5f33671fa6eb91f6f54165c2e3df08e80f55742a9ca31f6497e473\",\"frontmatter_digest\":\"sha256:451fca7e50f882a2338375220034f54788df50f1a691e512d448d362a38193c0\",\"signer\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\",\"sig\":\"rXGviVBOkTvUqZxqjuDXr8e6hKb+1T45Nl3y8o8oG8nxsSQZOqImNXY/k8av6oDpSPZgCtZba2MRDgpVs/qAAw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5811\",\"event\":{\"id\":\"01MA0P08K9KQCQXHMVBCR10YQV\",\"sequence\":5811,\"hash\":\"d5ec304396c92b6841180ab10b40a549af5b61c4c59347adeccc4a71bc82c7cb\"}}"
+  }
+}

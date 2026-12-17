@@ -129,7 +129,7 @@ spec DesktopControl {
     - Wayland-only desktops: wayvnc covers wlroots compositors with a headless backend; GNOME and KDE differ. Phase 1 is X11 through Xvfb only.
     - Whether the rows helper is a WASM servitor with a native body ([[specs/servitor-bodies]]), a plain binary, or a script sent over ssh like `up`'s shell script. It needs OS accessibility calls either way.
     - Frame cost: phase 1 asks for raw pixels only, about 4 MB for a 1280x800 shot over ssh. Measure in phase 2; add ZRLE only if it is slow.
-    - How Codex injects pixel clicks stays unconfirmed. It no longer blocks us: Freefall shows a public-API path on macOS.
+    - How Codex injects input is answered below ("What Codex's helper does").
 
     ## This Mac, under a grant
 
@@ -151,6 +151,25 @@ spec DesktopControl {
 
     Not chosen: attaching to the operator's browser over its remote protocol (opens every signed-in session to any local process, differs per browser, cannot reach iCloud passkeys); Screen Sharing on port 5900 (wants the operator's password; `desktop.connect(port=5900)` refuses and names `desktop.local()`).
 
+    ### What Codex's helper does
+
+    Read with REA 7.1.0 on Ghidra 12.2 from `~/.codex/computer-use/Codex Computer Use.app/Contents/MacOS/SkyComputerUseService` (sha256 `b64e219f30c6…`), strings and symbol names only, Swift demangler skipped; evidence `ev_50b6f0d1c4053c9022cdd98868429e11573d331e9637b9a69c7991097237adf5`. Nothing was run and no function was decompiled, so each line is a name in the binary, not observed behaviour.
+
+    | Codex | Evidence (name in the binary) | Ours today |
+    |---|---|---|
+    | Input goes to one app's process, not to the whole session | `CGEventAPI … postToPid(_:pid:)`; no import of `CGEventPost` | `CGEventPost` to the session: the real pointer moves and the front app gets the keys |
+    | The real pointer stays the operator's; the agent has a drawn one | `VirtualCursor`, `createVirtualCursorIfNeeded` | none |
+    | The target app is kept from taking focus | `focusEnforcer`, `activationEventSuppression` (an event tap) | none |
+    | A click is an accessibility press when it can be, a posted event when it must | `AXPress`, `AXRaise`, `alwaysSimulateClick`, `sendClick(to:at:insideWebView:…)` | posted events only |
+    | Its own events are told from the operator's | `SynthesizedEvent`, `synthesizedActionWasPerformed`, `startMonitoring` on a `CGEventTap` | not told apart |
+    | Windows are captured by id, covered or not | `…WithSkyLight(windowIDs:rect:)` (private SkyLight), `SCScreenshotManager` | whole main display, `CGDisplayCreateImage` |
+    | Keys are a virtual key, modifiers and a string | `SAIVirtualKeyPress initWithKeyCode:modifiers:string:`, `createKeyboardEvent`, `SetUnicodeString` | the same shape |
+    | The human watches over a viewer transport | `CODEX_COMPUTER_USE_VIEWER_TRANSPORT_NOVNC`, `…_WEBRTC` | RFB already; a viewer pane is phase 3 |
+    | The human can take the screen back | `CODEX_COMPUTER_USE_CONTROL_ACTION_TYPE_TAKE_CONTROL` | none |
+    | Codex reaches the helper on a socket | `computeruse.sock` | a pipe owned by the run |
+
+    The lesson: Codex does not share the screen with the operator, it works beside them. One app is the target, its windows are captured by id, input is posted to its process, and the operator's pointer and focus are left alone. That is the next step for `desktop.local(app=…)`: [[tasks/2026-12-16-desktop-local-targets-one-app]].
+
     Where we are behind Codex, in order of worth:
 
     1. **No visible sign and no Stop.** Codex shows "using your computer" over the screen and Esc cancels. Ours shows nothing while a seat drives the screen. Task:
@@ -163,9 +182,9 @@ spec DesktopControl {
     id = json"\"01M9VQV0ADFFYA62FKNASAF06Q\""
     intent = json"\"A seat calls desktop.* in python_execute to see and operate the graphical desktop of another machine or a VM. It is a program in the Python SDK beside ios, over ssh and the VNC protocol; accessibility rows and a viewer pane are later phases.\""
     number = json"1794292861628202"
-    updated = json"\"2026-12-16T23:41:51.018Z\""
+    updated = json"\"2026-12-17T00:21:29.915Z\""
     updated_by = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
-    provenance = json"{\"digest\":\"sha256:1cd2c35d6d6cd3ae68df78988d5dcdecdd55c4d825b2b19657af7e9dee4e712d\",\"frontmatter_digest\":\"sha256:448994068d0b21a637d945d569b9fa97b5431852ccb5a1d8c854a091a04cc8b5\",\"signer\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\",\"sig\":\"7bUJLVcI8zZJekkmO4Z6YwkJSwyJ6meuuaCrPB66orEoxCKPXdP83wx/0G7/ASKaM6GQjqrR6JYAFiRgNteVBw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5793\",\"event\":{\"id\":\"01MA0KQMN4T811AVMM9FCVV9SS\",\"sequence\":5793,\"hash\":\"37f0f070b84bbeb7205df3aa4e029924c13a1893761e6e3ac247da0ac3900235\"}}"
+    provenance = json"{\"digest\":\"sha256:d7933c675dd82f89ef21620340ada8f7d8f5cf47910df493976ed486cbeb471c\",\"frontmatter_digest\":\"sha256:49bec3096907ff30b66a120833e742e85b02571cb33f44a7bbf6d96800edd5dd\",\"signer\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\",\"sig\":\"6nvBmOp5MUxgfZr5Y5E+MU02p9+iUOypQfJd+027dKmK3jWAE47MJUqKrbRBoIlxlgXrU2YxJUSinHVAgqoRBQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5809\",\"event\":{\"id\":\"01MA0P07SDHT1HJE3SR3SNACCA\",\"sequence\":5809,\"hash\":\"024ab5bbd23aa9b8ae50bbb621f283dadede59ccaf5cbf7f4d613c775d4a25eb\"}}"
     body_tail = json"\" \""
   }
 }
