@@ -155,18 +155,35 @@ spec DesktopControl {
 
     ### What Codex's helper does
 
-    Read with REA 7.1.0 on Ghidra 12.2 from `~/.codex/computer-use/Codex Computer Use.app/Contents/MacOS/SkyComputerUseService` (sha256 `b64e219f30c6…`), strings and symbol names only, Swift demangler skipped; evidence `ev_50b6f0d1c4053c9022cdd98868429e11573d331e9637b9a69c7991097237adf5`. Nothing was run and no function was decompiled, so each line is a name in the binary, not observed behaviour
+    Read with REA 7.1.0 on Ghidra 12.2 from `~/.codex/computer-use/Codex Computer Use.app/Contents/MacOS/SkyComputerUseService` (sha256 `b64e219f30c6…`), strings and symbol names only, Swift demangler skipped; evidence `ev_50b6f0d1c4053c9022cdd98868429e11573d331e9637b9a69c7991097237adf5`. Nothing was run and no function was decompiled, so each line is a name in the binary, not observed behaviour.
+
+    | Codex | Evidence (name in the binary) | Ours, observed 2026-12-17 on Singularity 0.3.4 |
+    |---|---|---|
+    | Input goes to one app's process, not to the whole session | `CGEventAPI postToPid(_:pid:)`; no import of `CGEventPost` | Keys: yes, `desktop.local(app=)` typed `7*6=` into a background Calculator. Clicks: no, they are dropped ([[bugs/desktop-local-app-clicks-do-not-land]]) |
+    | The real pointer stays the operator's; the agent has a drawn one | `VirtualCursor`, `createVirtualCursorIfNeeded` | Pointer and front app unchanged in one-app mode; no drawn cursor |
+    | The target app is kept from taking focus | `focusEnforcer`, `activationEventSuppression` (an event tap) | none |
+    | A click is an accessibility press when it can be, a posted event when it must | `AXPress`, `AXRaise`, `alwaysSimulateClick`, `sendClick(to:at:insideWebView:)` | posted events only; no Accessibility call in `src/screen.rs` |
+    | State is a screenshot and an accessibility tree with element ids, returned as a diff | `docs/sky-window-api.md` | screenshot only; `d.screen()` rows are phase 4 |
+    | Its own events are told from the operator's | `SynthesizedEvent`, `synthesizedActionWasPerformed`, a `CGEventTap` | built (event field 42 mark, listen-only tap); the seat's own Esc did not stop the helper; the operator's Esc is unverified |
+    | Windows are captured by id, covered or not | `WithSkyLight(windowIDs:rect:)` (private SkyLight), `SCScreenshotManager` | yes, `CGWindowListCreateImage`: a covered Calculator was captured |
+    | Keys are a virtual key, modifiers and a string | `SAIVirtualKeyPress initWithKeyCode:modifiers:string:` | the same shape, works |
+    | The human watches over a viewer transport | `CODEX_COMPUTER_USE_VIEWER_TRANSPORT_NOVNC`, `_WEBRTC` | none; `d.pane()` is phase 3 |
+    | The human can take the screen back | `CODEX_COMPUTER_USE_CONTROL_ACTION_TYPE_TAKE_CONTROL` | Esc ends the session; no hand-back |
+    | Codex reaches the helper on a socket | `computeruse.sock` | a pipe owned by the run |
+
+    The lesson: Codex does not share the screen with the operator, it works beside them. Whole-display `desktop.local()` works today but takes the operator's pointer. One-app mode is the Codex shape and is half built: capture and keys work, clicks need the Accessibility press. Witness: [[reports/2026-12-17-desktop-control-state-vs-codex]].
     """
 
   managed {
-    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"Qbp2W0UPzl5bL+DVNo5GJ3VJ8BGBMKIBPrwPepMqZuY=\",\"signer\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\"}"
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"4TGUnP9SPODAgLxhzQgd73OM3/sgNhGYoVcU2OxBdww=\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\"}"
     created = json"\"2026-12-15T02:17:23.794Z\""
     created_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
     id = json"\"01M9VQV0ADFFYA62FKNASAF06Q\""
     intent = json"\"A seat calls desktop.* in python_execute to see and operate the graphical desktop of another machine or a VM. It is a program in the Python SDK beside ios, over ssh and the VNC protocol; accessibility rows and a viewer pane are later phases.\""
     number = json"1794292861628202"
-    updated = json"\"2026-12-17T00:35:29.859Z\""
-    updated_by = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
-    provenance = json"{\"digest\":\"sha256:9ac26d182a479694abb15f96be6408baf7995326b14d816f398665fd3f4912c7\",\"frontmatter_digest\":\"sha256:d74c59160f54e309aeee456945fc656f1996b1251bc913391a0ed41c590bbdfd\",\"signer\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\",\"sig\":\"OPbyN+QHvxzCQa8CET3hKWhNdiyQQUr1yR/goBrIei0EEZnFEMCNfLdg4asiTmbpRBiUOQNjQb/ZHEBdjOE+CA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5823\",\"event\":{\"id\":\"01MA0PSW2QX5DEZNZQMYC69FBY\",\"sequence\":5823,\"hash\":\"86f48f4e1538577d01529c5ab729e21be8aac264a5b5feee00ce1d01967cf8be\"}}"
+    updated = json"\"2026-12-17T19:48:48.548Z\""
+    updated_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    provenance = json"{\"digest\":\"sha256:135f863305895b896445ef44998571296dbcc7586f9dd5241cf87c11d2c95657\",\"frontmatter_digest\":\"sha256:41f856bb696b3730f200f0bce03160908b01c2e7189990ba869a397076a86368\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"sig\":\"g93pKuHiwt01ujKmoGQhhGhM8LIuOsmbEm/0pg0ZWyaq9doFcA+hZSlogov6TrH3Yf9qRCDvxMK2CwiecZXVAQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5863\",\"event\":{\"id\":\"01MA2RSMWDHCRPJ6VAEX0QGZCP\",\"sequence\":5863,\"hash\":\"2883843b8df33a43a7675eecabd729574867cda97866599915d9134af7e0f990\"}}"
+    body_tail = json"\"\\n\""
   }
 }

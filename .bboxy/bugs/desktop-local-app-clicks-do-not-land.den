@@ -1,0 +1,44 @@
+module bugs.`desktop-local-app-clicks-do-not-land`
+
+bug DesktopLocalAppClicksDoNotLand {
+  title "desktop.local(app=...): pointer clicks do not reach the app; keys do"
+  status Open
+  body """
+    # desktop.local(app=...): pointer clicks do not reach the app
+
+    ## Reproduce (installed Singularity 0.3.4, harness with 0c1d7c4, 2026-12-17)
+
+    1. `open -g -a Calculator`
+    2. `d = desktop.local(app="Calculator")`; `d.type("7*6=")` → the window shot shows 42. Keys arrive.
+    3. `d.key("escape")`, then `d.tap` on 9, +, 3, = at the points of the window shot → the display stays 0. Same with Calculator frontmost.
+    4. Control: `desktop.local()` (whole display) tapping the same four buttons at screen points → 9+3 = 12.
+
+    ## Expected
+
+    A tap in one-app mode presses the button under it, as Codex does, without moving the operator's pointer.
+
+    ## Cause, inferred
+
+    `src/screen.rs` `pointer` builds a bare mouse event and `post` sends it with `CGEventPostToPid`. A click posted to a process carries no window, so AppKit and SwiftUI views drop it. Codex's helper presses through Accessibility first (`AXPress`) and simulates a click only when it must ([[specs/desktop-control]], "What Codex's helper does").
+
+    ## Repair
+
+    In one-app mode, hit-test the point with `AXUIElementCopyElementAtPosition` and perform `AXPress`; fall back to a posted event with the window number set. Witness: the Calculator steps above, scripted, on a display the test owns.
+
+    Also seen: `scroll` and `drag` in one-app mode return without error and are unverified; they share the same path.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"4TGUnP9SPODAgLxhzQgd73OM3/sgNhGYoVcU2OxBdww=\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\"}"
+    created = json"\"2026-12-17T19:48:12.174Z\""
+    created_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    delegated_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    id = json"\"01MA2RRH213GRMYEJ5212G4ZNV\""
+    number = json"1794292861628275"
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-17T19:48:12.174Z\""
+    updated_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    provenance = json"{\"digest\":\"sha256:41a38e086529d7ff87884840c1c9ad9b4d881245b73406237d7803b1a1605c42\",\"frontmatter_digest\":\"sha256:3305f5875d6ba53ba0029ddcbcb3051199c6108155c3ca618b5dbb449016384a\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"sig\":\"k8eJKYP2KTAPOiczUElvtNDa4E2Xwlv5hChBFPsGLTpEBOMnm58Lm1C0mITSUfkGZ3Wo3nNdHpYUp/djzo1IDw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5859\",\"event\":{\"id\":\"01MA2RRHBNHZS8Y6SJH3ECDRDP\",\"sequence\":5859,\"hash\":\"a5f6a0955582d805c89ae1bd0f23d8c8199984cc64728cd526fabf6ee12a4748\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

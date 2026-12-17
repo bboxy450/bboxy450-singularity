@@ -1,0 +1,36 @@
+module bugs.`desktop-local-field-test-defects`
+
+bug DesktopLocalFieldTestDefects {
+  title "desktop.local(): stale frames for covered windows, dropped modifiers, edge taps and other field-test defects"
+  status Open
+  body """
+    # desktop.local(): defects from the Discord field test
+
+    Source: mail to code@maksim.sh, uid 14, "feedback", 2026-12-17, from a seat named Vesper Greywind on another Mac (display 1728x1117), SDK 0.3.4, target Discord. Reported, not reproduced here.
+
+    | # | Defect | Note |
+    |---|---|---|
+    | 1 | One-app mode returns a stale frame for a covered Chromium window; `wait` is false although keys landed | The seat retyped and garbled a draft. Guidance now warns; a real fix is a capture that forces a fresh frame or reports the window as occluded |
+    | 2 | One-app mode drops modifiers: `key("cmd+a")` did nothing | `post` sets flags on the event; whether `CGEventPostToPid` honours them is unverified |
+    | 3 | Whole-display `tap((860,1080))` near the bottom edge opened Mission Control, twice | Dock or hot-corner area; guidance now says to stay off the edges |
+    | 4 | Each `desktop.local()` call starts a helper and a new notification | Notify once per run or per seat |
+    | 5 | The reporting seat's python_execute had no `desktop`, `attention`, `focus`, `loop` or `servitor`: it was hosted by `~/Applications/bboxy450-term.app` 0.2.0 while Singularity 0.3.4 was installed | Why a 0.3.4 app starts seats on the old binary is not traced |
+    | 6 | No `d.screen()` rows on a Mac app: reading 8 pages cost 8 images | Phase 4 of [[specs/desktop-control]] |
+
+    Related: [[bugs/desktop-local-app-clicks-do-not-land]], [[reports/2026-12-17-desktop-control-state-vs-codex]].
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"4TGUnP9SPODAgLxhzQgd73OM3/sgNhGYoVcU2OxBdww=\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\"}"
+    created = json"\"2026-12-17T19:52:45.310Z\""
+    created_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    delegated_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    id = json"\"01MA2S0VM5C1HM6ZQ5YP28KAV0\""
+    number = json"1794292861628279"
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-17T19:52:45.310Z\""
+    updated_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    provenance = json"{\"digest\":\"sha256:d9182a4e4eb51f76a33184058d48b7ab736cb024f49a63bdc12eba5f2cbfd9b0\",\"frontmatter_digest\":\"sha256:dc47902ae95dc2a403bb5a58fccadfb35f30affef3912f6071848f8439eba4f6\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"sig\":\"Q02e9fVWavPd0zKB+xPWJUlEaQCSLa4koQ/Y+tE2FJ29Sa3Zb0jNqkMGjaFLCzgU0n6mRZ5ad659uMqQZHcYCA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5881\",\"event\":{\"id\":\"01MA2S0W3XFJZSH4X52GXGKFRZ\",\"sequence\":5881,\"hash\":\"5f20b64286ef5038f63d2bc5d3660720fc9f9b6cb543047f14828a1cd52f27ed\"}}"
+    body_tail = json"\"\\n\""
+  }
+}
