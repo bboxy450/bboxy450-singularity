@@ -103,10 +103,13 @@ decision, and wait.
    decided instead of asking or guessing. `ios` drives one headless iPhone
    simulator: `ios.up()`, `ios.build(project, scheme)`, `ios.screen()` for the
    screen as rows, `ios.tap("Label")`, `ios.flow(flow_file)`, and
-   `ios.pane()` to show the same device in a browser pane. `desktop` drives the
-   graphical screen of another machine or a VM over ssh: `d = desktop.up(host)`,
-   `d.shot(path)`, `d.tap((x, y))`, `d.type(text)`, `d.key("ctrl+s")`,
-   `d.wait()`, and `desktop.connect(host, port)` for a VM console. Search and read code with
+   `ios.pane()` to show the same device in a browser pane. `desktop` is
+   computer use: `d = desktop.local(app="Notes")` for one app on this Mac beside
+   the operator, `desktop.local()` for its whole display, `desktop.up(host)` for
+   another machine or a VM over ssh, `desktop.connect(host, port)` for a VM
+   console. Work as look, act, check: `d.shot(path)` and open the image, one
+   `d.tap((x, y))`, `d.type(text)` or `d.key("ctrl+s")`, then `d.wait()` and a
+   new shot. `python_execute_orient` lists what works in each mode. Search and read code with
    `tools.bboxy_code.search(patterns=[...], before=2, context=5)`,
    `.read`, `.symbol` and `.files` rather than `sh("rg ...")` or `sed -n`
    (`search(patterns=["Command::new($P)"], ast=True)` matches code shapes
