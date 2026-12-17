@@ -12,7 +12,10 @@
 //! and writes the pairing link to `<run>/phone/pair-url`. Delete the token to turn it
 //! off; replace it to unpair every phone. Both take effect at the next connection,
 //! and the door follows the file within two seconds, so Settings pairs without a
-//! restart. `<run>/phone/clients.json` lists the phones connected now, one row per
+//! restart. It asks for the tailnet address again at every look, so Tailscale starting
+//! late or joining another tailnet moves the door, and only a listening door has a
+//! pairing link; `<run>/phone/door.json` says `off`, `no_address`, `retrying` (address
+//! and bind error) or `listening`. `<run>/phone/clients.json` lists the phones connected now, one row per
 //! phone: `{"clients":[{device,address,since_ms,connections}]}`.
 //!
 //! The wire is newline-delimited JSON, one object per line, at most 64 KiB:
@@ -244,16 +247,41 @@ fn same(a: &str, b: &str) -> bool {
             == 0
 }
 
-/// The Mac's Tailscale IPv4 address: the first interface address in 100.64.0.0/10.
+/// One IPv4 interface address as `getifaddrs` reports it.
+struct Iface {
+    name: String,
+    ip: std::net::Ipv4Addr,
+    up: bool,
+}
+
+/// The tailnet address among `ifaces`: in 100.64.0.0/10 on an interface that is up, a
+/// tunnel (`utun*`, `tailscale*`) before any other. Carrier NAT on a physical interface
+/// uses the same range, so the range alone does not name the tailnet.
+fn pick(ifaces: &[Iface]) -> Option<std::net::Ipv4Addr> {
+    let tailnet = |iface: &&Iface| {
+        let [a, b, ..] = iface.ip.octets();
+        iface.up && a == 100 && (64..128).contains(&b)
+    };
+    let tunnel = |iface: &&Iface| iface.name.starts_with("utun") || iface.name.starts_with("tailscale");
+    ifaces
+        .iter()
+        .filter(tailnet)
+        .find(tunnel)
+        .or_else(|| ifaces.iter().find(tailnet))
+        .map(|iface| iface.ip)
+}
+
+/// The Mac's tailnet IPv4 address right now (`pick`). It changes when Tailscale starts,
+/// stops or joins another tailnet, so the door asks again instead of remembering it.
 pub fn tailscale_ipv4() -> Option<std::net::Ipv4Addr> {
     let mut addrs: *mut libc::ifaddrs = std::ptr::null_mut();
     // SAFETY: getifaddrs fills a list we free below; we read only AF_INET entries.
     if unsafe { libc::getifaddrs(&mut addrs) } != 0 {
         return None;
     }
-    let mut found = None;
+    let mut ifaces = Vec::new();
     let mut cursor = addrs;
-    while !cursor.is_null() && found.is_none() {
+    while !cursor.is_null() {
         // SAFETY: cursor walks the list getifaddrs returned and is non-null here.
         let entry = unsafe { &*cursor };
         if !entry.ifa_addr.is_null()
@@ -261,17 +289,21 @@ pub fn tailscale_ipv4() -> Option<std::net::Ipv4Addr> {
         {
             // SAFETY: an AF_INET address is a sockaddr_in.
             let sin = unsafe { &*(entry.ifa_addr as *const libc::sockaddr_in) };
-            let ip = std::net::Ipv4Addr::from(u32::from_be(sin.sin_addr.s_addr));
-            let [a, b, ..] = ip.octets();
-            if a == 100 && (64..128).contains(&b) {
-                found = Some(ip);
-            }
+            let running = (libc::IFF_UP | libc::IFF_RUNNING) as libc::c_uint;
+            ifaces.push(Iface {
+                // SAFETY: ifa_name is a NUL-terminated name owned by the list.
+                name: unsafe { std::ffi::CStr::from_ptr(entry.ifa_name) }
+                    .to_string_lossy()
+                    .into_owned(),
+                ip: std::net::Ipv4Addr::from(u32::from_be(sin.sin_addr.s_addr)),
+                up: entry.ifa_flags & running == running,
+            });
         }
         cursor = entry.ifa_next;
     }
     // SAFETY: addrs came from getifaddrs.
     unsafe { libc::freeifaddrs(addrs) };
-    found
+    pick(&ifaces)
 }
 
 fn host_name() -> String {
@@ -360,50 +392,84 @@ impl Drop for Joined {
     }
 }
 
-/// Run the door on a tailnet Mac. `None` means no tailnet address. The door listens
-/// while a token exists and follows the token file: created, it opens within two
-/// seconds; replaced, it publishes the new link; deleted, it stops listening.
+/// Publish what the door is doing to `<run>/phone/door.json` for Settings:
+/// `off`, `no_address`, `retrying` (with the bind error) or `listening`. True when it changed.
+fn publish(run_dir: &Path, state: &str, address: Option<std::net::SocketAddr>, error: Option<&str>) -> bool {
+    let path = run_dir.join("phone").join("door.json");
+    let text = serde_json::json!({
+        "state": state,
+        "address": address.map(|a| a.to_string()),
+        "error": error,
+    })
+    .to_string();
+    if std::fs::read_to_string(&path).is_ok_and(|old| old == text) {
+        return false;
+    }
+    let _ = std::fs::write(&path, text);
+    true
+}
+
+/// One attempt to open the door: needs a token, the tailnet address `discover` reports
+/// now, and a bind on it. Only a listening door has a pairing link: every other outcome
+/// removes `pair-url`, so Settings never shows a code for an address nobody listens on.
+async fn open(
+    run_dir: &Path,
+    discover: impl Fn() -> Option<std::net::Ipv4Addr>,
+    port: u16,
+) -> Option<(TcpListener, std::net::Ipv4Addr, String)> {
+    let pair = run_dir.join("phone").join("pair-url");
+    let Some(token) = read_token(run_dir) else {
+        let _ = std::fs::remove_file(&pair);
+        publish(run_dir, "off", None, None);
+        return None;
+    };
+    let Some(ip) = discover() else {
+        let _ = std::fs::remove_file(&pair);
+        publish(run_dir, "no_address", None, None);
+        return None;
+    };
+    let addr = std::net::SocketAddr::from((ip, port));
+    let listener = match TcpListener::bind(addr).await {
+        Ok(listener) => listener,
+        Err(error) => {
+            let _ = std::fs::remove_file(&pair);
+            if publish(run_dir, "retrying", Some(addr), Some(&error.to_string())) {
+                eprintln!("phone door: cannot bind {addr}: {error}");
+            }
+            return None;
+        }
+    };
+    let url = format!(
+        "bboxy://pair?host={ip}:{port}&token={token}&name={}",
+        host_name()
+    );
+    if let Err(error) = std::fs::write(&pair, format!("{url}\n")) {
+        eprintln!("phone door: cannot write {}: {error}", pair.display());
+    } else {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(&pair, std::fs::Permissions::from_mode(0o600));
+    }
+    publish(run_dir, "listening", Some(addr), None);
+    Some((listener, ip, token))
+}
+
+/// Run the door. It listens while a token exists and the Mac has a tailnet address, and
+/// follows both every two seconds: a token created, replaced or deleted, and an address
+/// that appears, moves or goes away, each reopen or close the door and its link.
 pub(crate) fn start(
     handle: &tokio::runtime::Handle,
     client: LogicClient,
     run_dir: &Path,
-) -> Option<PhoneDoor> {
-    let ip = tailscale_ipv4()?;
-    let addr = std::net::SocketAddr::from((ip, PORT));
+) -> PhoneDoor {
     let run_dir = run_dir.to_path_buf();
     let clients = Clients::new(&run_dir);
     let task = handle.spawn(async move {
-        let pair = run_dir.join("phone").join("pair-url");
         let slots = std::sync::Arc::new(tokio::sync::Semaphore::new(MAX_PEERS));
-        let mut refused = false;
         loop {
-            let Some(token) = read_token(&run_dir) else {
-                let _ = std::fs::remove_file(&pair);
+            let Some((listener, ip, token)) = open(&run_dir, tailscale_ipv4, PORT).await else {
                 tokio::time::sleep(Duration::from_secs(2)).await;
                 continue;
             };
-            let listener = match TcpListener::bind(addr).await {
-                Ok(listener) => listener,
-                Err(error) => {
-                    if !refused {
-                        eprintln!("phone door: cannot bind {addr}: {error}");
-                    }
-                    refused = true;
-                    tokio::time::sleep(Duration::from_secs(10)).await;
-                    continue;
-                }
-            };
-            refused = false;
-            let url = format!(
-                "bboxy://pair?host={ip}:{PORT}&token={token}&name={}",
-                host_name()
-            );
-            if let Err(error) = std::fs::write(&pair, format!("{url}\n")) {
-                eprintln!("phone door: cannot write {}: {error}", pair.display());
-            } else {
-                use std::os::unix::fs::PermissionsExt;
-                let _ = std::fs::set_permissions(&pair, std::fs::Permissions::from_mode(0o600));
-            }
             let mut tick = tokio::time::interval(Duration::from_secs(2));
             loop {
                 tokio::select! {
@@ -419,7 +485,9 @@ pub(crate) fn start(
                         });
                     }
                     _ = tick.tick() => {
-                        if read_token(&run_dir).as_deref() != Some(token.as_str()) {
+                        if read_token(&run_dir).as_deref() != Some(token.as_str())
+                            || tailscale_ipv4() != Some(ip)
+                        {
                             break;
                         }
                     }
@@ -427,7 +495,7 @@ pub(crate) fn start(
             }
         }
     });
-    Some(PhoneDoor(task))
+    PhoneDoor(task)
 }
 
 async fn send(write: &mut tokio::net::tcp::OwnedWriteHalf, value: &Value) -> std::io::Result<()> {
@@ -1974,11 +2042,73 @@ mod tests {
     }
 
     #[test]
-    fn only_tailnet_addresses_qualify() {
-        if let Some(ip) = tailscale_ipv4() {
-            let [a, b, ..] = ip.octets();
-            assert_eq!(a, 100);
-            assert!((64..128).contains(&b));
+    fn the_tailnet_address_is_an_up_tunnel_in_the_shared_range() {
+        let iface = |name: &str, ip: [u8; 4], up| Iface {
+            name: name.into(),
+            ip: ip.into(),
+            up,
+        };
+        let ip = |octets: [u8; 4]| Some(std::net::Ipv4Addr::from(octets));
+        // Carrier NAT on Wi-Fi and a tunnel that is down both sit in 100.64.0.0/10.
+        let ifaces = [
+            iface("en0", [100, 70, 1, 2], true),
+            iface("utun3", [100, 64, 0, 6], false),
+            iface("utun5", [100, 96, 233, 15], true),
+            iface("utun6", [10, 0, 0, 1], true),
+        ];
+        assert_eq!(pick(&ifaces), ip([100, 96, 233, 15]));
+        // With no tunnel up, an up interface in the range still counts (Linux names vary).
+        assert_eq!(pick(&ifaces[..2]), ip([100, 70, 1, 2]));
+        assert_eq!(pick(&ifaces[1..2]), None, "a down interface never qualifies");
+        assert_eq!(pick(&[iface("en0", [100, 128, 0, 1], true)]), None);
+        if let Some(found) = tailscale_ipv4() {
+            let [a, b, ..] = found.octets();
+            assert!(a == 100 && (64..128).contains(&b));
         }
+    }
+
+    #[tokio::test]
+    async fn the_door_reopens_on_the_address_it_has_now_and_a_closed_door_has_no_link() {
+        use std::net::Ipv4Addr;
+        let run = tempfile::tempdir().unwrap();
+        let phone = run.path().join("phone");
+        std::fs::create_dir(&phone).unwrap();
+        let state = || -> Value {
+            serde_json::from_slice(&std::fs::read(phone.join("door.json")).unwrap()).unwrap()
+        };
+        let link = || std::fs::read_to_string(phone.join("pair-url")).ok();
+        let stale = || std::fs::write(phone.join("pair-url"), "bboxy://pair?host=100.64.0.6\n").unwrap();
+
+        // No token: off, and a link left by an earlier run goes.
+        stale();
+        assert!(open(run.path(), || Some(Ipv4Addr::LOCALHOST), 0).await.is_none());
+        assert_eq!(state()["state"], "off");
+        assert_eq!(link(), None);
+
+        // Paired before the network is ready: no address, no link.
+        std::fs::write(phone.join("token"), "a".repeat(64)).unwrap();
+        stale();
+        assert!(open(run.path(), || None, 0).await.is_none());
+        assert_eq!(state()["state"], "no_address");
+        assert_eq!(link(), None);
+
+        // An address this Mac no longer has (TEST-NET-1): the error is published, once.
+        stale();
+        let gone = || Some(Ipv4Addr::new(192, 0, 2, 1));
+        assert!(open(run.path(), gone, 0).await.is_none());
+        let refused = state();
+        assert_eq!(refused["state"], "retrying");
+        assert_eq!(refused["address"], "192.0.2.1:0");
+        assert!(refused["error"].as_str().is_some_and(|e| !e.is_empty()));
+        assert_eq!(link(), None, "a door that cannot listen publishes no link");
+        assert!(!publish(run.path(), "retrying", Some(([192, 0, 2, 1], 0).into()), refused["error"].as_str()));
+
+        // The next attempt asks for the address again and recovers on the current one.
+        let (listener, ip, token) = open(run.path(), || Some(Ipv4Addr::LOCALHOST), 0).await.unwrap();
+        assert_eq!(ip, Ipv4Addr::LOCALHOST);
+        assert_eq!(listener.local_addr().unwrap().ip(), ip);
+        assert_eq!(state()["state"], "listening");
+        assert!(state()["error"].is_null());
+        assert!(link().unwrap().starts_with(&format!("bboxy://pair?host=127.0.0.1:0&token={token}")));
     }
 }

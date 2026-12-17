@@ -1107,7 +1107,8 @@ impl Session {
         } else {
             None
         };
-        let frontend = match owners::FrontendLock::claim(&config)? {
+        let claimed = owners::FrontendLock::claim_within(&config, Duration::from_secs(2)).await?;
+        let frontend = match claimed {
             Some(lock) => lock,
             None => {
                 if let Some(record) = owners::read::<LogicReady>(&config, "logic")? {

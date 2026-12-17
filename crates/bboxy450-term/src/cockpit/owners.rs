@@ -191,6 +191,19 @@ impl FrontendLock {
             Err(error.into())
         }
     }
+    /// `claim`, asking again for `within`: a window that is still shutting down after
+    /// `ctl app stop` or a restart holds the lock for a moment and is not a live owner.
+    pub(super) async fn claim_within(config: &Config, within: std::time::Duration) -> Result<Option<Self>> {
+        let started = std::time::Instant::now();
+        loop {
+            match Self::claim(config)? {
+                None if started.elapsed() < within => {
+                    tokio::time::sleep(std::time::Duration::from_millis(100)).await;
+                }
+                claimed => return Ok(claimed),
+            }
+        }
+    }
 }
 fn lock_held(file: File) -> Result<bool> {
     // SAFETY: a nonblocking probe of an already-open private run lock.
@@ -394,6 +407,28 @@ mod tests {
     }
 
     // keeps: task #360; a probe is not an owner, including through an FD alias
+    #[tokio::test]
+    async fn a_launch_waits_out_a_departing_window_and_still_refuses_a_live_one() {
+        let root = tempfile::tempdir().unwrap();
+        let config = config(root.path());
+        let within = std::time::Duration::from_secs(2);
+        // The predecessor releases 300 ms after the new launch starts asking.
+        let departing = FrontendLock::claim(&config).unwrap().unwrap();
+        let leave = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(300));
+            drop(departing);
+        });
+        assert!(FrontendLock::claim(&config).unwrap().is_none(), "one look refuses");
+        let lock = FrontendLock::claim_within(&config, within).await.unwrap();
+        leave.join().unwrap();
+        assert!(lock.is_some(), "the wait outlasts the departing window");
+        // A window that stays is still refused, after the whole wait.
+        let started = std::time::Instant::now();
+        let short = std::time::Duration::from_millis(300);
+        assert!(FrontendLock::claim_within(&config, short).await.unwrap().is_none());
+        assert!(started.elapsed() >= short);
+    }
+
     #[test]
     fn frontend_probe_releases_its_lock_with_a_retained_descriptor_alias() {
         let root = tempfile::tempdir().unwrap();

@@ -6,7 +6,7 @@
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 //! Phone pairing as Settings shows it. The phone door (`bbt_mux::phone_door`) owns the
 //! wire and follows `<run>/phone/token`; Settings only creates or deletes that token
-//! and reads what the door publishes beside it: `pair-url` and `clients.json`.
+//! and reads what the door publishes beside it: `pair-url`, `door.json` and `clients.json`.
 use bbt_ui::modules::settings::{
     controller::PhoneIntent,
     phone::{Client, Phone},
@@ -45,9 +45,22 @@ pub fn view(run_dir: &Path, now_ms: u64) -> Phone {
             since: ago(now_ms.saturating_sub(row["since_ms"].as_u64().unwrap_or(now_ms)) / 1000),
         })
         .collect();
-    let note = (on && link.is_empty() && bbt_mux::phone_door::tailscale_ipv4().is_none()).then(
-        || "This Mac has no Tailscale address. The phone reaches it over Tailscale: start Tailscale here and the code appears.".to_owned(),
-    );
+    // The door says why there is no code yet (`<run>/phone/door.json`).
+    let door = std::fs::read(dir.join("door.json"))
+        .ok()
+        .and_then(|bytes| serde_json::from_slice::<serde_json::Value>(&bytes).ok())
+        .unwrap_or_default();
+    let note = (on && link.is_empty())
+        .then(|| match door["state"].as_str() {
+            Some("no_address") => Some("This Mac has no Tailscale address. The phone reaches it over Tailscale: start Tailscale here and the code appears.".to_owned()),
+            Some("retrying") => Some(format!(
+                "The phone door cannot listen on {}: {}. It tries again every two seconds; check that Tailscale is connected on this Mac.",
+                door["address"].as_str().unwrap_or("its address"),
+                door["error"].as_str().unwrap_or("unknown error"),
+            )),
+            _ => None,
+        })
+        .flatten();
     Phone {
         on,
         link,
@@ -137,6 +150,20 @@ mod tests {
                 since: "5 min".into()
             }]
         );
+
+        // No link and a door that cannot listen: the page says where and why.
+        std::fs::remove_file(run.path().join("phone/pair-url")).unwrap();
+        std::fs::write(
+            run.path().join("phone/door.json"),
+            r#"{"state":"retrying","address":"100.64.0.6:47450","error":"Can't assign requested address (os error 49)"}"#,
+        )
+        .unwrap();
+        let note = view(run.path(), 0).note.unwrap();
+        assert!(note.contains("100.64.0.6:47450") && note.contains("os error 49"), "{note}");
+        std::fs::write(run.path().join("phone/door.json"), r#"{"state":"no_address"}"#).unwrap();
+        assert!(view(run.path(), 0).note.unwrap().contains("no Tailscale address"));
+        std::fs::write(run.path().join("phone/door.json"), r#"{"state":"listening"}"#).unwrap();
+        assert_eq!(view(run.path(), 0).note, None);
 
         // Pairing again replaces the token: codes shown before stop working.
         apply(PhoneIntent::Pair, run.path()).unwrap();

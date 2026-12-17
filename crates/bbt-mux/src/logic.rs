@@ -3319,8 +3319,8 @@ struct Worker {
     gui_info: EndpointInfo,
     ctl_runner: Option<CtlRunner>,
     gui_endpoint: Option<crate::seat_socket::SeatEndpoint>,
-    /// The paired phone's inbox door on the tailnet; `None` while unpaired (`phone_door`).
-    _phone_door: Option<crate::phone_door::PhoneDoor>,
+    /// The paired phone's inbox door on the tailnet (`phone_door`).
+    _phone_door: crate::phone_door::PhoneDoor,
     messaging: crate::messaging::Messaging,
     /// The host key (the bus broker's) that signs plugin messages on a
     /// plugin's behalf; never a seat or operator key.
