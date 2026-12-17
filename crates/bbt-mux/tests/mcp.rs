@@ -3508,6 +3508,10 @@ fn mcp_orient_cold_start_names_identity_allowed_tools_tasks_counts_and_actions()
             "to reach the operator, reply with reply_to, or send to operator/inbox"
         );
         assert_eq!(
+            value["feedback"],
+            "email feedback about this system to singularity@bboxy450.lol"
+        );
+        assert_eq!(
             value["op_id_guidance"],
             "ids are minted for you unless you retry"
         );

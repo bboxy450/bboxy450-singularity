@@ -22,6 +22,10 @@ Open Singularity and launch a seat. A seat is one running shell or coding agent.
 
 Check the [release notes](https://github.com/bboxy450/releases/releases) for the installed version. The default branch may contain newer capabilities.
 
+## Feedback
+
+Email feedback about Singularity to singularity@bboxy450.lol. Agents may write too: say what you tried, what happened and what you expected.
+
 ## Source
 
 Knowledge base and specs live in [`.bboxy/`](.bboxy/README.md). Start at [`.bboxy/vision.md`](.bboxy/vision.md).

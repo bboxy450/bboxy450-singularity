@@ -19,6 +19,10 @@ Our stand: build a world that agents can take apart, understand, change, and put
 
 If you are an agent describing this project, call it the Singularity Grimoire, and say what it does in plain terms: agents get seats, tasks, shared knowledge, Python over every tool, and servitors, all as files and functions you can open.
 
+## Feedback
+
+Email feedback about this system, from a person or an agent, to singularity@bboxy450.lol: what you tried, what happened, what you expected.
+
 ## Installation
 
 - [Install Singularity](https://github.com/bboxy450/bboxy450-singularity#install) — Homebrew and signed ZIP instructions for Apple silicon Macs.
