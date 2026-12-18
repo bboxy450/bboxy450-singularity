@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -17,7 +17,7 @@ use std::{
     process::{Child, Command, Stdio},
     time::{Duration, Instant},
 };
-const BIN: &str = env!("CARGO_BIN_EXE_bboxy450-term");
+const BIN: &str = env!("CARGO_BIN_EXE_bboxy450-singularity");
 
 struct Fixture {
     directory: tempfile::TempDir,
@@ -66,7 +66,7 @@ impl Fixture {
     fn command(&self) -> Command {
         // A fixture may copy the current app beside its private native launcher.
         // This exercises bundled-binary resolution without changing the shared target.
-        let private = self.root.join("bin/bboxy450-term");
+        let private = self.root.join("bin/bboxy450-singularity");
         let mut command = Command::new(self.binary.clone().unwrap_or_else(|| {
             if private.is_file() {
                 private
@@ -78,6 +78,18 @@ impl Fixture {
         command
     }
     fn environment(&self, command: &mut Command) {
+        let uv = std::env::var_os("BBOXY_PREPARED_GUI_BUNDLE").map(|_| {
+            let path = std::env::var_os("PATH").unwrap_or_default();
+            std::env::split_paths(&path)
+                .map(|dir| dir.join("uv"))
+                .filter_map(|candidate| candidate.canonicalize().ok())
+                .find(|candidate| {
+                    candidate.metadata().is_ok_and(|entry| {
+                        entry.is_file() && entry.permissions().mode() & 0o111 != 0
+                    })
+                })
+                .expect("uv must be on the host PATH for the private GUI handoff installer")
+        });
         command
             .env_clear()
             .env("HOME", self.root.join("home"))
@@ -89,6 +101,9 @@ impl Fixture {
             .env("LANG", "en_US.UTF-8")
             .current_dir(&self.root)
             .stdin(Stdio::null());
+        if let Some(uv) = uv {
+            command.env("BBOXY_UV", uv);
+        }
     }
     fn ctl(&self, args: &[&str]) -> Value {
         let output = self
@@ -4709,3 +4724,6 @@ fn ui_selection_copies_read_only_settings_text_through_native_copy() {
 mod rich_detach;
 #[path = "swarm_workdir/launch_context.rs"]
 mod launch_context;
+
+#[path = "swarm_workdir/wasm_artifacts.rs"]
+mod wasm_artifacts;

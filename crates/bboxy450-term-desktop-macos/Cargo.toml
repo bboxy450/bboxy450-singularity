@@ -7,7 +7,7 @@ repository.workspace = true
 authors.workspace = true
 rust-version.workspace = true
 readme = "README.md"
-description = "Native AppKit desktop backend for bboxy450-term"
+description = "Native AppKit desktop backend for bboxy450-singularity"
 
 [dependencies]
 bboxy450-term-desktop-core = { version = "0.2.0", path = "../bboxy450-term-desktop-core" }

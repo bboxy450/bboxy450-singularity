@@ -1,6 +1,6 @@
 #!/bin/sh
 # bboxy450-term — https://github.com/bboxy450/bboxy450-term
-# LicenseRef-Respectful-Slop-1.0-Draft; retain accurate source credit on reuse.
+# LicenseRef-bboxy450-Software-License-1.0-Draft; retain accurate source credit on reuse.
 # Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 # Print the SHA-1 of a valid code-signing identity in this machine's keychain
 # whose certificate OU is TEAM, Apple Development first. No default: exit 1

@@ -6,7 +6,7 @@ license-file = "LICENSE"
 repository.workspace = true
 authors.workspace = true
 rust-version.workspace = true
-description = "Remote supervisor link for bboxy450-term: one IR-framed protocol between a local mux and a per-swarm remote supervisor hosting bboxy450-harness ACP seats"
+description = "Remote supervisor link for bboxy450-singularity: one IR-framed protocol between a local mux and a per-swarm remote supervisor hosting bboxy450-harness ACP seats"
 readme = "README.md"
 
 [dependencies]

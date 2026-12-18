@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -30,6 +30,7 @@ fn fixture_command(program: &str) -> Command {
         "GNUMAKEFLAGS",
         "TARGET_DIR",
         "PROFILE",
+        "BROWSER",
         "BUNDLE",
         "INSTALL_DIR",
         "UNSIGNED_INSTALL_DIR",
@@ -51,7 +52,7 @@ fn native_runner_installs_the_team_requirement_and_reuses_it_on_the_next_run() {
     let p = root.path();
     let signer = p.join("codesign");
     let security = p.join("security");
-    let binary = p.join("bboxy450-term");
+    let binary = p.join("bboxy450-singularity");
     executable(
         &signer,
         r#"#!/usr/bin/env python3
@@ -230,6 +231,20 @@ fn native_bundle_fixture_child() {
         include_str!("../../../scripts/bundle-macos.sh"),
     )
     .unwrap();
+    fs::write(
+        p.join("scripts/bundle-browser.sh"),
+        include_str!("../../../scripts/bundle-browser.sh"),
+    )
+    .unwrap();
+    let contents = p.join("target/debug/Singularity.app/Contents");
+    let stale = contents.join("Frameworks/Chromium Embedded Framework.framework");
+    fs::create_dir_all(&stale).unwrap();
+    fs::create_dir_all(contents.join("Resources")).unwrap();
+    fs::write(
+        contents.join("Resources/CEF-LICENSE.txt"),
+        "stale browser notice",
+    )
+    .unwrap();
     for name in ["Info.plist", "bboxy.icns"] {
         fs::write(p.join("packaging/macos").join(name), "fixture").unwrap();
     }
@@ -247,29 +262,57 @@ fn native_bundle_fixture_child() {
     ] {
         fs::write(p.join(name), format!("fixture {name}")).unwrap();
     }
-    fs::write(p.join("target/debug/bboxy450-term"), "fixture binary").unwrap();
+    // Use Mach-O markers for the binaries the recipe never executes.
+    let mach_o_magic = [0xcf, 0xfa, 0xed, 0xfe];
+    let write_code = |path: &Path, marker: &[u8]| {
+        fs::write(path, [mach_o_magic.as_slice(), marker].concat()).unwrap();
+    };
+    write_code(&p.join("target/debug/bboxy450-singularity"), b"fixture binary");
+    // Keep downloads and host caches out of the private signing fixture.
+    for (script, name) in [("mail", "bboxy-mail"), ("whisper", "whisper-cli")] {
+        write_code(&p.join("tools").join(name), name.as_bytes());
+        fs::write(
+            p.join(format!("scripts/bundle-{script}.sh")),
+            format!(r#"set -eu
+file="$2/Contents/MacOS/{name}"
+case "$1" in
+    copy) cp "$FIXTURE_ROOT/tools/{name}" "$file" && chmod +x "$file" ;;
+    check) test -x "$file" ;;
+    *) exit 2 ;;
+esac
+"#),
+        )
+        .unwrap();
+    }
+    // The recipe runs only the helper's engine probe before signing.
+    let helper = p.join("target/debug/bboxy450-servitor");
+    executable(
+        &helper,
+        r#"#!/bin/sh
+test "$#" = 1 && test "$1" = --engine || exit 64
+echo cranelift
+"#,
+    );
     fs::write(p.join("target/debug/bboxy450-harness"), "fixture harness").unwrap();
-    fs::write(
-        p.join("target/debug/bboxy450-term-remote"),
-        "fixture remote",
-    )
-    .unwrap();
+    write_code(
+        &p.join("target/debug/bboxy450-term-remote"),
+        b"fixture remote",
+    );
     // Private recipe seam only: these bytes are deliberately neither an
     // executable worker nor a production Dream provisioning receipt.
     let fake_worker = p.join("tools/private-fake-canonical-worker.txt");
     let fake_proof = p.join("tools/private-fake-canonical-worker-proof.json");
-    fs::write(
+    write_code(
         &fake_worker,
-        "PRIVATE FAKE canonical worker for native_signing recipe tests; NEVER EXECUTE\n",
-    )
-    .unwrap();
+        b"PRIVATE FAKE canonical worker for native_signing recipe tests; NEVER EXECUTE\n",
+    );
     fs::write(
         &fake_proof,
         serde_json::to_vec(&serde_json::json!({
             "schema":"private.native-signing.fake-worker-proof/1",
             "private_fake":true,"runtime_conformance":false,"authorizes_worker":false,
-            "project":"https://github.com/bboxy450/bboxy450-term",
-            "policy":"https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md"
+            "project":"https://github.com/bboxy450/bboxy450-singularity",
+            "policy":"https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md"
         }))
         .unwrap(),
     )
@@ -336,9 +379,13 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     );
     let release_worker = p.join("target/release/bboxy450-harness");
     let release_proof = p.join("target/release/bboxy450-harness.dream-c1.json");
-    let packaged_worker = p.join("target/debug/bboxy450-term.app/Contents/MacOS/bboxy450-harness");
-    let packaged_proof =
-        p.join("target/debug/bboxy450-term.app/Contents/MacOS/bboxy450-harness.dream-c1.json");
+    let contents = p.join("target/debug/Singularity.app/Contents");
+    let macos = contents.join("MacOS");
+    let packaged_worker = macos.join("bboxy450-harness");
+    let packaged_proof = contents.join("Resources/bboxy450-harness.dream-c1.json");
+    let stale_proof = macos.join("bboxy450-harness.dream-c1.json");
+    fs::create_dir_all(&macos).unwrap();
+    fs::copy(&fake_proof, &stale_proof).unwrap();
     assert!(!release_worker.exists());
     assert!(!release_proof.exists());
     let output = fixture_command("sh")
@@ -360,13 +407,51 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
         "{}",
         String::from_utf8_lossy(&output.stderr)
     );
+    assert!(
+        !stale.exists(),
+        "browser-disabled bundle clears stale Chromium"
+    );
+    assert!(!contents.join("Resources/CEF-LICENSE.txt").exists());
     let calls: Vec<Vec<String>> = fs::read_to_string(p.join("calls"))
         .unwrap()
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    assert_eq!(calls.len(), 2);
-    let signed = &calls[0];
+    assert_eq!(calls.len(), 7);
+    let child = &calls[0];
+    assert_eq!(
+        p.join(child.last().unwrap()),
+        macos.join("bboxy450-servitor")
+    );
+    for pair in [
+        ["--sign", "fixture-only-identity"],
+        ["--options", "runtime"],
+        ["--entitlements", "packaging/macos/servitor.entitlements"],
+    ] {
+        assert!(child.windows(2).any(|args| args == pair), "{child:?}");
+    }
+    // Every loose executable carries the hardened runtime before the app is
+    // sealed; notarization (scripts/notarize.sh) requires it.
+    for (call, name) in calls[1..5].iter().zip([
+        "bboxy-mail",
+        "whisper-cli",
+        "bboxy450-harness",
+        "bboxy450-term-remote",
+    ]) {
+        assert_eq!(p.join(call.last().unwrap()), macos.join(name));
+        assert!(call.windows(2).any(|args| args == ["--sign", "fixture-only-identity"]));
+        assert!(call.windows(2).any(|args| args == ["--options", "runtime"]));
+    }
+    let signed = &calls[5];
+    let entitlements: Vec<_> = signed
+        .windows(2)
+        .filter(|pair| pair[0] == "--entitlements")
+        .map(|pair| pair[1].as_str())
+        .collect();
+    assert_eq!(entitlements, ["packaging/macos/voice.entitlements"]);
+    let policy = include_str!("../../../packaging/macos/voice.entitlements");
+    assert_eq!(policy.matches("<key>").count(), 1);
+    assert!(policy.contains("<key>com.apple.security.device.audio-input</key>\n    <true/>"));
     let sign_at = signed.iter().position(|arg| arg == "--sign").unwrap();
     assert_eq!(signed[sign_at + 1], "fixture-only-identity");
     let at = signed
@@ -374,18 +459,18 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
         .position(|arg| arg == "--requirements")
         .unwrap();
     assert_eq!(signed[at + 1], format!("=designated => {REQUIREMENT}"));
-    assert!(calls[1].iter().any(|arg| arg == "--verify"));
+    assert!(calls[6].iter().any(|arg| arg == "--verify"));
     assert!(
-        p.join("target/debug/bboxy450-term.app/Contents/MacOS/bboxy450-term")
+        p.join("target/debug/Singularity.app/Contents/MacOS/bboxy450-singularity")
             .is_file()
     );
     assert!(
-        p.join("target/debug/bboxy450-term.app/Contents/MacOS/bboxy450-harness")
+        p.join("target/debug/Singularity.app/Contents/MacOS/bboxy450-harness")
             .is_file(),
         "bundle ships the harness beside the app binary"
     );
     assert_eq!(
-        fs::read(p.join("target/debug/bboxy450-term.app/Contents/Resources/chart_export.py"))
+        fs::read(p.join("target/debug/Singularity.app/Contents/Resources/chart_export.py"))
             .unwrap(),
         fs::read(p.join("crates/bboxy450-svg/chart_export.py")).unwrap()
     );
@@ -409,6 +494,46 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     assert_eq!(
         fs::read(&packaged_proof).unwrap(),
         fs::read(&release_proof).unwrap()
+    );
+    assert!(
+        !stale_proof.exists(),
+        "rebuild must remove the old JSON from MacOS"
+    );
+    let compatibility_link = macos.join("bboxy450-term");
+    assert_eq!(
+        fs::read_link(&compatibility_link).unwrap(),
+        Path::new("bboxy450-singularity")
+    );
+    let mut code_names: Vec<_> = fs::read_dir(&macos)
+        .unwrap()
+        .map(Result::unwrap)
+        .filter(|entry| entry.path() != compatibility_link)
+        .map(|entry| {
+            assert!(entry.file_type().unwrap().is_file(), "{:?}", entry.path());
+            let bytes = fs::read(entry.path()).unwrap();
+            if entry.path() == macos.join("bboxy450-servitor") {
+                assert_eq!(bytes, fs::read(&helper).unwrap());
+            } else {
+                assert!(
+                    bytes.starts_with(&mach_o_magic),
+                    "non-Mach-O artifact in {:?}",
+                    entry.path()
+                );
+            }
+            entry.file_name().into_string().unwrap()
+        })
+        .collect();
+    code_names.sort();
+    assert_eq!(
+        code_names,
+        [
+            "bboxy-mail",
+            "bboxy450-harness",
+            "bboxy450-servitor",
+            "bboxy450-singularity",
+            "bboxy450-term-remote",
+            "whisper-cli"
+        ]
     );
     let worker_calls = || {
         fs::read_to_string(p.join("fake-worker-build-calls"))
@@ -459,7 +584,7 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     ] {
         assert_eq!(
             fs::read(
-                p.join("target/debug/bboxy450-term.app/Contents/Resources")
+                p.join("target/debug/Singularity.app/Contents/Resources")
                     .join(name)
             )
             .unwrap(),
@@ -491,7 +616,7 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     );
     assert_eq!(
         fs::read_to_string(p.join("calls")).unwrap().lines().count(),
-        2,
+        7,
         "failed signed build must not fall back to ad-hoc signing"
     );
     let lookups = fs::read_to_string(p.join("lookups")).unwrap();
@@ -519,8 +644,9 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    let at = calls[2].iter().position(|arg| arg == "--sign").unwrap();
-    assert_eq!(calls[2][at + 1], "-");
+    assert_eq!(calls.len(), 9);
+    let at = calls[7].iter().position(|arg| arg == "--sign").unwrap();
+    assert_eq!(calls[7][at + 1], "-");
     assert_eq!(
         fs::read(&packaged_worker).unwrap(),
         fs::read(&fake_worker).unwrap()
@@ -533,10 +659,10 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     assert_eq!(preparation.len(), 3);
     assert_eq!(preparation[2]["exit_code"], 0);
     assert_eq!(preparation[2]["proof_present"], false);
-    for args in &calls {
+    for args in &calls[5..] {
         assert_eq!(
             p.join(args.last().unwrap()),
-            p.join("target/debug/bboxy450-term.app"),
+            p.join("target/debug/Singularity.app"),
             "every signer/verification call stays in the private fixture bundle"
         );
     }
@@ -566,6 +692,18 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     assert_eq!(preparation.len(), 4);
     assert_eq!(preparation[3]["exit_code"], 73);
     assert_eq!(preparation[3]["actual_worker_executed"], false);
+    executable(&helper, "#!/bin/sh\necho pulley\n");
+    let interpreted = fixture_command("make")
+        .arg("bundle-unsigned")
+        .current_dir(p)
+        .env("PATH", &path)
+        .env("FIXTURE_ROOT", p)
+        .output()
+        .unwrap();
+    assert!(!interpreted.status.success());
+    assert!(String::from_utf8_lossy(&interpreted.stderr).contains("helper must run Cranelift"));
+    assert_eq!(fs::read(p.join("calls")).unwrap(), before_failure);
+    assert_eq!(worker_calls().len(), 4);
     fs::remove_file(p.join("ATTRIBUTION.md")).unwrap();
     let calls_before = fs::read(p.join("calls")).unwrap();
     let worker_calls_before = fs::read(p.join("fake-worker-build-calls")).unwrap();

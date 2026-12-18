@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -466,15 +466,23 @@ pub async fn run(
         let core=Core::open(&config).await?;
         let identity=core.logic.client.identity_status().await.map_err(|e|e.to_string())?;
         if identity.custody!=Some(bbt_mux::identity::Custody::Memory) {core.close().await?;return Err("r5-custody-witness-not-memory".into());}
-        let _c1_fixture = match super::headless::join_c1(&config, core.logic.client.clone()).await {
+        let mut c1_fixture = match super::headless::join_c1(&config, core.logic.client.clone()).await {
             Ok(fixture) => fixture,
             Err(error) => { core.close().await?; return Err(error); }
         };
         eprintln!("R5 identity witness: custody={:?} label={:?}",identity.custody,identity.custody_label);
-        let outcome=tokio::select! {
-            result=exercise(&config,&core,updates,rendering,messages,progress.clone(),commands)=>result,
+        let mut outcome=tokio::select! {
+            result=exercise(&config,&core,updates,rendering,messages,progress.clone(),commands,c1_fixture.is_some())=>result,
             _=&mut stopped=>Err("r5-cancelled".into()),
         };
+        if outcome.is_ok() && let Some(join) = &mut c1_fixture {
+            // Frame measurement may finish before Cancel and replay evidence.
+            // The private Logic owner stays available until that test cut.
+            outcome = tokio::select! {
+                settled = join.controls_settled() => settled.and(outcome),
+                _ = &mut stopped => Err("r5-cancelled".into()),
+            };
+        }
         let mut background_reaped=true;
         if let Some(task)=progress.background.get() {
             bbt_rt::cancel(task);
@@ -827,9 +835,11 @@ struct PaneWork {
 struct PaneState {
     ready: bool,
     paused: bool,
+    #[serde(skip)]
+    c1_drained: bool,
 }
 impl PaneState {
-    fn from_model(model: &Model, watched: usize) -> Self {
+    fn from_model(model: &Model, watched: usize, c1_fixture: bool) -> Self {
         Self {
             ready: model.frames.len() == watched,
             paused: model.screens.len() == watched
@@ -837,6 +847,9 @@ impl PaneState {
                     .screens
                     .values()
                     .all(|screen| contains(screen, "R5PAUSED")),
+            c1_drained: c1_fixture
+                && model.screens.len() == watched
+                && model.screens.values().all(|screen| contains(screen, "C1DRAIN")),
         }
     }
 }
@@ -1090,6 +1103,7 @@ fn fixture_grid(seats: &[SeatId]) -> bbt_ui_model::model::SplitNode {
     join(&rows, Axis::Column)
 }
 
+#[allow(clippy::too_many_arguments)] // Preserve the existing owners and private fixture admission.
 async fn exercise(
     config: &Config,
     core: &Core,
@@ -1098,6 +1112,7 @@ async fn exercise(
     messages: UiSender,
     progress: Arc<Progress>,
     mut commands: mpsc::Receiver<Control>,
+    c1_fixture: bool,
 ) -> Result<Report, String> {
     let rendering = rendering.await.map_err(|_| "r5-renderer-stopped")?;
     let mut options = bbt_render::cells::terminal::Options::default();
@@ -1116,6 +1131,11 @@ async fn exercise(
             "--r5-producer".into(),
             config.run_dir.to_string_lossy().into_owned(),
         ];
+        if c1_fixture {
+            // The observed input seat stays quiet so its own fast GUI check
+            // cannot be satisfied by an unrelated animation update.
+            spec.args.push(if i == 0 { "--c1-input" } else { "--c1-bounded" }.into());
+        }
         spec.size.cols = 24;
         spec.size.rows = 8;
         let id = if config.real {
@@ -1208,6 +1228,7 @@ async fn exercise(
         let updates = updates.clone();
         let progress = progress.clone();
         let watched = config.watched;
+        let mut c1_probe_woken = false;
         Some(GuiTask::start(
             wire,
             watches.into(),
@@ -1218,12 +1239,13 @@ async fn exercise(
                     .apply(seat, update)
                     .map_err(|e| e.to_string())?
                     .is_some();
-                if let Some((id, target, _)) = bbt_rt::diagnostics::probe_info()
-                    && seat.0.0 == target
-                    && work.grids.screen(seat).is_some_and(|screen| {
-                        super::probe_acknowledged(&screen, &format!("R5P{id:08X}"))
-                    })
-                {
+                let acknowledged = bbt_rt::diagnostics::probe_info().is_some_and(|(id, target, _)| {
+                    seat.0.0 == target
+                        && work.grids.screen(seat).is_some_and(|screen| {
+                            super::probe_acknowledged(&screen, &format!("R5P{id:08X}"))
+                        })
+                });
+                if acknowledged {
                     bbt_rt::diagnostics::probe_mark_at(
                         bbt_rt::diagnostics::ProbeStage::GuiReceived,
                         received_at,
@@ -1242,9 +1264,15 @@ async fn exercise(
                         &mut work.preparer,
                         &updates,
                     )?;
+                    // Wake once for the published real input acknowledgement.
+                    // Side traffic and ordinary PTY revisions keep display cadence.
+                    if c1_fixture && acknowledged && !c1_probe_woken {
+                        c1_probe_woken = true;
+                        super::headless::wake_c1_probe_frame();
+                    }
                 }
                 progress.updates.fetch_add(1, Ordering::Relaxed);
-                state.send_replace(PaneState::from_model(&work.previous, watched));
+                state.send_replace(PaneState::from_model(&work.previous, watched, c1_fixture));
                 Ok(work
                     .grids
                     .screen(seat)
@@ -1254,6 +1282,9 @@ async fn exercise(
     } else {
         None
     };
+    let c1_held = c1_fixture && super::headless::c1_held_join();
+    let stall_c1_input = c1_held
+        && std::env::var_os("BBOXY_DREAM_C1_STALL_INPUT").as_deref() == Some(std::ffi::OsStr::new("1"));
     let mut sequence = 0;
     let mut warm = None;
     let mut measured = None;
@@ -1267,11 +1298,24 @@ async fn exercise(
     let start = Instant::now();
     let mut tick = tokio::time::interval(Duration::from_millis(5));
     let mut sides = SideStats::default();
+    let start_side_loads = || {
+        let client = core.logic.client.clone();
+        let progress = progress.clone();
+        let sender = messages.clone();
+        let executable = executable.clone();
+        let seconds = config.seconds;
+        // The synthetic functional contract checks completion, not throughput.
+        let stdout_timeout =
+            (config.real || config.frame_gate).then_some(Duration::from_secs(10));
+        AbortTask(tokio::spawn(async move {
+            side_loads(client, progress, sender, executable, seconds, stdout_timeout).await
+        }))
+    };
     loop {
         if start.elapsed() > Duration::from_secs(240) {
             let panes = work.as_ref().map_or_else(
                 || *latest_state.borrow(),
-                |work| PaneState::from_model(&work.previous, config.watched),
+                |work| PaneState::from_model(&work.previous, config.watched, c1_fixture),
             );
             return Err(settle_timeout(
                 "r5-setup-or-settle-timeout",
@@ -1289,7 +1333,7 @@ async fn exercise(
         {
             let panes = work.as_ref().map_or_else(
                 || *latest_state.borrow(),
-                |work| PaneState::from_model(&work.previous, config.watched),
+                |work| PaneState::from_model(&work.previous, config.watched, c1_fixture),
             );
             return Err(settle_timeout(
                 "r5-unsettled-after-producers-stopped",
@@ -1303,17 +1347,19 @@ async fn exercise(
             .await);
         }
         capture_stages.observe_settled(progress.phase(), || core.capture_diagnostics());
-        capture_stages.observe_probe_read(
-            !bbt_rt::diagnostics::probe_pending(bbt_rt::diagnostics::ProbeStage::LogicOutputRead),
-            || core.capture_diagnostics(),
-        );
+        if !c1_fixture {
+            capture_stages.observe_probe_read(
+                !bbt_rt::diagnostics::probe_pending(bbt_rt::diagnostics::ProbeStage::LogicOutputRead),
+                || core.capture_diagnostics(),
+            );
+        }
         if config.real && last_disk.elapsed() >= Duration::from_secs(1) {
             disk_guard(&config.run_dir, true).await?;
             last_disk = Instant::now();
         }
         let pane_state = work.as_ref().map_or_else(
             || *latest_state.borrow(),
-            |work| PaneState::from_model(&work.previous, config.watched),
+            |work| PaneState::from_model(&work.previous, config.watched, c1_fixture),
         );
         if pane_state.ready && warm.is_none() {
             tokio::fs::write(config.run_dir.join("go"), b"run")
@@ -1321,24 +1367,38 @@ async fn exercise(
                 .map_err(|e| e.to_string())?;
             progress.set_phase(WARM);
             warm = Some(Instant::now());
+            if c1_fixture {
+                // Finish R5's auxiliary load before sampling the private C1
+                // real PTY, input/GPU path and concurrent Dream controls.
+                side = Some(start_side_loads());
+            }
         }
-        if warm.is_some_and(|t| t.elapsed() >= Duration::from_secs(2)) && measured.is_none() {
+        if c1_fixture && side.as_ref().is_some_and(|task| task.0.is_finished()) {
+            sides = side.take().unwrap().finish().await?;
+        }
+        if warm.is_some_and(|t| t.elapsed() >= Duration::from_secs(2))
+            && measured.is_none()
+            && (!c1_fixture || (pane_state.c1_drained && side.is_none()))
+        {
+            if c1_fixture {
+                capture_stages.capture_at_measure = Some(core.capture_diagnostics());
+                tokio::fs::write(config.run_dir.join("c1-measure"), b"run")
+                    .await
+                    .map_err(|e| e.to_string())?;
+            }
             progress.set_phase(MEASURE);
             measured = Some(Instant::now());
-            capture_stages.capture_at_measure = Some(core.capture_diagnostics());
-            let client = core.logic.client.clone();
-            let p = progress.clone();
-            let sender = messages.clone();
-            let exe = executable.clone();
-            let secs = config.seconds;
-            // The synthetic functional contract checks completion, not throughput.
-            let stdout_timeout =
-                (config.real || config.frame_gate).then_some(Duration::from_secs(10));
-            side = Some(AbortTask(tokio::spawn(async move {
-                side_loads(client, p, sender, exe, secs, stdout_timeout).await
-            })));
+            if !c1_fixture {
+                capture_stages.capture_at_measure = Some(core.capture_diagnostics());
+                side = Some(start_side_loads());
+            }
         }
-        if measured.is_some_and(|t| t.elapsed().as_secs_f64() >= config.seconds) && !stop_sent {
+        if !stop_sent
+            && measured.is_some_and(|t| {
+                t.elapsed().as_secs_f64() >= config.seconds
+                    || (c1_fixture && super::headless::c1_overlap_finished())
+            })
+        {
             stop_sent = true;
             stopped_at = Some(Instant::now());
             tokio::fs::remove_file(config.run_dir.join("go"))
@@ -1364,7 +1424,12 @@ async fn exercise(
             command=commands.recv()=>match command {
                 Some(Control::Probe(id))=>{
                     bbt_rt::diagnostics::probe_mark(bbt_rt::diagnostics::ProbeStage::ControlReceived);
-                    capture_stages.capture_at_probe_admitted=Some(core.capture_diagnostics());
+                    if !c1_fixture {
+                        capture_stages.capture_at_probe_admitted=Some(core.capture_diagnostics());
+                    }
+                    if stall_c1_input {
+                        tokio::time::sleep(Duration::from_millis(35)).await;
+                    }
                     pending_probe=Some(id);progress.probe.store(id,Ordering::Release);
                     if let Some(gui)=&gui {
                         gui.actions.send(GuiAction::Input {seat:panes[0].0,generation:1,id:Ulid::new(),bytes:format!("R5P{id:08X}\n").into_bytes()}).await.map_err(|_|"r5-gui-actions-closed")?;
@@ -1373,11 +1438,18 @@ async fn exercise(
                 }
                 Some(Control::Finish(metrics))=>{
                     let metrics = *metrics;
-                    let (failures,timing_failures)=assess(config,&metrics,&sides);
+                    let (failures,timing_failures)=assess(config,&metrics,&sides,c1_fixture.then_some(c1_held));
                     // Metrics are already frozen. Reuse the existing producer-stop
                     // cut, and export without taking a fresh settled observation.
                     capture_stages.capture_at_stop=io_lock(&core.capture_at_stop).clone();
-                    let bytes=serde_json::to_vec_pretty(&capture_stages.export()).expect("capture fields serialize");
+                    let mut capture = capture_stages.export();
+                    if c1_fixture {
+                        capture["c1_warm_pty_payload_bytes"] = serde_json::json!(C1_WARM_BYTES);
+                        capture["c1_input_timing"] = serde_json::json!(
+                            "Endpoint stamps only. Optional full owner snapshots are omitted on the input path."
+                        );
+                    }
+                    let bytes=serde_json::to_vec_pretty(&capture).expect("capture fields serialize");
                     tokio::fs::write(config.report.with_extension("capture.json"),bytes).await
                         .map_err(|e|format!("r5-capture-export: {e}"))?;
                     return Ok(Report {
@@ -1434,6 +1506,7 @@ fn assess(
     config: &Config,
     metrics: &Measurements,
     sides: &SideStats,
+    c1_held: Option<bool>,
 ) -> (Vec<String>, Vec<String>) {
     let mut failures = Vec::new();
     if metrics.encoded_changes.len() != config.watched
@@ -1463,7 +1536,19 @@ fn assess(
     if metrics.cpu_p99_ms > 4. {
         timing.push("ui-cpu-p99-over4ms".into());
     }
-    if metrics
+    if let Some(held) = c1_held {
+        if metrics.input_to_gpu_complete_ms.is_none() {
+            timing.push("c1-input-gpu-completion-missing".into());
+        }
+        if held {
+            if metrics.input_to_encoded_frame_ms.is_none_or(|ms| ms > 16.7) {
+                timing.push("c1-input-to-encode-over16.7ms".into());
+            }
+            if metrics.input_to_gpu_complete_ms.is_some_and(|ms| ms > 250.) {
+                timing.push("c1-input-to-gpu-over250ms".into());
+            }
+        }
+    } else if metrics
         .input_to_gpu_complete_ms
         .is_none_or(|ms| ms > metrics.input_budget_ms)
     {
@@ -1620,6 +1705,13 @@ pub fn private_entry(args: &[String]) -> Option<Result<(), String>> {
     }
     Some((|| {
         let root = PathBuf::from(args.get(1).ok_or("r5-producer-root-required")?);
+        if cfg!(debug_assertions) {
+            match args.get(2).map(String::as_str) {
+                Some("--c1-input") => return c1_producer(&root, true),
+                Some("--c1-bounded") => return c1_producer(&root, false),
+                _ => {}
+            }
+        }
         let probe = Arc::new(AtomicU64::new(0));
         let input = probe.clone();
         std::thread::spawn(move || {
@@ -1683,6 +1775,87 @@ pub fn private_entry(args: &[String]) -> Option<Result<(), String>> {
             }
         }
     })())
+}
+
+// The warm payload must pass through the real PTY and into the published Screen
+// before MEASURE. During measurement only small, bounded screen updates and
+// the response to the actual admitted PTY input can follow the drain marker.
+const C1_WARM_ROWS: usize = 2048;
+pub(super) const C1_WARM_BYTES: usize = C1_WARM_ROWS * 3;
+
+#[allow(
+    clippy::disallowed_methods,
+    reason = "private debug-only PTY producer owns its stdin, stdout and run directory"
+)]
+fn c1_producer(root: &Path, input_seat: bool) -> Result<(), String> {
+    use std::io::{BufRead, Write};
+    if input_seat {
+        let mut attrs = std::mem::MaybeUninit::<libc::termios>::uninit();
+        // SAFETY: this private producer owns its PTY stdin and the termios buffer.
+        if unsafe { libc::tcgetattr(libc::STDIN_FILENO, attrs.as_mut_ptr()) } != 0 {
+            return Err(std::io::Error::last_os_error().to_string());
+        }
+        // SAFETY: successful tcgetattr initialized all fields.
+        let mut attrs = unsafe { attrs.assume_init() };
+        attrs.c_lflag &= !(libc::ECHO | libc::ECHONL);
+        // SAFETY: the attributes came from the same private PTY.
+        if unsafe { libc::tcsetattr(libc::STDIN_FILENO, libc::TCSANOW, &attrs) } != 0 {
+            return Err(std::io::Error::last_os_error().to_string());
+        }
+    }
+    let (input, probe) = std::sync::mpsc::sync_channel(1);
+    std::thread::spawn(move || {
+        for line in std::io::stdin().lock().lines().map_while(Result::ok) {
+            if let Some(id) = line
+                .strip_prefix("R5P")
+                .and_then(|value| u64::from_str_radix(value.trim(), 16).ok())
+            {
+                let _ = input.try_send(id);
+            }
+        }
+    });
+    let mut stdout = std::io::stdout().lock();
+    let mut emit = |bytes: &[u8]| {
+        stdout
+            .write_all(bytes)
+            .and_then(|_| stdout.flush())
+            .map_err(|e| e.to_string())
+    };
+    let go = root.join("go");
+    let measure = root.join("c1-measure");
+    emit(b"\x1b[H\x1b[2J\x1b[2;rR5READY\r\n")?;
+    while !go.exists() {
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    if !input_seat {
+        emit("y\r\n".repeat(C1_WARM_ROWS).as_bytes())?;
+    }
+    emit(b"\x1b7\x1b[1;1HC1DRAIN\x1b[K\x1b8")?;
+    while !measure.exists() {
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    // The animation seat supplies the bounded revisions; the separate input
+    // seat waits for its actual line with no terminal echo or competing frame.
+    let (limit, interval) = if input_seat { (256, 25) } else { (640, 10) };
+    for sequence in 0..limit {
+        if !go.exists() {
+            break;
+        }
+        match probe.recv_timeout(Duration::from_millis(interval)) {
+            Ok(id) => emit(format!("\x1b7\x1b[1;1HR5P{id:08X}|\x1b[K\x1b8").as_bytes())?,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                return Err("c1-pty-input-closed".into());
+            }
+        }
+        if !input_seat {
+            emit(format!("\x1b7\x1b[2;1HC1 {sequence:04X}\x1b[K\x1b8").as_bytes())?;
+        }
+    }
+    emit(b"\x1b7\x1b[1;1HR5PAUSED\x1b[K\x1b8")?;
+    // Keep the watched PTY alive and quiet until the private supervisor stops it.
+    while probe.recv().is_ok() {}
+    Ok(())
 }
 
 #[cfg(test)]
@@ -2016,6 +2189,7 @@ mod tests {
             PaneState {
                 ready: true,
                 paused: true,
+                ..PaneState::default()
             },
             snapshot,
         );
@@ -2113,6 +2287,7 @@ mod tests {
             PaneState {
                 ready: true,
                 paused: false,
+                ..PaneState::default()
             },
             &gui,
         )
@@ -2348,11 +2523,11 @@ mod tests {
             bus_hz: 9999.,
             ..Default::default()
         };
-        let (functional, timing) = assess(&config, &metrics, &sides);
+        let (functional, timing) = assess(&config, &metrics, &sides, None);
         assert!(functional.is_empty());
         assert_eq!(timing.len(), 4);
         config.frame_gate = true;
-        let (gated, same_timing) = assess(&config, &metrics, &sides);
+        let (gated, same_timing) = assess(&config, &metrics, &sides, None);
         assert_eq!(same_timing, timing);
         assert_eq!(gated, timing);
     }

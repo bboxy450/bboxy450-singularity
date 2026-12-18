@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>settings · bboxy450-term lab</title>
+<title>settings · bboxy450-singularity lab</title>
 <link rel="stylesheet" href="lab.css">
 <script src="tokens.js"></script><script src="lab.js"></script><script src="components.js"></script><script src="glow.js"></script>
 </head><body><script>
@@ -23,9 +23,9 @@ Lab.page({ title: 'settings', wide: true, note: 'Opens as a tab (⌘, or Setting
     const nv = s === 'notifications · off' ? { enabled: false, only_when_not_frontmost: true, disabled_harnesses: ['codex'] } : s === 'notifications · one harness off' ? { enabled: true, only_when_not_frontmost: false, disabled_harnesses: ['codex'] } : null;
     // messaging states (messaging-attention §3, MA-8): role defaults, one override with its reset, and the operator's mute over a policy
     const MS = { 'Messaging': C.SET.messaging,
-      'messaging · oracle': { seat: { name: 'Vesper', role: 'oracle' }, channels: ['#bboxy450-term'], rules: [], deferred: null, muted: false },
-      'messaging · overridden': { seat: { name: 'Wren Thistledown', role: 'creativity' }, channels: ['#bboxy450-term', '#bboxy450-crates'], rules: [{ destination: '#bboxy450-term', class: 'conversation', mode: 'digest' }], deferred: { n: 3, at: '14:40' }, muted: false },
-      'messaging · muted': { seat: { name: 'Sable Embertail', role: 'executor' }, channels: ['#bboxy450-term', '#bboxy450-crates'], rules: [], deferred: { n: 7, at: '14:30' }, muted: true } }, mv = MS[s] || null;
+      'messaging · oracle': { seat: { name: 'Vesper', role: 'oracle' }, channels: ['#bboxy450-singularity'], rules: [], deferred: null, muted: false },
+      'messaging · overridden': { seat: { name: 'Wren Thistledown', role: 'creativity' }, channels: ['#bboxy450-singularity', '#bboxy450-crates'], rules: [{ destination: '#bboxy450-singularity', class: 'conversation', mode: 'digest' }], deferred: { n: 3, at: '14:40' }, muted: false },
+      'messaging · muted': { seat: { name: 'Sable Embertail', role: 'executor' }, channels: ['#bboxy450-singularity', '#bboxy450-crates'], rules: [], deferred: { n: 7, at: '14:30' }, muted: true } }, mv = MS[s] || null;
     // plugin intent states (P-1 Settings binding): pending keeps the observed value; a refusal names its reason
     const plState = s => { const pl = JSON.parse(JSON.stringify(C.SET.plugins)), at = n => pl.find(p => p.name.endsWith(n));
       if (s === 'plugins · trust pending') at('repo_graph-ctags').pending = { verb: 'trust' };

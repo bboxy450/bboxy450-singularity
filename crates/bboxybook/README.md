@@ -622,7 +622,7 @@ bboxybook = { package = "bboxy450-book", version = "0.1.0" }
 
 ## Respectful slopping
 
-Project-owned contributions use [Respectful Slop License 1.0-Draft](LICENSE).
+Project-owned contributions use [bboxy450 Software License 1.0-Draft](LICENSE).
 Retained upstream material keeps its original terms; earlier grants are not
 withdrawn. [ATTRIBUTION.md](ATTRIBUTION.md) identifies the scope, source and reuse
 examples; [NOTICE](NOTICE) preserves factual upstream notices.

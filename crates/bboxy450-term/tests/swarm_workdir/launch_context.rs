@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -106,7 +106,7 @@ fn launch_children_receive_workflow_and_call_their_own_admitted_mcp() {
             .tempdir_in("/tmp")
             .unwrap(),
     );
-    fs::copy(BIN, f.root.join("bin/bboxy450-term")).unwrap();
+    fs::copy(BIN, f.root.join("bin/bboxy450-singularity")).unwrap();
     fs::copy(
         std::env::current_exe().unwrap(),
         f.root.join("fixture-test"),
@@ -248,6 +248,8 @@ fn launch_children_receive_workflow_and_call_their_own_admitted_mcp() {
         "seat",
         "spawn",
         "bboxy450-harness",
+        "--role",
+        "executor",
         "--place",
         "tab",
         "--swarm",

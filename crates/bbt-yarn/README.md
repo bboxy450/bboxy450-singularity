@@ -328,6 +328,26 @@ These results assume atomic pure steps at exactly those finite bounds; they do
 not prove external effect execution, arbitrary Rust, wall-clock progress,
 restart persistence or general TLC completeness.
 
+## Check a recorded run
+
+Use `bbt_yarn::protocol::check_trace` when an adapter interprets a protocol.
+Start at a known model state. For each input, independently record the visible
+post-state and the decision at the adapter boundary. For acceptance, put the
+ordered dispatches in `Decision::Accepted { next: (), effects }`. For rejection
+or ignore, record the actual reason. Include inputs that leave state unchanged.
+
+```rust,ignore
+let state = check_trace(state, p::step, |s| (s.left(), s.right()), records)?;
+```
+
+[The runnable example](tests/protocol_runtime.rs) swaps two slots twice.
+Even when the final state matches, reversing, dropping or duplicating a dispatch
+fails at its zero-based input index. The returned state can start another chunk.
+Capture every input and dispatch independently. Regenerating observations from
+`step` would hide adapter errors. This checks the given trace under one decision
+per input. It cannot detect missing suffixes, prove all schedules, or establish
+that dispatched work completed.
+
 ## Required claims and structured verification
 
 With `model` and `macros`, make the project contract explicit:
@@ -396,7 +416,7 @@ real results retain them. No fairness or larger-domain claim is inferred.
 Inspired by [Quint](https://quint.sh/docs/checking-properties) (explicit finite verification scope)
 and [TLA-Verus](https://arxiv.org/abs/2610.14923) (statement
 preservation). Independently implemented; no source copied. Keep the project
-credit and [reuse policy](https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md)
+credit and [reuse policy](https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md)
 with extracts.
 
 ## Generated component cards
@@ -498,7 +518,7 @@ bbt-yarn = { package = "bboxy450-yarn", version = "0.1.0" }
 
 ## Respectful slopping
 
-Project-owned contributions use [Respectful Slop License 1.0-Draft](LICENSE).
+Project-owned contributions use [bboxy450 Software License 1.0-Draft](LICENSE).
 Retained upstream material keeps its original terms; earlier grants are not
 withdrawn. [ATTRIBUTION.md](ATTRIBUTION.md) identifies the scope, source and reuse
 examples; [NOTICE](NOTICE) preserves factual upstream notices.

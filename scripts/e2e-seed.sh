@@ -12,7 +12,7 @@ root=$(pwd)
 task=.bboxy/tasks/2026-10-24-a0-seed-e2e.den
 spec=.bboxy/specs/e2e-acceptance.md
 # One fixed path: Codex approves the seat's hooks once per hook command path (#265).
-bin=$root/target/release/bboxy450-term
+bin=$root/target/release/bboxy450-singularity
 issuer=${BBOXY_CTL_ISSUER:-Vesper, Oracle}
 
 if [ "${1:-}" = verify ]; then

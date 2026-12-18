@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 Boxy (bboxy450) and contributors.
-# SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+# SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 # License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 # Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -140,7 +140,7 @@ def capture(args, scene, theme):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--app', type=Path, default=ROOT / 'target/debug/bboxy450-term')
+    parser.add_argument('--app', type=Path, default=ROOT / 'target/debug/bboxy450-singularity')
     parser.add_argument('--firehose', type=Path, default=ROOT / 'target/release/bboxy450-term-firehose')
     parser.add_argument('--out', type=Path, required=True)
     parser.add_argument('--scene', action='append')

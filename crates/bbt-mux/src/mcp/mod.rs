@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -10,6 +10,7 @@ pub(crate) mod artifact_source;
 pub(crate) mod artifacts;
 pub(crate) mod attention;
 pub mod bridge;
+pub(crate) mod browser;
 pub(crate) mod canvas;
 pub(crate) mod diagnostics;
 pub(crate) mod dream_c1;
@@ -18,6 +19,7 @@ pub(crate) mod journal;
 pub(crate) mod knowledge;
 #[cfg(feature = "model")]
 pub mod live_models;
+pub(crate) mod mail;
 pub(crate) mod messaging;
 #[cfg(feature = "model")]
 pub mod oracle_hint_model;
@@ -29,6 +31,7 @@ pub(crate) mod seats;
 pub(crate) mod skills;
 pub(crate) mod sudo;
 pub(crate) mod tools;
+pub(crate) mod wallet;
 pub(crate) mod work_items;
 pub(crate) mod workspaces;
 

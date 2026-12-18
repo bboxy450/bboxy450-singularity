@@ -40,7 +40,8 @@ It runs `scripts/land-fast.sh` (`make push` is the same command):
    The app's `scrollback` allocation fixture keeps a separate binary because its
    `#[global_allocator]` would otherwise change every linked test's allocator.
    `.bboxy/` changes add the doc corpus test; model or `verification/`
-   changes add `make test-formal`. A nonempty integration target skipped entirely by
+   changes add `make test-formal`. Browser source and app packaging changes add
+   the private macOS `make test-browser` gate. A nonempty integration target skipped entirely by
    `#[ignore]` is metadata-checked and reported as compiled only; its native Make check
    remains explicit. Empty filters and build/test failures still fail the gate.
    `LAND_MODE=wide make land` instead lints and tests the
@@ -271,6 +272,15 @@ tests the affected crates in parallel. A red `main` is fixed forward by whoever 
   `.bboxy/quarantine.md` (owner, task, at most 7 days).
 - **Exit 75:** `main` kept moving; run `make land` again.
 - `make land-full` keeps its logs in `target/land-attempt-<n>.log`.
+
+## Budgets and origin
+
+`make land` starts only with 10 GiB free on the worktree's volume, and a full gate
+slot only with 30: a refusal that names both numbers, never a queue
+(`scripts/landing.py disk-budget`; `BBOXY_DISK_BUDGET=off` for a deliberate
+exception). It also refuses a code commit whose message has neither a
+`Task: tasks/<record>` nor an `Asked: <who> <date>` trailer
+(`scripts/landing.py trace`); commits that touch only `.bboxy/` need none.
 
 ## Formal evidence retention
 

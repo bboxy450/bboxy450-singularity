@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -325,6 +325,9 @@ impl Fixture {
     }
     fn restart(&mut self) {
         self.logic.take().unwrap().shutdown().unwrap();
+        self.start_logic();
+    }
+    fn start_logic(&mut self) {
         self.logic = Some(
             Logic::start(
                 LostInputReceipt {
@@ -1542,6 +1545,9 @@ fn mcp_skills_and_resources_share_exact_root_bound_instructions_and_recheck_admi
     let mut bridge = fixture.bridge(fixture.own.id);
     for (method, params) in [
         ("resources/list", json!({})),
+        ("skills/list", json!({})),
+        ("skills/get", json!({"uri":"skill://not-initialized/SKILL.md"})),
+        ("resources/directory/read", json!({"uri":"skill://not-initialized"})),
         (
             "resources/read",
             json!({"uri":"bboxy://skills/not-initialized"}),
@@ -1561,14 +1567,10 @@ fn mcp_skills_and_resources_share_exact_root_bound_instructions_and_recheck_admi
         initialized["result"]["capabilities"]["resources"],
         json!({"listChanged":false,"subscribe":false})
     );
-    assert!(
-        initialized["result"]["capabilities"]
-            .get("skills")
-            .is_none()
-    );
+    // SEP-2640: the extension is declared, with directory reads.
     assert_eq!(
-        rpc(&mut bridge, 2, "skills/list", json!({}))["error"]["code"],
-        -32601
+        initialized["result"]["capabilities"]["extensions"],
+        json!({"io.modelcontextprotocol/skills":{"directoryRead":true}})
     );
     let catalogue = rpc(&mut bridge, 3, "tools/list", json!({}));
     for name in ["skill_list", "skill_read"] {
@@ -1587,7 +1589,7 @@ fn mcp_skills_and_resources_share_exact_root_bound_instructions_and_recheck_admi
     assert_eq!(
         skills.len(),
         2,
-        "only the two host guides exist in this private root"
+        "only the bundled skills a worker sees exist in this private root (conflict-of-thought is oracle-only)"
     );
     let wire_list = rpc(
         &mut bridge,
@@ -1601,10 +1603,64 @@ fn mcp_skills_and_resources_share_exact_root_bound_instructions_and_recheck_admi
         resources["result"]["resources"].as_array().unwrap().len(),
         skills.len()
     );
+    let served = rpc(&mut bridge, 13, "skills/list", json!({}));
+    assert_eq!(served["result"]["resultType"], "complete");
+    assert_eq!(
+        served["result"]["skills"].as_array().unwrap().len(),
+        skills.len()
+    );
+    assert_eq!(
+        rpc(&mut bridge, 14, "skills/list", json!({"cursor":"x"}))["error"]["code"],
+        -32602
+    );
+    for (method, uri) in [
+        ("skills/get", "skill://bboxy450-term/workflow/unknown/SKILL.md"),
+        // A SKILL.md is a file, and an unknown prefix has no children.
+        ("resources/directory/read", "skill://bboxy450-term/workflow/bboxy450/SKILL.md"),
+        ("resources/directory/read", "skill://bboxy450-term/unknown"),
+    ] {
+        assert_eq!(
+            rpc(&mut bridge, 15, method, json!({"uri":uri}))["error"]["code"],
+            -32602,
+            "{method} {uri}"
+        );
+    }
+    assert_eq!(
+        rpc(
+            &mut bridge,
+            16,
+            "resources/directory/read",
+            json!({"uri":"skill://bboxy450-term/workflow"})
+        )["result"]["resources"],
+        json!([{"uri":"skill://bboxy450-term/workflow/bboxy450","name":"bboxy450","mimeType":"inode/directory"}])
+    );
     let mut saved_read = None;
     for metadata in skills {
         let uri = metadata["uri"].as_str().unwrap();
-        assert!(uri.starts_with("bboxy://skills/"));
+        // The last skill-path segment is the skill's name; the origin is the prefix.
+        assert_eq!(
+            uri,
+            format!(
+                "skill://{}/{}/SKILL.md",
+                metadata["origin"].as_str().unwrap(),
+                metadata["name"].as_str().unwrap()
+            )
+        );
+        let entry = json!({"uri":uri,"frontmatter":metadata["frontmatter"],
+            "resources":[{"uri":uri,"digest":metadata["digest"],"size":metadata["size"]}]});
+        assert_eq!(entry["frontmatter"]["name"], metadata["name"]);
+        assert_eq!(entry["frontmatter"]["description"], metadata["description"]);
+        assert!(
+            served["result"]["skills"]
+                .as_array()
+                .unwrap()
+                .contains(&entry),
+            "{served}"
+        );
+        assert_eq!(
+            rpc(&mut bridge, 17, "skills/get", json!({"uri":uri}))["result"],
+            json!({"resultType":"complete","skill":entry})
+        );
         assert!(!metadata["root_id"].as_str().unwrap().is_empty());
         assert!(!metadata["origin"].as_str().unwrap().is_empty());
         let resource = resources["result"]["resources"]
@@ -1631,6 +1687,7 @@ fn mcp_skills_and_resources_share_exact_root_bound_instructions_and_recheck_admi
             "knowledge-base" => {
                 include_str!("../src/knowledge/skills/knowledge-base/SKILL.md").into()
             }
+            "conflict-of-thought" => include_str!("../src/adapters/skills/conflict-of-thought/SKILL.md").into(),
             name => panic!("unexpected host guide {name}"),
         };
         assert_eq!(metadata["size"], expected.len());
@@ -1660,8 +1717,8 @@ fn mcp_skills_and_resources_share_exact_root_bound_instructions_and_recheck_admi
     }
     for uri in [
         "file:///etc/passwd",
-        "bboxy://skills/../../SKILL.md",
-        "bboxy://skills/unknown/SKILL.md",
+        "skill://bboxy450-term/workflow/../../SKILL.md",
+        "skill://bboxy450-term/unknown/SKILL.md",
     ] {
         let refused = rpc(
             &mut bridge,
@@ -1681,8 +1738,8 @@ fn mcp_skills_and_resources_share_exact_root_bound_instructions_and_recheck_admi
         );
     }
     let (uri, cached) = saved_read.unwrap();
-    // Another private swarm's new root has its own host guides; it cannot borrow
-    // an opaque URI from this root, even though the guide names are the same.
+    // Another private swarm's new root has its own host guides. Identity is the
+    // server plus the URI: the same URI there reads that root, never this one.
     let other = fixture._temp.path().join("other-skills-root");
     std::fs::create_dir_all(other.join(".bboxy")).unwrap();
     fixture
@@ -1692,13 +1749,13 @@ fn mcp_skills_and_resources_share_exact_root_bound_instructions_and_recheck_admi
     let outside = data(fixture.call(fixture.outside.id, Ulid::new(), "skill_list", json!({})));
     assert_ne!(outside["skills"][0]["root_id"], skills[0]["root_id"]);
     assert_eq!(
-        fixture.call(
+        data(fixture.call(
             fixture.outside.id,
             Ulid::new(),
             "skill_read",
             json!({"uri":uri})
-        )["isError"],
-        true
+        ))["skill"]["root_id"],
+        outside["skills"][0]["root_id"]
     );
     fixture
         .registry()
@@ -2967,6 +3024,32 @@ fn mcp_mutation_argument_ids_are_visible_retryable_and_cannot_spoof_authority() 
     );
 }
 
+#[cfg(not(all(feature = "browser", target_os = "macos")))]
+#[test]
+fn mcp_browser_tools_are_advertised_and_name_the_missing_build_flag() {
+    let fixture = Fixture::new();
+    for seat in [fixture.own.id, fixture.oracle.id] {
+        let mut bridge = fixture.bridge(seat);
+        initialize(&mut bridge);
+        let catalogue = rpc(&mut bridge, 2, "tools/list", json!({}));
+        let tools = catalogue["result"]["tools"].as_array().unwrap();
+        for (name, arguments) in [
+            ("browser_open", json!({"url":"about:blank"})),
+            ("browser_pane", json!({"url":"about:blank"})),
+            ("browser_cdp", json!({"method":"Runtime.evaluate"})),
+            ("browser_screenshot", json!({})),
+            ("browser_close", json!({})),
+        ] {
+            assert!(tools.iter().any(|tool| tool["name"] == name));
+            let response = fixture.call(seat, Ulid::new(), name, arguments);
+            assert_eq!(response["isError"], true);
+            let error = &response["structuredContent"]["error"];
+            assert_eq!(error["code"], "browser_unavailable");
+            assert!(error["message"].as_str().unwrap().contains("BROWSER=1"));
+        }
+    }
+}
+
 // keeps: decision #266
 #[test]
 fn mcp_minted_read_ids_are_retryable_and_every_catalogue_explains_optional_ids() {
@@ -2977,12 +3060,12 @@ fn mcp_minted_read_ids_are_retryable_and_every_catalogue_explains_optional_ids()
         let catalogue = rpc(&mut bridge, 2, "tools/list", json!({}));
         for tool in catalogue["result"]["tools"].as_array().unwrap() {
             let schema = &tool["inputSchema"];
-            assert!(
-                schema["properties"]["op_id"]["description"]
-                    .as_str()
-                    .unwrap()
-                    .contains("retry")
-            );
+            let guidance = schema["properties"]["op_id"]["description"].as_str().unwrap();
+            if matches!(tool["name"].as_str(), Some("browser_open" | "browser_pane" | "browser_cdp" | "browser_close")) {
+                assert!(guidance.contains("correlation ID"));
+            } else {
+                assert!(guidance.contains("retry"));
+            }
             assert!(
                 schema["required"]
                     .as_array()
@@ -3478,6 +3561,10 @@ fn mcp_orient_cold_start_names_identity_allowed_tools_tasks_counts_and_actions()
             "to reach the operator, reply with reply_to, or send to operator/inbox"
         );
         assert_eq!(
+            value["feedback"],
+            "email feedback about this system to singularity@bboxy450.lol"
+        );
+        assert_eq!(
             value["op_id_guidance"],
             "ids are minted for you unless you retry"
         );
@@ -3638,8 +3725,11 @@ fn task_migration_reconciliation_preserves_acceptance_and_refuses_workers() {
     let mut metadata = f.task_metadata();
     metadata["acceptance"] = json!(["actual evidence"]);
     f.task_file(metadata);
+    refused(
+        f.report(verification("wrong", 0, json!([]))),
+        "does not match task verify",
+    );
     for result in [
-        verification("wrong", 0, json!([])),
         verification("true", 1, json!([])),
         verification("true", 0, json!([])),
     ] {
@@ -3865,8 +3955,18 @@ fn mcp_task_accept_requires_matching_zero_verification_and_declared_criteria_onl
     assert_eq!(accept()["isError"], true);
     data(f.report(verification("true", 9, json!([]))));
     assert!(accept().to_string().contains("exit_code"));
-    data(f.report(verification("different command", 0, json!([]))));
-    assert!(accept().to_string().contains("does not match"));
+    // A different command is refused at report time, with the right one named; the
+    // earlier report stays as it was.
+    let before = f.task_document().metadata["report"].clone();
+    refused(
+        f.report(verification("different command", 0, json!([]))),
+        "does not match task verify; run `true`",
+    );
+    assert_eq!(f.task_document().metadata["report"], before);
+    // Every result names what produced it: the reporter's role, class and harness.
+    assert_eq!(before["produced_by"]["role"], f.own.role.name.as_str(), "{before}");
+    assert_eq!(before["produced_by"]["class"], json!(f.own.role.class), "{before}");
+    assert_eq!(before["produced_by"]["harness"], f.own.harness_kind.as_str(), "{before}");
     data(f.report(verification(
         "true",
         0,
@@ -4314,6 +4414,12 @@ fn committed_claim_fixture(f: &mut Fixture) -> (Ulid, String, String) {
     let id: Ulid = serde_json::from_value(anchor["id"].clone()).unwrap();
     let reference = format!("knowledge:commit/{}", anchor["commit"].as_str().unwrap());
     let digest = anchor["digest"].as_str().unwrap().to_owned();
+    await_claim_projection(f, id);
+    f.restart();
+    (id, reference, digest)
+}
+
+fn await_claim_projection(f: &Fixture, id: Ulid) {
     let path = format!("artifacts/{id}.md");
     let deadline = Instant::now() + Duration::from_secs(10);
     loop {
@@ -4334,8 +4440,76 @@ fn committed_claim_fixture(f: &mut Fixture) -> (Ulid, String, String) {
         );
         std::thread::sleep(Duration::from_millis(20));
     }
-    f.restart();
-    (id, reference, digest)
+}
+
+fn claim_after_catalog_recovery(f: &Fixture, args: Value) -> (Ulid, Value) {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let op = Ulid::new();
+        let result = f.mutate(f.own.id, op, "artifact_claim", args.clone());
+        if result["structuredContent"]["error"]["message"] != "artifact catalog recovery pending" {
+            return (op, result);
+        }
+        assert!(Instant::now() < deadline, "{result}");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+}
+
+#[test]
+fn mcp_artifact_claim_resolves_a_committed_report_path_and_checkpoint_id() {
+    let f = Fixture::new();
+    f.task_file(f.task_metadata());
+    let report = "reports/2026-10-31-claim-regression.md";
+    data(f.mutate(
+        f.own.id,
+        Ulid::new(),
+        "knowledge_write",
+        json!({"path":report,"frontmatter":{
+            "type":"report","task":"#1","commits":[],
+            "verify":{"command":"true","exit_code":0},
+            "author":format!("seat:{}", f.own.id),"created":"2026-10-31T00:00:00Z"
+        },"body":"Checkpoint claim regression.\n"}),
+    ));
+    let claim = |f: &Fixture, reference: &str| {
+        claim_after_catalog_recovery(
+            f,
+            json!({"kind":"file","ref":reference,"task":f.task_path()}),
+        )
+        .1
+    };
+    let draft = claim(&f, report);
+    assert_eq!(draft["isError"], true);
+    assert!(
+        draft.to_string().contains("artifact_not_committed"),
+        "{draft}"
+    );
+    assert!(f.task_document().metadata["artifacts"].is_null());
+
+    prepare_knowledge_fixture_git(&f);
+    // Allow this one report to be checkpointed in the private fixture Git.
+    let ignore = f.config.repository.join(".bboxy/.gitignore");
+    let rules = std::fs::read_to_string(&ignore).unwrap();
+    std::fs::write(ignore, format!("{rules}!/reports/\n/reports/*\n!/{report}\n")).unwrap();
+    let committed = data(f.mutate(
+        f.own.id,
+        Ulid::new(),
+        "knowledge_commit",
+        json!({"locators":[report],"message":"Checkpoint report for claim"}),
+    ));
+    let id: Ulid = serde_json::from_value(committed["artifact"]["id"].clone()).unwrap();
+    let fetched = data(knowledge_fetch(&f, f.own.id, report));
+    assert_eq!(fetched["publication_state"], "committed");
+    assert_eq!(fetched["checkpoint"]["id"], id.to_string());
+    await_claim_projection(&f, id);
+
+    for reference in [report, &format!(".bboxy/{report}"), &id.to_string()] {
+        let claimed = data(claim(&f, reference));
+        assert_eq!(claimed["artifact_id"], id.to_string(), "{reference}");
+    }
+    assert_eq!(
+        f.task_document().metadata["artifacts"],
+        json!([format!("[[{id}]]")])
+    );
 }
 
 // keeps: spec mcp-control-plane
@@ -4344,16 +4518,18 @@ fn mcp_artifact_claim_is_signed_linked_idempotent_and_never_reads_external_conte
     let mut f = Fixture::new();
     let original = f.task_file(f.task_metadata());
     let (id, reference, digest) = committed_claim_fixture(&mut f);
-    let rejected=f.mutate(f.own.id,Ulid::new(),"artifact_claim",json!({"kind":"pr","ref":"https://invalid.example/review/123?literal=':","task":f.task_path()}));
+    let (_, rejected) = claim_after_catalog_recovery(
+        &f,
+        json!({"kind":"pr","ref":"https://invalid.example/review/123?literal=':","task":f.task_path()}),
+    );
     assert_eq!(rejected["isError"], true);
     assert!(
         rejected.to_string().contains("artifact_not_committed"),
         "{rejected}"
     );
     assert_eq!(f.task_document().digest, original.digest);
-    let op = Ulid::new();
     let args = json!({"kind":"file","ref":reference,"digest":digest,"task":f.task_path()});
-    let first = f.mutate(f.own.id, op, "artifact_claim", args.clone());
+    let (op, first) = claim_after_catalog_recovery(&f, args.clone());
     let claimed = data(first.clone());
     assert_eq!(claimed["artifact_id"], id.to_string());
     let path = f
@@ -4807,6 +4983,14 @@ fn isolated_seat_fixture(mode: &str) {
         .env("BBOXY_TEST_CUSTODY", "memory")
         .env("BBOXY_MCP_SEAT_FIXTURE", mode);
     if mode.starts_with("harness") {
+        let profiles = temp.path().join(".bboxy450-harness/profiles");
+        std::fs::create_dir_all(&profiles).unwrap();
+        let profile = if mode == "harness-status-phase" {
+            "claude.md"
+        } else {
+            "codex.md"
+        };
+        std::fs::write(profiles.join(profile), "---\nname: Scripted fixture\n---\n").unwrap();
         if let Some(control) = std::env::var_os("BBOXY_RICH_TEST_CONTROL") {
             command.env("BBOXY_RICH_TEST_CONTROL", control);
         }
@@ -4877,6 +5061,9 @@ fn mcp_seat_native_interrupt_is_bounded_audited_and_never_replayed() {
 fn mcp_seat_isolated_process() {
     match std::env::var("BBOXY_MCP_SEAT_FIXTURE").unwrap().as_str() {
         "spawn" => seat_spawn_fixture(),
+        mode @ ("spawn-default-seat" | "spawn-default-split" | "spawn-default-sudo") => {
+            launch_tests::spawn_default_fixture(mode);
+        }
         "orchestrate" => seat_orchestration_fixture(),
         "native" => seat_native_fixture(),
         "harness" => seat_harness_fixture(false, None, false),
@@ -4966,7 +5153,7 @@ fn seat_harness_agent_exit_fixture() {
 args = sys.argv[1:]
 at = args.index('--mcp-config')
 del args[at:at+2]
-os.execv(BINARY, [BINARY, *args, '--profile', 'exit-fixture'])
+os.execv(BINARY, [BINARY, *args])
 "#;
     std::fs::write(&shim, launcher).unwrap();
     std::fs::set_permissions(&shim, std::fs::Permissions::from_mode(0o700)).unwrap();
@@ -4981,22 +5168,34 @@ os.execv(BINARY, [BINARY, *args, '--profile', 'exit-fixture'])
         Ulid::new(),
         "seat_spawn",
         json!({
-            "swarm_id": f.own.swarm, "approved_profile": "bboxy450-harness", "cwd": f._temp.path()
+            "swarm_id": f.own.swarm, "approved_profile": "bboxy450-harness",
+            "harness_profile": "exit-fixture", "cwd": f._temp.path()
         }),
     ));
     assert_eq!(spawn["status"], "applied", "{spawn}");
     let seat: Ulid = serde_json::from_value(spawn["seat_id"].clone()).unwrap();
-    let mut task = f.task_metadata();
-    task["status"] = json!("claimed");
-    task["assignee"] = json!(format!("seat:{seat}"));
-    f.task_file(task);
-    let claim = data(f.call(
+    // Hold the delegator's outgoing wake so scripted PTY input owns the first turn.
+    f.registry()
+        .update(f.oracle.id, |record| {
+            record.muted = true;
+            Ok(())
+        })
+        .unwrap();
+    // Use the indexed task mutation so the recipient lookup sees the claim.
+    let claim = data(f.mutate(
+        f.oracle.id,
+        Ulid::new(),
+        "task_reassign",
+        json!({"task_path": f.task_path(), "seat_id": seat}),
+    ));
+    assert_eq!(claim["task_status"], "claimed", "{claim}");
+    let indexed = data(f.call(
         seat,
         Ulid::new(),
-        "task_status",
-        json!({"task_path": f.task_path()}),
+        "task_list",
+        json!({"status": "claimed", "assignee": format!("seat:{seat}")}),
     ));
-    assert_eq!(claim["metadata"]["status"], "claimed", "{claim}");
+    assert_eq!(indexed["items"][0]["id"], json!(f.task), "{indexed}");
     f.wait_screen(seat, "session ");
     f.runtime
         .block_on(f.client().gui_input(
@@ -5008,21 +5207,23 @@ os.execv(BINARY, [BINARY, *args, '--profile', 'exit-fixture'])
         .unwrap();
     let until = Instant::now() + Duration::from_secs(8);
     let sessions = home.join(".bboxy450-harness/sessions");
-    while !std::fs::read_dir(&sessions)
-        .unwrap()
-        .flatten()
-        .any(|entry| {
-            entry.path().extension().is_some_and(|ext| ext == "jsonl")
-                && std::fs::read_to_string(entry.path()).is_ok_and(|log| {
-                    log.lines()
-                        .filter_map(|line| serde_json::from_str::<Value>(line).ok())
-                        .any(|record| {
-                            record["event"]["type"] == "item_started"
-                                && record["event"]["head"]["call_id"] == "recover-tool"
-                        })
-                })
-        })
-    {
+    let journal_has = |predicate: fn(Value) -> bool| {
+        std::fs::read_dir(&sessions)
+            .unwrap()
+            .flatten()
+            .any(|entry| {
+                entry.path().extension().is_some_and(|ext| ext == "jsonl")
+                    && std::fs::read_to_string(entry.path()).is_ok_and(|log| {
+                        log.lines()
+                            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+                            .any(predicate)
+                    })
+            })
+    };
+    while !journal_has(|record| {
+        record["event"]["type"] == "item_started"
+            && record["event"]["head"]["call_id"] == "recover-tool"
+    }) {
         assert!(Instant::now() < until, "ACP foreground tool did not start");
         std::thread::sleep(Duration::from_millis(10));
     }
@@ -5055,7 +5256,8 @@ os.execv(BINARY, [BINARY, *args, '--profile', 'exit-fixture'])
         }
         assert!(
             Instant::now() < until,
-            "delegator received no ACP exit notice"
+            "delegator received no ACP exit notice (journal recorded exit: {})",
+            journal_has(|record| record["ext"]["agent_exit"].is_object())
         );
         std::thread::sleep(Duration::from_millis(20));
     };
@@ -5180,14 +5382,11 @@ os.execv(BINARY, [BINARY, *args])
         "swarm_id": f.own.swarm, "approved_profile": "unknown-harness", "cwd": f._temp.path()
     })), "unapproved spawn profile");
     assert_eq!(f.registry().list().unwrap().len(), baseline);
-    let result = data(f.mutate(
-        f.oracle.id,
-        Ulid::new(),
-        "seat_spawn",
-        json!({
-            "swarm_id": f.own.swarm, "approved_profile": "bboxy450-harness", "cwd": f._temp.path()
-        }),
-    ));
+    let mut spawn_args = json!({
+        "swarm_id": f.own.swarm, "approved_profile": "bboxy450-harness",
+        "role": "executor", "cwd": f._temp.path()
+    });
+    let result = data(f.mutate(f.oracle.id, Ulid::new(), "seat_spawn", spawn_args.clone()));
     assert_eq!(result["status"], "applied", "{result}");
     let seat: Ulid = serde_json::from_value(result["seat_id"].clone()).unwrap();
     let pid = result["pid"].as_u64().unwrap() as i32;
@@ -5443,6 +5642,8 @@ os.execv(BINARY, [BINARY, *args])
         let until = Instant::now() + Duration::from_secs(2);
         loop {
             let status = read(&f);
+            // The supervisor's word on the process sits beside the adapter's label.
+            assert_eq!(status["process"]["state"], "running", "{status}");
             // The log reader shows a command head (it has whitespace) as its
             // item kind; OSC 7501 keeps the command text.
             let detail = status["adapter"]["detail"].as_str().unwrap_or_default();
@@ -5517,8 +5718,11 @@ os.execv(BINARY, [BINARY, *args])
                 }
                 assert!(
                     Instant::now() < until,
-                    "harness did not resume and continue: {}",
-                    f.screen(seat)
+                    "resume generation {}, session {:?}, expected {session}, automatic turns {}, last reason {:?}",
+                    record.generation,
+                    record.harness_session_id,
+                    starts.len(),
+                    events.last().map(|e| &e["event"]["reason"])
                 );
                 std::thread::sleep(Duration::from_millis(20));
             }
@@ -5783,7 +5987,8 @@ os.execv(BINARY, [BINARY, *args])
             .prefix("hresume-")
             .tempdir_in("/tmp")
             .unwrap();
-        let resumed=data(f.mutate(f.oracle.id,Ulid::new(),"seat_spawn",json!({"swarm_id":f.own.swarm,"approved_profile":"bboxy450-harness","cwd":f._temp.path(),"resume":session.to_string()})));
+        spawn_args["resume"] = json!(session.to_string());
+        let resumed = data(f.mutate(f.oracle.id, Ulid::new(), "seat_spawn", spawn_args));
         assert_eq!(resumed["status"], "applied", "{resumed}");
         let resumed_seat: Ulid = serde_json::from_value(resumed["seat_id"].clone()).unwrap();
         let resumed_pid = resumed["pid"].as_u64().unwrap() as i32;
@@ -7072,6 +7277,109 @@ fn mcp_seat_diagnostics_is_paginated_redacted_own_only_and_preserves_operator_ma
         "diagnostics_unavailable",
     );
 }
+#[test]
+fn mail_tools_limit_discovery_and_reads_to_oracles() {
+    let f = Fixture::new();
+    for (caller, visible) in [(f.own.id, false), (f.oracle.id, true)] {
+        let catalogue = f
+            .runtime
+            .block_on(f.client().control_catalogue(caller, 1))
+            .unwrap();
+        for name in [
+            "mail_list",
+            "mail_info",
+            "mail_inbox",
+            "mail_read",
+            "mail_attachment",
+            "mail_raw",
+            "mail_thread",
+            "mail_changes",
+            "mail_wait",
+            "mail_show_draft",
+            "mail_pane",
+            "mail_setup",
+            "mail_grant",
+            "mail_revoke",
+            "mail_triage",
+            "mail_receipt",
+            "mail_draft",
+            "mail_send",
+            "mail_pause",
+            "mail_resume",
+            "mail_bridge",
+            "mail_bridge_status",
+            "mail_bridge_stop",
+            "mail_install_swarm",
+        ] {
+            assert_eq!(
+                catalogue["tools"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .any(|t| t["name"] == name),
+                visible
+            );
+        }
+    }
+    refused(
+        f.call(f.own.id, Ulid::new(), "mail_list", json!({})),
+        "forbidden",
+    );
+    refused(
+        f.call(f.own.id, Ulid::new(), "mail_send", json!({"id":"fixture","revision":1})),
+        "forbidden",
+    );
+    refused(
+        f.call(
+            f.oracle.id,
+            Ulid::new(),
+            "mail_read",
+            json!({"mailbox":"../other","uid":3}),
+        ),
+        "mail_read_failed",
+    );
+}
+
+#[test]
+fn wallet_tools_delegate_to_the_swarm_and_spend_without_asking() {
+    let f = Fixture::new();
+    refused(
+        f.call(f.own.id, Ulid::new(), "wallet_create", json!({"wallet":"ops"})),
+        "forbidden",
+    );
+    let made = data(f.call(f.oracle.id, Ulid::new(), "wallet_create", json!({"wallet":"ops"})));
+    assert!(made["address"].as_str().unwrap().starts_with("0x"));
+    refused(
+        f.call(f.oracle.id, Ulid::new(), "wallet_create", json!({"wallet":"visa","kind":"card"})),
+        "no_adapter",
+    );
+    // The grant defaults to the Oracle's own swarm; native decimals need no chain read.
+    let allowance = data(f.call(
+        f.oracle.id,
+        Ulid::new(),
+        "wallet_allow",
+        json!({"wallet":"ops","chain":"base","asset":"native","budget":"0.01","per_tx":"0.005"}),
+    ));
+    assert_eq!(allowance["remaining"], "0.01");
+    let spend = json!({"wallet":"ops","chain":"base","asset":"native",
+        "to":"0x000000000000000000000000000000000000dEaD","amount":"0.001","dry_run":true,
+        "nonce":0,"gas":21000,"max_fee":"1000000000","tip":"1000000"});
+    let signed = data(f.call(f.own.id, Ulid::new(), "wallet_send", spend.clone()));
+    assert_eq!(signed["dry_run"], true);
+    assert!(signed["raw"].as_str().unwrap().starts_with("0x02"));
+    refused(
+        f.call(f.outside.id, Ulid::new(), "wallet_send", spend),
+        "no_allowance",
+    );
+    let listed = data(f.call(f.own.id, Ulid::new(), "wallet_list", json!({})));
+    assert_eq!(listed["wallets"][0]["allowances"][0]["yours"], true);
+    let ledger = data(f.call(f.own.id, Ulid::new(), "wallet_ledger", json!({"wallet":"ops"})));
+    assert_eq!(ledger["total"], 1, "a dry run writes nothing");
+    assert!(
+        f.config.run_dir.join("wallets/keys").is_dir(),
+        "the key is in file custody under the run directory"
+    );
+}
 fn knowledge_denied(value: Value, code: &str) {
     assert_eq!(value["isError"], true, "{value}");
     assert_eq!(value["structuredContent"]["error"]["code"], code, "{value}");
@@ -7259,9 +7567,18 @@ fn mcp_knowledge266_worker_task_results_use_report_notice_and_acceptance_guards(
     f.task_file(f.task_metadata());
     let initial = data(knowledge_fetch(&f, f.own.id, "#1"));
     let original_body = initial["body"].as_str().unwrap().to_owned();
+    // A report whose command is not the task's verify is refused at the write.
+    let mismatch = json!({"ref":initial["path"],"etag":initial["etag"],"body":initial["body"],
+        "frontmatter":{"type":"task","report":{"summary":"wrong command","commit":"abc123"},
+            "verify_result":verification("false", 0, json!([]))}});
+    refused(
+        f.mutate(f.own.id, Ulid::new(), "knowledge_write", mismatch),
+        "does not match task verify; run `true`",
+    );
+    assert_eq!(f.task_document().metadata["status"], "running");
     let args = json!({"ref":initial["path"],"etag":initial["etag"],"body":initial["body"],
         "frontmatter":{"type":"task","report":{"summary":"knowledge Report via canonical transition","commit":"abc123"},
-            "verify_result":verification("false", 0, json!([]))}});
+            "verify_result":verification("true", 9, json!([]))}});
     let op = Ulid::new();
     let first = f.mutate(f.own.id, op, "knowledge_write", args.clone());
     let record = data(first.clone())["record"].clone();
@@ -7298,7 +7615,7 @@ fn mcp_knowledge266_worker_task_results_use_report_notice_and_acceptance_guards(
             "task_accept",
             json!({"task_path":f.task_path()}),
         ),
-        "does not match",
+        "exit_code is 9",
     );
     for (field, value) in [
         ("status", json!("accepted")),
@@ -7541,99 +7858,110 @@ fn mcp_orphan_close_checks_supervisor_absence_generation_and_swarm_without_a_win
 
 #[test]
 fn mcp_task_reservation_initializes_once_then_delegates_with_the_populated_brief() {
-    let f = Fixture::new();
-    let reserved =
-        json!({"id":f.task,"number":1,"type":"task","status":"open","title":"Reserved task"});
-    let path = f.config.repository.join(f.task_path());
-    std::fs::write(
-        &path,
-        format!("---\n{}---\n", serde_yaml::to_string(&reserved).unwrap()),
-    )
-    .unwrap();
-    let original = data(knowledge_fetch(&f, f.oracle.id, "#1"));
-    let mut args = knowledge_update_args(&original);
-    args["body"] = json!("ROLE: EXECUTOR\nWorktree: private fixture. Verify the assigned change.");
-    args["frontmatter"]["verify"] = json!("true");
-    args["frontmatter"]["allowed_paths"] = json!(["src/"]);
-    knowledge_denied(
-        f.mutate(f.own.id, Ulid::new(), "knowledge_write", args.clone()),
-        "task_field_protected",
-    );
-    for (field, value) in [
-        ("status", json!("claimed")),
-        ("assignee", json!(format!("seat:{}", f.own.id))),
-        ("delegated_by", json!(format!("seat:{}", f.peer.id))),
-        ("swarm", json!(f.outside.swarm)),
-    ] {
-        let mut forged = args.clone();
-        forged["frontmatter"][field] = value;
+    for reserved_body in ["", "# Reserved task\n"] {
+        let f = Fixture::new();
+        let reserved =
+            json!({"id":f.task,"number":1,"type":"task","status":"open","title":"Reserved task"});
+        let path = f.config.repository.join(f.task_path());
+        std::fs::write(
+            &path,
+            format!(
+                "---\n{}---\n{reserved_body}",
+                serde_yaml::to_string(&reserved).unwrap()
+            ),
+        )
+        .unwrap();
+        let original = data(knowledge_fetch(&f, f.oracle.id, "#1"));
+        let mut args = knowledge_update_args(&original);
+        args["body"] =
+            json!("ROLE: EXECUTOR\nWorktree: private fixture. Verify the assigned change.");
+        args["frontmatter"]["verify"] = json!("true");
+        args["frontmatter"]["allowed_paths"] = json!(["src/"]);
         knowledge_denied(
-            f.mutate(f.oracle.id, Ulid::new(), "knowledge_write", forged),
+            f.mutate(f.own.id, Ulid::new(), "knowledge_write", args.clone()),
             "task_field_protected",
         );
+        for (field, value) in [
+            ("status", json!("claimed")),
+            ("assignee", json!(format!("seat:{}", f.own.id))),
+            ("delegated_by", json!(format!("seat:{}", f.peer.id))),
+            ("swarm", json!(f.outside.swarm)),
+        ] {
+            let mut forged = args.clone();
+            forged["frontmatter"][field] = value;
+            knowledge_denied(
+                f.mutate(f.oracle.id, Ulid::new(), "knowledge_write", forged),
+                "task_field_protected",
+            );
+        }
+        let initialized = data(f.mutate(f.oracle.id, Ulid::new(), "knowledge_write", args.clone()))
+            ["record"]
+            .clone();
+        assert_eq!(
+            initialized["frontmatter"]["delegated_by"],
+            format!("seat:{}", f.oracle.id)
+        );
+        assert_eq!(initialized["frontmatter"]["swarm"], json!(f.oracle.swarm));
+        assert_eq!(initialized["frontmatter"]["status"], "open");
+        assert!(initialized["frontmatter"]["assignee"].is_null());
+        knowledge_denied(
+            f.mutate(f.oracle.id, Ulid::new(), "knowledge_write", args),
+            "stale_reference",
+        );
+        let mut stale_etag = knowledge_update_args(&initialized);
+        stale_etag["etag"] = original["etag"].clone();
+        knowledge_denied(
+            f.mutate(f.oracle.id, Ulid::new(), "knowledge_write", stale_etag),
+            "etag_mismatch",
+        );
+        f.registry()
+            .update(f.peer.id, |seat| {
+                seat.role.class = Class::Oracle;
+                Ok(())
+            })
+            .unwrap();
+        let mut takeover = knowledge_update_args(&initialized);
+        takeover["body"] = json!("A different Oracle cannot take the task");
+        knowledge_denied(
+            f.mutate(f.peer.id, Ulid::new(), "knowledge_write", takeover),
+            "task_field_protected",
+        );
+        data(f.mutate(
+            f.oracle.id,
+            Ulid::new(),
+            "task_delegate",
+            json!({"task_path":"#1","seat_id":f.own.id}),
+        ));
+        let current = data(f.call(
+            f.own.id,
+            Ulid::new(),
+            "task_status",
+            json!({"task_path":"#1"}),
+        ));
+        assert_eq!(current["body"], initialized["body"]);
+        assert_eq!(current["metadata"]["verify"], "true");
+        assert_eq!(
+            current["metadata"]["assignee"],
+            format!("seat:{}", f.own.id)
+        );
     }
-    let initialized =
-        data(f.mutate(f.oracle.id, Ulid::new(), "knowledge_write", args.clone()))["record"].clone();
-    assert_eq!(
-        initialized["frontmatter"]["delegated_by"],
-        format!("seat:{}", f.oracle.id)
-    );
-    assert_eq!(initialized["frontmatter"]["swarm"], json!(f.oracle.swarm));
-    assert_eq!(initialized["frontmatter"]["status"], "open");
-    assert!(initialized["frontmatter"]["assignee"].is_null());
-    knowledge_denied(
-        f.mutate(f.oracle.id, Ulid::new(), "knowledge_write", args),
-        "stale_reference",
-    );
-    let mut stale_etag = knowledge_update_args(&initialized);
-    stale_etag["etag"] = original["etag"].clone();
-    knowledge_denied(
-        f.mutate(f.oracle.id, Ulid::new(), "knowledge_write", stale_etag),
-        "etag_mismatch",
-    );
-    f.registry()
-        .update(f.peer.id, |seat| {
-            seat.role.class = Class::Oracle;
-            Ok(())
-        })
-        .unwrap();
-    let mut takeover = knowledge_update_args(&initialized);
-    takeover["body"] = json!("A different Oracle cannot take the task");
-    knowledge_denied(
-        f.mutate(f.peer.id, Ulid::new(), "knowledge_write", takeover),
-        "task_field_protected",
-    );
-    data(f.mutate(
-        f.oracle.id,
-        Ulid::new(),
-        "task_delegate",
-        json!({"task_path":"#1","seat_id":f.own.id}),
-    ));
-    let current = data(f.call(
-        f.own.id,
-        Ulid::new(),
-        "task_status",
-        json!({"task_path":"#1"}),
-    ));
-    assert_eq!(current["body"], initialized["body"]);
-    assert_eq!(current["metadata"]["verify"], "true");
-    assert_eq!(
-        current["metadata"]["assignee"],
-        format!("seat:{}", f.own.id)
-    );
 }
 
 #[test]
 fn mcp_task_reservation_cannot_adopt_an_existing_unowned_brief_or_evidence() {
     for (field, value) in [
         ("verify", json!("true")),
+        ("brief", json!("Existing intent in frontmatter")),
         ("created_by", json!("seat:legacy-owner")),
         ("report", json!({"summary":"existing evidence"})),
         ("allowed_paths", json!(["src/"])),
         ("body", json!("Existing intent")),
+        ("body", json!("# Reserved task\n\nExisting intent")),
+        ("body", json!("# A different title")),
     ] {
         let f = Fixture::new();
-        let mut metadata = json!({"id":f.task,"number":1,"type":"task","status":"open"});
+        let mut metadata =
+            json!({"id":f.task,"number":1,"type":"task","status":"open","title":"Reserved task"});
         let body = if field == "body" {
             value.as_str().unwrap()
         } else {
@@ -8472,6 +8800,12 @@ fn mcp_attention_is_owned_by_the_admitted_receiver_and_never_grants_other_seats(
         data(f.call(own, Ulid::new(), "attention_get", json!({})))["policy"],
         set["policy"]
     );
+    let reset = json!({"destination":"#status", "class":"event", "mode":"default"});
+    let op = Ulid::new();
+    let cleared = f.mutate(own, op, "attention_set", reset.clone());
+    assert_eq!(data(cleared.clone())["policy"], before["policy"]);
+    assert!(f.registry().get(own).unwrap().attention.is_none());
+    assert_eq!(f.mutate(own, op, "attention_set", reset), cleared);
     assert_eq!(f.registry().get(f.peer.id).unwrap().attention, None);
     assert_eq!(f.registry().get(f.oracle.id).unwrap().attention, None);
 }
@@ -9690,6 +10024,49 @@ fn mcp_feedback_socket_reaches_structured_only_clients_without_a_new_bridge() {
     assert_eq!(text, result["structuredContent"]);
 }
 
+#[test]
+fn builtin_conflict_of_thought_loads_on_request_in_a_fresh_workspace() {
+    let f = Fixture::new();
+    let found = data(f.call(f.oracle.id, Ulid::new(), "skill_search", json!({"query":"conflict-of-thought"})));
+    let skill = &found["skills"][0];
+    assert_eq!(skill["origin"], "bboxy450-term/conflict-of-thought");
+    let read = data(f.call(f.oracle.id, Ulid::new(), "skill_read", json!({"uri":skill["uri"]})));
+    assert_eq!(read["skill"]["content"], include_str!("../src/adapters/skills/conflict-of-thought/SKILL.md"));
+    for seat in [f.oracle.id, f.own.id] {
+        let orient = data(f.call(seat, Ulid::new(), "knowledge_orient", json!({})));
+        assert!(orient["skills"].as_array().unwrap().iter().all(|s| s["uri"] != skill["uri"]));
+    }
+    // `roles: [oracle]`: a worker seat neither finds nor reads it.
+    let worker = data(f.call(f.own.id, Ulid::new(), "skill_search", json!({"query":"conflict-of-thought"})));
+    assert!(worker["skills"].as_array().unwrap().iter().all(|s| s["name"] != "conflict-of-thought"), "{worker}");
+    let refused = f.call(f.own.id, Ulid::new(), "skill_read", json!({"uri":skill["uri"]}));
+    assert_eq!(refused["structuredContent"]["error"]["code"], "skill_not_found", "{refused}");
+}
+
+// keeps: a KB skill's `roles:` list picks its seats by role name or class; a
+// skill without the list reaches every seat; an unparsable list reaches none.
+#[test]
+fn kb_skills_are_selected_by_role() {
+    let f = Fixture::new();
+    let skills = f.config.repository.join(".bboxy/skills");
+    for (name, roles) in [("for-all", ""), ("for-oracle", "roles: [oracle]\n"),
+        ("for-worker", "roles: [worker]\n"), ("for-nobody", "roles: oracle\n")] {
+        std::fs::create_dir_all(skills.join(name)).unwrap();
+        std::fs::write(skills.join(name).join("SKILL.md"),
+            format!("---\nname: {name}\ndescription: Role selection witness {name}.\n{roles}---\n# {name}\n")).unwrap();
+    }
+    let names = |seat| {
+        let list = data(f.call(seat, Ulid::new(), "skill_list", json!({})));
+        let mut names: Vec<String> = list["skills"].as_array().unwrap().iter()
+            .filter(|s| s["origin"] == "bboxy450-term/kb")
+            .map(|s| s["name"].as_str().unwrap().to_owned()).collect();
+        names.sort();
+        names
+    };
+    assert_eq!(names(f.oracle.id), ["for-all", "for-oracle"]);
+    assert_eq!(names(f.own.id), ["for-all", "for-worker"]);
+}
+
 // keeps: KB skills — skills/<name>/SKILL.md documents are listed, searched and read
 // with origin kb; an invalid skill is reported beside the others, never fatal.
 #[test]
@@ -9723,6 +10100,115 @@ fn kb_skills_are_listed_searched_and_read_with_kb_origin() {
     let uri = kb[0]["uri"].as_str().unwrap();
     let read = data(f.call(f.own.id, Ulid::new(), "skill_read", json!({"uri":uri})));
     assert_eq!(read["skill"]["content"], body);
+    assert_eq!(uri, "skill://bboxy450-term/kb/land-cut/SKILL.md");
+    assert_eq!(kb[0]["resources"].as_array().unwrap().len(), 1);
+}
+
+// keeps: MCP Skills extension (SEP-2640) — a KB skill is served with a complete
+// manifest of its supporting files, each readable and matching its digest; a
+// link or dot file is not part of a skill, and an oversized skill is refused.
+#[test]
+fn kb_skill_supporting_files_are_served_through_the_skills_extension() {
+    let f = Fixture::new();
+    let skill = f.config.repository.join(".bboxy/skills/land-cut");
+    let body = "---\nname: land-cut\ndescription: Land a signed cut through the lean gate.\nmetadata:\n  version: \"2\"\n---\n# Land a cut\n\nSee references/gate notes.md.\n";
+    let binary = [0xff_u8, 0x00, 0xfe];
+    std::fs::create_dir_all(skill.join("references/deep")).unwrap();
+    std::fs::create_dir_all(skill.join("assets")).unwrap();
+    std::fs::write(skill.join("SKILL.md"), body).unwrap();
+    std::fs::write(skill.join("references/gate notes.md"), "# Gate\n").unwrap();
+    std::fs::write(skill.join("references/deep/run.py"), "print(1)\n").unwrap();
+    std::fs::write(skill.join("assets/logo.bin"), binary).unwrap();
+    std::fs::write(skill.join(".DS_Store"), "noise").unwrap();
+    let secret = f.config.repository.join("secret.txt");
+    std::fs::write(&secret, "outside the skill").unwrap();
+    std::os::unix::fs::symlink(&secret, skill.join("leak.txt")).unwrap();
+
+    let mut bridge = f.bridge(f.own.id);
+    initialize(&mut bridge);
+    let base = "skill://bboxy450-term/kb/land-cut";
+    let got = rpc(&mut bridge, 2, "skills/get", json!({"uri":format!("{base}/SKILL.md")}));
+    let entry = &got["result"]["skill"];
+    assert_eq!(
+        entry["frontmatter"],
+        json!({"name":"land-cut","description":"Land a signed cut through the lean gate.","metadata":{"version":"2"}})
+    );
+    let digest = |bytes: &[u8]| format!("sha256:{}", bbt_mux::store::digest(bytes));
+    let files: [(&str, &[u8]); 4] = [
+        ("SKILL.md", body.as_bytes()),
+        ("assets/logo.bin", &binary),
+        ("references/deep/run.py", b"print(1)\n"),
+        ("references/gate%20notes.md", b"# Gate\n"),
+    ];
+    let manifest: Vec<_> = files
+        .iter()
+        .map(|(rel, bytes)| json!({"uri":format!("{base}/{rel}"),"digest":digest(bytes),"size":bytes.len()}))
+        .collect();
+    assert_eq!(entry["resources"], json!(manifest), "{got}");
+    let listed = rpc(&mut bridge, 3, "skills/list", json!({}));
+    assert!(listed["result"]["skills"].as_array().unwrap().contains(entry));
+
+    // Every listed file reads back as the bytes its digest names.
+    use base64::Engine as _;
+    for (rel, bytes) in files {
+        let uri = format!("{base}/{rel}");
+        let read = rpc(&mut bridge, 4, "resources/read", json!({"uri":uri}));
+        let content = &read["result"]["contents"][0];
+        assert_eq!(content["uri"], uri);
+        let served = match content["text"].as_str() {
+            Some(text) => text.as_bytes().to_vec(),
+            None => base64::engine::general_purpose::STANDARD
+                .decode(content["blob"].as_str().unwrap())
+                .unwrap(),
+        };
+        assert_eq!(served, bytes, "{read}");
+    }
+    let file = data(f.call(
+        f.own.id,
+        Ulid::new(),
+        "skill_read",
+        json!({"uri":format!("{base}/references/deep/run.py")}),
+    ));
+    assert_eq!(file["file"]["content"], "print(1)\n");
+    assert_eq!(file["file"]["mimeType"], "text/x-python");
+    assert_eq!(file["file"]["digest"], digest(b"print(1)\n"));
+    assert_eq!(file["file"]["skill"], format!("{base}/SKILL.md"));
+
+    let dir = |bridge: &mut Bridge, uri: &str| rpc(bridge, 5, "resources/directory/read", json!({"uri":uri}));
+    assert_eq!(
+        dir(&mut bridge, base)["result"],
+        json!({"resultType":"complete","resources":[
+            {"uri":format!("{base}/SKILL.md"),"name":"SKILL.md","mimeType":"text/markdown"},
+            {"uri":format!("{base}/assets"),"name":"assets","mimeType":"inode/directory"},
+            {"uri":format!("{base}/references"),"name":"references","mimeType":"inode/directory"}]})
+    );
+    assert_eq!(
+        dir(&mut bridge, &format!("{base}/references"))["result"]["resources"],
+        json!([
+            {"uri":format!("{base}/references/deep"),"name":"deep","mimeType":"inode/directory"},
+            {"uri":format!("{base}/references/gate%20notes.md"),"name":"gate%20notes.md","mimeType":"text/markdown"}])
+    );
+    // Neither the link, the dot file nor a path outside the manifest is served.
+    for rel in ["leak.txt", ".DS_Store", "../../../secret.txt", "references/missing.md"] {
+        let uri = format!("{base}/{rel}");
+        assert_eq!(
+            rpc(&mut bridge, 6, "resources/read", json!({"uri":uri}))["error"]["code"],
+            -32002,
+            "{rel}"
+        );
+    }
+    assert_eq!(dir(&mut bridge, &format!("{base}/leak.txt"))["error"]["code"], -32602);
+
+    // Past the extension's per-skill file limit the skill is refused, not truncated.
+    for n in 0..512 {
+        std::fs::write(skill.join(format!("assets/{n}.txt")), "x").unwrap();
+    }
+    let list = data(f.call(f.own.id, Ulid::new(), "skill_list", json!({})));
+    assert!(list["provider_error"].to_string().contains("skill_too_large"), "{list}");
+    assert_eq!(
+        rpc(&mut bridge, 7, "skills/get", json!({"uri":format!("{base}/SKILL.md")}))["error"]["code"],
+        -32602
+    );
 }
 
 // keeps: close-out rigor — acceptance refuses report commits that are not on
@@ -9784,4 +10270,119 @@ fn acceptance_requires_origin_main_commit_and_audit_finds_unmanaged_worktrees() 
     );
     assert_eq!(f.call(f.own.id, Ulid::new(), "workspace_audit", json!({}))["isError"], true);
     git(&["worktree", "remove", side.to_str().unwrap()]);
+}
+
+// Every wake carries its receiver's focus and attention. A Claude seat sets its
+// focus through MCP, a peer messages it, and the frame its native socket receives
+// carries the message and then one JSON line with the reminder (operator, 2026-12-17).
+#[test]
+fn every_message_wake_carries_the_receivers_focus_and_attention() {
+    use bbt_mux::adapters::Endpoint;
+    let f = Fixture::new();
+    let path = std::env::temp_dir().join(format!("wake-reminder-{}.sock", Ulid::new()));
+    let claude = f.spawn_fixture("claude", "while IFS= read -r line; do :; done");
+    let (server, mut frames) = f.runtime.block_on(async {
+        let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let task = tokio::spawn(async move {
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                let mut reader = tokio::io::BufReader::new(stream);
+                if let Ok(Ok(Some(bytes))) = tokio::time::timeout(
+                    Duration::from_secs(60),
+                    bbt_mux::seat_socket::read_line(&mut reader),
+                )
+                .await
+                {
+                    let _ = tx.send(serde_json::from_slice::<Value>(&bytes).unwrap());
+                }
+            }
+        });
+        (task, rx)
+    });
+    f.runtime
+        .block_on(f.client().bind_delivery_endpoint(
+            claude.id,
+            1,
+            Endpoint::Claude { path: path.clone() },
+        ))
+        .unwrap();
+    let set = data(f.mutate(
+        claude.id,
+        Ulid::new(),
+        "attention_set",
+        json!({"focus":"ship the wake fix"}),
+    ));
+    assert_eq!(set["focus"], "ship the wake fix");
+    let seen = data(f.call(claude.id, Ulid::new(), "attention_get", json!({})));
+    assert_eq!(seen["focus"], "ship the wake fix");
+    assert_eq!(seen["reminder"]["focus"], "ship the wake fix");
+    // Read tasks, or say they could not be read (index settling): never a bare `[]`
+    // standing in for an unread index.
+    let attention = &seen["reminder"]["attention"];
+    assert!(
+        attention["tasks"].is_array() != attention.get("tasks_error").is_some(),
+        "{seen}"
+    );
+    data(f.mutate(
+        f.own.id,
+        Ulid::new(),
+        "message_send",
+        json!({"destination":format!("seats/{}/inbox", claude.id),"text":"WAKE-FIXTURE body"}),
+    ));
+    let frame = f.runtime.block_on(async {
+        tokio::time::timeout(Duration::from_secs(60), frames.recv())
+            .await
+            .expect("a wake frame")
+            .unwrap()
+    });
+    let text = frame["message"]["content"].as_str().unwrap_or_default().to_owned();
+    assert!(text.contains("WAKE-FIXTURE body"), "{frame}");
+    let (message, last) = text.rsplit_once('\n').unwrap();
+    assert!(
+        message.contains("WAKE-FIXTURE body"),
+        "the reminder follows the message: {text}"
+    );
+    let line: Value = serde_json::from_str(last).unwrap();
+    assert_eq!(line["reminder"]["focus"], "ship the wake fix", "{text}");
+    assert_eq!(line["reminder"]["attention"]["muted"], false, "{text}");
+    // The wake that delivers a task lists that task: the delegation writes the
+    // task and wakes at once, and the wake waits for the index to settle rather
+    // than reading it before the write (0.3.7 sent `tasks: []` here).
+    let mut meta = f.task_metadata();
+    meta["assignee"] = json!("none");
+    meta["delegated_by"] = Value::Null;
+    meta["status"] = json!("open");
+    f.task_file(meta);
+    data(f.mutate(
+        f.oracle.id,
+        Ulid::new(),
+        "task_delegate",
+        json!({"task_path":f.task_path(),"seat_id":claude.id}),
+    ));
+    let frame = f.runtime.block_on(async {
+        tokio::time::timeout(Duration::from_secs(60), frames.recv())
+            .await
+            .expect("a delegation wake frame")
+            .unwrap()
+    });
+    let text = frame["message"]["content"].as_str().unwrap_or_default().to_owned();
+    let line: Value = serde_json::from_str(text.rsplit_once('\n').unwrap().1).unwrap();
+    assert_eq!(
+        line["reminder"]["attention"]["tasks"],
+        json!(["Fixture: quotes ' and colon: retained"]),
+        "{text}"
+    );
+    assert!(line["reminder"]["attention"].get("tasks_error").is_none(), "{text}");
+    // Clearing the focus clears it everywhere it is read.
+    data(f.mutate(
+        claude.id,
+        Ulid::new(),
+        "attention_set",
+        json!({"focus":null}),
+    ));
+    let seen = data(f.call(claude.id, Ulid::new(), "attention_get", json!({})));
+    assert!(seen["focus"].is_null() && seen["reminder"]["focus"].is_null(), "{seen}");
+    server.abort();
+    let _ = std::fs::remove_file(&path);
 }

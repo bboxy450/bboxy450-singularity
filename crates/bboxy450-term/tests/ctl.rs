@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -9,12 +9,12 @@
     reason = "test/fixture IO, not the UI thread"
 )]
 //! A-1 acceptance (e2e-acceptance §3, decision #260): the app runs headless with memory
-//! custody and `--ctl`; from outside it, `bboxy450-term ctl` spawns a Claude seat, lists it,
+//! custody and `--ctl`; from outside it, `bboxy450-singularity ctl` spawns a Claude seat, lists it,
 //! DMs it, reads the seat's reply in the operator inbox, sees the seat's read mark,
 //! delegates a task to it and reads the seat's report with its verify_result.
 //!
 //! The "claude" here is a stand-in first on PATH: it answers through the real seat MCP
-//! bridge (`bboxy450-term mcp`) like a harness would, so no model and no network run.
+//! bridge (`bboxy450-singularity mcp`) like a harness would, so no model and no network run.
 use bboxy450_term::cockpit::{Config, Event, Session};
 use bbt_proto::{GuiAction, GuiReply};
 use serde_json::{Value, json};
@@ -175,7 +175,7 @@ fn native_notification_diagnostic_does_not_need_a_running_frontend() {
     let private = tempfile::tempdir().unwrap();
     let home = private.path().join("home");
     std::fs::create_dir(&home).unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+    let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .args(["ctl", "debug", "notifications", "native"])
         .env_clear()
         .env("HOME", &home)
@@ -195,9 +195,9 @@ fn native_notification_diagnostic_does_not_need_a_running_frontend() {
     assert!(!message.contains("endpoint"), "{response}");
 }
 
-/// Runs `bboxy450-term ctl ARGS` as an outside process; returns its JSON lines.
+/// Runs `bboxy450-singularity ctl ARGS` as an outside process; returns its JSON lines.
 fn ctl(run: &Path, args: &[&str]) -> Vec<Value> {
-    let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+    let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .arg("ctl")
         .args(args)
         .env("HOME", run)
@@ -253,7 +253,7 @@ async fn ctl_drives_a_claude_seat_from_outside_the_app() {
         format!("---\nid: {task}\nnumber: 1\ntype: task\ntitle: ctl acceptance\nstatus: open\nverify: 'true'\n---\nReport through ctl.\n"),
     )
     .unwrap();
-    let binary = PathBuf::from(env!("CARGO_BIN_EXE_bboxy450-term"));
+    let binary = PathBuf::from(env!("CARGO_BIN_EXE_bboxy450-singularity"));
     std::fs::write(bin.join("agent.py"), AGENT).unwrap();
     executable(
         &bin.join("claude"),
@@ -513,7 +513,7 @@ async fn first_contact_uses_the_authenticated_hook_socket_and_restores_it_after_
         std::fs::create_dir_all(dir).unwrap();
     }
     fixture_login(&root, &bin);
-    let binary = PathBuf::from(env!("CARGO_BIN_EXE_bboxy450-term"));
+    let binary = PathBuf::from(env!("CARGO_BIN_EXE_bboxy450-singularity"));
     std::fs::write(bin.join("agent.py"), AGENT).unwrap();
     executable(
         &bin.join("claude"),
@@ -681,7 +681,7 @@ async fn without_ctl_the_app_writes_no_endpoint() {
         &app,
         &format!(
             "#!/bin/sh\nBBOXY_TEST_CUSTODY=memory exec {} \"$@\"\n",
-            quote(&PathBuf::from(env!("CARGO_BIN_EXE_bboxy450-term")))
+            quote(&PathBuf::from(env!("CARGO_BIN_EXE_bboxy450-singularity")))
         ),
     );
     let session = Session::start(Config {
@@ -700,7 +700,7 @@ async fn without_ctl_the_app_writes_no_endpoint() {
         !run.join("gui.endpoint").exists(),
         "no gui.endpoint without --ctl"
     );
-    let refused = Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+    let refused = Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .args(["ctl", "seats"])
         .env("HOME", &run)
         .env("BBOXY_RUN_DIR", &run)
@@ -726,7 +726,7 @@ async fn ctl_capture_is_answered_by_the_window() {
         &app,
         &format!(
             "#!/bin/sh\nBBOXY_TEST_CUSTODY=memory exec {} \"$@\"\n",
-            quote(&PathBuf::from(env!("CARGO_BIN_EXE_bboxy450-term")))
+            quote(&PathBuf::from(env!("CARGO_BIN_EXE_bboxy450-singularity")))
         ),
     );
     let mut session = Session::start(Config {
@@ -955,6 +955,7 @@ async fn ctl_capture_is_answered_by_the_window() {
                         id: op,
                         result: Box::new(Ok(bbt_proto::gui::UiLayout {
                             canvases: Default::default(),
+                            artifacts: Default::default(),
                             notification_frontmost: None,
                             regions: Default::default(),
                             test_clipboard: None,
@@ -1034,9 +1035,9 @@ async fn ctl_capture_is_answered_by_the_window() {
     session.shutdown().await.unwrap();
 }
 
-/// Runs `bboxy450-term ctl ARGS` from `cwd`; returns success and its JSON lines.
+/// Runs `bboxy450-singularity ctl ARGS` from `cwd`; returns success and its JSON lines.
 fn ctl_in(run: &Path, cwd: &Path, args: &[&str]) -> (bool, Vec<Value>) {
-    let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+    let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .arg("ctl")
         .args(args)
         .env("HOME", run)
@@ -1080,7 +1081,7 @@ async fn real_ctl_keeps_a_refusal_that_interrupts_its_request_write() {
         .unwrap();
         std::fs::set_permissions(&endpoint, std::fs::Permissions::from_mode(0o600)).unwrap();
 
-        let child = tokio::process::Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+        let child = tokio::process::Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
             .args(["ctl", "--endpoint"])
             .arg(&endpoint)
             .env("HOME", root.path()).env("BBOXY_RUN_DIR", root.path())
@@ -1176,7 +1177,7 @@ async fn a_wrong_capability_is_refused_with_its_reason() {
         &app,
         &format!(
             "#!/bin/sh\nBBOXY_TEST_CUSTODY=memory exec {} \"$@\"\n",
-            quote(&PathBuf::from(env!("CARGO_BIN_EXE_bboxy450-term")))
+            quote(&PathBuf::from(env!("CARGO_BIN_EXE_bboxy450-singularity")))
         ),
     );
     let session = Session::start(Config {
@@ -1212,14 +1213,14 @@ async fn a_wrong_capability_is_refused_with_its_reason() {
 #[test]
 fn ctl_help_prints_its_own_usage() {
     let private = tempfile::tempdir().unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+    let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .env("HOME", private.path()).env("BBOXY_RUN_DIR", private.path())
         .args(["ctl", "--help"])
         .output()
         .unwrap();
     assert!(output.status.success());
     let text = String::from_utf8_lossy(&output.stdout);
-    assert!(text.starts_with("usage: bboxy450-term ctl"), "{text}");
+    assert!(text.starts_with("usage: bboxy450-singularity ctl"), "{text}");
     assert!(
         text.contains("seat capture <seat|window> <file.png>"),
         "{text}"
@@ -1243,7 +1244,7 @@ fn ctl_stdout(args: &[&str], stdout: std::process::Stdio) -> std::process::Outpu
     // These malformed commands may fail before --run-dir can be parsed. Even
     // their default diagnostics destination must belong to this fixture.
     let root = tempfile::tempdir().unwrap();
-    Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+    Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .arg("ctl")
         .args(args)
         .env("HOME", root.path())
@@ -1373,7 +1374,7 @@ async fn ctl_screen_input_and_wait_drive_a_seat() {
         &app,
         &format!(
             "#!/bin/sh\nBBOXY_TEST_CUSTODY=memory exec {} \"$@\"\n",
-            quote(&PathBuf::from(env!("CARGO_BIN_EXE_bboxy450-term")))
+            quote(&PathBuf::from(env!("CARGO_BIN_EXE_bboxy450-singularity")))
         ),
     );
     let mut session = Session::start(Config {
@@ -1479,7 +1480,7 @@ async fn ctl_screen_input_and_wait_drive_a_seat() {
         .collect();
     assert!(rows.contains(&"hello-42"), "{rows:?}");
     assert!(data["generation"].as_u64().unwrap() > 0);
-    let plain = Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+    let plain = Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .args(["ctl", "seat", "screen", &seat, "--human"])
         .env("HOME", &run)
         .env("BBOXY_RUN_DIR", &run)
@@ -1535,7 +1536,7 @@ async fn ctl_screen_input_and_wait_drive_a_seat() {
 
     // watch: event lines (state from the seat's retained stream, the screen when its
     // sequence moves), then one done line counting them.
-    let watched = Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+    let watched = Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .args(["ctl", "seat", "watch", &seat, "--timeout", "1500"])
         .env("HOME", &run)
         .env("BBOXY_RUN_DIR", &run)
@@ -1587,7 +1588,7 @@ async fn ctl_screen_input_and_wait_drive_a_seat() {
     assert!(!ok && lines[0]["error"]["kind"] == "refused", "{lines:?}");
 
     // A wait that never matches is a timeout (exit 3) whose message ends with the screen.
-    let timed = Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+    let timed = Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .args([
             "ctl",
             "seat",
@@ -1644,7 +1645,7 @@ async fn ctl_screen_input_and_wait_drive_a_seat() {
 #[test]
 fn hook_list_names_the_codex_overlay_from_launch_rs() {
     let private = tempfile::tempdir().unwrap();
-    let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+    let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .env("HOME", private.path()).env("BBOXY_RUN_DIR", private.path())
         .args(["hook", "--list", "codex"])
         .output()
@@ -1660,7 +1661,7 @@ fn hook_list_names_the_codex_overlay_from_launch_rs() {
         l["command"]
             .as_str()
             .unwrap()
-            .ends_with("bboxy450-term' hook --agent codex")
+            .ends_with("bboxy450-singularity' hook --agent codex")
     }));
 }
 
@@ -1675,7 +1676,7 @@ async fn noun_verb_fixture(root: &Path) -> (Session, PathBuf, String) {
         &app,
         &format!(
             "#!/bin/sh\nBBOXY_TEST_CUSTODY=memory exec {} \"$@\"\n",
-            quote(&PathBuf::from(env!("CARGO_BIN_EXE_bboxy450-term")))
+            quote(&PathBuf::from(env!("CARGO_BIN_EXE_bboxy450-singularity")))
         ),
     );
     let session = Session::start(Config {
@@ -1705,7 +1706,7 @@ async fn noun_verb_fixture(root: &Path) -> (Session, PathBuf, String) {
 
 /// Runs `ctl ARGS` and returns the exit code, stdout and stderr.
 fn ctl_raw(run: &Path, cwd: &Path, args: &[&str]) -> (Option<i32>, String, String) {
-    let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+    let output = Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .arg("ctl")
         .args(args)
         .env("HOME", run)
@@ -1749,6 +1750,7 @@ async fn ctl_gui_seats(
                     id: op,
                     result: Box::new(Ok(bbt_proto::gui::UiLayout {
                         canvases: Default::default(),
+                        artifacts: Default::default(),
                         notification_frontmost: None,
                         regions: Default::default(),
                         test_clipboard: None,
@@ -2298,19 +2300,32 @@ async fn ctl_task_transitions_preserve_verification_and_operation_identity() {
     ] {
         assert_eq!(status(locator), initial);
     }
-    for (command, exit, reason) in [
-        (
-            "different command",
-            0,
-            "verify_result command does not match task verify",
-        ),
-        (
-            "true",
-            9,
-            "verify_result exit_code is 9; acceptance requires 0",
-        ),
-    ] {
-        let verification = json!({"command":command,"exit_code":exit,"evidence":[]}).to_string();
+    // A report whose command is not the task's verify is refused at report time.
+    let mismatch = json!({"command":"different command","exit_code":0,"evidence":[]}).to_string();
+    let refused = call(
+        &[
+            "task",
+            "report",
+            &handle,
+            "--summary",
+            "invalid proof",
+            "--verify-result",
+            &mismatch,
+        ],
+        1,
+    );
+    assert_eq!(refused["error"]["kind"], "refused");
+    assert!(
+        refused["error"]["message"]
+            .as_str()
+            .unwrap()
+            .contains("verify_result command does not match task verify; run `true`"),
+        "{refused}"
+    );
+    assert_eq!(status(&handle), initial, "a refused report changed the task");
+    {
+        let reason = "verify_result exit_code is 9; acceptance requires 0";
+        let verification = json!({"command":"true","exit_code":9,"evidence":[]}).to_string();
         let reported = call(
             &[
                 "task",
@@ -2586,5 +2601,210 @@ async fn ctl_unknown_thread_keeps_the_typed_hint_and_exits_one() {
     let hint = reply["error"]["hint"].as_str().unwrap();
     assert!(hint.contains(&visible), "{reply}");
     assert!(!hint.contains(&unknown), "{reply}");
+    session.shutdown().await.unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn sudo_ctl_round_trip_drives_the_private_app() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().canonicalize().unwrap();
+    let run = root.join("run");
+    let repository = root.join("repository");
+    std::fs::create_dir_all(repository.join(".bboxy/tasks")).unwrap();
+    std::fs::create_dir_all(root.join("zsh-config")).unwrap();
+    let app = root.join("test-app");
+    executable(
+        &app,
+        &format!(
+            "#!/bin/sh\nBBOXY_TEST_CUSTODY=memory exec {} \"$@\"\n",
+            quote(Path::new(env!("CARGO_BIN_EXE_bboxy450-singularity")))
+        ),
+    );
+    let mut session = Session::start(Config {
+        executable: app,
+        socket: run.join("mux.sock"),
+        run_dir: run.clone(),
+        repository,
+        shell_config: Some(root.join("zsh-config")),
+        ctl: true,
+        test_account: None,
+    })
+    .await
+    .unwrap();
+    until("private ctl endpoint", &root.join("none"), || {
+        run.join("gui.endpoint").exists().then_some(())
+    });
+    // The internal dispatcher must not depend on operator-door discovery files.
+    std::fs::remove_file(run.join("gui.endpoint")).unwrap();
+    let registry = bbt_mux::registry::Registry::new(
+        bbt_mux::store::sqlite::SqliteStore::open(&run.join("account")).unwrap(),
+    );
+    let ghost_swarm = bbt_mux::Ulid::new();
+    let ghost = bbt_mux::registry::SeatRecord::new(
+        bbt_mux::Ulid::new(),
+        ghost_swarm,
+        "Gone fixture",
+        "zsh",
+    );
+    registry.insert(&ghost).unwrap();
+    registry
+        .rename_swarm(ghost_swarm, "Empty after close")
+        .unwrap();
+    let close_op = bbt_mux::Ulid::new();
+    let input = root.join("sudo-mcp.ndjson");
+    let output = root.join("sudo-mcp-replies.ndjson");
+    let requests = [
+        json!({"jsonrpc":"2.0","id":0,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"sudo-fixture","version":"0"}}}),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+        json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"sudo_ctl","arguments":{"args":["task","list"]}}}),
+        json!({"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"sudo_ctl","arguments":{"args":["debug","errors"]}}}),
+        json!({"jsonrpc":"2.0","id":3,"method":"tools/call","params":{"name":"sudo_ctl","arguments":{"args":["no-such-noun","no-such-verb"]}}}),
+        json!({"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"sudo_ctl","arguments":{"args":["--help"]}}}),
+        json!({"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"sudo_as","arguments":{"seat_id":ghost.id,"expected_process_generation":"1","tool":"self_status","arguments":{}}}}),
+        json!({"jsonrpc":"2.0","id":6,"method":"tools/call","params":{"name":"sudo_swarms","arguments":{}}}),
+        json!({"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"sudo_ctl","arguments":{"op_id":close_op,"args":["seat","close",ghost.id.to_string()]}}}),
+        json!({"jsonrpc":"2.0","id":8,"method":"tools/call","params":{"name":"sudo_swarm","arguments":{"swarm_id":ghost_swarm,"archive":true}}}),
+        json!({"jsonrpc":"2.0","id":9,"method":"tools/call","params":{"name":"sudo_ctl","arguments":{"op_id":close_op,"args":["seat","close",ghost.id.to_string()]}}}),
+    ];
+    std::fs::write(
+        &input,
+        requests
+            .iter()
+            .map(|r| format!("{r}\n"))
+            .collect::<String>(),
+    )
+    .unwrap();
+    let driver = root.join("sudo-driver.py");
+    std::fs::write(&driver, r#"import json, subprocess, sys
+with open(sys.argv[3], 'w') as output, open(sys.argv[4], 'w') as errors:
+    p = subprocess.Popen([sys.argv[1], 'mcp'], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=errors, text=True)
+    for line in open(sys.argv[2]):
+        request = json.loads(line)
+        p.stdin.write(line)
+        p.stdin.flush()
+        if 'id' not in request:
+            continue
+        while True:
+            response = p.stdout.readline()
+            if not response:
+                raise RuntimeError('MCP bridge closed before reply')
+            output.write(response)
+            output.flush()
+            try:
+                value = json.loads(response)
+            except ValueError:
+                continue
+            if value.get('id') == request['id']:
+                break
+    p.stdin.close()
+    assert p.wait(timeout=10) == 0
+"#).unwrap();
+    let id = bbt_mux::Ulid::new();
+    session
+        .send(GuiAction::Spawn {
+            id,
+            spec: bbt_proto::SpawnSpec {
+                swarm: bbt_proto::SwarmId::from_u128(bbt_mux::Ulid::new().0),
+                harness_kind: "zsh".into(),
+                name: Some("Sudo fixture".into()),
+                role: Some("sudo".into()),
+                cwd: root.to_string_lossy().into_owned(),
+                location: bbt_proto::Where::Local,
+                resume: None,
+                placement: None,
+                via: None,
+                command: Some("/usr/bin/python3".into()),
+                args: vec![
+                    driver.to_string_lossy().into_owned(),
+                    env!("CARGO_BIN_EXE_bboxy450-singularity").into(),
+                    input.to_string_lossy().into_owned(),
+                    output.to_string_lossy().into_owned(),
+                    root.join("sudo-mcp-errors.log")
+                        .to_string_lossy()
+                        .into_owned(),
+                ],
+                env: vec![],
+            },
+        })
+        .await
+        .unwrap();
+    let replies = until("sudo_ctl replies", &output, || {
+        let text = std::fs::read_to_string(&output).ok()?;
+        let replies = text
+            .lines()
+            .filter_map(|line| serde_json::from_str::<Value>(line).ok())
+            .collect::<Vec<_>>();
+        (1..=9)
+            .all(|id| replies.iter().any(|r| r["id"] == id))
+            .then_some(replies)
+    });
+    for (id, noun) in [(1, "task"), (2, "debug")] {
+        let reply = replies.iter().find(|r| r["id"] == id).unwrap();
+        assert_ne!(reply["result"]["isError"], true, "{reply}");
+        assert_eq!(reply["result"]["structuredContent"]["ok"], true, "{reply}");
+        assert_eq!(
+            reply["result"]["structuredContent"]["noun"], noun,
+            "{reply}"
+        );
+    }
+    let invalid = replies.iter().find(|r| r["id"] == 3).unwrap();
+    assert_eq!(invalid["result"]["isError"], true, "{invalid}");
+    assert_eq!(
+        invalid["result"]["structuredContent"]["ok"], false,
+        "{invalid}"
+    );
+    let help = replies.iter().find(|r| r["id"] == 4).unwrap();
+    assert!(
+        help["result"]["structuredContent"]["usage"]
+            .as_str()
+            .unwrap()
+            .contains("seat close"),
+        "{help}"
+    );
+    let result = |id| &replies.iter().find(|r| r["id"] == id).unwrap()["result"];
+    assert_eq!(
+        result(5)["structuredContent"]["error"]["code"],
+        "process_gone",
+        "{replies:?}"
+    );
+    let seats: Vec<_> = result(6)["structuredContent"]["swarms"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|s| s["seats"].as_array().unwrap())
+        .collect();
+    assert_eq!(
+        seats
+            .iter()
+            .find(|s| s["seat_id"] == json!(ghost.id))
+            .unwrap()["process_state"],
+        "gone",
+        "{replies:?}"
+    );
+    for id in [7, 9] {
+        assert_ne!(result(id)["isError"], true, "{replies:?}");
+        assert_eq!(
+            result(id)["structuredContent"]["data"]["closure"],
+            "orphan_retained",
+            "{replies:?}"
+        );
+    }
+    assert_eq!(
+        registry.get(ghost.id).unwrap().lifecycle,
+        bbt_mux::registry::Lifecycle::ClosedRetained
+    );
+    assert_eq!(registry.get(ghost.id).unwrap().lifecycle_revision, 1);
+    assert_eq!(
+        result(8)["structuredContent"]["swarm"]["archived"],
+        true,
+        "{replies:?}"
+    );
+    assert!(
+        registry
+            .swarms()
+            .unwrap()
+            .iter()
+            .all(|r| r.id != ghost_swarm)
+    );
     session.shutdown().await.unwrap();
 }

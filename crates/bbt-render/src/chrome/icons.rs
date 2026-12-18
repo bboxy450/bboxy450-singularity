@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -7,7 +7,7 @@
 //! Bitmap images and SVGs share a premultiplied atlas. SVG rasters are retained
 //! at their requested physical size; a warm draw does no rasterisation/upload.
 use crate::Result;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 #[derive(Debug, Clone)]
 pub struct Image {
     pub name: String,
@@ -33,6 +33,66 @@ mod tests {
         assert_eq!(atlas.rects["document/A"],original);
         assert!(atlas.add_bitmap(&Image {name:"invalid".into(),width:0,..image}).is_err());
         assert!(!atlas.rects.contains_key("invalid"));
+    }
+
+    #[test]
+    fn a_full_atlas_degrades_instead_of_failing_the_frame() {
+        let mut atlas=IconAtlas::new(Vec::<Image>::new()).unwrap();
+        let big=|name:&str| Image {name:name.into(),width:1500,height:920,rgba:vec![255;1500*920*4]};
+        atlas.add_bitmap(&big("a")).unwrap();
+        atlas.add_bitmap(&big("b")).unwrap();
+        // Two rows of 921 leave no room for a 700-row minified copy.
+        assert_eq!(atlas.image("a",[1400.,700.],1.).unwrap(),atlas.rects["a"]);
+        let shelf=atlas.shelf;
+        atlas.add_bitmap(&big("c")).unwrap();
+        assert!(atlas.is_refused("c") && !atlas.rects.contains_key("c"));
+        atlas.add_bitmap(&big("c")).unwrap();
+        assert_eq!(atlas.shelf,shelf);
+        assert!(!atlas.is_refused("a"));
+    }
+
+    #[test]
+    fn a_full_atlas_evicts_stale_bitmaps_at_the_next_submission_boundary() {
+        let big=|name:&str| Image {name:name.into(),width:1500,height:920,rgba:vec![255;1500*920*4]};
+        let pinned=Image {name:"pinned".into(),width:2,height:2,rgba:vec![255;16]};
+        let mut atlas=IconAtlas::new(vec![pinned]).unwrap();
+        atlas.add_bitmap(&big("old")).unwrap();
+        atlas.add_bitmap(&big("kept")).unwrap();
+        for _ in 0..=LIVE {
+            atlas.begin_frame();
+            atlas.add_bitmap(&big("kept")).unwrap();
+        }
+        assert!(atlas.rects.contains_key("old"),"nothing is evicted while there is room");
+        atlas.dirty.clear();
+        atlas.add_bitmap(&big("new")).unwrap();
+        assert!(atlas.is_refused("new") && atlas.is_full());
+        atlas.begin_frame();
+        assert!(!atlas.is_full() && !atlas.is_refused("new"));
+        assert!(!atlas.bitmaps.contains_key("old") && !atlas.rects.contains_key("old"));
+        assert_eq!(atlas.dirty,[[0,0,atlas.size,atlas.size]]);
+        atlas.add_bitmap(&big("new")).unwrap();
+        for name in ["pinned","kept","new"] {
+            let [x,y,w,h]=atlas.rects[name].map(|v| v as u32);
+            let at=|x:u32,y:u32| atlas.pixels[((y*atlas.size+x)*4) as usize];
+            assert_eq!([at(x,y),at(x+w-1,y+h-1),at(x+w,y)],[255,255,0],"{name}");
+        }
+        assert!(atlas.image("old",[8.,8.],1.).is_err());
+        // An evicted bitmap its owner never registers again is skipped, not fatal.
+        assert!(atlas.skips("old") && atlas.skips("never") && !atlas.skips("kept"));
+    }
+
+    #[test]
+    fn a_frame_that_cannot_fit_does_not_repack_at_every_submission() {
+        let big=|name:&str| Image {name:name.into(),width:1500,height:920,rgba:vec![255;1500*920*4]};
+        let mut atlas=IconAtlas::new(Vec::<Image>::new()).unwrap();
+        let mut repacks=0;
+        for _ in 0..REPACK_EVERY*2 {
+            for name in ["a","b","c"] { atlas.add_bitmap(&big(name)).unwrap(); }
+            atlas.dirty.clear();
+            atlas.begin_frame();
+            repacks+=atlas.dirty.len();
+        }
+        assert!(repacks<=3,"{repacks}");
     }
 
     const SVG: &str = r#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24"><path d="M3 3L21 21M3 21L21 3" fill="none" stroke="white" stroke-width="2.4" stroke-linecap="round"/></svg>"#;
@@ -141,6 +201,9 @@ impl From<Vec<Image>> for Assets {
         }
     }
 }
+const PINNED: u64 = u64::MAX;
+const LIVE: u64 = 8;
+const REPACK_EVERY: u64 = 600;
 #[derive(Hash, PartialEq, Eq)]
 struct RasterKey {
     name: String,
@@ -152,6 +215,18 @@ pub struct IconAtlas {
     pub pixels: Vec<u8>,
     pub rects: HashMap<String, [f32; 4]>,
     bitmaps: HashMap<String, Image>,
+    /// Valid bitmaps that arrived after the atlas filled. They draw nothing
+    /// until the next repack; a full atlas must not end the frame, and so the app.
+    refused: HashSet<String>,
+    /// Unregistered keys already named on stderr.
+    missing: HashSet<String>,
+    /// The submission each bitmap was last registered or drawn in; startup
+    /// assets hold `PINNED` and are never evicted.
+    seen: HashMap<String, u64>,
+    frame: u64,
+    /// An insert failed since the last repack.
+    full: bool,
+    repacked_at: u64,
     trees: HashMap<String, resvg::usvg::Tree>,
     rasters: HashMap<RasterKey, [f32; 4]>,
     shelf: [u32; 3],
@@ -166,12 +241,20 @@ impl IconAtlas {
             pixels: vec![0; (size * size * 4) as usize],
             rects: HashMap::new(),
             bitmaps: HashMap::new(),
+            refused: HashSet::new(),
+            missing: HashSet::new(),
+            seen: HashMap::new(),
+            frame: 0,
+            full: false,
+            repacked_at: 0,
             trees: HashMap::new(),
             rasters: HashMap::new(),
             shelf: [0; 3],
             dirty: Vec::new(),
         };
         for image in assets.bitmaps { atlas.add_bitmap(&image)?; }
+        if atlas.full { return Err("startup icons exceed the atlas".into()); }
+        for seen in atlas.seen.values_mut() { *seen = PINNED; }
         for (name, source) in assets.svgs {
             if atlas.rects.contains_key(&name) || atlas.trees.contains_key(&name) {
                 return Err(format!("duplicate icon asset: {name}").into());
@@ -184,7 +267,7 @@ impl IconAtlas {
     }
     /// Immutable host asset keys. Decoding and file IO belong to the caller's worker.
     pub fn add_bitmap(&mut self, image: &Image) -> Result<()> {
-        if self.bitmaps.contains_key(&image.name) { return Ok(()); }
+        if self.touch(&image.name) || self.refused.contains(&image.name) { return Ok(()); }
         self.validate_size(image.width,image.height,image.rgba.len())?;
         if self.trees.contains_key(&image.name) { return Err("duplicate SVG/image key".into()); }
         let mut image=image.clone();
@@ -192,7 +275,12 @@ impl IconAtlas {
             let alpha=u32::from(pixel[3]);
             for channel in &mut pixel[..3] { *channel=((u32::from(*channel)*alpha+127)/255) as u8; }
         }
-        let rect=self.insert(image.width,image.height,&image.rgba)?;
+        // The size is valid, so the only failure left is a full atlas.
+        let Ok(rect)=self.insert(image.width,image.height,&image.rgba) else {
+            self.refused.insert(image.name);
+            return Ok(());
+        };
+        self.seen.insert(image.name.clone(),self.frame);
         self.rects.insert(image.name.clone(),rect);
         self.bitmaps.insert(image.name.clone(),image);
         Ok(())
@@ -217,6 +305,7 @@ impl IconAtlas {
             row = 0;
         }
         if y + height + 1 > self.size {
+            self.full = true;
             return Err("icon atlas capacity exhausted".into());
         }
         for dy in 0..height {
@@ -228,6 +317,78 @@ impl IconAtlas {
         self.shelf = [x + width + 1, y, row.max(height + 1)];
         self.dirty.push([x, y, width, height]);
         Ok([x as f32, y as f32, width as f32, height as f32])
+    }
+    /// A bitmap the full atlas could not hold; the caller skips its draw.
+    #[cfg(test)]
+    pub(super) fn is_refused(&self, name: &str) -> bool {
+        self.refused.contains(name)
+    }
+    /// A bitmap this frame cannot draw: refused by a full atlas, evicted by a
+    /// repack and not registered again, or never registered. The caller skips
+    /// the draw; one missing picture must not end the frame, and so the app.
+    /// Each unregistered key is named once on stderr.
+    pub(super) fn skips(&mut self, name: &str) -> bool {
+        if self.bitmaps.contains_key(name) {
+            return false;
+        }
+        if !self.refused.contains(name) && self.missing.insert(name.into()) {
+            eprintln!("unregistered bitmap skipped: {name}");
+        }
+        true
+    }
+    /// An insert failed and no repack has made room yet.
+    pub(super) fn is_full(&self) -> bool {
+        self.full
+    }
+    fn touch(&mut self, name: &str) -> bool {
+        let Some(seen) = self.seen.get_mut(name) else { return false };
+        if *seen != PINNED { *seen = self.frame; }
+        true
+    }
+    /// A submission boundary: no encoded draw still reads the atlas, so a full
+    /// one may be repacked here. Bitmaps not registered or drawn within the
+    /// last `LIVE` submissions are dropped, with every minified copy and SVG
+    /// raster; those are rebuilt on their next draw. With nothing stale, the
+    /// copies alone are reclaimed at most once per `REPACK_EVERY` submissions,
+    /// so a frame that cannot fit does not re-upload the atlas each time.
+    pub(super) fn begin_frame(&mut self) {
+        self.frame += 1;
+        let frame = self.frame;
+        let live = |seen: u64| seen == PINNED || seen + LIVE >= frame;
+        if !self.full
+            || (frame - self.repacked_at < REPACK_EVERY && self.seen.values().all(|s| live(*s)))
+        {
+            return;
+        }
+        self.seen.retain(|_, seen| live(*seen));
+        self.bitmaps.retain(|name, _| self.seen.contains_key(name));
+        self.pixels.fill(0);
+        self.shelf = [0; 3];
+        self.rects.clear();
+        self.rasters.clear();
+        self.refused.clear();
+        self.full = false;
+        self.repacked_at = frame;
+        // Startup assets first, then tallest first: shelves waste least that way.
+        let mut names: Vec<String> = self.bitmaps.keys().cloned().collect();
+        names.sort_by_key(|name| {
+            (self.seen[name] != PINNED, std::cmp::Reverse(self.bitmaps[name].height), name.clone())
+        });
+        for name in names {
+            let image = self.bitmaps.remove(&name).unwrap();
+            match self.insert(image.width, image.height, &image.rgba) {
+                Ok(rect) => {
+                    self.rects.insert(name.clone(), rect);
+                    self.bitmaps.insert(name, image);
+                }
+                Err(_) => {
+                    self.seen.remove(&name);
+                    self.refused.insert(name);
+                }
+            }
+        }
+        self.dirty.clear();
+        self.dirty.push([0, 0, self.size, self.size]);
     }
     pub(super) fn is_svg(&self, name: &str) -> bool {
         self.trees.contains_key(name)
@@ -246,6 +407,7 @@ impl IconAtlas {
         {
             return Err("invalid bitmap size or scale".into());
         }
+        self.touch(name);
         let image = self.bitmaps.get(name).ok_or("unregistered bitmap")?;
         let width = (physical_size[0].ceil().min(image.width as f32)) as u32;
         let height = (physical_size[1].ceil().min(image.height as f32)) as u32;
@@ -262,8 +424,12 @@ impl IconAtlas {
         }
         // Source RGB is already premultiplied, so transparent texels cannot
         // contribute hidden colour. Cache the integrated pixels in the same atlas.
+        // A full atlas keeps the image on screen: the sampler minifies the
+        // stored original instead, at lower quality.
         let rgba = downsample(image, width, height);
-        let rect = self.insert(width, height, &rgba)?;
+        let rect = self
+            .insert(width, height, &rgba)
+            .unwrap_or(self.rects[name]);
         self.rasters.insert(key, rect);
         Ok(rect)
     }

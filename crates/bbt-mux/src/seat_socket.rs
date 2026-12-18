@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -939,6 +939,40 @@ fn allows_question_scope(
     !observer && matches!((door, scope), (crate::mcp::Door::Gui | crate::mcp::Door::Ctl, View | Answer))
 }
 
+/// The admitted window owns its visual subscriptions. EOF hides only these
+/// tickets, even if a newer window has already attached to the same host.
+struct BrowserViews<'a> {
+    client: &'a LogicClient,
+    views: BTreeMap<Ulid, (Ulid, Ulid)>,
+}
+
+impl BrowserViews<'_> {
+    fn send(&mut self, pane: Ulid, host: Ulid, input: bbt_proto::gui::BrowserInput) {
+        use bbt_proto::gui::BrowserInput;
+        let opened = match &input {
+            BrowserInput::View { stream: (_, ticket), .. } => Some(*ticket),
+            _ => None,
+        };
+        let closed = matches!(&input, BrowserInput::Hide { ticket }
+            if self.views.get(&pane) == Some(&(host, *ticket)));
+        if self.client.try_browser_input(pane, host, input) {
+            if let Some(ticket) = opened {
+                self.views.insert(pane, (host, ticket));
+            } else if closed {
+                self.views.remove(&pane);
+            }
+        }
+    }
+}
+
+impl Drop for BrowserViews<'_> {
+    fn drop(&mut self) {
+        for (&pane, &(host, ticket)) in &self.views {
+            self.client.try_browser_input(pane, host, bbt_proto::gui::BrowserInput::Hide {ticket});
+        }
+    }
+}
+
 async fn gui_session(
     stream: tokio::net::UnixStream,
     client: LogicClient,
@@ -994,6 +1028,9 @@ async fn gui_session(
     let mut event_cursors = BTreeMap::new();
     let mut views: BTreeMap<bbt_proto::SeatId, GuiView> = BTreeMap::new();
     let watch_session = client.gui_watch_session();
+    let mut browser_watch: Option<tokio::sync::watch::Receiver<Vec<bbt_proto::gui::BrowserPane>>> = None;
+    let mut browser_views = BrowserViews { client: &client, views: BTreeMap::new() };
+    let mut browser_jobs = tokio::task::JoinSet::new();
     let mut checks = GuiChecks::default();
     let mut input_checks = InputChecks::default();
     let mut state_events = VecDeque::new();
@@ -1027,6 +1064,17 @@ async fn gui_session(
             let input_at=input_checks.deadline(&views);
             tokio::select! {
                 biased;
+                Some(done)=browser_jobs.join_next(),if !browser_jobs.is_empty()=> {
+                    send(&mut write,&done.map_err(|e|invalid(format!("browser pane task stopped: {e}")))?).await?;
+                }
+                Some(panes)=async {
+                    let watch=browser_watch.as_mut()?;
+                    watch.changed().await.ok()?;
+                    Some(watch.borrow_and_update().clone())
+                },if browser_watch.is_some()=> {
+                    browser_views.views.retain(|id,(host,_)| panes.iter().any(|pane|pane.id==*id&&pane.host==Some(*host)));
+                    send(&mut write,&GuiReply::BrowserPanes(panes)).await?;
+                }
                 Some(done)=window_jobs.join_next(),if !window_jobs.is_empty()=> {
                     let (op,result)=done.map_err(|e|invalid(format!("window state task stopped: {e}")))?;
                     send(&mut write,&GuiReply::WindowSaved {op,error:result.err().map(|e:crate::store::Error|e.to_string())}).await?;
@@ -1086,6 +1134,32 @@ async fn gui_session(
                         observer_mode=Some(false);
                         if door==crate::mcp::Door::Gui {capture_asks=Some(client.captures.subscribe());}
                     }
+                    if cfg!(all(feature = "browser", target_os = "macos"))
+                        && door==crate::mcp::Door::Gui && browser_watch.is_none()
+                        && matches!(request.action, GuiAction::ListSeats)
+                    {
+                        let mut watch=client.browser_panes.subscribe();
+                        let panes=watch.borrow_and_update().clone();
+                        send(&mut write,&GuiReply::BrowserPanes(panes)).await?;
+                        browser_watch=Some(watch);
+                    }
+                    if let GuiAction::BrowserWindow {id,request}=request.action {
+                        use bbt_proto::gui::BrowserWindow;
+                        if let BrowserWindow::Send {pane,host,input}=request {
+                            if door==crate::mcp::Door::Gui {
+                                browser_views.send(pane,host,input);
+                            }
+                        } else if door!=crate::mcp::Door::Gui || browser_jobs.len()>=8 {
+                            send(&mut write,&GuiReply::BrowserWindow {op:id,error:Some("browser pane control unavailable".into())}).await?;
+                        } else {
+                            let logic=client.clone();
+                            browser_jobs.spawn(async move {
+                                let error=logic.browser_window(id,request).await.err().map(|e|e.to_string());
+                                GuiReply::BrowserWindow {op:id,error}
+                            });
+                        }
+                        continue;
+                    }
                     last_action=match &request.action {
                         GuiAction::Questions {..}=>"inbox-questions",
                         GuiAction::Answer {..}=>"inbox-answer",
@@ -1107,9 +1181,9 @@ async fn gui_session(
                         identity_sent=true;
                         send(&mut write,&GuiReply::Identity(client.gui_identity().await?)).await?;
                     }
-                    if matches!(&request.action, GuiAction::SwarmList {..}|GuiAction::SwarmGet {..}|GuiAction::SwarmRename {..}|GuiAction::SwarmWorkdir {..}) {
+                    if matches!(&request.action, GuiAction::SwarmList {..}|GuiAction::SwarmGet {..}|GuiAction::SwarmRename {..}|GuiAction::SwarmWorkdir {..}|GuiAction::SwarmArchive {..}) {
                         let op = match &request.action {
-                            GuiAction::SwarmList {id}|GuiAction::SwarmGet {id,..}|GuiAction::SwarmRename {id,..}|GuiAction::SwarmWorkdir {id,..} => *id,
+                            GuiAction::SwarmList {id}|GuiAction::SwarmGet {id,..}|GuiAction::SwarmRename {id,..}|GuiAction::SwarmWorkdir {id,..}|GuiAction::SwarmArchive {id,..} => *id,
                             _ => unreachable!(),
                         };
                         if swarm_jobs.len() >= 8 {
@@ -1248,8 +1322,9 @@ async fn gui_session(
                     };
                     let reply:Result<GuiReply>=async {
                         match request.action {
-                            GuiAction::SwarmList {..}|GuiAction::SwarmGet {..}|GuiAction::SwarmRename {..}|GuiAction::SwarmWorkdir {..}=>unreachable!("swarm metadata dispatched independently"),
+                            GuiAction::SwarmList {..}|GuiAction::SwarmGet {..}|GuiAction::SwarmRename {..}|GuiAction::SwarmWorkdir {..}|GuiAction::SwarmArchive {..}=>unreachable!("swarm metadata dispatched independently"),
                             GuiAction::WindowSave {..}=>unreachable!("window saves handled before state dispatch"),
+                            GuiAction::BrowserWindow {..}=>unreachable!("browser controls handled before state dispatch"),
                             GuiAction::Answer {..}=>unreachable!("answers handled on their own lane"),
                             GuiAction::Questions {after}=> {
                                 if !allows_question_scope(door,observer_mode == Some(true),bbt_proto::gui::QuestionScope::View) {
@@ -1315,7 +1390,7 @@ async fn gui_session(
                                 if door==crate::mcp::Door::Ctl {
                                     for seat in &mut seats {
                                         let observed=seat.attention.take();
-                                        let mut view=crate::mcp::attention::view(&seat.record).map_err(invalid)?;
+                                        let mut view=crate::mcp::attention::view(&seat.record,Ok(serde_json::json!([]))).map_err(invalid)?;
                                         if let Some(observed)=observed { for (key,value) in observed.as_object().into_iter().flatten() { view[key]=value.clone(); } }
                                         seat.attention=Some(view);
                                     }
@@ -1461,11 +1536,7 @@ async fn gui_session(
                             }
                             action @ (GuiAction::CloseSeat {..}|GuiAction::UndoCloseSeat {..})=> {
                                 let (id,seat,undo)=match action { GuiAction::CloseSeat {id,seat}=>(id,seat,false),GuiAction::UndoCloseSeat {id,seat}=>(id,seat,true),_=>unreachable!() };
-                                client.record(seat).await?;
-                                if !client.captures.attached() {return Err(invalid("no window is attached to close or undo"));}
-                                client.ctl_record(id,if undo {"seat_undo_close"} else {"seat_close"},serde_json::json!({"seat":seat}),crate::mcp::Origin {door,issued_by:issued_by.clone()}).await?;
-                                let layout=client.captures.close(id,bbt_proto::SeatId::from_u128(seat.0),undo).await.map_err(invalid)?;
-                                Ok(GuiReply::Ui {op:id,layout})
+                                client.operator_close(id,seat,undo,crate::mcp::Origin {door,issued_by:issued_by.clone()}).await
                             }
                             GuiAction::FocusSeat {id,seat}=> {
                                 client.record(seat).await?;
@@ -1959,11 +2030,11 @@ async fn session_inner(
                     Action::Call{call,attribution}=>{
                         // Project after journaling, off the logic owner. Old bridge
                         // processes must receive structured guidance after refresh too.
-                        let value = client.control_call_attributed_within(seat,generation,call.clone(),attribution,crate::logic::SEAT_PENDING_WAIT).await?;
+                        let value = client.control_call_attributed_within(seat,generation,call.clone(),attribution,crate::logic::SEAT_PENDING_WAIT).await.unwrap_or_else(|error| crate::mcp::error(call.op_id,"unknown",&format!("seat control dispatch failed: {error}; inspect the original operation before retrying")));
                         Ok(crate::mcp::hints::attach(&call,client.surface_hints(seat,generation,call.clone(),value).await))
                     },
                     Action::GuardedCall{call,attribution,expected}=> {
-                        let value = client.control_call_guarded_within(seat,generation,call.clone(),attribution,Some(expected),crate::logic::SEAT_PENDING_WAIT).await?;
+                        let value = client.control_call_guarded_within(seat,generation,call.clone(),attribution,Some(expected),crate::logic::SEAT_PENDING_WAIT).await.unwrap_or_else(|error| crate::mcp::error(call.op_id,"unknown",&format!("seat control dispatch failed: {error}; inspect the original operation before retrying")));
                         Ok(crate::mcp::hints::attach(&call,client.surface_hints(seat,generation,call.clone(),value).await))
                     },
                     Action::PythonContext=>client.control_call(seat,generation,crate::mcp::Call{op_id:Ulid::new(),tool:"python_execution_context".into(),args:serde_json::json!({})}).await,
@@ -1971,7 +2042,7 @@ async fn session_inner(
                         call.validate()?;
                         // Only the sidecar proxy returns caller-supplied result
                         // bytes. Never treat those as native read/receipt proof.
-                        if !matches!(call.tool.as_str(),"python_execute"|"python_execute_orient"|"python_execution_get"|"python_execution_cancel") {
+                        if !matches!(call.tool.as_str(),"python_execute"|"python_execute_orient"|"python_execution_get"|"python_execution_cancel"|"cron") {
                             Err(invalid("surface projection requires a Python runtime tool"))
                         } else { Ok(client.surface_hints(seat,generation,call,result).await) }
                     },

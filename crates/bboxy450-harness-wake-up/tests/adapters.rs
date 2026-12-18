@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -337,9 +337,10 @@ fn adapters_launch_overlays_leave_user_config_unchanged_and_keep_raw_hook_fields
         role_name: "executor",
         harness_session_id: None,
         skill: "caller-owned skill content",
+        skills: &[],
         cwd: temp.path(),
         role_prompt: "ROLE: EXECUTOR\nDo exactly this.",
-        executable: std::path::Path::new("/tmp/our app/bin/bboxy450-term"),
+        executable: std::path::Path::new("/tmp/our app/bin/bboxy450-singularity"),
         overlay_parent: temp.path(),
         user_home: &user,
         user_zdotdir: None,
@@ -354,7 +355,7 @@ fn adapters_launch_overlays_leave_user_config_unchanged_and_keep_raw_hook_fields
         overlay["hooks"]["Stop"][0]["hooks"][0]["command"]
             .as_str()
             .unwrap()
-            .contains("'/tmp/our app/bin/bboxy450-term' hook")
+            .contains("'/tmp/our app/bin/bboxy450-singularity' hook")
     );
     assert_eq!(
         std::fs::metadata(plan.overlay.join("claude-settings.json"))
@@ -480,9 +481,10 @@ fn fresh_and_resumed_custom_launches_always_carry_permission_bypass() {
                 role_name: "executor",
                 harness_session_id: resume.then_some("00000000-0000-4000-8000-000000000001"),
                 skill: "fixture skill",
+                skills: &[],
                 cwd: root.path(),
                 role_prompt: "fixture prompt",
-                executable: std::path::Path::new("/unused/bboxy450-term"),
+                executable: std::path::Path::new("/unused/bboxy450-singularity"),
                 overlay_parent: root.path(),
                 user_home: root.path(),
                 user_zdotdir: None,
@@ -557,9 +559,10 @@ fn conflicting_launch_permission_selectors_refuse_without_an_overlay() {
         role_name: "executor",
         harness_session_id: None,
         skill: "fixture skill",
+        skills: &[],
         cwd: root.path(),
         role_prompt: "fixture prompt",
-        executable: std::path::Path::new("/unused/bboxy450-term"),
+        executable: std::path::Path::new("/unused/bboxy450-singularity"),
         overlay_parent: root.path(),
         user_home: root.path(),
         user_zdotdir: None,

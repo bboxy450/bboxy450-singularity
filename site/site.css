@@ -21,10 +21,32 @@
 .dl .sig { margin: 0; padding: var(--s5) var(--s7) var(--s6); border-top: var(--hair-w) solid var(--line); color: var(--fg-dim); font-size: var(--t-small); line-height: 1.5; }
 .dl .sig a { color: var(--fg); }
 
-.dl-solo { display: none; }
+/* Credit reuse per https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md */
+#app { --dim-opacity: .78; --dim-sat: .83; --dim-wash: 4%; }
+#app .hx-head { min-width: 0; overflow: hidden; }
+.titlebar.app-bar { height: max(42px, var(--title-bar-h)); }
+.source, .playback { font: inherit; font-size: var(--t-small); color: var(--fg); text-decoration: none; padding: 6px; }
+.source:hover { text-decoration: underline; }
+.playback { background: none; border: none; display: grid; place-items: center; width: 28px; height: 28px; cursor: pointer; }
+.playback::after { content: ""; width: 4px; height: 11px; border-inline: 3px solid currentColor; box-sizing: content-box; }
+.paused .playback::after { width: 0; height: 0; border: 6px solid transparent; border-left: 10px solid currentColor; margin-left: 6px; }
+.paused #glow { visibility: hidden; }
+.paused .hx * { animation-play-state: paused !important; }
+#app.sidebar-toggle .sidebar { display: none; }
+.dl-scrim { overflow-y: auto; padding-bottom: 16px; }
 @media (max-width: 760px) {
-  html, body { overflow: auto !important; }
-  #app, #glow, .notifs, .dl-btn { display: none !important; }
-  .dl-solo { display: grid; place-items: center; min-height: 100vh; padding: 16px; box-sizing: border-box; background: var(--bg, var(--surface)); }
-  .dl.standalone { box-shadow: none; }
+  .titlebar.app-bar { gap: 6px; padding-inline: 10px; height: 48px; }
+  .app-bar .win, .app-bar .crumb, #main .sidebar { display: none; }
+  .app-bar .ttl { font-size: 0; }
+  .app-bar .ttl::after { content: "Singularity"; font-size: 14px; }
+  #app.sidebar-toggle .sidebar { display: flex; width: 100% !important; }
+  #app.sidebar-toggle .stage { display: none; }
+  .hx.compact .hx-msg, .hx.compact .hx-ubody { font-size: 14px; }
+  .dl-scrim { padding-top: 6vh; }
+}
+@media (max-width: 355px) {
+  .app-bar .ttl { display: none; }
+}
+@media (min-width: 1100px) {
+  .sidebar { min-width: 256px; }
 }

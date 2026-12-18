@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -149,10 +149,9 @@ pub(crate) fn summary(envelope: &Envelope) -> Result<ActivitySummary> {
     };
     if envelope.event.source == "artifact/content" {
         let revision = &payload["revision"];
-        result.action = if matches!(
-            revision["media_type"].as_str(),
-            Some("image/svg+xml" | "image/png")
-        ) {
+        result.action = if revision["media_type"]
+            .as_str()
+            .is_some_and(crate::provenance::stored::is_display_image) {
             "image_revision"
         } else {
             "stored_revision"

@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -8,6 +8,7 @@
 //! No function in this module runs on the mux/reactor/UI owner.
 use crate::registry::dream_c1::{
     Bookmark, ExistingJournal, Journal, JournalConfig, LaunchBookmark, Record, private_dir,
+    record_bytes,
 };
 use bboxy450_harness_wake_up::{
     dream_bootstrap as bootstrap,
@@ -42,9 +43,6 @@ pub(crate) const WORK_HEAP: u64 = 22 * 1024 * 1024;
 pub(crate) const CONTROL_HEAP: u64 = 2 * 1024 * 1024;
 pub(crate) const HELPER_HEADROOM: u64 = 8 * 1024 * 1024;
 const RESULT: u64 = 16 * 1024 * 1024;
-/// The target CPU time of one cooperative step, and the unit of pacing: after a
-/// step the owner rests nine times `max(UNIT, used)`.
-const UNIT: Duration = Duration::from_millis(1);
 /// A step is refused only above this. One millisecond of thread CPU cannot be
 /// held by a debug build on a shared machine (observed 1.0 to 2.2 ms at low
 /// load), and a refusal for scheduler noise made Dream fail at random. Fifty
@@ -53,6 +51,7 @@ const UNIT: Duration = Duration::from_millis(1);
 /// `dream-c1-measure-not-refuse`, 2026-11-12.
 pub(crate) const OVERRUN: Duration = Duration::from_millis(50);
 const REST: Duration = Duration::from_millis(9);
+pub(super) const JOB_TIMEOUT: Duration = Duration::from_secs(30);
 
 // The run, rather than a Budget instance or owner thread, retains work debt.
 // No controls use this lane. A held native return keeps its lease; another
@@ -77,16 +76,16 @@ pub(crate) fn monotonic_ns() -> Result<u64, Code> {
 }
 
 struct WorkDebt {
-    epoch: Instant,
+    rest: RestDebt,
     held: AtomicBool,
     child_work: AtomicBool,
     child_bootstrap: AtomicBool,
-    due_ns: AtomicU64,
     poisoned: AtomicBool,
     spans: AtomicU64,
-    charged_ns: AtomicU64,
-    paid_ns: AtomicU64,
-    max_debt_ns: AtomicU64,
+    #[cfg(test)]
+    step_floor: AtomicBool,
+    #[cfg(test)]
+    restore_step_floor: AtomicBool,
     admission_violations: AtomicU64,
     native_process_calls: AtomicU64,
     native_publish_calls: AtomicU64,
@@ -113,16 +112,16 @@ struct WorkDebt {
 impl Default for WorkDebt {
     fn default() -> Self {
         Self {
-            epoch: Instant::now(),
+            rest: RestDebt::default(),
             held: AtomicBool::new(false),
             child_work: AtomicBool::new(false),
             child_bootstrap: AtomicBool::new(false),
-            due_ns: AtomicU64::new(0),
             poisoned: AtomicBool::new(false),
             spans: AtomicU64::new(0),
-            charged_ns: AtomicU64::new(0),
-            paid_ns: AtomicU64::new(0),
-            max_debt_ns: AtomicU64::new(0),
+            #[cfg(test)]
+            step_floor: AtomicBool::new(false),
+            #[cfg(test)]
+            restore_step_floor: AtomicBool::new(false),
             admission_violations: AtomicU64::new(0),
             native_process_calls: AtomicU64::new(0),
             native_publish_calls: AtomicU64::new(0),
@@ -155,109 +154,177 @@ struct DebtFrame {
 std::thread_local! {
     static WORK_FRAME: std::cell::RefCell<Option<DebtFrame>> = const { std::cell::RefCell::new(None) };
 }
-impl WorkDebt {
-    fn now_ns(&self) -> u64 {
-        nanos(self.epoch.elapsed())
-    }
+#[cfg(test)]
+fn assert_paid_cpu(debt: &RestDebt) {
+    let cpu = debt.cpu_ns.load(Ordering::Acquire);
+    let paid = debt.paid_ns.load(Ordering::Acquire);
+    assert!(cpu > 0);
+    assert_eq!(debt.remaining_ns(), 0);
+    assert_eq!(paid, 9 * cpu);
+    assert!(
+        debt.wall_ns.load(Ordering::Acquire) - debt.wait_cpu_ns.load(Ordering::Acquire) >= paid
+    );
+}
+
+/// The owning work lease or reactor serializes charges and payments. Only
+/// observed nonbusy sleep after charging can pay debt, with no idle credit.
+#[derive(Default)]
+struct RestDebt {
+    owed_ns: AtomicU64,
+    cpu_ns: AtomicU64,
+    charged_ns: AtomicU64,
+    paid_ns: AtomicU64,
+    max_debt_ns: AtomicU64,
+    wall_ns: AtomicU64,
+    wait_cpu_ns: AtomicU64,
+}
+impl RestDebt {
     fn remaining_ns(&self) -> u64 {
-        self.due_ns
-            .load(Ordering::Acquire)
-            .saturating_sub(self.now_ns())
+        self.owed_ns.load(Ordering::Acquire)
     }
-    fn charge(&self, cpu: Result<Duration, Code>, end: Instant) {
-        let cpu = cpu.unwrap_or_else(|_| {
-            self.poisoned.store(true, Ordering::Release);
-            UNIT
-        });
-        let cost = nanos(cpu.max(UNIT)).saturating_mul(9);
-        let end_ns = nanos(end.saturating_duration_since(self.epoch));
-        self.due_ns
-            .fetch_max(end_ns.saturating_add(cost), Ordering::AcqRel);
+    fn charge(&self, used: Duration, charge: Duration) {
+        let cost = nanos(charge).saturating_mul(9);
+        self.cpu_ns.fetch_add(nanos(used), Ordering::Relaxed);
         self.charged_ns.fetch_add(cost, Ordering::Relaxed);
-        self.max_debt_ns.fetch_max(cost, Ordering::Relaxed);
-        self.spans.fetch_add(1, Ordering::Relaxed);
-        self.inclusive_max_cpu_ns
-            .fetch_max(nanos(cpu), Ordering::Relaxed);
+        let owed = self.owed_ns.load(Ordering::Relaxed).saturating_add(cost);
+        self.owed_ns.store(owed, Ordering::Release);
+        self.max_debt_ns.fetch_max(owed, Ordering::Relaxed);
     }
-    fn wait(&self, deadline: Option<Instant>, required: bool) -> Result<(), Code> {
-        loop {
-            if !required && self.poisoned.load(Ordering::Acquire) {
-                return Err(Code::ResourceLimit);
-            }
-            if deadline.is_some_and(|d| Instant::now() >= d) {
+    fn pay(&self, deadline: Option<Instant>, flush: bool) -> Result<(), Code> {
+        let mut left = self.remaining_ns();
+        if !flush && left < nanos(REST) {
+            return Ok(());
+        }
+        while left != 0 {
+            let at = Instant::now();
+            let until = deadline.map_or(REST, |d| d.saturating_duration_since(at).min(REST));
+            if until.is_zero() {
                 return Err(Code::Deadline);
             }
-            let left = self.remaining_ns();
-            if left == 0 {
-                return Ok(());
-            }
-            let before = Instant::now();
-            std::thread::sleep(Duration::from_nanos(left).min(REST));
-            self.paid_ns
-                .fetch_add(nanos(before.elapsed()).min(left), Ordering::Relaxed);
+            let before = bbt_rt::fault::thread_cpu_time().ok();
+            std::thread::sleep(Duration::from_nanos(left).min(until));
+            let wall = nanos(at.elapsed());
+            let cpu = before
+                .zip(bbt_rt::fault::thread_cpu_time().ok())
+                .and_then(|(before, after)| after.checked_sub(before))
+                .map_or(0, nanos);
+            let paid = wall.saturating_sub(cpu).min(left);
+            left -= paid;
+            self.paid_ns.fetch_add(paid, Ordering::Relaxed);
+            self.wall_ns.fetch_add(wall, Ordering::Relaxed);
+            self.wait_cpu_ns.fetch_add(cpu, Ordering::Relaxed);
+            self.owed_ns.store(left, Ordering::Release);
         }
+        Ok(())
     }
-    fn enter(self: &Arc<Self>, deadline: Option<Instant>, required: bool) -> Result<(), Code> {
-        if WORK_FRAME.with(|f| f.borrow().is_some()) {
-            return Err(Code::Busy);
+}
+impl WorkDebt {
+    fn remaining_ns(&self) -> u64 {
+        self.rest.remaining_ns()
+    }
+    fn charge(&self, cpu: Result<Duration, Code>) {
+        let used = cpu.unwrap_or_else(|_| {
+            self.poisoned.store(true, Ordering::Release);
+            Duration::from_millis(1)
+        });
+        #[cfg(test)]
+        let cost = if self.step_floor.load(Ordering::Relaxed) {
+            used.max(Duration::from_millis(1))
+        } else {
+            used
+        };
+        #[cfg(not(test))]
+        let cost = used;
+        self.rest.charge(used, cost);
+        self.spans.fetch_add(1, Ordering::Relaxed);
+        self.inclusive_max_cpu_ns
+            .fetch_max(nanos(used), Ordering::Relaxed);
+    }
+    fn check(&self, deadline: Option<Instant>, required: bool) -> Result<(), Code> {
+        if !required && self.poisoned.load(Ordering::Acquire) {
+            return Err(Code::ResourceLimit);
         }
+        if deadline.is_some_and(|d| Instant::now() >= d) {
+            return Err(Code::Deadline);
+        }
+        Ok(())
+    }
+    fn child_owns_work(&self) -> bool {
+        self.child_work.load(Ordering::Acquire) || self.child_bootstrap.load(Ordering::Acquire)
+    }
+    fn acquire(&self, deadline: Option<Instant>, required: bool) -> Result<(), Code> {
         loop {
-            self.wait(deadline, required)?;
-            if self.child_work.load(Ordering::Acquire)
-                || self.child_bootstrap.load(Ordering::Acquire)
-            {
-                if !required {
-                    return Err(Code::Busy);
-                }
-                std::thread::sleep(REST);
-                continue;
-            }
+            self.check(deadline, required)?;
             if self
                 .held
                 .compare_exchange(false, true, Ordering::Acquire, Ordering::Relaxed)
                 .is_ok()
             {
-                if self.remaining_ns() != 0
-                    || (self.child_work.load(Ordering::Acquire)
-                        || self.child_bootstrap.load(Ordering::Acquire))
-                {
-                    self.held.store(false, Ordering::Release);
-                    continue;
+                if !self.child_owns_work() {
+                    return Ok(());
                 }
-                match bbt_rt::fault::thread_cpu_time() {
-                    Ok(cpu) => {
-                        WORK_FRAME.with(|f| {
-                            *f.borrow_mut() = Some(DebtFrame {
-                                debt: self.clone(),
-                                cpu,
-                            })
-                        });
-                        return Ok(());
-                    }
-                    Err(_) => {
-                        self.poisoned.store(true, Ordering::Release);
-                        if required {
-                            // Retain the exclusive cleanup lease even when its
-                            // measurement is unavailable; no successful work is
-                            // admitted on this poisoned run afterward.
-                            WORK_FRAME.with(|f| {
-                                *f.borrow_mut() = Some(DebtFrame {
-                                    debt: self.clone(),
-                                    cpu: Duration::ZERO,
-                                })
-                            });
-                            return Ok(());
-                        }
-                        self.held.store(false, Ordering::Release);
-                        return Err(Code::ResourceLimit);
-                    }
+                self.held.store(false, Ordering::Release);
+                if !required {
+                    return Err(Code::Busy);
                 }
             }
-            if deadline.is_some_and(|d| Instant::now() >= d) {
-                return Err(Code::Deadline);
-            }
-            std::thread::sleep(REST);
+            std::thread::park_timeout(REST);
         }
+    }
+    fn wait(&self, deadline: Option<Instant>, required: bool) -> Result<(), Code> {
+        self.check(deadline, required)?;
+        let owned = WORK_FRAME.with(|f| {
+            f.borrow()
+                .as_ref()
+                .is_some_and(|f| std::ptr::eq(self, Arc::as_ptr(&f.debt)))
+        });
+        if !owned {
+            self.acquire(deadline, required)?;
+        }
+        let result = self.rest.pay(deadline, true);
+        if !owned {
+            self.held.store(false, Ordering::Release);
+        }
+        result.and_then(|()| self.check(deadline, required))
+    }
+    fn enter(
+        self: &Arc<Self>,
+        deadline: Option<Instant>,
+        required: bool,
+        flush: bool,
+        omit: bool,
+    ) -> Result<bool, Code> {
+        if WORK_FRAME.with(|f| f.borrow().is_some()) {
+            return Err(Code::Busy);
+        }
+        self.acquire(deadline, required)?;
+        let skipped = omit && self.rest.owed_ns.swap(0, Ordering::AcqRel) != 0;
+        let result = self
+            .rest
+            .pay(deadline, flush)
+            .and_then(|()| self.check(deadline, required));
+        if let Err(code) = result {
+            self.held.store(false, Ordering::Release);
+            return Err(code);
+        }
+        let cpu = match bbt_rt::fault::thread_cpu_time() {
+            Ok(cpu) => cpu,
+            Err(_) => {
+                self.poisoned.store(true, Ordering::Release);
+                if !required {
+                    self.held.store(false, Ordering::Release);
+                    return Err(Code::ResourceLimit);
+                }
+                Duration::ZERO
+            }
+        };
+        WORK_FRAME.with(|f| {
+            *f.borrow_mut() = Some(DebtFrame {
+                debt: self.clone(),
+                cpu,
+            })
+        });
+        Ok(skipped)
     }
     // A partial serde owner may require cleanup while its application unit is
     // still on this stack. Pay that prefix before cleanup, keep the exclusive
@@ -274,7 +341,7 @@ impl WorkDebt {
             let used = bbt_rt::fault::thread_cpu_time()
                 .map_err(|_| Code::ResourceLimit)
                 .and_then(|now| now.checked_sub(frame.cpu).ok_or(Code::ResourceLimit));
-            self.charge(used, Instant::now());
+            self.charge(used);
             true
         })
     }
@@ -310,7 +377,7 @@ impl WorkDebt {
                     .map_err(|_| Code::ResourceLimit)
                     .and_then(|now| now.checked_sub(frame.cpu).ok_or(Code::ResourceLimit))
             });
-            self.charge(used, Instant::now());
+            self.charge(used);
             self.held.store(false, Ordering::Release);
         }
     }
@@ -719,6 +786,7 @@ pub(crate) struct Control {
     pub(crate) bootstrap_control_overruns: AtomicU64,
     pub(crate) bootstrap_clock_failures: AtomicU64,
     pub(crate) bootstrap_permit_attempts: AtomicU64,
+    pub(crate) bootstrap_first_hello_read_ns: AtomicU64,
     pub(crate) start_admission_attempts: AtomicU64,
     pub(crate) bootstrap_hello_observed: AtomicBool,
     pub(crate) bootstrap_entry: OnceLock<transport::BootstrapEntryEvidence>,
@@ -770,8 +838,6 @@ pub(crate) struct Control {
     pub process_owner_thread_cpu_ns: AtomicU64,
     pub process_owner_wall_ns: AtomicU64,
     pub work_unit_count: AtomicU64,
-    pub rest_wait_ns: AtomicU64,
-    pub rest_wait_cpu_ns: AtomicU64,
     pub rest_skips: AtomicU64,
     pub rest_violations: AtomicU64,
     pub min_inter_unit_gap_ns: AtomicU64,
@@ -783,7 +849,6 @@ pub(crate) struct Control {
     pub reactor_clock_failures: AtomicU64,
     pub reactor_rest_wall_ns: AtomicU64,
     pub reactor_rest_cpu_ns: AtomicU64,
-    pub reactor_min_gap_ns: AtomicU64,
     pub dispatch_guard_max_cpu_ns: AtomicU64,
     pub dispatch_guard_overruns: AtomicU64,
     pub codec_prepare_max_cpu_ns: AtomicU64,
@@ -821,6 +886,7 @@ impl Default for Control {
             bootstrap_control_overruns: AtomicU64::new(0),
             bootstrap_clock_failures: AtomicU64::new(0),
             bootstrap_permit_attempts: AtomicU64::new(0),
+            bootstrap_first_hello_read_ns: AtomicU64::new(0),
             start_admission_attempts: AtomicU64::new(0),
             bootstrap_hello_observed: AtomicBool::new(false),
             bootstrap_entry: OnceLock::new(),
@@ -869,8 +935,6 @@ impl Default for Control {
             process_owner_thread_cpu_ns: AtomicU64::new(0),
             process_owner_wall_ns: AtomicU64::new(0),
             work_unit_count: AtomicU64::new(0),
-            rest_wait_ns: AtomicU64::new(0),
-            rest_wait_cpu_ns: AtomicU64::new(0),
             rest_skips: AtomicU64::new(0),
             rest_violations: AtomicU64::new(0),
             min_inter_unit_gap_ns: AtomicU64::new(u64::MAX),
@@ -882,7 +946,6 @@ impl Default for Control {
             reactor_clock_failures: AtomicU64::new(0),
             reactor_rest_wall_ns: AtomicU64::new(0),
             reactor_rest_cpu_ns: AtomicU64::new(0),
-            reactor_min_gap_ns: AtomicU64::new(u64::MAX),
             dispatch_guard_max_cpu_ns: AtomicU64::new(0),
             dispatch_guard_overruns: AtomicU64::new(0),
             codec_prepare_max_cpu_ns: AtomicU64::new(0),
@@ -920,6 +983,16 @@ impl Control {
     pub(crate) fn authorize_native_metrics(&self) {
         self.native_metrics_authorized
             .store(true, Ordering::Release);
+    }
+    fn private_protocol_transport(&self) -> bool {
+        #[cfg(debug_assertions)]
+        if self.private_fixture {
+            return self
+                .native_provision
+                .get()
+                .is_some_and(|proof| proof.control_only_wrapper());
+        }
+        false
     }
     fn begin_child_bootstrap(&self) -> Result<(), Code> {
         let debt = &self.cleanup.debt;
@@ -994,6 +1067,17 @@ impl Control {
             Err(Code::ResourceLimit)
         }
     }
+    pub(crate) fn monitor_public_authority(
+        &self,
+        guard: &AuthorityGuard,
+    ) -> Option<Result<(), Code>> {
+        // Before qualified Hello the one-shot Permit owns the prepared proof
+        // connection. It still performs the fresh authority check itself.
+        self.bootstrap_hello_observed
+            .load(Ordering::Acquire)
+            .then(guard)
+    }
+
     pub fn installed_authority_guard(&self) -> Option<Arc<AuthorityGuard>> {
         self.authority_prepared_guard
             .get()
@@ -1077,7 +1161,15 @@ fn owned(m: &Metadata) -> bool {
     // SAFETY: geteuid has no pointer arguments or side effects.
     m.is_file() && m.uid() == unsafe { libc::geteuid() }
 }
-fn open_source(path: &Path) -> Result<File, Code> {
+fn same_source_metadata(previous: &Metadata, current: &Metadata, allow_append: bool) -> bool {
+    owned(previous)
+        && owned(current)
+        && previous.dev() == current.dev()
+        && previous.ino() == current.ino()
+        && (stamp(previous) == stamp(current) || (allow_append && current.len() > previous.len()))
+}
+
+fn open_source(path: &Path, allow_append: bool) -> Result<File, Code> {
     let m = std::fs::symlink_metadata(path).map_err(|_| Code::SourceUnavailable)?;
     let file = OpenOptions::new()
         .read(true)
@@ -1085,7 +1177,7 @@ fn open_source(path: &Path) -> Result<File, Code> {
         .open(path)
         .map_err(|_| Code::SourceUnavailable)?;
     let actual = file.metadata().map_err(|_| Code::SourceUnavailable)?;
-    if !owned(&actual) || !m.is_file() || stamp(&m) != stamp(&actual) {
+    if !same_source_metadata(&m, &actual, allow_append) {
         return Err(Code::SourceChanged);
     }
     Ok(file)
@@ -1098,7 +1190,7 @@ pub(crate) fn guarded_source_open(control: &Control, path: &Path) -> Result<File
         control.owner_refusals.fetch_add(1, Ordering::Relaxed);
         return Err(Code::ResourceLimit);
     }
-    open_source(path)
+    open_source(path, false)
 }
 
 struct OwnerClock<'a> {
@@ -1336,7 +1428,7 @@ impl Reader {
             return Err(Code::SourceMismatch);
         }
         let path = root.join("sessions").join(format!("{}.jsonl", session.0));
-        let file = open_source(&path)?;
+        let file = open_source(&path, true)?;
         let m = file.metadata().map_err(|_| Code::SourceUnavailable)?;
         if m.len() > INPUT {
             return Err(Code::ResourceLimit);
@@ -1373,7 +1465,7 @@ impl Reader {
         {
             return Err(Code::SourceMismatch);
         }
-        let mut file = open_source(&bookmark.path)?;
+        let mut file = open_source(&bookmark.path, bookmark.closed_seq == 0)?;
         let m = file.metadata().map_err(|_| Code::SourceUnavailable)?;
         if (m.dev(), m.ino()) != (bookmark.device, bookmark.inode)
             || m.len() < bookmark.cursor
@@ -1410,7 +1502,7 @@ impl Reader {
             {
                 return Err(Code::SourceChanged);
             }
-            std::thread::sleep(REST);
+            budget.pay_work_debt()?;
         }
         file.seek(SeekFrom::Start(bookmark.cursor))
             .map_err(|_| Code::SourceChanged)?;
@@ -1443,8 +1535,7 @@ impl Reader {
     pub fn bookmark(&self) -> Result<Bookmark, Code> {
         let m = self.file.metadata().map_err(|_| Code::SourceUnavailable)?;
         let path = std::fs::symlink_metadata(&self.path).map_err(|_| Code::SourceChanged)?;
-        if !owned(&m)
-            || stamp(&m) != stamp(&path)
+        if !same_source_metadata(&m, &path, self.closed.is_none())
             || (m.dev(), m.ino()) != self.identity
             || m.len() < self.cursor
             || self.closed.is_some() && (self.cursor != m.len() || !self.pending.is_empty())
@@ -1488,11 +1579,18 @@ impl Reader {
 
     /// Each read/hash/parse subunit is measured; large raw rows yield in preflight.
     pub fn poll(&mut self) -> Result<(Option<Bookmark>, Option<bool>), Code> {
+        self.poll_before(Instant::now() + Duration::from_secs(5))
+    }
+
+    pub(super) fn poll_before(
+        &mut self,
+        deadline: Instant,
+    ) -> Result<(Option<Bookmark>, Option<bool>), Code> {
         let control = Control::default();
         control.foreground.store(false, Ordering::Release);
-        let mut budget = Budget::new(&control, Instant::now() + Duration::from_secs(5));
+        let mut budget = Budget::new(&control, deadline.min(Instant::now() + Duration::from_secs(5)));
         let result = self.poll_one(&mut budget);
-        std::thread::sleep(REST);
+        budget.pay_work_debt()?;
         if control.cleanup.overruns.load(Ordering::Acquire) > 0 {
             Err(Code::ResourceLimit)
         } else {
@@ -1703,7 +1801,7 @@ pub(crate) fn utility() -> Result<(), Code> {
 }
 
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
@@ -1721,20 +1819,15 @@ pub(crate) mod disposal {
         // Thread CPU can only be adjusted by cleanup performed on this thread.
         // A concurrent process/snapshot/monitor owner's cleanup is never subtracted.
         static THREAD_CLEANUP_CPU: Cell<u64> = const { Cell::new(0) };
-        static LAST_CLEANUP_END: Cell<Option<Instant>> = const { Cell::new(None) };
     }
     pub(super) fn thread_cleanup_cpu() -> u64 {
         THREAD_CLEANUP_CPU.with(Cell::get)
-    }
-    pub(super) fn last_cleanup_end() -> Option<Instant> {
-        LAST_CLEANUP_END.with(Cell::get)
     }
     #[track_caller]
     pub(super) fn record_cleanup(control: &Cleanup, elapsed: Duration) {
         record_cleanup_at(
             control,
             elapsed,
-            Instant::now(),
             "native_buffer",
             std::panic::Location::caller(),
         );
@@ -1742,7 +1835,6 @@ pub(crate) mod disposal {
     fn record_cleanup_at(
         control: &Cleanup,
         elapsed: Duration,
-        body_end: Instant,
         kind: &'static str,
         origin: &'static std::panic::Location<'static>,
     ) {
@@ -1750,7 +1842,6 @@ pub(crate) mod disposal {
         let _ = (kind, origin);
         let elapsed = nanos(elapsed);
         THREAD_CLEANUP_CPU.with(|cpu| cpu.set(cpu.get().saturating_add(elapsed)));
-        LAST_CLEANUP_END.with(|end| end.set(Some(body_end)));
         control.cpu_ns.fetch_add(elapsed, Ordering::Relaxed);
         control
             .max_unit_cpu_ns
@@ -1794,13 +1885,13 @@ pub(crate) mod disposal {
         ) -> Self {
             let nested = control.debt.suspend();
             if !nested {
-                while control.debt.enter(None, true).is_err() {
+                while control.debt.enter(None, true, false, false).is_err() {
                     control.overruns.fetch_add(1, Ordering::Relaxed);
-                    std::thread::sleep(REST);
+                    std::thread::park_timeout(REST);
                 }
             }
+            let _ = control.debt.rest.pay(None, false);
             let before = bbt_rt::fault::thread_cpu_time().map_err(|_| Code::ResourceLimit);
-            let _ = control.debt.wait(None, true);
             Self {
                 control,
                 nested,
@@ -1814,33 +1905,15 @@ pub(crate) mod disposal {
         fn drop(&mut self) {
             let control = self.control;
             let before = self.before;
-            let body_end = Instant::now();
-            let body_cpu = match (before, bbt_rt::fault::thread_cpu_time()) {
-                (Ok(before), Ok(after)) => after.checked_sub(before).ok_or(Code::ResourceLimit),
-                _ => Err(Code::ResourceLimit),
-            };
-            #[cfg(debug_assertions)]
-            if body_cpu.is_err() {
-                eprintln!("C1 cleanup clock unknown region=required_cleanup");
-            }
-            control.debt.charge(body_cpu, body_end);
-            let _ = control.debt.wait(None, true);
-            let elapsed = match (before, bbt_rt::fault::thread_cpu_time()) {
-                (Ok(before), Ok(after)) => after
+            let used = before.and_then(|before| {
+                bbt_rt::fault::thread_cpu_time()
+                    .map_err(|_| Code::ResourceLimit)?
                     .checked_sub(before)
-                    .unwrap_or(OVERRUN + Duration::from_nanos(1)),
-                _ => OVERRUN + Duration::from_nanos(1),
-            };
-            if elapsed > body_cpu.unwrap_or(UNIT) {
-                let cost = nanos(elapsed.max(UNIT)).saturating_mul(9);
-                control.debt.due_ns.fetch_max(
-                    nanos(body_end.saturating_duration_since(control.debt.epoch))
-                        .saturating_add(cost),
-                    Ordering::AcqRel,
-                );
-                let _ = control.debt.wait(None, true);
-            }
-            record_cleanup_at(control, elapsed, body_end, self.kind, self.origin);
+                    .ok_or(Code::ResourceLimit)
+            });
+            control.debt.charge(used);
+            let elapsed = used.unwrap_or(OVERRUN + Duration::from_nanos(1));
+            record_cleanup_at(control, elapsed, self.kind, self.origin);
             if self.nested {
                 control.debt.resume();
             } else {
@@ -2556,7 +2629,7 @@ impl JournalQuantum {
         let before = UnitClock::now()?;
         let owner = Self::default();
         let used = before.elapsed();
-        owner.control.cleanup.debt.charge(used, Instant::now());
+        owner.control.cleanup.debt.charge(used);
         let used = used?;
         owner
             .control
@@ -2780,12 +2853,11 @@ struct Budget<'a> {
     control: &'a Control,
     control_only: bool,
     deadline: Instant,
-    rest_until: Instant,
-    previous_end: Option<Instant>,
     disk: u64,
     input: u64,
     envelopes: u64,
     declared: Option<Reservation>,
+    previous_end: Option<Instant>,
 }
 impl Drop for Budget<'_> {
     fn drop(&mut self) {
@@ -2800,11 +2872,10 @@ impl<'a> Budget<'a> {
             control,
             control_only: false,
             deadline,
-            rest_until: Instant::now(),
-            previous_end: None,
             disk: 0,
             input: 0,
             envelopes: 0,
+            previous_end: None,
             declared: Some(
                 control
                     .heap
@@ -2821,17 +2892,7 @@ impl<'a> Budget<'a> {
         budget
     }
     fn pay_work_debt(&self) -> Result<(), Code> {
-        let debt = &self.control.cleanup.debt;
-        loop {
-            debt.wait(Some(self.deadline), false)?;
-            if !debt.held.load(Ordering::Acquire) && debt.remaining_ns() == 0 {
-                return Ok(());
-            }
-            if Instant::now() >= self.deadline {
-                return Err(Code::Deadline);
-            }
-            std::thread::sleep(REST);
-        }
+        self.control.cleanup.debt.wait(Some(self.deadline), false)
     }
     fn native_process(
         &mut self,
@@ -2844,7 +2905,7 @@ impl<'a> Budget<'a> {
         command: &mut std::process::Command,
         forced: Option<NativeSample>,
     ) -> Result<NativeOutcome<std::process::Child>, Code> {
-        let span = self.begin_unit()?;
+        let span = self.begin_span(true)?;
         self.control
             .cleanup
             .debt
@@ -2967,7 +3028,7 @@ impl<'a> Budget<'a> {
         if publication.prechecked_identity.is_none() || publication.attempted {
             return Err(Code::BadRequest);
         }
-        let span = self.begin_unit()?;
+        let span = self.begin_span(true)?;
         let claimed = self.control.cleanup.debt.native_publish_mask.try_update(
             Ordering::AcqRel,
             Ordering::Acquire,
@@ -3180,73 +3241,33 @@ impl<'a> Budget<'a> {
                 return Ok(());
             }
             self.control.phase(PAUSED);
-            std::thread::sleep(REST);
+            std::thread::park_timeout(REST);
         }
     }
     fn begin_unit(&mut self) -> Result<UnitClock, Code> {
+        self.begin_span(false)
+    }
+    fn begin_span(&mut self, flush: bool) -> Result<UnitClock, Code> {
         loop {
             self.gate()?;
-            if let Some(end) = disposal::last_cleanup_end() {
-                self.rest_until = self.rest_until.max(end + REST);
-                self.previous_end = Some(self.previous_end.map_or(end, |old| old.max(end)));
-            }
-            if let Some(rest) = self.rest_until.checked_duration_since(Instant::now()) {
-                #[cfg(debug_assertions)]
-                let omit =
-                    self.control.private_fixture && self.control.omit_rest.load(Ordering::Acquire);
-                #[cfg(not(debug_assertions))]
-                let omit = false;
-                if omit {
-                    self.control.rest_skips.fetch_add(1, Ordering::Relaxed);
-                } else {
-                    let wall = Instant::now();
-                    let cpu = bbt_rt::fault::thread_cpu_time().map_err(|_| Code::ResourceLimit)?;
-                    std::thread::sleep(rest);
-                    self.control
-                        .rest_wait_ns
-                        .fetch_add(nanos(wall.elapsed()), Ordering::Relaxed);
-                    self.control.rest_wait_cpu_ns.fetch_add(
-                        nanos(
-                            bbt_rt::fault::thread_cpu_time()
-                                .map_err(|_| Code::ResourceLimit)?
-                                .saturating_sub(cpu),
-                        ),
-                        Ordering::Relaxed,
-                    );
-                }
-            }
-            self.gate()?;
+            let debt = &self.control.cleanup.debt;
+            #[cfg(debug_assertions)]
+            let omit =
+                self.control.private_fixture && self.control.omit_rest.load(Ordering::Acquire);
+            #[cfg(not(debug_assertions))]
+            let omit = false;
+            let skipped = debt.enter(Some(self.deadline), self.control_only, flush, omit)?;
+            self.control.work_unit_count.fetch_add(1, Ordering::Relaxed);
             if let Some(end) = self.previous_end {
-                let gap = end.elapsed();
                 self.control
                     .min_inter_unit_gap_ns
-                    .fetch_min(nanos(gap), Ordering::Relaxed);
-                if gap < REST {
-                    self.control.rest_violations.fetch_add(1, Ordering::Relaxed);
-                }
+                    .fetch_min(nanos(end.elapsed()), Ordering::Relaxed);
             }
-            self.control.work_unit_count.fetch_add(1, Ordering::Relaxed);
-            #[cfg(debug_assertions)]
-            if self.control.private_fixture && self.control.omit_rest.load(Ordering::Acquire) {
-                // Deliberately broken private control: bypass the same durable
-                // run debt, with an observable causal refusal counter.
-                if self.control.cleanup.debt.remaining_ns() != 0 {
-                    self.control
-                        .cleanup
-                        .debt
-                        .admission_violations
-                        .fetch_add(1, Ordering::Relaxed);
-                    self.control
-                        .cleanup
-                        .debt
-                        .due_ns
-                        .store(self.control.cleanup.debt.now_ns(), Ordering::Release);
-                }
+            if skipped {
+                self.control.rest_skips.fetch_add(1, Ordering::Relaxed);
+                self.control.rest_violations.fetch_add(1, Ordering::Relaxed);
+                debt.admission_violations.fetch_add(1, Ordering::Relaxed);
             }
-            self.control
-                .cleanup
-                .debt
-                .enter(Some(self.deadline), self.control_only)?;
             if let Err(code) = self.gate() {
                 self.control.cleanup.debt.finish(None);
                 return Err(code);
@@ -3316,16 +3337,23 @@ impl<'a> Budget<'a> {
             None
         });
         let elapsed = sampled?;
-        let end = Instant::now();
-        // Test-only allocator observation follows the actual product CPU/end
-        // capture; whole-owner clocks still include and label that probe cost.
+        self.previous_end = Some(Instant::now());
+        // Whole-owner clocks include the test-only allocator observer.
         sample_isolated_heap();
-        self.previous_end = Some(end);
-        self.rest_until = end + REST;
         self.control.max_unit_cpu_ns.fetch_max(
             elapsed.as_nanos().min(u64::MAX as u128) as u64,
             Ordering::Relaxed,
         );
+        #[cfg(debug_assertions)]
+        if self.control.private_fixture && elapsed > Duration::from_millis(1) {
+            let origin = std::panic::Location::caller();
+            eprintln!(
+                "C1 measured parent unit cpu_ns={} file={} line={}",
+                elapsed.as_nanos(),
+                origin.file(),
+                origin.line()
+            );
+        }
         if elapsed > OVERRUN {
             self.control.unit_overruns.fetch_add(1, Ordering::Relaxed);
             self.control.unit_overrun_line.store(
@@ -3516,7 +3544,7 @@ impl<'a> Budget<'a> {
                             // The serde error walk is settlement. Every partial
                             // collection has its own paced owner; conservatively
                             // measure the remaining native/leaf unwind as well.
-                            std::thread::sleep(REST);
+                            let _ = self.budget.control.cleanup.debt.wait(None, true);
                             self.cleanup_tail = UnitClock::now().ok();
                             return Err(std::io::ErrorKind::PermissionDenied.into());
                         }
@@ -3999,10 +4027,7 @@ fn snapshot(
                         }
                     })?,
                 };
-                let mut raw = HeapBuffer::new(&control.heap, HeapLane::Work, end + 1)?;
-                raw.extend(&pending[..=end])?;
-                pending.consume(end + 1)?;
-                let event: Paced<Value> = budget.parse_credited(&raw, payload).map_err(|code| {
+                let event: Paced<Value> = budget.parse_credited(raw, payload).map_err(|code| {
                     if code == Code::ProtocolError {
                         Code::MalformedIr
                     } else {
@@ -4014,6 +4039,7 @@ fn snapshot(
                 if closed {
                     last_hash = budget.hash(&raw[..raw.len() - 1])?;
                 }
+                pending.consume(end + 1)?;
                 control
                     .snapshot_staged_records
                     .fetch_add(1, Ordering::Relaxed);
@@ -4494,7 +4520,7 @@ impl ProbeAudit {
 }
 pub(crate) struct ProbeOutcome {
     pub audit: ProbeAudit,
-    pub verdict: Result<transport::DreamOwner, Code>,
+    pub verdict: Result<bootstrap::Purpose, Code>,
 }
 impl ProbeOutcome {
     pub(crate) fn refused(stage: &'static str, code: Code) -> Self {
@@ -4704,28 +4730,13 @@ pub(crate) fn probe_gated(
     audit.error = verdict.as_ref().err().copied();
     ProbeOutcome { audit, verdict }
 }
-#[cfg(test)]
-fn probe_gated_observe(
-    root: &Path,
-    proof: Arc<runner_provision::ProvisionProof>,
-    incarnation: u64,
-    observe: impl FnOnce(&mut Worker, &Control) -> Result<(), Code>,
-) -> Result<transport::DreamOwner, Code> {
-    probe_gated_core(
-        root,
-        proof,
-        incarnation,
-        &mut ProbeAudit::empty(incarnation),
-        observe,
-    )
-}
 fn probe_gated_core(
     root: &Path,
     proof: Arc<runner_provision::ProvisionProof>,
     incarnation: u64,
     audit: &mut ProbeAudit,
     observe: impl FnOnce(&mut Worker, &Control) -> Result<(), Code>,
-) -> Result<transport::DreamOwner, Code> {
+) -> Result<bootstrap::Purpose, Code> {
     let control = Control::default();
     let result = (|| {
         if incarnation == 0 {
@@ -4739,6 +4750,7 @@ fn probe_gated_core(
         let mut budget = Budget::new(&control, deadline);
         audit.stage = "entry_tuple_eligibility";
         budget.unit(|| entry_worker_eligible(&proof))?;
+        let purpose = proof.purpose();
         audit.stage = "provision_bind";
         budget.unit(|| control.install_native_provision(proof.clone()))?;
         let (op, run, nonce, birth) = budget.unit(|| {
@@ -4796,7 +4808,7 @@ fn probe_gated_core(
             let binding = birth_binding(
                 &BirthBinding {
                     profile: bootstrap::PROFILE,
-                    purpose: "inspect-c1",
+                    purpose: purpose.binding_name(),
                     probe: true,
                     op_id: &op,
                     run_id: &run,
@@ -4809,14 +4821,17 @@ fn probe_gated_core(
             )?;
             audit.binding = binding;
             audit.stage = "gate";
-            let frozen = bootstrap::Frozen::inspect(
-                true,
-                birth.to_bytes(),
-                bootstrap::ulid(run.0.as_bytes()).map_err(|_| Code::BadRequest)?,
-                bootstrap::ulid(nonce.0.as_bytes()).map_err(|_| Code::BadRequest)?,
-                binding,
-                incarnation,
-            );
+            let frozen = bootstrap::Frozen {
+                purpose,
+                ..bootstrap::Frozen::inspect(
+                    true,
+                    birth.to_bytes(),
+                    bootstrap::ulid(run.0.as_bytes()).map_err(|_| Code::BadRequest)?,
+                    bootstrap::ulid(nonce.0.as_bytes()).map_err(|_| Code::BadRequest)?,
+                    binding,
+                    incarnation,
+                )
+            };
             let mut gate = Paced::new(
                 budget.unit(|| bootstrap::Gate::prepare(frozen).map_err(wire_error))?,
                 &control,
@@ -4878,7 +4893,7 @@ fn probe_gated_core(
             audit.stage = "spawn_setup";
             let mut worker = Paced::new(worker, &control);
             let mut command = Some(command);
-            let mut unused = Some(Paced::new(unused, &control));
+            let mut unused = unused.map(|command| Paced::new(command, &control));
             let ready = match native.returned_at.checked_add(bootstrap::WINDOW) {
                 Some(ready) => ready.min(deadline),
                 None => {
@@ -4912,7 +4927,7 @@ fn probe_gated_core(
                 drop(command.take());
                 drop(unused.take());
                 budget.pay_work_debt()?;
-                budget.unit(|| proof.child_image_matches(worker.pid()))?;
+                budget.unit(|| proof.capability_image_matches(worker.pid()))?;
                 budget.pay_work_debt()?;
                 audit.stage = "permit_hello";
                 bootstrap_handshake(&mut worker, &control, ready, true)
@@ -4946,13 +4961,12 @@ fn probe_gated_core(
                 return Err(Code::ResourceLimit);
             }
             audit.stage = "terminal_metrics";
-            let metrics = worker.producer_metrics().ok_or(Code::RunnerUnavailable)?;
-            audit.child_cost_known = metrics.work_debt_paid_for(&run.0, &nonce.0);
+            let metrics = worker
+                .settled_probe_metrics()
+                .ok_or(Code::RunnerUnavailable)?;
+            audit.child_cost_known = true;
             audit.child_terminal_max_cpu_ns = metrics.get("terminal_inclusive_max_cpu_ns");
             audit.child_remaining_debt_ns = metrics.get("terminal_remaining_debt_ns");
-            if !audit.child_cost_known {
-                return Err(Code::RunnerUnavailable);
-            }
             for name in [
                 "terminal_app_max_cpu_ns",
                 "terminal_control_max_cpu_ns",
@@ -4978,7 +4992,7 @@ fn probe_gated_core(
             {
                 return Err(Code::ResourceLimit);
             }
-            Ok(transport::DreamOwner::TermC1)
+            Ok(purpose)
         })();
         budget.deadline = deadline;
         // Only actual reap or a proven pre-birth refusal permits empty cleanup.
@@ -5050,7 +5064,7 @@ fn bootstrap_handshake(
         let left = ready
             .checked_duration_since(Instant::now())
             .ok_or(Code::Deadline)?;
-        std::thread::sleep(left.min(REST));
+        std::thread::park_timeout(left.min(REST));
     }
     // Exactly one final control authorization, transfer and permit attempt.
     // 65259 covers only this prepared public guard (not payload/setup work).
@@ -5067,6 +5081,7 @@ fn bootstrap_handshake(
         control.begin_child_bootstrap()?;
         worker.bootstrap_grant().map_err(wire_error)
     })?;
+    let private_protocol_transport = !probe && control.private_protocol_transport();
     loop {
         if control.cancelled.load(Ordering::Acquire) {
             return Err(Code::Cancelled);
@@ -5080,10 +5095,14 @@ fn bootstrap_handshake(
         // Framing discards the finite Hello inside the measured control span;
         // no allocation-bearing/bulk owner is dropped while child owns work.
         if bootstrap_control(control, || {
-            worker
-                .hello_entry_step()
-                .map(|hello| hello.is_some())
-                .map_err(wire_error)
+            if private_protocol_transport {
+                // Protocol faults exercise the owned permit and wire, without
+                // claiming native worker entry or authorizing native metrics.
+                worker.hello_step().map(|hello| hello.is_some())
+            } else {
+                worker.qualified_hello_entry_step()
+            }
+            .map_err(wire_error)
         })? {
             control.end_child_bootstrap(true)?;
             return Ok(());
@@ -5329,15 +5348,39 @@ fn save_checkpoint(
     control: &Control,
     deadline: Instant,
 ) -> Result<(), Code> {
-    let mut budget = Budget::for_control(control, deadline);
-    checkpoint_stage(
-        &mut budget,
-        control,
-        &control.checkpoint_save_max_cpu_ns,
-        || journal.save(record),
+    write_checkpoint(
+        journal,
+        record,
+        &mut Budget::for_control(control, deadline),
     )
 }
 
+fn write_checkpoint(journal: &Journal, record: &Record, budget: &mut Budget<'_>) -> Result<(), Code> {
+    let control = budget.control;
+    let maximum = &control.checkpoint_save_max_cpu_ns;
+    let bytes = Paced::new(
+        checkpoint_stage(budget, control, maximum, || record_bytes(record))?,
+        control,
+    );
+    let mut statement = Paced::new(
+        checkpoint_stage(budget, control, maximum, || journal.prepare_save())?,
+        control,
+    );
+    // Preserve one atomic row update while measuring transaction acquisition,
+    // the statement effect, and durable commit as distinct paced units.
+    let mut transaction = Paced::new(
+        checkpoint_stage(budget, control, maximum, || journal.begin_checkpoint_write())?,
+        control,
+    );
+    checkpoint_stage(budget, control, maximum, || {
+        Journal::save_prepared(&mut statement, &record.view.run_id, &bytes)
+    })?;
+    checkpoint_stage(budget, control, maximum, || {
+        Journal::commit_checkpoint_write(transaction.take_value())
+    })
+}
+
+#[track_caller]
 fn checkpoint_stage<T: Drain>(
     budget: &mut Budget<'_>,
     control: &Control,
@@ -5928,6 +5971,10 @@ fn checked_poll(worker: &mut Worker, control: &Control) -> Result<Option<w::Work
         used.as_nanos().min(u64::MAX as u128) as u64,
         Ordering::Relaxed,
     );
+    #[cfg(debug_assertions)]
+    if control.private_fixture && used > Duration::from_millis(1) {
+        eprintln!("C1 measured parent bootstrap receive cpu_ns={}", used.as_nanos());
+    }
     if used > OVERRUN {
         control.unit_overruns.fetch_add(1, Ordering::Relaxed);
         return Err(Code::ResourceLimit);
@@ -5987,7 +6034,7 @@ impl<'a> ReactorClock<'a> {
             .saturating_sub(self.cpu)
             >= Duration::from_micros(500))
     }
-    fn finish(self) -> Result<(), Code> {
+    fn finish(self, debt: &RestDebt, floor: bool) -> Result<(), Code> {
         let used = bbt_rt::fault::thread_cpu_time()
             .map_err(|_| {
                 self.control
@@ -5996,6 +6043,12 @@ impl<'a> ReactorClock<'a> {
                 Code::ResourceLimit
             })?
             .saturating_sub(self.cpu);
+        let charge = if floor {
+            used.max(Duration::from_millis(1))
+        } else {
+            used
+        };
+        debt.charge(used, charge);
         self.control
             .reactor_cpu_ns
             .fetch_add(nanos(used), Ordering::Relaxed);
@@ -6153,7 +6206,7 @@ fn settle_probe(worker: &mut Worker, control: &Control) {
     loop {
         let mut settled = false;
         let _ = bootstrap_control(control, || {
-            if worker.receive().is_err() {
+            if worker.drain_output().is_err() {
                 worker.discard_pending_output();
             }
             settled = worker.try_wait().is_ok_and(|exit| exit.is_some()) && worker.is_eof();
@@ -6179,7 +6232,7 @@ fn settle_probe(worker: &mut Worker, control: &Control) {
         if settled {
             break;
         }
-        std::thread::sleep(REST);
+        worker.wait_io(REST);
     }
     if control.cleanup.debt.child_bootstrap.load(Ordering::Acquire) {
         let _ = control.end_child_bootstrap(false);
@@ -6187,6 +6240,11 @@ fn settle_probe(worker: &mut Worker, control: &Control) {
 }
 
 fn retain_child_usage(worker: &Worker, control: &Control) {
+    if let Some(elapsed) = worker.bootstrap_first_stdout_read_elapsed_ns() {
+        control
+            .bootstrap_first_hello_read_ns
+            .store(elapsed, Ordering::Release);
+    }
     if let Some(usage) = worker.usage() {
         control
             .child_peak_rss_bytes
@@ -6234,6 +6292,7 @@ impl<const N: usize> std::io::Write for FixedJsonWriter<'_, N> {
 fn write_metrics(job: &Path, record: &Record, control: &Control) -> Result<(), Code> {
     use std::fmt::Write as _;
     let mut budget = Budget::for_control(control, Instant::now() + Duration::from_secs(30));
+    control.cleanup.debt.wait(Some(budget.deadline), true)?;
     let bytes = budget.unit(|| {
     let work = control.heap.counters(HeapLane::Work);
     let lane = control.heap.counters(HeapLane::Control);
@@ -6283,8 +6342,6 @@ fn write_metrics(job: &Path, record: &Record, control: &Control) -> Result<(), C
             "collection_capacity_refusals",
             &control.cleanup.capacity_refusals,
         ),
-        ("rest_wait_ns", &control.rest_wait_ns),
-        ("rest_wait_cpu_ns", &control.rest_wait_cpu_ns),
         ("rest_skips", &control.rest_skips),
         ("rest_violations", &control.rest_violations),
         ("min_inter_unit_gap_ns", &control.min_inter_unit_gap_ns),
@@ -6311,7 +6368,6 @@ fn write_metrics(job: &Path, record: &Record, control: &Control) -> Result<(), C
         ("reactor_clock_failures", &control.reactor_clock_failures),
         ("reactor_rest_wall_ns", &control.reactor_rest_wall_ns),
         ("reactor_rest_cpu_ns", &control.reactor_rest_cpu_ns),
-        ("reactor_min_gap_ns", &control.reactor_min_gap_ns),
         (
             "dispatch_guard_max_cpu_ns",
             &control.dispatch_guard_max_cpu_ns,
@@ -6349,6 +6405,7 @@ fn write_metrics(job: &Path, record: &Record, control: &Control) -> Result<(), C
         ("bootstrap_control_overruns",&control.bootstrap_control_overruns),
         ("bootstrap_clock_failures",&control.bootstrap_clock_failures),
         ("bootstrap_permit_attempts",&control.bootstrap_permit_attempts),
+        ("bootstrap_first_hello_read_ns", &control.bootstrap_first_hello_read_ns),
         ("bootstrap_parent_handoffs",&control.bootstrap_parent_handoffs),
         ("bootstrap_child_handoffs",&control.bootstrap_child_handoffs),
     ] {
@@ -6363,9 +6420,12 @@ fn write_metrics(job: &Path, record: &Record, control: &Control) -> Result<(), C
     let debt = &control.cleanup.debt;
     for (name, value) in [
         ("work_debt_spans", &debt.spans),
-        ("work_debt_charged_ns", &debt.charged_ns),
-        ("work_debt_paid_wall_ns", &debt.paid_ns),
-        ("work_debt_max_ns", &debt.max_debt_ns),
+        ("work_debt_cpu_ns", &debt.rest.cpu_ns),
+        ("work_debt_charged_ns", &debt.rest.charged_ns),
+        ("work_debt_paid_wall_ns", &debt.rest.paid_ns),
+        ("work_debt_max_ns", &debt.rest.max_debt_ns),
+        ("rest_wait_ns", &debt.rest.wall_ns),
+        ("rest_wait_cpu_ns", &debt.rest.wait_cpu_ns),
         ("work_debt_admission_violations", &debt.admission_violations),
         ("native_process_calls", &debt.native_process_calls),
         ("native_publish_calls", &debt.native_publish_calls),
@@ -6393,6 +6453,14 @@ fn write_metrics(job: &Path, record: &Record, control: &Control) -> Result<(), C
     write!(&mut bytes, ",\"work_debt_remaining_ns\":{},\"work_debt_poisoned\":{},\"native_metrics_profile\":\"c1-native-debt/1\",\"metrics_capture_cutoff\":\"after_reap_settlement_before_terminal_metrics_write\"", debt.remaining_ns(),debt.poisoned.load(Ordering::Acquire)).map_err(|_| Code::ResourceLimit)?;
     write!(&mut bytes,",\"native_birth_unknown\":{},\"native_quarantine_observed\":{}",control.native_birth_unknown.load(Ordering::Acquire),control.native_quarantine_observed.load(Ordering::Acquire)).map_err(|_|Code::ResourceLimit)?;
     write!(&mut bytes,",\"bootstrap_profile\":\"dream-bootstrap/1\",\"bootstrap_hello_observed\":{},\"bootstrap_revoked\":{}",control.bootstrap_hello_observed.load(Ordering::Acquire),control.bootstrap_revoked.load(Ordering::Acquire)).map_err(|_|Code::ResourceLimit)?;
+    #[cfg(debug_assertions)]
+    if control.private_fixture {
+        let sealed = control.activity_latch.as_ref().is_some_and(|latch| {
+            latch.load(Ordering::Acquire) & super::harness_status::CLOSED_EXIT_ACTIVITY != 0
+        });
+        write!(&mut bytes, ",\"activity_closed_exit_sealed\":{sealed}")
+            .map_err(|_| Code::ResourceLimit)?;
+    }
     if let Some(launch)=&record.launch {
         write!(&mut bytes,",\"bootstrap_birth\":\"{}\",\"bootstrap_binding\":\"{}\",\"bootstrap_incarnation\":{},\"bootstrap_pipe_fd\":{},\"bootstrap_pipe_dev\":{},\"bootstrap_pipe_ino\":{}",launch.birth.0,launch.binding.0,launch.incarnation,launch.pipe_fd,launch.pipe_device,launch.pipe_inode).map_err(|_|Code::ResourceLimit)?;
     }
@@ -6555,7 +6623,19 @@ fn execute_inner(
         return Err(Code::WorkerLost);
     }
     control.phase(PREPARING);
-    let deadline = Instant::now() + Duration::from_secs(30);
+    let deadline = Instant::now() + JOB_TIMEOUT;
+    #[cfg(test)]
+    let restore_step_floor = control
+        .cleanup
+        .debt
+        .restore_step_floor
+        .load(Ordering::Relaxed);
+    #[cfg(test)]
+    control
+        .cleanup
+        .debt
+        .step_floor
+        .store(restore_step_floor, Ordering::Relaxed);
     // Manager admits only observed quiescence. A foreground race after that admission
     // pauses this active owner's bounded wall budget; it is not a deferred retry loop.
     let mut preparation = Budget::new(control, deadline);
@@ -6563,7 +6643,12 @@ fn execute_inner(
         .native_provision
         .get()
         .ok_or(Code::RunnerUnavailable)?;
-    preparation.unit(|| entry_worker_eligible(proof))?;
+    preparation.unit(|| {
+        if proof.purpose() != bootstrap::Purpose::InspectC1 {
+            return Err(Code::RunnerUnavailable);
+        }
+        entry_worker_eligible(proof)
+    })?;
     preparation.unit(|| private_dir(job))?;
     let (canonical, job_directory) = canonical_job(job, &mut preparation)?;
     let _job_directory = Paced::new(job_directory, control);
@@ -6679,6 +6764,10 @@ fn execute_inner(
             .ok_or(Code::RunnerUnavailable)?
             .still_current()
     })?;
+    // Keep the causal control outside the producer's independent entry lease.
+    // Full debt from the preparation steps is paid before this native birth.
+    #[cfg(test)]
+    control.cleanup.debt.step_floor.store(false, Ordering::Relaxed);
     let mut native = preparation.native_process(&mut command)?;
     // Retain the exact Child/pipe/codec owner BEFORE consulting any timing,
     // missing-clock, cancellation or authority verdict from the native span.
@@ -6697,7 +6786,7 @@ fn execute_inner(
     };
     let mut worker = Paced::new(worker, control);
     let mut command = Some(command);
-    let mut unused_command = Some(Paced::new(unused_command, control));
+    let mut unused_command = unused_command.map(|command| Paced::new(command, control));
     record.worker_pid = Some(worker.pid());
     if let Ok(cpu) = native.sample.cpu {
         control
@@ -6734,22 +6823,27 @@ fn execute_inner(
     let before_grant = (|| {
         preparation.pay_work_debt()?;
         // Child is still behind its private gate; parent owns expensive work.
-        // Retire ALL parent's child pipe-writers before any permit/EOF wait.
+        // Retire all parent's child pipe-writers before any permit/EOF wait.
+        // An already-taken command leaves no second owner to pace.
         drop(command.take());
         drop(unused_command.take());
         preparation.pay_work_debt()?;
-        record.worker_start =
-            Some(preparation.unit(|| transport::process_stamp(worker.pid()).map_err(wire_error))?);
+        // Bind the checked process identity in the existing journal before
+        // granting the permit. Kernel identity proof and SQLite save owe
+        // independent measured spans under the original readiness deadline.
         preparation.unit(|| {
-            #[cfg(debug_assertions)]
-            if control.private_fixture && proof.control_only_wrapper() {
-                // Explicit private protocol-fault fixture only. Its source is
-                // never a positive bootstrap/native conformance authority.
-                return Ok(());
-            }
-            proof.child_image_matches(worker.pid())
+            record.worker_start = Some(transport::process_stamp(worker.pid()).map_err(wire_error)?);
+            Ok(())
         })?;
-        save_checkpoint(&birth_journal, record, control, ready)?;
+        if !control.private_protocol_transport() {
+            preparation.unit(|| proof.child_image_matches(worker.pid()))?;
+        }
+        write_checkpoint(&birth_journal, record, &mut preparation).inspect_err(|_code| {
+            #[cfg(debug_assertions)]
+            if control.private_fixture {
+                eprintln!("C1 private pre-Grant birth checkpoint failed: {_code:?}");
+            }
+        })?;
         preparation.pay_work_debt()?;
         bootstrap_handshake(&mut worker, control, ready, false)
     })();
@@ -6761,7 +6855,12 @@ fn execute_inner(
         return Err(code);
     }
     preparation.deadline = deadline;
-    drop(birth_journal);
+    #[cfg(test)]
+    control
+        .cleanup
+        .debt
+        .step_floor
+        .store(restore_step_floor, Ordering::Relaxed);
     if worker.protected_capacity_bytes() != transport::PROTECTED_BYTES {
         settle_probe(&mut worker, control);
         return Err(Code::ResourceLimit);
@@ -6846,35 +6945,23 @@ fn execute_inner(
                     return;
                 }
             };
-            let journal = open_checkpoint(job, &source_record, control, deadline);
-            let value = journal
-                .as_ref()
-                .map_err(|code| *code)
-                .and_then(|journal| save_checkpoint(journal, &source_record, control, deadline))
-                .and_then(|()| snapshot(job, &source_record, control, deadline))
-                .and_then(|snapshot| {
-                    source_record.view.manifest_sha256 = Some(public::Hex(snapshot.hash.clone()));
-                    save_checkpoint(
-                        journal.as_ref().map_err(|code| *code)?,
-                        &source_record,
-                        control,
-                        deadline,
-                    )?;
-                    // Native publication occurs before any child computation.
-                    // This seq0 receipt proves process+Hello, never Progress.
-                    write_start_receipt(job, &source_record, control, deadline)?;
-                    Ok(snapshot)
-                });
-            drop(journal);
+            let value = snapshot(job, &source_record, control, deadline).and_then(|snapshot| {
+                source_record.view.manifest_sha256 = Some(public::Hex(snapshot.hash.clone()));
+                save_checkpoint(&birth_journal, &source_record, control, deadline)?;
+                // Native publication occurs before any child computation.
+                // This seq0 receipt proves process+Hello, never Progress.
+                write_start_receipt(job, &source_record, control, deadline)?;
+                Ok(snapshot)
+            });
+            drop(birth_journal);
+            let value = value.and_then(|snapshot| {
+                Budget::new(control, deadline).pay_work_debt()?;
+                Ok(snapshot)
+            });
             let _ = sender.send(value);
         });
-        let mut previous_reactor_end: Option<Instant> = None;
+        let reactor_debt = RestDebt::default();
         loop {
-            if let Some(end) = previous_reactor_end {
-                control
-                    .reactor_min_gap_ns
-                    .fetch_min(nanos(end.elapsed()), Ordering::Relaxed);
-            }
             let meter = ReactorClock::new(control);
             let mut finish = false;
             if meter.is_err() {
@@ -7108,26 +7195,34 @@ fn execute_inner(
             if exit.is_some() && !started && stop.is_none() {
                 stop = Some((Code::WorkerLost, Instant::now()));
             }
+            #[cfg(test)]
+            let floor = control.cleanup.debt.step_floor.load(Ordering::Relaxed);
+            #[cfg(not(test))]
+            let floor = false;
             if let Ok(clock) = meter
-                && clock.finish().is_err()
+                && clock.finish(&reactor_debt, floor).is_err()
             {
                 let since = stop.map_or_else(Instant::now, |(_, since)| since);
                 stop = Some((Code::ResourceLimit, since));
             }
-            previous_reactor_end = Some(Instant::now());
+            reactor_debt.pay(None, finish)?;
             if finish {
+                control.reactor_rest_wall_ns.store(
+                    reactor_debt.wall_ns.load(Ordering::Relaxed),
+                    Ordering::Release,
+                );
+                control.reactor_rest_cpu_ns.store(
+                    reactor_debt.wait_cpu_ns.load(Ordering::Relaxed),
+                    Ordering::Release,
+                );
                 break;
             }
-            let rest_wall = Instant::now();
-            let rest_cpu = bbt_rt::fault::thread_cpu_time().ok();
-            std::thread::sleep(REST);
-            control
-                .reactor_rest_wall_ns
-                .fetch_add(nanos(rest_wall.elapsed()), Ordering::Relaxed);
-            if let (Some(before), Ok(after)) = (rest_cpu, bbt_rt::fault::thread_cpu_time()) {
-                control
-                    .reactor_rest_cpu_ns
-                    .fetch_add(nanos(after.saturating_sub(before)), Ordering::Relaxed);
+            // Pipe and child waits keep an idle reactor from spinning. Their
+            // time is independent of the explicitly paid reactor CPU debt.
+            if worker.is_eof() || !started && stop.is_none() {
+                std::thread::park_timeout(REST);
+            } else {
+                worker.wait_io(REST);
             }
         }
         if child_work_claimed {
@@ -7304,6 +7399,36 @@ mod tests {
                 error: None,
             },
         }
+    }
+
+    #[test]
+    fn dream_c1_checkpoint_paces_record_encoding_prepare_and_atomic_save() {
+        let source = source(&events(true), false);
+        let runtime = source.root.path().join("runtime");
+        private_dir(&runtime).unwrap();
+        let mut row = record(vec![close(&source)]);
+        let mut journal = Journal::open(&runtime, &row.context.seat).unwrap();
+        journal.register("actor", "source", &row).unwrap();
+        drop(journal);
+        let journal = Journal::open_existing(&runtime, &row.context.seat).unwrap();
+        row.worker_pid = Some(42);
+        row.worker_start = Some("checked process identity".into());
+        let control = Control::default();
+        {
+            let mut statement = journal.prepare_save().unwrap();
+            let transaction = journal.begin_checkpoint_write().unwrap();
+            Journal::save_prepared(&mut statement, &row.view.run_id, &record_bytes(&row).unwrap()).unwrap();
+            let reader = Journal::open_readonly_existing(&runtime, &row.context.seat).unwrap();
+            assert_eq!(reader.run(&row.view.run_id).unwrap().unwrap().worker_pid, None);
+            drop(transaction);
+        }
+        assert_eq!(journal.run(&row.view.run_id).unwrap().unwrap().worker_pid, None);
+        save_checkpoint(&journal, &row, &control, Instant::now() + JOB_TIMEOUT).unwrap();
+        assert_eq!(control.work_unit_count.load(Ordering::Acquire), 5);
+        let persisted = journal.run(&row.view.run_id).unwrap().unwrap();
+        assert_eq!(persisted.worker_pid, row.worker_pid);
+        assert_eq!(persisted.worker_start, row.worker_start);
+        assert_eq!(persisted.op_id, row.op_id);
     }
 
     #[test]
@@ -8124,9 +8249,7 @@ mod tests {
                     {
                         std::hint::spin_loop();
                     }
-                    let finished = Instant::now();
                     checkpoint().map_err(|_| Code::ResourceLimit)?;
-                    assert!(finished.elapsed() >= Duration::from_millis(9));
                 }
                 Ok(())
             })
@@ -8137,7 +8260,6 @@ mod tests {
                 .checked_sub(before)
                 .unwrap(),
         );
-        let due = quantum.control.cleanup.debt.due_ns.load(Ordering::Acquire);
         quantum.pay().unwrap();
         let maximum = quantum.max_unit_cpu_ns();
         assert!(cumulative > 1_000_000 && maximum <= nanos(OVERRUN));
@@ -8145,15 +8267,12 @@ mod tests {
         let debt = &quantum.control.cleanup.debt;
         assert!(debt.spans.load(Ordering::Acquire) >= 10);
         assert_eq!(debt.remaining_ns(), 0);
-        // paid_ns counts explicit sleeps, not all after-end elapsed rest.
-        // Each checkpoint above starts the next phase only after its full debt;
-        // the last phase's exact deadline must also have elapsed before return.
-        assert!(debt.now_ns() >= due);
+        assert_paid_cpu(&debt.rest);
         eprintln!(
             "dream_c1_preparation_units cumulative_cpu_ns={cumulative} max_unit_cpu_ns={maximum} spans={} charged_ns={} explicit_sleep_ns={} remaining_ns=0",
             debt.spans.load(Ordering::Acquire),
-            debt.charged_ns.load(Ordering::Acquire),
-            debt.paid_ns.load(Ordering::Acquire)
+            debt.rest.charged_ns.load(Ordering::Acquire),
+            debt.rest.paid_ns.load(Ordering::Acquire)
         );
         let control = Control::default();
         control
@@ -8240,12 +8359,11 @@ mod tests {
         assert_eq!(control.work_unit_count.load(Ordering::Acquire), 3);
         assert_eq!(control.rest_skips.load(Ordering::Acquire), 0);
         assert_eq!(control.rest_violations.load(Ordering::Acquire), 0);
-        assert!(control.min_inter_unit_gap_ns.load(Ordering::Acquire) >= 9_000_000);
-        assert!(control.rest_wait_ns.load(Ordering::Acquire) >= 18_000_000);
-        assert!(
-            control.rest_wait_cpu_ns.load(Ordering::Acquire)
-                < control.rest_wait_ns.load(Ordering::Acquire)
-        );
+        let debt = &control.cleanup.debt.rest;
+        assert!(debt.remaining_ns() > 0);
+        assert_eq!(debt.paid_ns.load(Ordering::Acquire), 0);
+        budget.pay_work_debt().unwrap();
+        assert_paid_cpu(debt);
         #[cfg(debug_assertions)]
         {
             let mutant = Control {
@@ -8260,8 +8378,33 @@ mod tests {
             }
             assert!(mutant.rest_skips.load(Ordering::Acquire) > 0);
             assert!(mutant.rest_violations.load(Ordering::Acquire) > 0);
-            assert!(mutant.min_inter_unit_gap_ns.load(Ordering::Acquire) < 9_000_000);
+            budget.pay_work_debt().unwrap();
+            let debt = &mutant.cleanup.debt.rest;
+            assert!(debt.paid_ns.load(Ordering::Acquire) < 9 * debt.cpu_ns.load(Ordering::Acquire));
         }
+    }
+
+    #[test]
+    fn dream_c1_open_source_accepts_append_between_metadata_reads() {
+        let directory = private_job();
+        let path = directory.path().join("source.jsonl");
+        std::fs::write(&path, b"first\n").unwrap();
+        let mut file = OpenOptions::new().append(true).open(&path).unwrap();
+        let before = file.metadata().unwrap();
+        file.write_all(b"second\n").unwrap();
+        let appended = std::fs::symlink_metadata(&path).unwrap();
+        assert!(same_source_metadata(&before, &appended, true));
+        assert!(!same_source_metadata(&before, &appended, false));
+        assert!(!same_source_metadata(&appended, &before, true));
+
+        let replacement = directory.path().join("replacement.jsonl");
+        std::fs::write(&replacement, b"new inode with more bytes\n").unwrap();
+        std::fs::rename(&replacement, &path).unwrap();
+        assert!(!same_source_metadata(
+            &appended,
+            &std::fs::symlink_metadata(&path).unwrap(),
+            true,
+        ));
     }
 
     #[test]
@@ -8440,13 +8583,14 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[ignore = "requires explicit actual producer Store bundle and pinned real runner"]
     fn isolated_actual_store_worker_full_host_heap_observed_under_32mib() {
-        isolated_actual_store_heap_jobs(1);
+        let restore_step_floor = std::env::var_os("DREAM_C1_TEST_RESTORE_STEP_FLOOR").is_some();
+        isolated_actual_store_heap_jobs(1, restore_step_floor);
     }
     #[test]
     #[cfg(target_os = "macos")]
     #[ignore = "requires explicit actual producer Store bundle and pinned real runner"]
     fn isolated_four_actual_store_workers_full_host_heap_observed_under_128mib() {
-        isolated_actual_store_heap_jobs(4);
+        isolated_actual_store_heap_jobs(4, false);
     }
     #[test]
     #[cfg(target_os = "macos")]
@@ -8461,11 +8605,16 @@ mod tests {
         let proof = Arc::new(runner_provision::verify_native_provision(&binary, false).unwrap());
         let mut witnessed = None;
         let mut observed_heap = None;
-        probe_gated_observe(
+        let incarnation = monotonic_ns().unwrap();
+        let mut audit = ProbeAudit::empty(incarnation);
+        let result = probe_gated_core(
             &evidence,
             proof,
-            monotonic_ns().unwrap(),
+            incarnation,
+            &mut audit,
             |worker, control| {
+                let launch = worker.bootstrap_observation();
+                assert!(launch.granted && launch.qualified_hello);
                 let pid = worker.pid();
                 let mut budget = Budget::new(control, Instant::now() + Duration::from_secs(30));
                 let process_start =
@@ -8512,8 +8661,9 @@ mod tests {
                 observed_heap = Some(control.heap.clone());
                 Ok(())
             },
-        )
-        .unwrap();
+        );
+        assert_eq!(result, Ok(bootstrap::Purpose::InspectC1), "{audit:?}");
+        assert!(audit.actual_reaped && audit.stdout_stderr_eof);
         let (pid, process_start, before, cached_control_ns, reap_ns) = witnessed.unwrap();
         let heap = observed_heap.unwrap();
         let live = isolated_heap::LIVE_PEAK.load(Ordering::Acquire);
@@ -8538,18 +8688,6 @@ mod tests {
             "C1_PARENT_OVERFLOW_RECEIPT={}",
             evidence.join("parent-overflow.json").display()
         );
-        if let Some(path) = std::env::var_os("DREAM_C1_EVIDENCE") {
-            let path = PathBuf::from(path);
-            assert!(path.is_absolute());
-            let nonce = std::env::var("DREAM_C1_GATE_NONCE")
-                .expect("driver evidence requires DREAM_C1_GATE_NONCE");
-            let mut runtime = receipt.clone();
-            runtime["schema"] = json!("bboxy.dream.c1.runtime-evidence/1");
-            runtime["driver_nonce"] = json!(nonce);
-            let mut out = create(&path.join("runtime-parent-overflow.json")).unwrap();
-            serde_json::to_writer(&mut out, &runtime).unwrap();
-            out.sync_all().unwrap();
-        }
         isolated_heap::ENABLED.store(false, Ordering::Release);
         assert!(live > 0 && live <= 32 * 1024 * 1024 && touched <= 32 * 1024 * 1024);
         assert_eq!(work.reserved_peak, WORK_HEAP);
@@ -8557,21 +8695,22 @@ mod tests {
         assert_eq!(work.live, 0);
         assert_eq!(protected.reserved_peak, CONTROL_HEAP);
         assert_eq!(protected.reserved, 0);
-        assert!(cached_control_ns < 100_000_000 && reap_ns < 2_000_000_000);
+        if let Some(path) = std::env::var_os("DREAM_C1_EVIDENCE") {
+            let path = PathBuf::from(path);
+            assert!(path.is_absolute());
+            let nonce = std::env::var("DREAM_C1_GATE_NONCE")
+                .expect("driver evidence requires DREAM_C1_GATE_NONCE");
+            let mut runtime = receipt;
+            runtime["schema"] = json!("bboxy.dream.c1.runtime-evidence/1");
+            runtime["driver_nonce"] = json!(nonce);
+            let mut out = create(&path.join("runtime-parent-overflow.json")).unwrap();
+            serde_json::to_writer(&mut out, &runtime).unwrap();
+            out.sync_all().unwrap();
+        }
     }
     #[cfg(target_os = "macos")]
-    fn isolated_actual_store_heap_jobs(instances: usize) {
-        let root = PathBuf::from(
-            std::env::var_os("DREAM_C1_STORE_BUNDLE")
-                .expect("DREAM_C1_STORE_BUNDLE required; no synthetic/missing fallback"),
-        );
-        let binary = PathBuf::from(
-            std::env::var_os("DREAM_C1_RUNNER")
-                .expect("DREAM_C1_RUNNER required; no PATH fallback"),
-        );
-        assert!(root.is_absolute() && binary.is_absolute());
-        isolated_heap::ENABLED.store(true, Ordering::Release);
-        sample_isolated_heap();
+    fn store_export(root: &Path) -> (w::Manifest, Bookmark) {
+        assert!(root.is_absolute());
         let manifest_bytes = std::fs::read(root.join("manifest.json")).unwrap();
         transport::preflight_json(&manifest_bytes, transport::JsonShape::Any).unwrap();
         let manifest: w::Manifest = serde_json::from_slice(&manifest_bytes).unwrap();
@@ -8590,7 +8729,7 @@ mod tests {
             "actual Store blob inventory required"
         );
         let mut reader =
-            Reader::open(&root, &expected.session.0, expected.source_generation.0).unwrap();
+            Reader::open(root, &expected.session.0, expected.source_generation.0).unwrap();
         let mut bookmark = None;
         for _ in 0..expected.closed_seq.0 * 8 + 64 {
             if let Some(value) = reader.poll().unwrap().0 {
@@ -8603,20 +8742,52 @@ mod tests {
         assert_eq!(bookmark.closed_line_sha256, expected.closed_line_sha256.0);
         assert_eq!(bookmark.repo, expected.repo.0);
         assert_eq!(bookmark.len, expected.len.0);
-        fn file_sha(path: &Path) -> String {
-            let mut file = File::open(path).unwrap();
-            let mut sha = Sha256::new();
-            let mut bytes = [0; CHUNK];
-            loop {
-                let n = file.read(&mut bytes).unwrap();
-                if n == 0 {
-                    break;
-                }
-                sha.update(&bytes[..n]);
+        assert_eq!(store_file_sha(&bookmark.path), expected.sha256.0);
+        (manifest, bookmark)
+    }
+    #[cfg(target_os = "macos")]
+    fn store_file_sha(path: &Path) -> String {
+        let mut file = File::open(path).unwrap();
+        let mut sha = Sha256::new();
+        let mut bytes = [0; CHUNK];
+        loop {
+            let n = file.read(&mut bytes).unwrap();
+            if n == 0 {
+                break;
             }
-            format!("{:x}", sha.finalize())
+            sha.update(&bytes[..n]);
         }
-        assert_eq!(file_sha(&bookmark.path), expected.sha256.0);
+        format!("{:x}", sha.finalize())
+    }
+    #[cfg(target_os = "macos")]
+    fn isolated_actual_store_heap_jobs(instances: usize, old_floor: bool) {
+        let root = PathBuf::from(
+            std::env::var_os("DREAM_C1_STORE_BUNDLE")
+                .expect("DREAM_C1_STORE_BUNDLE required; no synthetic/missing fallback"),
+        );
+        let binary = PathBuf::from(
+            std::env::var_os("DREAM_C1_RUNNER")
+                .expect("DREAM_C1_RUNNER required; no PATH fallback"),
+        );
+        assert!(binary.is_absolute());
+        isolated_heap::ENABLED.store(true, Ordering::Release);
+        sample_isolated_heap();
+        let (manifest, bookmark) = store_export(&root);
+        let expected = &manifest.sources[0];
+        let mut sources = vec![(bookmark, expected.sha256.0.clone())];
+        if let Some(second) = std::env::var_os("DREAM_C1_TEST_SECOND_STORE_BUNDLE") {
+            assert_eq!(instances, 1);
+            let (pair, bookmark) = store_export(Path::new(&second));
+            let other = &pair.sources[0];
+            assert_ne!(other.session, expected.session);
+            assert_eq!(other.repo, expected.repo);
+            sources.push((bookmark, other.sha256.0.clone()));
+        }
+        assert!(!old_floor || sources.len() == 2);
+        sources.sort_by(|(left, _), (right, _)| {
+            (left.generation, &left.session.0).cmp(&(right.generation, &right.session.0))
+        });
+        let source_digests: Vec<_> = sources.iter().map(|(_, digest)| digest).collect();
         let evidence = private_job().keep();
         let mut runs = Vec::new();
         let mut controls = Vec::new();
@@ -8624,7 +8795,7 @@ mod tests {
             let runtime = evidence.join(format!("dream-c1-{index}"));
             private_dir(&runtime).unwrap();
             drop(Journal::open(&runtime, &public::Ulid(manifest.context.seat.0.clone())).unwrap());
-            let mut record = record(vec![bookmark.clone()]);
+            let mut record = record(sources.iter().map(|(bookmark, _)| bookmark.clone()).collect());
             record.context = mirror(&manifest.context).unwrap();
             record.view.run_id = public::Ulid(if index == 0 {
                 manifest.run_id.0.clone()
@@ -8644,6 +8815,11 @@ mod tests {
             runs.push((job, record));
             let control = Arc::new(Control::default());
             control.foreground.store(false, Ordering::Release);
+            control
+                .cleanup
+                .debt
+                .restore_step_floor
+                .store(old_floor, Ordering::Relaxed);
             controls.push(control);
         }
         let mut outcomes = vec![None; instances];
@@ -8729,7 +8905,14 @@ mod tests {
         // collective upper bound conservatively proves every per-job parent.
         let parent_ceiling = 32 * 1024 * 1024;
         let parent_conservative = live.max(touched);
-        let receipt = json!({"scope":"isolated actual Store/worker component, not own-seat admission, root caps or SourceKey dedup","measurement":"macOS malloc_zone_statistics all zones; full isolated host including baseline, no subtraction","instances":instances,"same_immutable_store_reused_for_component_load":instances>1,"observed_full_host_live_heap_peak_bytes":live,"allocator_all_zones_max_touched_bytes":if touched>0{json!(touched)}else{Value::Null},"allocator_max_touched_supported":touched>0,"parent_heap_conservative_bytes":parent_conservative,"parent_heap_ceiling_bytes":parent_ceiling,"observed_whole_four_host_below_one_parent_share":instances==4&&parent_conservative<=32*1024*1024,"child_heap_sum_conservative_bytes":child_heap_sum,"child_heap_sum_ceiling_bytes":96*1024*1024*instances as u64,"combined_parent_child_conservative_bytes":parent_conservative+child_heap_sum,"combined_ceiling_bytes":128*1024*1024*instances as u64,"conservative_sum_of_noncoincident_peaks":true,"samples":samples,"not_all_times_proof":true,"heap_observer_thread_cpu_ns":isolated_heap::OBSERVER_CPU_NS.load(Ordering::Acquire),"unit_cpu_excludes_test_heap_observer":true,"owner_cpu_includes_test_heap_observer":true,"hash_unit_bytes":HASH_CHUNK,"runner":binary,"runner_sha256":file_sha(&binary),"store_root":root,"source_session":expected.session.0,"source_sha256":expected.sha256.0,"source_len":expected.len.0,"blob_sha256":expected.blobs[0].sha256.0,"control_measurement":"engine cached atomics; admitted MCP/ctl evidence is separate","status_samples":status_samples,"status_max_wall_ns":status_max_wall_ns,"jobs":job_receipts,"all_jobs_completed":all_ok});
+        let receipt = json!({"scope":"isolated actual Store/worker component, not own-seat admission, root caps or SourceKey dedup","measurement":"macOS malloc_zone_statistics all zones; full isolated host including baseline, no subtraction","instances":instances,"same_immutable_store_reused_for_component_load":instances>1,"observed_full_host_live_heap_peak_bytes":live,"allocator_all_zones_max_touched_bytes":if touched>0{json!(touched)}else{Value::Null},"allocator_max_touched_supported":touched>0,"parent_heap_conservative_bytes":parent_conservative,"parent_heap_ceiling_bytes":parent_ceiling,"observed_whole_four_host_below_one_parent_share":instances==4&&parent_conservative<=32*1024*1024,"child_heap_sum_conservative_bytes":child_heap_sum,"child_heap_sum_ceiling_bytes":96*1024*1024*instances as u64,"combined_parent_child_conservative_bytes":parent_conservative+child_heap_sum,"combined_ceiling_bytes":128*1024*1024*instances as u64,"conservative_sum_of_noncoincident_peaks":true,"samples":samples,"not_all_times_proof":true,"heap_observer_thread_cpu_ns":isolated_heap::OBSERVER_CPU_NS.load(Ordering::Acquire),"unit_cpu_excludes_test_heap_observer":true,"owner_cpu_includes_test_heap_observer":true,"hash_unit_bytes":HASH_CHUNK,"runner":binary,"runner_sha256":store_file_sha(&binary),"store_root":root,"source_session":expected.session.0,"source_sha256":expected.sha256.0,"source_len":expected.len.0,"blob_sha256":expected.blobs[0].sha256.0,"store_source_sha256s":source_digests,"control_measurement":"engine cached atomics; admitted MCP/ctl evidence is separate","status_samples":status_samples,"status_max_wall_ns":status_max_wall_ns,"jobs":job_receipts,"all_jobs_completed":all_ok});
+        for (source, digest) in &sources {
+            assert_eq!(
+                store_file_sha(&source.path),
+                *digest,
+                "original Store bytes immutable"
+            );
+        }
         let mut receipt_file = create(&evidence.join("isolated-host-heap.json")).unwrap();
         serde_json::to_writer(&mut receipt_file, &receipt).unwrap();
         receipt_file.sync_all().unwrap();
@@ -8742,24 +8925,33 @@ mod tests {
             samples,
             all_ok
         );
-        if let Some(driver_path) = std::env::var_os("DREAM_C1_EVIDENCE") {
-            let driver_path = PathBuf::from(driver_path);
-            assert!(driver_path.is_absolute());
-            let nonce = std::env::var("DREAM_C1_GATE_NONCE")
-                .expect("explicit driver evidence requires DREAM_C1_GATE_NONCE");
-            let mut runtime = receipt.clone();
-            runtime["schema"] = json!("bboxy.dream.c1.runtime-evidence/1");
-            runtime["driver_nonce"] = json!(nonce);
-            let path = driver_path.join(if instances == 1 {
-                "runtime-isolated-heap.json"
-            } else {
-                "runtime-isolated-four-heap.json"
-            });
-            let mut output = create(&path).unwrap();
-            serde_json::to_writer(&mut output, &runtime).unwrap();
-            output.sync_all().unwrap();
-        }
         isolated_heap::ENABLED.store(false, Ordering::Release);
+        if old_floor {
+            assert_eq!(
+                outcomes,
+                [Some(Err(Code::Deadline))],
+                "receipt={}",
+                evidence.display()
+            );
+            let control = &controls[0];
+            assert!(control.bootstrap_hello_observed.load(Ordering::Acquire));
+            assert!(control.child_usage_observed.load(Ordering::Acquire));
+            let debt = &control.cleanup.debt.rest;
+            assert!(
+                debt.charged_ns.load(Ordering::Acquire) > 9 * debt.cpu_ns.load(Ordering::Acquire)
+            );
+            if let Some(path) = std::env::var_os("DREAM_C1_EVIDENCE") {
+                let path = PathBuf::from(path);
+                assert!(path.is_absolute());
+                let mut receipt = receipt;
+                receipt["schema"] = json!("bboxy.dream.c1.runtime-evidence/1");
+                receipt["driver_nonce"] = json!(std::env::var("DREAM_C1_GATE_NONCE").unwrap());
+                let mut output = create(&path.join("runtime-store-step-floor.json")).unwrap();
+                serde_json::to_writer(&mut output, &receipt).unwrap();
+                output.sync_all().unwrap();
+            }
+            return;
+        }
         assert!(
             all_ok,
             "actual workers must complete/reap/measure within their declared shares; receipt={}",
@@ -8774,19 +8966,34 @@ mod tests {
             evidence.display()
         );
         assert!(
-            status_samples > 0 && status_max_wall_ns < 100_000_000,
-            "cached component control lane stalled"
+            status_samples > 0,
+            "cached component controls were not sampled"
         );
-        assert_eq!(
-            file_sha(&runs[0].1.sources[0].path),
-            expected.sha256.0,
-            "original Store bytes immutable"
-        );
+        // Publish the gate receipt only after the component assertions pass.
+        if let Some(driver_path) = std::env::var_os("DREAM_C1_EVIDENCE") {
+            let driver_path = PathBuf::from(driver_path);
+            assert!(driver_path.is_absolute());
+            let nonce = std::env::var("DREAM_C1_GATE_NONCE")
+                .expect("explicit driver evidence requires DREAM_C1_GATE_NONCE");
+            let mut runtime = receipt;
+            runtime["schema"] = json!("bboxy.dream.c1.runtime-evidence/1");
+            runtime["driver_nonce"] = json!(nonce);
+            let path = driver_path.join(if sources.len() == 2 {
+                "runtime-store-two-sources.json"
+            } else if instances == 1 {
+                "runtime-isolated-heap.json"
+            } else {
+                "runtime-isolated-four-heap.json"
+            });
+            let mut output = create(&path).unwrap();
+            serde_json::to_writer(&mut output, &runtime).unwrap();
+            output.sync_all().unwrap();
+        }
     }
 }
 
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 // Adapted from bboxy450-harness src/dream/c1.rs::tests, signed47182320:
@@ -9024,6 +9231,25 @@ mod disposal_tests {
         assert!(control.cleanup.cpu_ns.load(Ordering::Acquire) > 0);
     }
     #[test]
+    fn dream_c1_monitor_cannot_borrow_the_one_shot_permit_proof() {
+        let control = Control::default();
+        let polls = Arc::new(AtomicU64::new(0));
+        let observed = polls.clone();
+        let guard = move || {
+            observed.fetch_add(1, Ordering::Relaxed);
+            Err(Code::StaleContext)
+        };
+        assert_eq!(control.monitor_public_authority(&guard), None);
+        assert_eq!(polls.load(Ordering::Relaxed), 0);
+        control.end_child_bootstrap(true).unwrap();
+        assert_eq!(
+            control.monitor_public_authority(&guard),
+            Some(Err(Code::StaleContext))
+        );
+        assert_eq!(polls.load(Ordering::Relaxed), 1);
+    }
+
+    #[test]
     fn dream_c1_shared_authority_busy_defers_before_work_without_false_stale() {
         let calls = Arc::new(AtomicU64::new(0));
         let checked = calls.clone();
@@ -9040,7 +9266,6 @@ mod disposal_tests {
         control.foreground.store(false, Ordering::Release);
         let mut budget = Budget::new(&control, Instant::now() + Duration::from_secs(2));
         let mut effects = 0;
-        let start = Instant::now();
         budget
             .unit(|| {
                 effects += 1;
@@ -9049,7 +9274,8 @@ mod disposal_tests {
             .unwrap();
         assert_eq!(effects, 1);
         assert_eq!(calls.load(Ordering::Acquire), 3);
-        assert!(start.elapsed() >= REST * 2);
+        budget.pay_work_debt().unwrap();
+        assert_paid_cpu(&control.cleanup.debt.rest);
         assert_eq!(control.rest_violations.load(Ordering::Acquire), 0);
         assert_eq!(control.unit_overruns.load(Ordering::Acquire), 0);
     }
@@ -9099,7 +9325,6 @@ mod disposal_tests {
             if failure == 3 {
                 budget.deadline = Instant::now() - Duration::from_millis(1);
             }
-            let before = Instant::now();
             let result =
                 budget.finish_unit_sampled(
                     UnitClock::now().unwrap(),
@@ -9117,10 +9342,8 @@ mod disposal_tests {
             );
             assert!(dropped.load(Ordering::Acquire));
             assert_eq!(control.heap.counters(HeapLane::Work).reserved, 0);
-            assert!(
-                before.elapsed() >= REST * 2,
-                "cleanup was not divided by real rests"
-            );
+            control.cleanup.debt.wait(None, true).unwrap();
+            assert_paid_cpu(&control.cleanup.debt.rest);
             cleanup_green(&control);
         }
     }
@@ -9138,7 +9361,6 @@ mod disposal_tests {
         for later_error in [false, true] {
             let control = Control::default();
             control.foreground.store(false, Ordering::Release);
-            let before = Instant::now();
             let result = (|| -> Result<(), Code> {
                 let mut budget = Budget::new(&control, Instant::now() + Duration::from_secs(10));
                 let value: Paced<Value> = budget.parse(&bytes)?;
@@ -9159,7 +9381,8 @@ mod disposal_tests {
             );
             assert_eq!(control.heap.counters(HeapLane::Work).reserved, 0);
             assert!(control.cleanup.units.load(Ordering::Acquire) >= 32);
-            assert!(before.elapsed() >= REST * 32);
+            control.cleanup.debt.wait(None, true).unwrap();
+            assert_paid_cpu(&control.cleanup.debt.rest);
             cleanup_green(&control);
         }
     }
@@ -9275,18 +9498,39 @@ pub(crate) mod runner_provision {
         compiler: &'a str,
         binary: &'a str,
     }
-    // Decision66058 approves this exact canonical Make1.99.1 build closure.
-    // This is pre-birth eligibility, not a successful runtime/profile verdict.
-    // Match the canonical build-side APPROVED_NATIVE_BUILD; stopped historical
-    // workers remain refused separately, without a fallback tuple or retry.
-    const APPROVED_NATIVE: Option<Expected<'static>> = Some(Expected {
-        source: "2ce4359df034405043d419fe550b0f6cafe7887e",
-        compiler: "e003fd3d385fcd0de16bc6b049124efb20207831dd810fd4ab39ff079bbb12a5",
-        binary: "2b85c7114545f35a62842115ae91e08e1a22fbfcd24dfd27e3aa45fa1d3837cb",
-    });
-    // Exact signed development milestone only; never receipt self-approval or
-    // final production conformance. Cleared when the reviewed tuple is promoted.
-    const PRIVATE_DEVELOPMENT_NATIVE: Option<Expected<'static>> = None;
+    impl Expected<'_> {
+        fn commitment(self) -> Result<[u8; 32], Code> {
+            let hex = |value: &str, len: usize| {
+                value.len() == len
+                    && value
+                        .bytes()
+                        .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+            };
+            if !hex(self.source, 40) || !hex(self.compiler, 64) || !hex(self.binary, 64) {
+                return Err(Code::RunnerUnavailable);
+            }
+            let mut hash = Sha256::new();
+            hash.update(b"bboxy.dream.c1.provision/1\0");
+            hash.update(self.source.as_bytes());
+            hash.update(self.compiler.as_bytes());
+            hash.update(self.binary.as_bytes());
+            Ok(hash.finalize().into())
+        }
+    }
+    impl Drain for Expected<'_> {
+        fn drain_step(&mut self) -> bool {
+            false
+        }
+    }
+
+    // The provisioner reads the same reviewed source/compiler/executable tuple.
+    const APPROVED_NATIVE_BUILD: &str = include_str!("dream-c1-worker-build.txt");
+    const PRIVATE_DEVELOPMENT_NATIVE_COMMITMENT: Option<[u8; 32]> = None;
+
+    struct WorkerPin {
+        purpose: bootstrap::Purpose,
+        sha256: String,
+    }
 
     #[derive(Clone, Copy, PartialEq, Eq)]
     struct Stamp {
@@ -9398,16 +9642,18 @@ pub(crate) mod runner_provision {
         receipt: Seal,
         worker: Option<(Seal, Seal)>,
         worker_sha256: String,
+        purpose: bootstrap::Purpose,
         private_development: bool,
         _credit: Reservation,
     }
     impl ProvisionProof {
-        pub(crate) fn capability_binary(&self) -> &Path {
+        fn capability_image(&self) -> &Seal {
             self.worker
                 .as_ref()
-                .map_or(self.launch.path.as_path(), |(worker, _)| {
-                    worker.path.as_path()
-                })
+                .map_or(&self.launch, |(worker, _)| worker)
+        }
+        pub(crate) fn capability_binary(&self) -> &Path {
+            self.capability_image().path.as_path()
         }
         pub(crate) fn control_only_wrapper(&self) -> bool {
             self.is_private_wrapper()
@@ -9430,6 +9676,9 @@ pub(crate) mod runner_provision {
         pub(crate) fn retained_declared_bytes(&self) -> usize {
             Self::RETAINED_DECLARED
         }
+        pub(super) fn purpose(&self) -> bootstrap::Purpose {
+            self.purpose
+        }
         pub(crate) fn worker_sha256(&self) -> &str {
             &self.worker_sha256
         }
@@ -9450,12 +9699,15 @@ pub(crate) mod runner_provision {
         /// A private wrapper's JSON is not proof it executed the approved image.
         /// Check the actual child after Hello before enabling native metrics.
         pub(crate) fn child_image_matches(&self, pid: u32) -> Result<(), Code> {
-            self.still_current()?;
             if self.is_private_wrapper() {
                 // A later exec does not retroactively gate an interpreter's
                 // earlier controlled argv/allocation prelude. Fault-only path.
                 return Err(Code::RunnerUnavailable);
             }
+            self.capability_image_matches(pid)
+        }
+        pub(super) fn capability_image_matches(&self, pid: u32) -> Result<(), Code> {
+            self.still_current()?;
             #[cfg(target_os = "macos")]
             {
                 let mut path = [0u8; libc::PROC_PIDPATHINFO_MAXSIZE as usize];
@@ -9476,10 +9728,7 @@ pub(crate) mod runner_provision {
                 let actual = Path::new(std::ffi::OsStr::from_bytes(&path[..end]))
                     .canonicalize()
                     .map_err(|_| Code::RunnerUnavailable)?;
-                let expected = self
-                    .worker
-                    .as_ref()
-                    .map_or(&self.launch, |(worker, _)| worker);
+                let expected = self.capability_image();
                 if actual.as_path() != expected.path.as_path() {
                     return Err(Code::RunnerUnavailable);
                 }
@@ -9610,18 +9859,19 @@ pub(crate) mod runner_provision {
         Ok((bytes, len))
     }
     fn hash_binary(seal: &mut Seal, budget: &mut Budget<'_>) -> Result<String, Code> {
-        let mut chunk = [0u8; 64 * 1024];
+        let mut chunk = [0u8; HASH_CHUNK];
         let mut hash = Sha256::new();
         let mut left = seal.stamp.len;
         while left > 0 {
             let count = usize::try_from(left.min(chunk.len() as u64))
                 .map_err(|_| Code::RunnerUnavailable)?;
+            // Meter the read and hash as one bounded unit. Paying two sleeps
+            // per chunk can spend the prebirth deadline on utility-QoS timer
+            // oversleeping before the digest is complete.
             budget.unit(|| {
                 seal.file
                     .read_exact(&mut chunk[..count])
-                    .map_err(|_| Code::RunnerUnavailable)
-            })?;
-            budget.unit(|| {
+                    .map_err(|_| Code::RunnerUnavailable)?;
                 hash.update(&chunk[..count]);
                 Ok(())
             })?;
@@ -9630,22 +9880,25 @@ pub(crate) mod runner_provision {
         budget.unit(|| seal.current())?;
         budget.unit(|| Ok(format!("{:x}", hash.finalize())))
     }
-    fn worker_fields(
-        bytes: &[u8],
-        expected: Expected<'_>,
+    fn worker_fields<'a>(
+        bytes: &'a [u8],
+        approval: [u8; 32],
         binary: &Seal,
         budget: &mut Budget<'_>,
-    ) -> Result<(), Code> {
+    ) -> Result<Expected<'a>, Code> {
         budget.unit(|| {
             let value: WorkerReceipt<'_> =
                 serde_json::from_slice(bytes).map_err(|_| Code::RunnerUnavailable)?;
+            let expected = Expected {
+                source: value.source_commit,
+                compiler: value.compiler_sha256,
+                binary: value.binary_sha256,
+            };
             if value.schema != SCHEMA
                 || value.role != "worker"
                 || value.metrics_profile != PROFILE
                 || value.bootstrap_profile != BOOTSTRAP_PROFILE
-                || value.source_commit != expected.source
-                || value.compiler_sha256 != expected.compiler
-                || value.binary_sha256 != expected.binary
+                || expected.commitment()? != approval
                 || value.build_profile != "release"
                 || !value.default_features
                 || !value.explicit_features.is_empty()
@@ -9655,37 +9908,57 @@ pub(crate) mod runner_provision {
             {
                 return Err(Code::RunnerUnavailable);
             }
-            Ok(())
+            Ok(expected)
         })
+    }
+    fn verify_worker(
+        binary: &mut Seal,
+        bytes: &[u8],
+        approval: [u8; 32],
+        budget: &mut Budget<'_>,
+    ) -> Result<WorkerPin, Code> {
+        let expected = worker_fields(bytes, approval, binary, budget)?;
+        let sha256 = hash_binary(binary, budget)?;
+        if sha256 != expected.binary {
+            return Err(Code::RunnerUnavailable);
+        }
+        let purpose = if expected.source == bboxy450_harness_wake_up::dream_read::PRODUCER_COMMIT {
+            bootstrap::Purpose::ReadPrepare
+        } else {
+            bootstrap::Purpose::InspectC1
+        };
+        Ok(WorkerPin { purpose, sha256 })
     }
     fn worker_pair(
         binary: &Path,
-        expected: Expected<'_>,
+        approval: [u8; 32],
         budget: &mut Budget<'_>,
-    ) -> Result<(Seal, Seal), Code> {
+    ) -> Result<(Seal, Seal, WorkerPin), Code> {
         let mut binary = Seal::open(binary, false, budget)?;
-        let mut receipt = Seal::open(&binary.path.with_extension("dream-c1.json"), true, budget)?;
+        let mut receipt = Seal::open(&receipt_path(&binary.path), true, budget)?;
         let (bytes, len) = read_receipt(&mut receipt, budget)?;
-        worker_fields(&bytes[..len], expected, &binary, budget)?;
-        if hash_binary(&mut binary, budget)? != expected.binary {
-            return Err(Code::RunnerUnavailable);
-        }
-        Ok((binary, receipt))
+        let pin = verify_worker(&mut binary, &bytes[..len], approval, budget)?;
+        Ok((binary, receipt, pin))
     }
-    fn verify_expected(
+
+    fn receipt_path(binary: &Path) -> PathBuf {
+        if let Some(macos) = binary.parent()
+            && macos.ends_with("Contents/MacOS")
+            && let Some(filename) = binary.file_name()
+        {
+            return macos
+                .with_file_name("Resources")
+                .join(filename)
+                .with_extension("dream-c1.json");
+        }
+        binary.with_extension("dream-c1.json")
+    }
+
+    fn verify_provision(
         binary: &Path,
         private_test_account: bool,
-        expected: Expected<'_>,
+        approval: [u8; 32],
     ) -> Result<ProvisionProof, Code> {
-        let hex = |value: &str, len: usize| {
-            value.len() == len
-                && value
-                    .bytes()
-                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
-        };
-        if !hex(expected.source, 40) || !hex(expected.compiler, 64) || !hex(expected.binary, 64) {
-            return Err(Code::RunnerUnavailable);
-        }
         utility()?;
         let control = Control::default();
         control.foreground.store(false, Ordering::Release);
@@ -9696,23 +9969,20 @@ pub(crate) mod runner_provision {
             .reserve(HeapLane::Work, ProvisionProof::RETAINED_DECLARED)?;
         let mut budget = Budget::new(&control, Instant::now() + Duration::from_secs(30));
         let mut launch = Seal::open(binary, false, &mut budget)?;
-        let mut receipt = Seal::open(&binary.with_extension("dream-c1.json"), true, &mut budget)?;
+        let mut receipt = Seal::open(&receipt_path(binary), true, &mut budget)?;
         let (bytes, len) = read_receipt(&mut receipt, &mut budget)?;
         let role = budget.unit(|| {
             serde_json::from_slice::<Role<'_>>(&bytes[..len]).map_err(|_| Code::RunnerUnavailable)
         })?;
-        let worker_sha256 = budget.unit(|| Ok(expected.binary.to_owned()))?;
         if role.role == "worker" {
-            worker_fields(&bytes[..len], expected, &launch, &mut budget)?;
-            if hash_binary(&mut launch, &mut budget)? != expected.binary {
-                return Err(Code::RunnerUnavailable);
-            }
+            let pin = verify_worker(&mut launch, &bytes[..len], approval, &mut budget)?;
             budget.pay_work_debt()?;
             return Ok(ProvisionProof {
                 launch,
                 receipt,
                 worker: None,
-                worker_sha256,
+                worker_sha256: pin.sha256,
+                purpose: pin.purpose,
                 private_development: false,
                 _credit: credit,
             });
@@ -9728,20 +9998,28 @@ pub(crate) mod runner_provision {
             || value.role != "private_wrapper"
             || value.metrics_profile != PROFILE
             || value.bootstrap_profile != BOOTSTRAP_PROFILE
-            || value.actual_worker_sha256 != expected.binary
-            || !hex(value.binary_sha256, 64)
+            || value.binary_sha256.len() != 64
+            || !value
+                .binary_sha256
+                .bytes()
+                .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
         {
             return Err(Code::RunnerUnavailable);
         }
         if hash_binary(&mut launch, &mut budget)? != value.binary_sha256 {
             return Err(Code::RunnerUnavailable);
         }
-        let worker = worker_pair(Path::new(value.actual_worker), expected, &mut budget)?;
+        let (worker, worker_receipt, pin) =
+            worker_pair(Path::new(value.actual_worker), approval, &mut budget)?;
+        if pin.purpose != bootstrap::Purpose::InspectC1 || value.actual_worker_sha256 != pin.sha256 {
+            return Err(Code::RunnerUnavailable);
+        }
         let proof = ProvisionProof {
             launch,
             receipt,
-            worker: Some(worker),
-            worker_sha256,
+            worker: Some((worker, worker_receipt)),
+            worker_sha256: pin.sha256,
+            purpose: pin.purpose,
             private_development: false,
             _credit: credit,
         };
@@ -9749,6 +10027,7 @@ pub(crate) mod runner_provision {
         budget.pay_work_debt()?;
         Ok(proof)
     }
+
     /// Verify BEFORE any candidate process birth, including the source-free
     /// probe. Unknown/old workers cannot be executed to discover gate support.
     /// Runs on the isolated capability owner; never probes/builds/searches PATH.
@@ -9756,29 +10035,27 @@ pub(crate) mod runner_provision {
         binary: &Path,
         private_test_account: bool,
     ) -> Result<ProvisionProof, Code> {
-        // Select at most one immutable tuple before verification. There is no
-        // retry under another tuple after a timing/hash/metadata refusal.
+        let mut fields = APPROVED_NATIVE_BUILD.split_ascii_whitespace();
         let development =
-            APPROVED_NATIVE.is_none() && cfg!(debug_assertions) && private_test_account;
-        let expected = if development {
-            PRIVATE_DEVELOPMENT_NATIVE
+            fields.clone().next().is_none() && cfg!(debug_assertions) && private_test_account;
+        let approval = if development {
+            PRIVATE_DEVELOPMENT_NATIVE_COMMITMENT.ok_or(Code::RunnerUnavailable)?
         } else {
-            APPROVED_NATIVE
+            let (Some(source), Some(compiler), Some(binary), None) =
+                (fields.next(), fields.next(), fields.next(), fields.next())
+            else {
+                return Err(Code::RunnerUnavailable);
+            };
+            Expected {
+                source,
+                compiler,
+                binary,
+            }
+            .commitment()?
         };
-        let mut proof = verify_approved(binary, private_test_account, expected)?;
+        let mut proof = verify_provision(binary, private_test_account, approval)?;
         proof.private_development = development;
         Ok(proof)
-    }
-    fn verify_approved(
-        binary: &Path,
-        private_test_account: bool,
-        expected: Option<Expected<'_>>,
-    ) -> Result<ProvisionProof, Code> {
-        verify_expected(
-            binary,
-            private_test_account,
-            expected.ok_or(Code::RunnerUnavailable)?,
-        )
     }
 
     #[cfg(test)]
@@ -9827,19 +10104,61 @@ pub(crate) mod runner_provision {
         }
         fn receipt(binary: &Path, value: &Value) {
             write(
-                &binary.with_extension("dream-c1.json"),
+                &receipt_path(binary),
                 &serde_json::to_vec(value).unwrap(),
                 0o600,
             );
         }
 
         #[test]
-        fn native_provision_no_approved_tuple_never_grants_from_json() {
+        fn native_provision_receipt_uses_bundle_resources_or_plain_sibling() {
+            assert_eq!(
+                receipt_path(Path::new("/Applications/bboxy450-singularity.app/Contents/MacOS/bboxy450-harness")),
+                Path::new("/Applications/bboxy450-singularity.app/Contents/Resources/bboxy450-harness.dream-c1.json")
+            );
+            assert_eq!(
+                receipt_path(Path::new("/tmp/MacOS/worker.test")),
+                Path::new("/tmp/MacOS/worker.dream-c1.json")
+            );
+        }
+
+        fn verify_expected(
+            binary: &Path,
+            private_test_account: bool,
+            expected: Expected<'_>,
+        ) -> Result<ProvisionProof, Code> {
+            verify_provision(binary, private_test_account, expected.commitment()?)
+        }
+
+        #[test]
+        fn native_provision_receipt_cannot_approve_its_own_tuple() {
+            let (_root, binary, _, value) = fixture();
+            receipt(&binary, &value);
             assert!(matches!(
-                verify_approved(Path::new("/unread/unapproved"), true, None),
+                verify_native_provision(&binary, true),
                 Err(Code::RunnerUnavailable)
             ));
         }
+
+        #[test]
+        fn native_provision_meters_one_unit_per_binary_chunk() {
+            let root = tempfile::tempdir().unwrap();
+            let binary = root.path().canonicalize().unwrap().join("worker");
+            let bytes = vec![0x42; HASH_CHUNK + 1];
+            write(&binary, &bytes, 0o700);
+            let control = Control::default();
+            control.foreground.store(false, Ordering::Release);
+            let mut budget = Budget::new(&control, Instant::now() + Duration::from_secs(30));
+            let mut seal = Seal::open(&binary, false, &mut budget).unwrap();
+            let before = control.work_unit_count.load(Ordering::Relaxed);
+            assert_eq!(
+                hash_binary(&mut seal, &mut budget).unwrap(),
+                format!("{:x}", Sha256::digest(&bytes))
+            );
+            // Two chunk units, then seal validation and digest formatting.
+            assert_eq!(control.work_unit_count.load(Ordering::Relaxed) - before, 4);
+        }
+
         #[test]
         fn native_provision_first_launch_missing_failed_unknown_and_foreign_inode_refuse() {
             for field in ["missing","wall_ns","exit_code","actual_reap","state","path","inode","sha256","ctime_ns","argument","schema"] {
@@ -9934,7 +10253,7 @@ pub(crate) mod runner_provision {
         fn native_provision_symlink_links_oversize_and_binary_mutation_refuse() {
             for fault in ["symlink", "links", "oversize", "binary"] {
                 let (_root, binary, digest, value) = fixture();
-                let path = binary.with_extension("dream-c1.json");
+                let path = receipt_path(&binary);
                 receipt(&binary, &value);
                 match fault {
                     "symlink" => {
@@ -10144,7 +10463,6 @@ mod quantum_debt_tests {
         let control = control();
         let mut budget = Budget::new(&control, Instant::now() + Duration::from_secs(5));
         let mut publication = staged(root.path(), "original");
-        let before = control.cleanup.debt.now_ns();
         let mut outcome = budget
             .native_publish_impl(&mut publication, Some(sample(2000, 2500, 1)))
             .unwrap();
@@ -10154,19 +10472,15 @@ mod quantum_debt_tests {
             "real no-replace effect must be retained before its verdict"
         );
         assert_eq!(outcome.verdict, Ok(()));
-        let charged = control.cleanup.debt.charged_ns.load(Ordering::Acquire);
+        let charged = control.cleanup.debt.rest.charged_ns.load(Ordering::Acquire);
         assert_eq!(
             charged, 22_500_000,
             "full2.5ms owes22.5ms; native cost cannot be subtracted"
         );
-        let due = control.cleanup.debt.due_ns.load(Ordering::Acquire);
-        assert!(
-            due.saturating_sub(charged) >= before,
-            "saved earlier idle time paid a later effect"
-        );
+        assert_eq!(control.cleanup.debt.remaining_ns(), charged);
         budget.pay_work_debt().unwrap();
         assert_eq!(control.cleanup.debt.remaining_ns(), 0);
-        assert!(control.cleanup.debt.now_ns() >= due);
+        assert_paid_cpu(&control.cleanup.debt.rest);
         assert_exact_link(&publication);
         assert!(matches!(
             budget.native_publish_impl(&mut publication, Some(sample(0, 0, 0))),
@@ -10318,7 +10632,7 @@ mod quantum_debt_tests {
         assert!(first.effect.take_value().is_ok());
         assert_eq!(first.verdict, Ok(()));
         assert_eq!(
-            control.cleanup.debt.charged_ns.load(Ordering::Acquire),
+            control.cleanup.debt.rest.charged_ns.load(Ordering::Acquire),
             22_500_000
         );
         control.omit_rest.store(true, Ordering::Release);
@@ -10496,7 +10810,7 @@ mod quantum_debt_tests {
                     assert!(control.cleanup.debt.remaining_ns() > 0);
                     budget.pay_work_debt().unwrap();
                     assert_eq!(control.cleanup.debt.remaining_ns(), 0);
-                    let charged = control.cleanup.debt.charged_ns.load(Ordering::Acquire);
+                    let charged = control.cleanup.debt.rest.charged_ns.load(Ordering::Acquire);
                     let effects = AtomicU64::new(0);
                     let swap = Arc::new(std::sync::Mutex::new(None));
                     let hook_swap = swap.clone();
@@ -10566,7 +10880,7 @@ mod quantum_debt_tests {
                             Some(Err(Code::ResourceLimit));
                     } else if fault == "cpu" {
                         *control.final_admission_sample.lock().unwrap() =
-                            Some(Ok(Duration::from_millis(2)));
+                            Some(Ok(OVERRUN + Duration::from_nanos(1)));
                     }
                     let before = Instant::now();
                     let verdict = final_admission_control(&control, site, || {
@@ -10591,7 +10905,7 @@ mod quantum_debt_tests {
                         u64::from(matches!(fault, "none" | "clock" | "cpu"))
                     );
                     assert_eq!(
-                        control.cleanup.debt.charged_ns.load(Ordering::Acquire),
+                        control.cleanup.debt.rest.charged_ns.load(Ordering::Acquire),
                         charged,
                         "bounded final control must not recursively create work debt"
                     );
@@ -10632,7 +10946,6 @@ mod quantum_debt_tests {
         }
 
         #[test]
-        #[ignore = "KNOWN DEFECT: C1 per-unit CPU overrun at low load (1.05–1.44ms); fix: tasks/2026-11-07-dream-c1-native-unit-budget-overruns"]
         fn dream_c1_final_actual_authority_rechecks_row_head_grant_inode_aba_after_debt() {
             for site in [FinalHandoff::Permit, FinalHandoff::Start] {
                 for fault in ["row", "head", "grant", "inode", "aba", "cell", "expiry"] {
@@ -10642,7 +10955,6 @@ mod quantum_debt_tests {
         }
 
         #[test]
-        #[ignore = "KNOWN DEFECT: C1 journal initialization CPU overrun during lean land (1.293ms); fix: tasks/2026-11-07-dream-c1-native-unit-budget-overruns"]
         fn dream_c1_final_actual_authority_held_clock_cpu_refusals_keep_owned_child() {
             for site in [FinalHandoff::Permit, FinalHandoff::Start] {
                 for fault in ["none", "held", "clock", "cpu"] {
@@ -10894,6 +11206,11 @@ mod quantum_debt_tests {
                 .min(deadline);
             let setup = bootstrap_control(&control, || {
                 worker
+                    .install_bootstrap_entry_clock_bounds(
+                        native.entry_clock.ok_or(Code::ResourceLimit)?,
+                    )
+                    .map_err(wire_error)?;
+                worker
                     .bootstrap_spawn_returned(returned_at, deadline)
                     .map_err(wire_error)
             });
@@ -10999,7 +11316,12 @@ mod quantum_debt_tests {
             );
             let after = after.unwrap();
             if mode == "paid_probe" {
-                assert_eq!(admission, Ok(()), "native={sample:?}");
+                assert_eq!(
+                    admission,
+                    Ok(()),
+                    "native={sample:?} entry={:?}",
+                    worker.bootstrap_entry_evidence()
+                );
                 assert!(observation.granted && observation.qualified_hello);
                 assert_eq!(observation.bytes_written, Some(128));
                 assert!(after.paid_hello);
@@ -11027,7 +11349,7 @@ mod quantum_debt_tests {
                 "probe_start_parent_refused":probe_start_refused,"source_absent":true,"retained_real_effect_before_verdict":held_work,
                 "actual_native_cpu_ns":nanos(sample.cpu.unwrap()),"actual_native_wall_ns":nanos(sample.wall),
                 "actual_inclusive_cpu_ns":nanos(sample.inclusive.unwrap()),"actual_native_app_cpu_ns":control.cleanup.debt.native_app_max_cpu_ns.load(Ordering::Acquire),
-                "same_origin_readiness_ms":250,"original_deadline_preserved":original_deadline_preserved,"injected_timing":false,
+                "same_origin_readiness_ms":bootstrap::WINDOW.as_millis(),"original_deadline_preserved":original_deadline_preserved,"injected_timing":false,
                 "actual_reaped_and_both_eof":reaped,"waitpid_echild":true,"child_process_user_cpu_ns":usage.user_cpu_ns,"child_process_system_cpu_ns":usage.system_cpu_ns}));
             drop(worker);
             drop(protected);

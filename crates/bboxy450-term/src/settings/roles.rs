@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -187,14 +187,7 @@ impl Preferences {
             let defaults = self.harnesses.get(&harness);
             let default_role = defaults
                 .and_then(|entry| entry.role.clone())
-                .unwrap_or_else(|| {
-                    match harness.as_str() {
-                        "claude" => "oracle",
-                        "zsh" => "shell",
-                        _ => "executor",
-                    }
-                    .into()
-                });
+                .unwrap_or_else(|| bbt_proto::gui::default_role(&harness).into());
             let available_roles = defaults
                 .and_then(|entry| entry.allowed_roles.clone())
                 .unwrap_or_else(|| eligible(&harness, &self.roles));

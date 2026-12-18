@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -28,7 +28,7 @@ pub(crate) fn recovery(op: crate::Ulid) -> Vec<Value> {
     vec![tool(
         "operation_status",
         json!({"original_op_id":op}),
-        "Read the original operation outcome before retrying; never repeat an unknown effect.",
+        "Read the original outcome before retrying; never repeat an unknown effect.",
     )]
 }
 
@@ -44,22 +44,28 @@ fn next(call: &Call, result: &Value) -> Vec<Value> {
             | "python_execute_orient"
             | "python_execution_get"
             | "python_execution_cancel"
+            | "cron"
     ) {
         // Runtime faults carry precise recovery data; preserve their guidance
         // instead of replacing it with the native journal's unrelated op ID.
         if let Some(hints) = data["hints"].as_array().filter(|hints| !hints.is_empty()) {
             return hints.clone();
         }
+        if call.tool == "python_execute_orient" && data["ready"] == true {
+            return vec![tool(
+                "attention_get",
+                json!({}),
+                "Your attention set controls which messages wake this seat, arrive in a digest or wait in the inbox. Use attention.list() for overrides and attention.forget(path, kind=kind) to restore defaults. Focus remembers the current goal between Python calls without changing wakeups.",
+            )];
+        }
         if let Some(execution) = data["execution_id"].as_str()
-            && (matches!(
+            && !matches!(
                 data["status"].as_str(),
                 Some("starting" | "running" | "cancelling")
-            ) || data["next_cursor"].is_string())
+            )
+            && data["next_cursor"].is_string()
         {
-            let mut args = json!({"execution_id":execution});
-            if data["next_cursor"].is_string() {
-                args["cursor"] = data["next_cursor"].clone();
-            }
+            let args = json!({"execution_id":execution, "cursor":data["next_cursor"]});
             return vec![tool(
                 "python_execution_get",
                 args,
@@ -75,11 +81,7 @@ fn next(call: &Call, result: &Value) -> Vec<Value> {
                 Some("unknown" | "op_id_reused")
             ))
     {
-        return vec![tool(
-            "orient",
-            json!({}),
-            "Retain original host operation ID and identical arguments. Dream operation_status unavailable.",
-        )];
+        return recovery(call.op_id);
     }
     if call.tool == "dream_feedback" && data["error"]["code"] == "not_found" {
         return vec![tool(
@@ -110,6 +112,9 @@ fn next(call: &Call, result: &Value) -> Vec<Value> {
     if result["isError"] == true {
         let code = data["error"]["code"].as_str().unwrap_or_default();
         let message = data["error"]["message"].as_str().unwrap_or_default();
+        if code == "artifact_image_refused" && call.args["media_type"] == "application/wasm" {
+            return vec![tool("servitor_orient", json!({}), "Check what a servitor may import and export; the refusal above names the import or trap.")];
+        }
         if code == "artifact_conflict" {
             return vec![tool(
                 "artifact_read",
@@ -158,7 +163,19 @@ fn next(call: &Call, result: &Value) -> Vec<Value> {
         )];
     }
     let hint = match call.tool.as_str() {
-        "artifact_store" | "artifact_update" => return Vec::new(),
+        "artifact_orient" => tool("servitor_orient", json!({}), "A WASM artifact is a servitor: learn to start one from a kit, build it and play it inline."),
+        "artifact_store" | "artifact_update" => {
+            // A stored cartridge is a servitor: say where it goes next.
+            if data["media_type"] == "application/wasm"
+                || data["artifact"]["media_type"] == "application/wasm"
+                || data["revision"]["media_type"] == "application/wasm"
+            {
+                return vec![tool("servitor_orient", json!({}), "You stored a servitor. Put its Play link on its own line in your reply or document, and say its job, how to watch it and how to dismiss it.")];
+            }
+            return Vec::new();
+        }
+        "servitor_orient" | "artifact_wasm_orient" => tool("servitor_new", json!({"name":"my-servitor","kit":"game"}), "Start a servitor from a kit: game, screen, sim, cad or worker."),
+        "servitor_new" => tool("artifact_store", json!({"media_type":"application/wasm","source_path":"my-servitor/target/wasm32-unknown-unknown/release/my_servitor.wasm"}), "After writing the files and running the build command, store the cartridge to get its Play link."),
         "workspace_get" if data["workspace"]["state"] == "unknown" => {
             let mut hints = vec![tool(
                 "workspace_orient",
@@ -263,7 +280,12 @@ fn next(call: &Call, result: &Value) -> Vec<Value> {
             }) {
                 // Python first: seats that script their work in one
                 // python_execute run beat call-by-call chains (operator, 2026-11-20).
-                hints.insert(0, tool("python_execute_orient",json!({}),"Start here: python_execute is your superpower. One Python program calls every MCP tool as a function, loops, filters, runs shell and edits files, and returns only the answer: faster, cheaper and quieter than a chain of tool calls. This call shows the runtime, your workspace and tools, and ready-to-run examples."));
+                if data["tools"].as_array().is_some_and(|tools| {
+                    tools.iter().any(|tool| tool["name"] == "servitor_orient")
+                }) {
+                    hints.push(tool("servitor_orient",json!({}),"Building something interactive or remote: a game, a phone screen, a simulation, a CAD tool, a worker on another machine? It is a servitor. One call shows how to start, build and play one."));
+                }
+                hints.insert(0, tool("python_execute_orient",json!({}),"Start here: python_execute is your superpower. One Python program calls every MCP tool as a function, loops, filters, runs shell and edits files, and returns only the answer: faster, cheaper and quieter than a chain of tool calls. Never use Bash or a shell tool: run every command through sh() in python_execute. See attention for which messages should wake your seat and focus for the goal to remember between calls."));
             }
             return hints;
         }
@@ -604,6 +626,38 @@ mod tests {
     }
 
     #[test]
+    fn a_harness_reaches_a_servitor_from_orient_by_hints_alone() {
+        let call = |tool: &str, args: Value| Call {
+            op_id: Ulid::from(7_u128),
+            tool: tool.into(),
+            args,
+        };
+        let follow = |call: &Call, data: Value, to: &str| {
+            let hints = next(call, &super::super::success(call.op_id, data));
+            assert!(
+                hints.iter().any(|h| h["params"]["name"] == to),
+                "{} does not lead to {to}: {hints:?}",
+                call.tool
+            );
+        };
+        let tools = json!({"tools":[{"name":"python_execute_orient"},{"name":"servitor_orient"}]});
+        follow(&call("orient", json!({})), tools, "servitor_orient");
+        follow(&call("artifact_orient", json!({})), json!({}), "servitor_orient");
+        follow(&call("servitor_orient", json!({})), json!({}), "servitor_new");
+        follow(&call("artifact_wasm_orient", json!({})), json!({}), "servitor_new");
+        follow(&call("servitor_new", json!({"name":"a"})), json!({}), "artifact_store");
+        let stored = json!({"id":"x","media_type":"application/wasm","revision":1});
+        follow(&call("artifact_store", json!({})), stored.clone(), "servitor_orient");
+        follow(&call("artifact_update", json!({})), stored, "servitor_orient");
+        // Storing a picture says nothing about servitors.
+        let picture = super::super::success(Ulid::from(7_u128), json!({"media_type":"image/svg+xml"}));
+        assert!(next(&call("artifact_store", json!({})), &picture).is_empty());
+        // A seat without the tool is never pointed at it.
+        let without = super::super::success(Ulid::from(7_u128), json!({"tools":[{"name":"python_execute_orient"}]}));
+        assert!(next(&call("orient", json!({})), &without).iter().all(|h| h["params"]["name"] != "servitor_orient"));
+    }
+
+    #[test]
     fn mcp_hint_graph_edges_use_role_permitted_tools_and_valid_arguments() {
         for class in [Class::Worker, Class::Oracle] {
             let actor = SeatActor {
@@ -654,5 +708,40 @@ mod tests {
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn python_run_completion_wakes_replace_live_polling_hints() {
+    let id = crate::Ulid::new();
+    for name in ["python_execute", "python_execution_get"] {
+        let call = Call {
+            op_id: crate::Ulid::new(),
+            tool: name.into(),
+            args: json!({}),
+        };
+        let wait = json!({"kind":"completion_wake","reason":"End this turn and wait for the completion wake."});
+        let live = json!({"execution_id":id,"status":"running","completion_wake":"pending",
+            "next_cursor":"1","hints":[wait]});
+        let result = attach(
+            &call,
+            json!({"structuredContent":live,"content":[{"type":"text","text":live.to_string()}]}),
+        );
+        assert_eq!(result["structuredContent"]["hints"], json!([wait]));
+        assert_eq!(
+            serde_json::from_str::<Value>(result["content"][0]["text"].as_str().unwrap()).unwrap(),
+            result["structuredContent"]
+        );
+
+        let old_runtime =
+            json!({"structuredContent":{"execution_id":id, "status":"running", "next_cursor":"1"}});
+        assert!(next(&call, &old_runtime).is_empty());
+
+        let finished = json!({"structuredContent":{"execution_id":id, "status":"completed", "next_cursor":"1"}});
+        assert_eq!(
+            next(&call, &finished)[0]["params"]["name"],
+            "python_execution_get"
+        );
     }
 }

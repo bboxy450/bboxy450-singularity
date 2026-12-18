@@ -1,11 +1,12 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 //! L6 retained Box, Text, Stack and ScrollView. Layout is pure; paint is ordered
 //! draw-list/material data. The host supplies fonts, a viewport and scroll offsets.
+pub mod voice;
 use crate::{Context, Length, Material, ResolvedStyle, ResolvedText, Style};
 pub use bbt_ui_model::draw::{LineCap, LineJoin, LinearAlphaMask, PathCommand, PathStroke};
 use bbt_ui_model::{

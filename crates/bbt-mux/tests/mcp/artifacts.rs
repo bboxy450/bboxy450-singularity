@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -44,6 +44,24 @@ fn read(f: &Fixture, id: &Value, revision: u64) -> Value {
         "artifact_read",
         json!({"id":id,"revision":revision}),
     ))
+}
+
+fn lock_artifact_projection(f: &Fixture) -> std::fs::File {
+    let lock = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(f.config.repository.join(".bboxy/log/.writer-lock"))
+        .unwrap();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    loop {
+        match lock.try_lock() {
+            Ok(()) => return lock,
+            Err(std::fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            Err(error) => panic!("private root custody: {error}"),
+        }
+    }
 }
 
 #[test]
@@ -134,7 +152,26 @@ fn artifact_mcp_exact_bytes_recovery_revisions_and_lineage_survive_restart() {
     );
 
     std::fs::write(&source_path, b"changed source is irrelevant").unwrap();
+    let projection = lock_artifact_projection(&f);
     f.restart();
+    let pending = write(
+        &f,
+        "artifact_claim",
+        json!({"kind":"image","ref":"unresolved.svg"}),
+    );
+    assert_eq!(code(&pending), "held");
+    assert_eq!(
+        pending["structuredContent"]["error"]["message"],
+        "artifact catalog recovery pending"
+    );
+    let claimed = write(
+        &f,
+        "artifact_claim",
+        json!({"kind":"image","ref":format!("artifact:{id}",id=id.as_str().unwrap())}),
+    );
+    assert_eq!(code(&claimed), "artifact_custody_conflict", "{claimed}");
+    drop(projection);
+
     let retained = data(write_operation(&f, op, "artifact_store", args));
     assert_eq!(retained["id"], snapshot["id"]);
     assert_eq!(retained["digest"], snapshot["digest"]);
@@ -219,13 +256,6 @@ fn artifact_mcp_exact_bytes_recovery_revisions_and_lineage_survive_restart() {
         next = part["_meta"]["bboxy450/next"].as_str().map(str::to_owned);
     }
     assert_eq!(bytes, original);
-
-    let claimed = write(
-        &f,
-        "artifact_claim",
-        json!({"kind":"image","ref":format!("artifact:{id}",id=id.as_str().unwrap())}),
-    );
-    assert_eq!(code(&claimed), "artifact_custody_conflict", "{claimed}");
 }
 
 #[test]
@@ -307,6 +337,27 @@ fn artifact_mcp_bounds_and_missing_observed_source_refuse_before_revision() {
             &f,
             "artifact_store",
             json!({"media_type":"image/png","source_path":"oversize.png"})
+        )),
+        "artifact_image_refused"
+    );
+    // A wasm artifact is a display image: it loads before it is admitted, and shows as a still.
+    let cartridge = wat::parse_str(
+        r#"(module (memory (export "memory") 1) (func (export "frame") (param f32)))"#,
+    )
+    .unwrap();
+    std::fs::write(f.config.repository.join("cart.wasm"), cartridge).unwrap();
+    let cart = data(write(
+        &f,
+        "artifact_store",
+        json!({"media_type":"application/wasm","source_path":"cart.wasm"}),
+    ));
+    assert!(cart["reference"].as_str().unwrap().starts_with("![[artifact:"));
+    std::fs::write(f.config.repository.join("broken.wasm"), b"\0asm broken").unwrap();
+    assert_eq!(
+        code(&write(
+            &f,
+            "artifact_store",
+            json!({"media_type":"application/wasm","source_path":"broken.wasm"})
         )),
         "artifact_image_refused"
     );
@@ -394,21 +445,7 @@ fn artifact_mcp_refuses_foreign_process_custody_before_reading_stage() {
     let root = first._temp.path();
     // Same directory claim used by the app publication owner. Hold it while
     // a second application owner with its own real supervisor attempts CAS.
-    let lock = std::fs::OpenOptions::new()
-        .read(true)
-        .write(true)
-        .open(root.join("repository/.bboxy/log/.writer-lock"))
-        .unwrap();
-    let deadline = Instant::now() + Duration::from_secs(5);
-    loop {
-        match lock.try_lock() {
-            Ok(()) => break,
-            Err(std::fs::TryLockError::WouldBlock) if Instant::now() < deadline => {
-                std::thread::sleep(Duration::from_millis(10));
-            }
-            Err(error) => panic!("private root custody: {error}"),
-        }
-    }
+    let lock = lock_artifact_projection(&first);
     let home = tempfile::tempdir().unwrap();
     let mut command = std::process::Command::new(std::env::current_exe().unwrap());
     command

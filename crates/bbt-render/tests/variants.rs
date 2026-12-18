@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -49,7 +49,7 @@ fn generate_smoke_font_size_scale_theme_matrix() {
                     let effective = Font::new(&font).unwrap().effective_name();
                     let mut scene = Scene::smoke(font, light).unwrap();
                     if name == "fallback-pending" {
-                        scene.text[0].text = "bboxy450-term [CJK/emoji pending]".into();
+                        scene.text[0].text = "bboxy450-singularity [CJK/emoji pending]".into();
                     }
                     let [w, h] = scene.pixel_size();
                     let rgba = renderer.render_to_rgba(&scene, w, h).unwrap();
@@ -64,7 +64,7 @@ fn generate_smoke_font_size_scale_theme_matrix() {
                         if name == "fallback-pending" {
                             "ASCII only; CJK/emoji deferred"
                         } else {
-                            "ASCII bboxy450-term"
+                            "ASCII bboxy450-singularity"
                         }
                     ));
                     count += 1;

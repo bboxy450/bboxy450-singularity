@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 Boxy (bboxy450) and contributors.
-# SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+# SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 # License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 # Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -18,10 +18,10 @@ a = p.parse_args()
 root = Path(__file__).resolve().parents[1]
 source = root / 'crates/bboxy450-term/src/rich_pane.rs'
 original = source.read_bytes()
-guard = b'Input::Enter | Input::Click(_) | Input::Cancel'
+guard = b' | Input::Cancel'
 if original.count(guard) != 1:
     raise SystemExit('expected exactly one Cancel remote-admission classifier')
-broken = original.replace(guard, b'Input::Enter | Input::Click(_)')
+broken = original.replace(guard, b'')
 out = a.target / 'rich-cancel-control'
 out.mkdir(parents=True, exist_ok=True)
 command = ['cargo', 'test', '--locked', '-p', 'bboxy450-term', '--test', 'it',

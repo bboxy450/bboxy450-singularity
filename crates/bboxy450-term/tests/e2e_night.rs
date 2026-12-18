@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -97,7 +97,7 @@ seat=$("$BBT" ctl seat spawn zsh --place tab --cwd "$E2E_WORK" | python3 -I -c '
     .unwrap();
     let records = tempfile::tempdir().unwrap();
     let night = || {
-        Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+        Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
             .env("HOME", records.path()).env("BBOXY_RUN_DIR", records.path().join("run"))
             .args(["e2e", "night", "--group", "terminal", "--scripts"])
             .arg(scripts.path())

@@ -1,6 +1,6 @@
 """Check/synchronize crate terms and inspect Cargo's packaged file lists."""
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
-# SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+# SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 # Copyright (c) 2026 Boxy (bboxy450). Retain credit on reuse:
 # https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 # https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
@@ -13,7 +13,7 @@ import subprocess
 import sys
 import tomllib
 
-POLICY = "Respectful Slop License 1.0-Draft"
+POLICY = "bboxy450 Software License 1.0-Draft"
 COPIES = ("LICENSE", "NOTICE", "ATTRIBUTION.md")
 LEGACY = ("LICENSE-MIT", "LICENSE-APACHE")
 # Preserve the exact already-published and upstream texts during our policy switch.
@@ -115,7 +115,7 @@ def check(data, synchronize=False, package_lists=False, only=None):
     policy, errors, directories = licensing_map(root), [], []
     sources = {name: read_regular(root / name) for name in COPIES}
     license_text = sources["LICENSE"].decode("utf-8")
-    if not license_text.startswith("Respectful Slop License\nVersion 1.0-Draft"):
+    if not license_text.startswith("bboxy450 Software License\nVersion 1.0-Draft"):
         errors.append("canonical LICENSE does not identify the supplied policy")
     workspace = tomllib.loads((root / "Cargo.toml").read_text()).get("workspace", {}).get("package", {})
     if "license" in workspace or "license-file" in workspace:
@@ -146,10 +146,17 @@ def check(data, synchronize=False, package_lists=False, only=None):
         if embedded:
             if declared.get("license-file") != "LICENSE" or declared.get("license"):
                 errors.append("harness: expected its own local LICENSE")
-            if read_regular(directory / "LICENSE") != sources["LICENSE"]:
-                errors.append("harness: license differs from the agreed custom policy")
+            harness_license = read_regular(directory / "LICENSE")
+            harness_policy = POLICY
+            if harness_license != sources["LICENSE"]:
+                profile = json.loads(read_regular(root / "licensing.json"))
+                previous = profile.get("prior_package_licenses", {}).get("crates/bboxy450-harness/LICENSE")
+                if hashlib.sha256(harness_license).hexdigest() == previous:
+                    harness_policy = "Respectful Slop License 1.0-Draft"
+                else:
+                    errors.append("harness: license differs from the agreed custom policy")
             notice = read_regular(directory / "NOTICE").decode()
-            if POLICY not in " ".join(notice.split()):
+            if harness_policy not in " ".join(notice.split()):
                 errors.append("harness: controlling license notice is missing")
             credit = read_regular(directory / "ATTRIBUTION.md").decode()
             if "https://github.com/bboxy450/bboxy450-harness" not in credit:

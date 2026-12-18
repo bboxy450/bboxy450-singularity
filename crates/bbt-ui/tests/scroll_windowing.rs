@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -283,6 +283,7 @@ fn sidebar(n: usize) -> ui::modules::sidebar::Sidebar {
             tabs,
             body: true,
             new_seat: true,
+            new_seat_key: true,
             extra: vec![],
             shadows: vec![],
         }],
@@ -327,6 +328,7 @@ fn real_thousand_open_sidebar_matches_full_visible_geometry_and_extent_to_the_bi
         .push(ui::modules::swarm_card::workdir_row(
             "stable-swarm",
             None,
+            true,
             ctx(),
         ));
     let fast = sidebar.element(ctx());

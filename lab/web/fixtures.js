@@ -2,9 +2,9 @@
 window.FIX = {
   // artifact history: time · seat · event · ref · grade
   history: [
-    { time: '13:40', seat: 'Nyx Copperwing', seatColor: '#FF4FA3', event: 'created', kind: 'pr', ref: 'bboxy450-term#14', grade: 'reported' },
+    { time: '13:40', seat: 'Nyx Copperwing', seatColor: '#FF4FA3', event: 'created', kind: 'pr', ref: 'bboxy450-singularity#14', grade: 'reported' },
     { time: '13:41', seat: 'CI', event: 'created', kind: 'image', ref: 'target/render/smoke/jetbrains-mono-16px-2x-dark.png', grade: 'reported' },
-    { time: '13:52', seat: 'Nyx Copperwing', seatColor: '#FF4FA3', event: 'claimed', kind: 'pr', ref: 'bboxy450-term#14', grade: 'reported' },
+    { time: '13:52', seat: 'Nyx Copperwing', seatColor: '#FF4FA3', event: 'claimed', kind: 'pr', ref: 'bboxy450-singularity#14', grade: 'reported' },
     { time: '14:03', seat: 'Rook Ashwhisker', seatColor: '#2EE6A8', event: 'modified', kind: 'markdown', ref: '.bboxy/research/gpu-terminals-rust.md', grade: 'inferred' }
   ],
   // what each seat listens to (events.md); auto where delegation subscribed it
@@ -15,7 +15,7 @@ window.FIX = {
   ],
   // the external lane: webhooks, CI, cloud, cron
   external: [
-    { source: 'github', text: 'PR #14 review requested · bboxy450/bboxy450-term', time: '13:45' },
+    { source: 'github', text: 'PR #14 review requested · bboxy450/bboxy450-singularity', time: '13:45' },
     { source: 'ci', text: 'macos-15 · render smoke · passed (51 PNGs)', time: '13:58' },
     { source: 'cloud', text: 'eu-2 · seat rig-codex reconnected', time: '14:10' },
     { source: 'cron', text: 'daily checkpoint signed · .bboxy/log/', time: '23:59' },
@@ -28,8 +28,8 @@ window.FIX = {
       { type: 'bug', title: 'glyphs upside down in smoke', created_by: 'Nyx Copperwing', createdColor: '#FF4FA3', derived_from: '[[renderer]]{violates:1.0} [[inv-upright-text|upright text]]{violates:1.0}', digest: { content: '0d4c51f2b9a3e6d7', signed: false } },
     ],
     log: [
-      { hash: 'a91f3c2e', time: '13:40', text: 'Nyx Copperwing created pr bboxy450-term#14' },
-      { hash: 'c47b08d1', time: '13:52', text: 'Nyx Copperwing claimed bboxy450-term#14' },
+      { hash: 'a91f3c2e', time: '13:40', text: 'Nyx Copperwing created pr bboxy450-singularity#14' },
+      { hash: 'c47b08d1', time: '13:52', text: 'Nyx Copperwing claimed bboxy450-singularity#14' },
       { hash: 'e2d9a570', time: '14:03', text: 'Rook Ashwhisker modified gpu-terminals-rust.md' },
       { hash: 'f00c3b9e', time: '14:30', text: 'Vesper Greywind accepted W3.1' },
       { hash: '5be71a44', time: '23:59', checkpoint: true, by: 'Boxy (primary)' },
@@ -76,7 +76,7 @@ window.FIX = {
       prov: { created_by: 'Vesper Greywind', createdColor: '#FFC53D', updated_by: 'Nyx Copperwing', updatedColor: '#FF4FA3', digest: 'b3e1c09a7f2d44e1', signed: 'Boxy · 9B07E849480C68328CA20684844ECC0587DE7AB0' },
       body: '## Decision\nOption C: rebuild the messaging service on quinn; the transport hides behind a trait.\n## Evidence states\n- sender-stored, recipient-stored, native-queued, native-written, native-unknown, application-acknowledged\n- an ambiguous write is never retried; see [[harness-adapters]]\n```mermaid\nsequenceDiagram\n  participant O as Oracle:::oracle\n  participant M as mux\n  participant S as seat:::executor\n  O->>M: message\n  M->>S: wake through the input guard\n  S-->>M: receipt native-written\n  M-->>O: evidence\n```\n## Priority\nOracle-class first; nothing is dropped.',
       near: [{ slug: 'agent-messaging', type: 'note', rel: 'evidence', w: 3 }, { slug: 'transport', type: 'note', rel: 'evidence', w: 2 }, { slug: 'w2-4', type: 'task', rel: 'spec', back: true }, { slug: 'w2-mux', type: 'epic', rel: 'parent' }] },
-    readme: { path: 'README.md', title: 'bboxy450-term', body: 'A GPU terminal emulator in Rust built as a cockpit for swarms of coding agents.\n## Start\n```\ncargo run -p bboxy450-term\n```\n- knowledge base in [[README|.bboxy]]\n- vision in [[vision]]' },
+    readme: { path: 'README.md', title: 'bboxy450-singularity', body: 'A GPU terminal emulator in Rust built as a cockpit for swarms of coding agents.\n## Start\n```\ncargo run -p bboxy450-term\n```\n- knowledge base in [[README|.bboxy]]\n- vision in [[vision]]' },
   },
   // audit projection for the stream (Oracle effects, swarm-member scope)
   audit: [
@@ -90,7 +90,7 @@ window.FIX = {
   channels: {
     root: 'bboxy450://',
     folders: [
-      { path: 'c', label: 'channels/bboxy450-term/', depth: 0, filter: 'kind ∈ chunk · decision · presence' },
+      { path: 'c', label: 'channels/bboxy450-singularity/', depth: 0, filter: 'kind ∈ chunk · decision · presence' },
       { path: 'c/render', label: 'render/', depth: 1 }, { path: 'c/mux', label: 'mux/', depth: 1 }, { path: 'c/design', label: 'design/', depth: 1 }, { path: 'c/decisions', label: 'decisions/', depth: 1 },
       { path: 'g/render-crew', label: 'groups/render-crew/', depth: 0, kind: 'group' }, { path: 'g/executors', label: 'groups/executors/', depth: 0, kind: 'group' },
       { path: 'x/ci', label: 'ext/github/ci-failed', depth: 0, kind: 'ext' },

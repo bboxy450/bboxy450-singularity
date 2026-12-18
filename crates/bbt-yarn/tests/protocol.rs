@@ -1,11 +1,10 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 // The exporter includes these very declarations: no handwritten parallel model.
-#![cfg(all(feature = "model", feature = "macros"))]
 
 bbt_yarn::protocol! {
     pub mod LatestResult {
@@ -378,27 +377,45 @@ mod checks {
                 let event = good::action_event(edge.action).unwrap();
                 assert!(!events.contains(&event));
                 events.push(event);
-                let next = match good::step(&state, event) {
-                    good::Decision::Accepted { next, effects } => {
-                        match event {
-                            good::Event::Submit(id) => {
-                                assert_eq!(effects, [good::Effect::Fetch(id)])
-                            }
-                            _ => assert!(effects.is_empty()),
-                        }
-                        next
+                // Derive the contract from the input, independently of the selected action.
+                // Otherwise a fresh submit rejected by both backends could pass replay.
+                use good::Event::{Cancel, Complete, Submit};
+                let view = |s: &good::State| (s.desired(), s.visible(), s.submitted(), s.pending());
+                let (mut desired, mut visible, mut submitted, mut pending) = view(&state);
+                let accepted = |effects| good::Decision::Accepted { next: (), effects };
+                let decision = match event {
+                    Submit(id) if submitted.contains(id) => good::Decision::Rejected {
+                        reason: good::RejectReason::AlreadySubmitted,
+                    },
+                    Submit(id) => {
+                        desired = Some(id);
+                        visible = None;
+                        submitted = submitted.with(id);
+                        pending = pending.with(id);
+                        accepted(vec![good::Effect::Fetch(id)])
                     }
-                    good::Decision::Rejected { reason } => {
-                        assert_eq!(reason, good::RejectReason::AlreadySubmitted);
-                        assert!(matches!(event, good::Event::Submit(_)));
-                        state
+                    Complete(id) if desired == Some(id) && pending.contains(id) => {
+                        visible = Some(id);
+                        pending = pending.without(id);
+                        accepted(vec![])
                     }
-                    good::Decision::Ignored { reason } => {
-                        assert_eq!(reason, good::IgnoreReason::Stale);
-                        assert!(matches!(event, good::Event::Complete(_)));
-                        state
+                    Complete(_) => good::Decision::Ignored {
+                        reason: good::IgnoreReason::Stale,
+                    },
+                    Cancel => {
+                        desired = None;
+                        visible = None;
+                        accepted(vec![])
                     }
                 };
+                let expected = (desired, visible, submitted, pending);
+                let next = bbt_yarn::protocol::check_trace(
+                    state,
+                    good::step,
+                    view,
+                    [(event, expected, decision)],
+                )
+                .unwrap_or_else(|error| panic!("{state:?} + {event:?}: {error:?}"));
                 assert_eq!(
                     state.model_values(),
                     report.states[index],

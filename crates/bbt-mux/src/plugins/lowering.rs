@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -129,7 +129,19 @@ pub(crate) fn raise(record: &d::Record) -> Result<Option<Raised>, String> {
     let fields = metadata.as_object().unwrap_or(&empty);
     let changed = fields
         .iter()
-        .filter(|(key, value)| stored.get(*key) != Some(value))
+        .filter(|(key, value)| {
+            // #99: the host stamps the operation id on create. A provider
+            // can assign its native id at commit. Keep the original Den
+            // source intact, and accept only the id on the fetched reference.
+            let assigned = key.as_str() == "id"
+                && record.reference.external_id.is_some()
+                && stored.get(*key).and_then(Value::as_str) == Some(record.reference.id.as_str())
+                && record.reference.id.parse::<crate::Ulid>().is_ok_and(|id| !id.is_nil())
+                && value.as_str().is_some_and(|s| {
+                    s.parse::<crate::Ulid>().is_ok_and(|id| !id.is_nil())
+                });
+            !assigned && stored.get(*key) != Some(value)
+        })
         .map(|(key, _)| key.as_str())
         .chain(stored.keys().map(String::as_str).filter(|key| {
             !fields.contains_key(*key) && !LOWERING.contains(key) && !DERIVED.contains(key)

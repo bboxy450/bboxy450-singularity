@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -59,6 +59,15 @@ impl App {
         match action {
             Action::CloseWindow => return Some(false),
             Action::HardQuit => return Some(true),
+            // The worker outlives this window: it closes it and opens the app again.
+            Action::Restart => {
+                if let Err(reason) = bboxy450_term::restart::run_dir()
+                    .ok_or_else(|| "run directory unavailable".to_owned())
+                    .and_then(|run_dir| bboxy450_term::restart::start(&run_dir))
+                {
+                    eprintln!("restart: {reason}");
+                }
+            }
             Action::CloseFocusedSeat => self.close_focused_seat(),
             Action::MuteFocusedSeat => self.mute_focused(),
             Action::NewTab => self.open_launcher(),
@@ -68,6 +77,8 @@ impl App {
             Action::IncreaseTerminalFont => self.change_terminal_font(1),
             Action::DecreaseTerminalFont => self.change_terminal_font(-1),
             Action::Paste => {
+                #[cfg(all(feature = "browser", target_os = "macos"))]
+                if self.browser_paste() { return None; }
                 if self.composer.view.focus {
                     self.composer_paste();
                 } else {
@@ -75,6 +86,8 @@ impl App {
                 }
             }
             Action::Copy => {
+                #[cfg(all(feature = "browser", target_os = "macos"))]
+                if self.browser_copy() { return None; }
                 self.copy_terminal_selection();
             }
             Action::ShowWindow

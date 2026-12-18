@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -60,6 +60,7 @@ pub enum Action {
     ExpandDiagram(String),
     ToggleProvenance,
     Feed,
+    FeedSelection,
     Copy,
     CopyPath,
     Close,
@@ -149,13 +150,12 @@ impl Regions {
                         (name == "action6" || name.ends_with("/action6")).then_some(Action::Close)
                     })
                     .or_else(|| {
-                        [("action0",Action::Feed),("action2",Action::Copy),("action3",Action::CopyPath)]
+                        [("action0",Action::Feed),("action1",Action::FeedSelection),("action2",Action::Copy),("action3",Action::CopyPath)]
                             .into_iter().find(|(key,_)|name==key || name.ends_with(&format!("/{key}"))).map(|(_,action)|action)
                     })
                     .or_else(|| {
                         [
 
-                            ("action1", "feed selection"),
                             ("action4", "find"),
                             ("action5", "pin"),
                         ]
@@ -241,7 +241,7 @@ impl Regions {
     pub fn cursor(&self, at: [f32; 2]) -> crate::cursor::Cursor {
         use crate::cursor::Cursor;
         match self.hit(at) {
-            Some(Action::Open(_) | Action::ExpandDiagram(_) | Action::ToggleProvenance | Action::Feed | Action::Copy | Action::CopyPath | Action::Close) => Cursor::Pointer,
+            Some(Action::Open(_) | Action::ExpandDiagram(_) | Action::ToggleProvenance | Action::Feed | Action::FeedSelection | Action::Copy | Action::CopyPath | Action::Close) => Cursor::Pointer,
             Some(Action::Unavailable(_)) | None => Cursor::Default,
         }
     }

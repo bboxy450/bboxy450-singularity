@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -101,6 +101,8 @@ pub struct UsageStrip {
     pub machine: Vec<UsageMetric>,
     /// Missing installations have no entry.
     pub providers: Vec<UsageMetric>,
+    /// Swarm wallets: name and a short balance line, e.g. `0.042 ETH · 12.5 USDC`.
+    pub wallets: Vec<(String, String)>,
 }
 impl UsageStrip {
     pub fn accessible_label(&self) -> String {
@@ -118,6 +120,11 @@ impl UsageStrip {
                     .collect::<Vec<_>>()
                     .join(" · ")
             })
+            .chain(
+                self.wallets
+                    .iter()
+                    .map(|(name, balance)| format!("{name} {balance}")),
+            )
             .collect()
     }
 }

@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -47,7 +47,6 @@ struct Job {
 struct Completed {
     result: Result<bool>,
     paths: BTreeSet<String>,
-    namespace_changed: bool,
     rest: Duration,
 }
 
@@ -61,7 +60,6 @@ pub(crate) struct Worker {
     running: bool,
     next: Instant,
     refreshed: BTreeSet<String>,
-    namespace_changed: bool,
     thread: Option<std::thread::JoinHandle<()>>,
 }
 impl Worker {
@@ -84,7 +82,6 @@ impl Worker {
                         break;
                     }
                     let started = Instant::now();
-                    let namespace_changed = job.index.namespace_changed();
                     let Ok(mut engine) = state.lock() else {
                         break;
                     };
@@ -124,7 +121,6 @@ impl Worker {
                         .send(Completed {
                             result,
                             paths,
-                            namespace_changed,
                             rest,
                         })
                         .is_err()
@@ -143,7 +139,6 @@ impl Worker {
             running: false,
             next: Instant::now(),
             refreshed: BTreeSet::new(),
-            namespace_changed: false,
             thread: Some(thread),
         })
     }
@@ -188,22 +183,31 @@ impl Worker {
             .ok()?
             .normalize(seat, generation, reference)
     }
-    pub fn claim_ready(&self, index: &Index, reference: &str) -> Result<bool> {
+    pub fn claim_ready(
+        &self,
+        index: &Index,
+        original: &str,
+        reference: &str,
+    ) -> Result<Option<String>> {
         self.engine
             .try_lock()
             .map_err(|_| invalid("artifact catalog projection pending"))?
-            .claim_ready(index, reference)
+            .claim_ready(index, original, reference)
     }
     pub fn take_refresh(&mut self) -> Option<ScanBatch> {
         let paths = std::mem::take(&mut self.refreshed);
-        if std::mem::take(&mut self.namespace_changed) {
-            Some(ScanBatch::Full)
-        } else {
-            (!paths.is_empty()).then_some(ScanBatch::Paths(paths))
-        }
+        (!paths.is_empty()).then_some(ScanBatch::Paths(paths))
     }
     pub fn stop(&self) {
         self.stopped.store(true, Ordering::Release);
+    }
+    /// Only the off-owner workspace disposer joins a running IO page.
+    pub(crate) fn retire(mut self) {
+        let thread = self.thread.take();
+        drop(self);
+        if let Some(thread) = thread {
+            let _ = thread.join();
+        }
     }
     pub fn step(
         &mut self,
@@ -222,7 +226,6 @@ impl Worker {
                 self.running = false;
                 self.next = Instant::now() + done.rest;
                 self.refreshed.extend(done.paths);
-                self.namespace_changed |= done.namespace_changed;
                 changed = done.result?;
             }
             Err(mpsc::TryRecvError::Disconnected) => {

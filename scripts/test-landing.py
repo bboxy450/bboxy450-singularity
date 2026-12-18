@@ -1,8 +1,8 @@
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
-# LicenseRef-Respectful-Slop-1.0-Draft; credit copied/adapted/translated reuse.
+# LicenseRef-bboxy450-Software-License-1.0-Draft; credit copied/adapted/translated reuse.
 # Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 # Copyright 2026 Boxy (bboxy450) and contributors.
-# SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+# SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 # License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 # Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -31,6 +31,9 @@ from concurrent.futures import ThreadPoolExecutor
 sys.dont_write_bytecode = True
 
 SOURCE = Path(__file__).with_name("landing.py")
+# Match nextest's five-minute hang guard without imposing a speed assertion.
+FIXTURE_HANG_TIMEOUT = 300
+
 # The copy loop and production trigger both consume this tuple. Keep it literal
 # so landing.py can read the declaration without importing this fixture runner.
 FIXTURE_SCRIPTS = ("landing.py", "kb_record.py", "formal.py", "formal-stage.py", "harness-submodule.py", "presubmit.sh", "land.sh",
@@ -151,7 +154,9 @@ class Repository:
                                 CARGO_TARGET_DIR=str(self.state / "target"),
                                 RUSTC_WRAPPER="", RUSTC_WORKSPACE_WRAPPER="",
                                 BBOXY_TEST_RUNNER="cargo",  # fixtures fake libtest output
-                                BBOXY_GATE_SLOTS="3", BBOXY_GATE_WAIT="0")
+                                BBOXY_GATE_SLOTS="3", BBOXY_GATE_WAIT="0",
+                                # Fixture commits carry no origin; TraceTrailerTests cover the rule.
+                                BBOXY_TRACE_TRAILER="off")
         for name in CALLER_BUILD_CONTEXT:
             self.environment.pop(name, None)
         for name in FIXTURE_SCRIPTS:
@@ -718,6 +723,15 @@ class ConsolidatedIntegrationTests(unittest.TestCase):
         self.repo.base = self.repo.commit("Private standalone allocator target")
         self.assertEqual(self.plan("crates/c/tests/allocator.rs"), ["test c --test allocator"])
 
+    def test_selected_integration_enables_its_required_features(self):
+        manifest = self.repo.root / "crates/c/Cargo.toml"
+        manifest.write_text(manifest.read_text() + 'required-features=["draw"]\n[features]\ndraw=[]\n')
+        self.repo.base = self.repo.commit("Require a feature for the integration target")
+        self.assertEqual(self.plan("crates/c/tests/alpha.rs"),
+                         ["test c --test it --features draw -E 'test(/^alpha::/)'"])
+        self.repo.base = run("git", "rev-parse", "HEAD", cwd=self.repo.root)
+        self.assertEqual(self.plan("crates/c/tests/it.rs"), ["test c --test it --features draw"])
+
     def test_nested_module_and_source_preserve_unit_tests(self):
         self.assertEqual(self.plan("crates/c/tests/alpha/child.rs", "crates/c/src/lib.rs"),
                          ["test c --lib", "test c --test it -E 'test(/^alpha::/)'"])
@@ -798,7 +812,7 @@ class ConsolidatedIntegrationTests(unittest.TestCase):
 
     def run_lean_landing(self):
         return subprocess.run(["make", "land"], cwd=self.repo.root, env=self.repo.environment,
-                              capture_output=True, text=True, timeout=45)
+                              capture_output=True, text=True, timeout=FIXTURE_HANG_TIMEOUT)
 
     def test_make_land_runs_only_the_changed_module(self):
         self.prepare_lean_landing()
@@ -907,6 +921,23 @@ embedded=[]
         ])
         self.assertNotIn("full a", selected, "a is a dependency, not a harness dependent")
 
+    def test_harness_serialized_timing_families_come_from_the_pinned_harness_gate(self):
+        real = landing.harness_serialized_families(Path(__file__).resolve().parents[1])
+        self.assertIn("dream::resolve::selected_helper_process_tests::", real)
+        script = self.harness / "scripts/land.py"
+        self.assertEqual(landing.harness_serialized_families(self.repo.root), ())
+        script.parent.mkdir(parents=True, exist_ok=True)
+        script.write_text('SERIALIZED_LIB_FAMILIES = (\n    "dream::c1::",  # gate\n)\n')
+        self.assertEqual(landing.harness_serialized_families(self.repo.root), ("dream::c1::",))
+        with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run, \
+             patch.object(landing, "repository", return_value=self.repo.root):
+            landing.lean_test(landing.HARNESS_PACKAGE, "--lib")
+        argv = run.call_args.args[0]
+        self.assertEqual(argv[argv.index("-E") + 1], "not (test(/^dream::c1::/))")
+        script.write_text("FAMILIES = ()\n")
+        with self.assertRaises(landing.Refusal):
+            landing.harness_serialized_families(self.repo.root)
+
     def test_embedded_library_keeps_resolved_consumer_json_features(self):
         packages = landing.metadata(self.repo.root)
         packages["bboxy450-term"] = packages["b"]
@@ -973,8 +1004,10 @@ wire={package="bboxy450-harness-wake-up",path="../bboxy450-harness-wake-up"}
         path.write_text(path.read_text() + "# ordinary lock change\n")
         self.repo.commit("Private ordinary lock update")
         selected = landing.lean(self.repo.base + "..HEAD", root=self.repo.root)
-        self.assertEqual(selected, ["test a --lib", "test b --lib",
-                                    "test bboxy450-harness --lib", "test c --lib"])
+        self.assertEqual(selected, [
+            "harness-check bboxy450-harness --lib --no-default-features --features embedded",
+            "harness-test bboxy450-harness --lib --no-default-features --features embedded",
+            "test a --lib", "test b --lib", "test c --lib"])
 
     def test_source_tree_or_non_gitlink_cannot_receive_pointer_policy(self):
         with patch.object(landing, "changed_paths", return_value=[landing.HARNESS_PATH,
@@ -1004,7 +1037,7 @@ wire={package="bboxy450-harness-wake-up",path="../bboxy450-harness-wake-up"}
         else:
             environment.pop("LAND_MODE", None)
         result = subprocess.run(["sh", "scripts/land-fast.sh"], cwd=self.repo.root,
-            env=environment, capture_output=True, text=True, timeout=45)
+            env=environment, capture_output=True, text=True, timeout=FIXTURE_HANG_TIMEOUT)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertEqual(self.repo.remote_head(), candidate)
         calls = [json.loads(line) for line in (self.repo.state / "cargo.jsonl").read_text().splitlines()]
@@ -1133,7 +1166,7 @@ class PresubmitTests(unittest.TestCase):
         self.repo.write("scripts/verify-signatures-core.py", SOURCE.with_name("verify-signatures.py").read_text())
         public = run(str(program), "--batch", "--armor", "--export", key, cwd=self.repo.root)
         self.repo.write("scripts/fixture-public.asc", public + "\n")
-        self.repo.write("scripts/verify-signatures.py", f'''# bboxy450-term private fixture adapter; not a production policy override.
+        self.repo.write("scripts/verify-signatures.py", f'''# bboxy450-singularity private fixture adapter; not a production policy override.
 # Origin: https://github.com/bboxy450/bboxy450-term/blob/main/scripts/verify-signatures.py
 # Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 import importlib.util
@@ -1678,7 +1711,7 @@ class GateReceiptTests(unittest.TestCase):
         normal_makefile = (repo.root / 'Makefile').read_text() + scan_target
         repo.write('Makefile', normal_makefile + control_target)
         repo.write("scripts/ui-lint.sh", "#!/bin/sh\nexit 0\n")
-        binary = Path(repo.environment["CARGO_TARGET_DIR"]) / "debug/bboxy450-term"
+        binary = Path(repo.environment["CARGO_TARGET_DIR"]) / "debug/bboxy450-singularity"
         binary.parent.mkdir(parents=True)
         binary.write_text("#!/bin/sh\nexit 0\n")
         binary.chmod(0o700)
@@ -1738,7 +1771,7 @@ class GateReceiptTests(unittest.TestCase):
         repo.tooling()
         shutil.copy2(SOURCE.with_name("ci-local.sh"), repo.root / "scripts/ci-local.sh")
         repo.write("scripts/ui-lint.sh", "#!/bin/sh\nexit 0\n")
-        binary = Path(repo.environment["CARGO_TARGET_DIR"]) / "debug/bboxy450-term"
+        binary = Path(repo.environment["CARGO_TARGET_DIR"]) / "debug/bboxy450-singularity"
         binary.parent.mkdir(parents=True)
         binary.write_text("#!/bin/sh\nexit 0\n")
         binary.chmod(0o700)
@@ -3586,7 +3619,7 @@ class BudgetPresubmitTests(unittest.TestCase):
 
     def dry_run(self):
         result=subprocess.run(["sh","scripts/presubmit.sh",self.repo.base],cwd=self.repo.root,
-            env=self.repo.environment,capture_output=True,text=True,timeout=45)
+            env=self.repo.environment,capture_output=True,text=True,timeout=FIXTURE_HANG_TIMEOUT)
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         record=json.loads((self.repo.state/"presubmit.log").read_text().splitlines()[-1])
         self.assertEqual(record,json.loads(Path(record["result"]).read_text()))
@@ -3635,7 +3668,7 @@ class BudgetPresubmitTests(unittest.TestCase):
         environment.update(BBOXY_PRESUBMIT_ATTEMPT=data["attempt"],BBOXY_CARGO_TARGET_DIR=data["target"])
         data[field]+="-stale";path.write_text(json.dumps(data))
         result=subprocess.run(["sh","scripts/invariants.sh","--affected","c","--covered-tests",str(path)],
-            cwd=self.repo.root,env=environment,capture_output=True,text=True,timeout=45)
+            cwd=self.repo.root,env=environment,capture_output=True,text=True,timeout=FIXTURE_HANG_TIMEOUT)
         self.assertEqual(result.returncode,0,result.stdout+result.stderr)
         self.assertEqual(len((self.repo.state/"ctl-runs").read_text().splitlines()),2,
                          "coverage from another "+field+" skipped the invariant")
@@ -3648,7 +3681,7 @@ class BudgetPresubmitTests(unittest.TestCase):
         self.repo.commit("Fixture gate-covered invariant")
         def run(*flags):
             return subprocess.run(["sh","scripts/invariants.sh","--no-cargo",*flags],cwd=self.repo.root,
-                env=self.repo.environment,capture_output=True,text=True,timeout=45)
+                env=self.repo.environment,capture_output=True,text=True,timeout=FIXTURE_HANG_TIMEOUT)
         result=run("--covered-check","sh scripts/staged.sh","--covered-check","sh scripts/other.sh --more")
         self.assertIn("invariant staged: skipped (covered in this gate)",result.stdout,result.stdout+result.stderr)
         self.assertIn("invariant other: pass",result.stdout,"a check the gate never ran was skipped")
@@ -3792,6 +3825,45 @@ def fixture_suite(extended=False):
     return bool(failures)
 
 
+class CacheEnvironmentTests(unittest.TestCase):
+    def test_make_compile_marks_build_and_cache_directories_on_macos(self):
+        with tempfile.TemporaryDirectory(prefix="landing cache ") as directory:
+            own = Path(directory)
+            checkout = own / "checkout"
+            git_dir = own / "shared git"
+            run("git", "init", "-q", "--separate-git-dir", str(git_dir), str(checkout), cwd=own)
+            (checkout / "scripts").mkdir()
+            shutil.copyfile(SOURCE.with_name("cache-env.sh"), checkout / "scripts/cache-env.sh")
+            bin_dir = own / "bin"
+            bin_dir.mkdir()
+            for name in ("cargo", "kache"):
+                program = bin_dir / name
+                program.write_text("#!/bin/sh\nexit 0\n")
+                program.chmod(0o700)
+
+            cache = own / "kache cache"
+            environment = dict(os.environ, PATH=f"{bin_dir}:{os.environ['PATH']}",
+                               KACHE_CACHE_DIR=str(cache), BBOXY_QOS="off")
+            for name in (*CALLER_BUILD_CONTEXT, "CARGO_TARGET_DIR"):
+                environment.pop(name, None)
+            command = ("make", "-s", "-o", "tools", "-f", str(SOURCE.parents[1] / "Makefile"),
+                       "compile", "PROFILE=debug", "TARGET_DIR=build output")
+            markers = [path / ".metadata_never_index" for path in
+                       (checkout / "build output", git_dir / "bboxy-formal-evidence", cache)]
+            darwin = sys.platform == "darwin"
+
+            run(*command, "BBOXY_CACHE_MODE=off", cwd=checkout, env=environment)
+            self.assertEqual([marker.is_file() for marker in markers], [darwin, darwin, False])
+            self.assertFalse(cache.exists())
+            run(*command, "BBOXY_CACHE_MODE=auto", cwd=checkout, env=environment)
+            self.assertEqual([marker.is_file() for marker in markers], [darwin] * 3)
+            if darwin:
+                for marker in markers:
+                    os.utime(marker, (1, 1))
+                run(*command, "BBOXY_CACHE_MODE=auto", cwd=checkout, env=environment)
+                self.assertEqual([marker.stat().st_mtime_ns for marker in markers], [10**9] * 3)
+
+
 class CostTests(unittest.TestCase):
     def test_gate_profile_serialises_exactly_the_timing_inventory(self):
         import tomllib
@@ -3933,6 +4005,13 @@ class QosTests(unittest.TestCase):
                 'print(json.dumps(dict(background=ctypes.CDLL(None).getpriority(4,os.getpid()),'
                 'priority=int(subprocess.check_output(["ps","-o","pri=","-p",str(os.getpid())],text=True)))))')
 
+    @staticmethod
+    def default_floor():
+        # A caller already clamped to utility (a seat's command runner reads 20)
+        # cannot raise its children. There the witness is that the child was
+        # not lowered further; an unclamped caller still requires more than 20.
+        return min(21, int(subprocess.check_output(["ps", "-o", "pri=", "-p", str(os.getpid())], text=True)))
+
     def assert_role(self, snapshot, role):
         # ps reports a dynamic scheduling priority: background may read 3,
         # default 30, etc. Query the native Darwin background flag separately.
@@ -3941,7 +4020,7 @@ class QosTests(unittest.TestCase):
             self.assertGreater(snapshot["priority"], 4)
             self.assertLessEqual(snapshot["priority"], 20)
         elif role == "default":
-            self.assertGreater(snapshot["priority"], 20)
+            self.assertGreaterEqual(snapshot["priority"], self.default_floor(), snapshot)
 
     def test_mixed_nextest_tests_select_their_own_effective_policy(self):
         root = SOURCE.parents[1]
@@ -3959,14 +4038,15 @@ fn priority() -> i32 {
     let output = std::process::Command::new("ps").args(["-o", "pri=", "-p", &std::process::id().to_string()]).output().unwrap();
     String::from_utf8(output.stdout).unwrap().trim().parse().unwrap()
 }
+#[allow(dead_code)] fn floor() -> i32 { std::env::var("QOS_DEFAULT_FLOOR").unwrap().parse().unwrap() }
 #[test] fn ordinary() { let p=priority(); assert!(p>4 && p<=20, "{p}"); }
-#[test] fn actual_private_control_invalid_ulids_and_unsafe_revision_emit_no_new_frame() { let p=priority(); assert!(p>20, "{p}"); }
+#[test] fn actual_private_control_invalid_ulids_and_unsafe_revision_emit_no_new_frame() { let p=priority(); assert!(p>=floor(), "{p}"); }
 '''
             (own / "src/lib.rs").write_text(witness)
             (own / "tests").mkdir()
             (own / "tests/it.rs").write_text(witness.split("#[test]", 1)[0] + '''
 mod gates_seats {
-    #[test] fn ordinary_case() { let p=super::priority(); assert!(p>20, "{p}"); }
+    #[test] fn ordinary_case() { let p=super::priority(); assert!(p>=super::floor(), "{p}"); }
 }
 mod ordinary {
     #[test] fn ordinary_case() { let p=super::priority(); assert!(p>4 && p<=20, "{p}"); }
@@ -3977,7 +4057,7 @@ mod ordinary {
             inner.chmod(0o700)
             triple = "AARCH64_APPLE_DARWIN" if os.uname().machine == "arm64" else "X86_64_APPLE_DARWIN"
             environment = dict(os.environ, BBOXY_CACHE_MODE="off", BBOXY_CARGO_TARGET_DIR=str(own / "target"),
-                               QOS_INNER_TRACE=str(own / "trace"), QOS_RUNNER_KEY="CARGO_TARGET_" + triple + "_RUNNER",
+                               QOS_INNER_TRACE=str(own / "trace"), QOS_DEFAULT_FLOOR=str(self.default_floor()), QOS_RUNNER_KEY="CARGO_TARGET_" + triple + "_RUNNER",
                                QOS_EXPECTED_RUNNER=str(inner), **{"CARGO_TARGET_" + triple + "_RUNNER": str(inner)})
             result = subprocess.run(["sh", "-c", '. scripts/cache-env.sh; cd "$1"; cargo nextest run --offline --lib --test it --test-threads 1', "fixture", directory],
                                     cwd=root, env=environment, capture_output=True, text=True, timeout=90)
@@ -4216,6 +4296,85 @@ mod ordinary {
                 self.assert_role(snapshots[1], "background")
                 trace = [json.loads(line)["background"] for line in Path(environment["QOS_TRACE"]).read_text().splitlines()]
                 self.assertEqual(trace, [1] if arguments == "build" else [1, 0])
+
+
+class TraceTrailerTests(unittest.TestCase):
+    """Every code commit names its task or who asked (invariant every-change-traces-upward)."""
+    def repository(self, directory):
+        root = Path(directory)
+        def run(*argv):
+            return subprocess.run(["git", "-c", "user.name=Fixture", "-c", "user.email=f@example.invalid",
+                                   "-c", "commit.gpgsign=false", *argv], cwd=root, check=True,
+                                  capture_output=True, text=True).stdout
+        run("init", "-q", "-b", "main")
+        (root / "README").write_text("base\n")
+        run("add", "README"); run("commit", "-q", "-m", "base")
+        run("branch", "base")
+        return root, run
+
+    def commit(self, root, run, path, message):
+        target = root / path
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_text(message)
+        run("add", "-f", path); run("commit", "-q", "-m", message)
+
+    def test_code_commits_need_a_task_or_asked_trailer_and_records_need_none(self):
+        with tempfile.TemporaryDirectory() as directory, patch.dict(os.environ):
+            os.environ.pop("BBOXY_TRACE_TRAILER", None)
+            root, run = self.repository(directory)
+            self.commit(root, run, "src/a.rs", "Change a\n\nTask: tasks/2026-11-30-example.den")
+            self.commit(root, run, "src/b.rs", "Change b\n\nAsked: operator 2026-11-30")
+            self.commit(root, run, ".bboxy/tasks/x.den", "Record only")
+            self.assertEqual(landing.untraced_commits("base..HEAD", cwd=root), [])
+            self.commit(root, run, "src/c.rs", "Change c with no origin")
+            self.commit(root, run, "src/d.rs", "Change d\n\nThe word Task: inside a sentence is not a trailer")
+            missing = landing.untraced_commits("base..HEAD", cwd=root)
+            self.assertEqual([line.split(" ", 1)[1] for line in missing], ["Change d", "Change c with no origin"])
+            # Broken control: with the rule off the same untraced commits pass.
+            os.environ["BBOXY_TRACE_TRAILER"] = "off"
+            self.assertEqual(landing.untraced_commits("base..HEAD", cwd=root), [])
+
+    def test_the_lean_land_asks(self):
+        self.assertIn("landing.py trace origin/main..HEAD", Path(__file__).with_name("land-fast.sh").read_text())
+
+
+class DiskBudgetTests(unittest.TestCase):
+    """A build starts only with its disk allocation free (invariant budgets-are-checked)."""
+    def budget(self, need, **environment):
+        clean = {k: v for k, v in os.environ.items()
+                 if k not in ("BBOXY_DISK_FREE_GIB", "BBOXY_DISK_BUDGET", "BBOXY_LANDING_STATE_DIR")}
+        with patch.dict(os.environ, {**clean, **environment}, clear=True):
+            landing.disk_budget(need, "land")
+
+    def test_refuses_below_the_allocation_and_names_both_numbers(self):
+        with self.assertRaises(landing.Refusal) as refusal:
+            self.budget(10, BBOXY_DISK_FREE_GIB="4")
+        self.assertEqual(refusal.exception.code, 2)
+        self.assertIn("allocated 10 GiB", str(refusal.exception))
+        self.assertIn("has 4.0", str(refusal.exception))
+
+    def test_admits_at_the_allocation_and_measures_the_real_volume(self):
+        self.budget(10, BBOXY_DISK_FREE_GIB="10")
+        self.budget(0)
+
+    def test_broken_control_a_missing_floor_would_admit_an_empty_volume(self):
+        # The guard is the comparison: off admits what on refuses.
+        self.budget(30, BBOXY_DISK_FREE_GIB="0", BBOXY_DISK_BUDGET="off")
+        with self.assertRaises(landing.Refusal):
+            self.budget(30, BBOXY_DISK_FREE_GIB="0")
+
+    def test_fixtures_do_not_measure_the_machine(self):
+        self.budget(10 ** 6, BBOXY_LANDING_STATE_DIR="/nonexistent")
+        with self.assertRaises(landing.Refusal):
+            self.budget(10, BBOXY_LANDING_STATE_DIR="/nonexistent", BBOXY_DISK_FREE_GIB="1")
+        with self.assertRaises(landing.Refusal):
+            self.budget(10, BBOXY_DISK_FREE_GIB="plenty")
+
+    def test_lean_land_and_the_gate_slot_both_ask(self):
+        script = (Path(__file__).with_name("land-fast.sh")).read_text()
+        self.assertIn("landing.py disk-budget 10 land", script)
+        source = Path(landing.__file__).read_text()
+        self.assertIn("disk_budget(30, self.label)", source)
 
 
 if __name__ == "__main__":

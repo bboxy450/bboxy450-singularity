@@ -2,8 +2,8 @@
 
 Semantic canvas records, JSONL operation logs, deterministic replay, SHA-256
 picture digests and f64 camera geometry. No GPU or terminal dependency.
-Origin: https://github.com/bboxy450/bboxy450-term
-Reuse policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+Origin: https://github.com/bboxy450/bboxy450-singularity
+Reuse policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 
 The store writes an interim Markdown record beside a JSONL batch log. The record
 codec is separate from log serialization. A per-canvas OS file lock guards

@@ -17,7 +17,7 @@
   // ---------- theme: auto (prefers-color-scheme) | dark | light ----------
   let density = 'cozy';   // live from Settings › Appearance
   const mq = matchMedia('(prefers-color-scheme: dark)');
-  let themeMode = Lab.store.get('showcase.theme') || 'auto';
+  let themeMode = Lab.store.get('showcase.theme') || (window.REAL?.harnessFor ? 'dark' : 'auto');
   const theme = () => themeMode === 'auto' ? (mq.matches ? 'dark' : 'light') : themeMode;
   function applyTheme() { Lab.prefs.theme = theme(); Lab.prefs.density = density; Lab.applyTokens(); const r = document.documentElement.style; r.setProperty('--glow-rim', rim + 'px'); r.setProperty('--gutter', rim + 'px'); r.setProperty('--stage-inset', rim / 2 + 'px'); }
   mq.addEventListener('change', () => { if (themeMode === 'auto') { applyTheme(); render(); } });
@@ -50,7 +50,8 @@
   const REAL = window.REAL || {};
   for (const s of seats) { const r = (REAL.seats || {})[s.name]; if (r) Object.assign(s, r); }
   // the built-in harness takes the big pane: its seat replays a real bboxy450-harness session through the rich face (harness.js)
-  if (window.Hx && (window.HARNESS_SESSIONS || {})['glyph-atlas']) Object.assign(seats[1], { harness: 'bboxy450-harness', role: 'executor', title: 'glyph flicker', hx: 'glyph-atlas', log: null });
+  if (REAL.harnessFor) seats.forEach(REAL.harnessFor);
+  else if (window.Hx && (window.HARNESS_SESSIONS || {})['glyph-atlas']) Object.assign(seats[1], { harness: 'bboxy450-harness', role: 'executor', title: 'glyph flicker', hx: 'glyph-atlas', log: null });
   // grade follows the harness record's state source (Settings › Harnesses): osc7501 → reported, hooks → shim, output cadence → inferred
   const GRADE_OF = { osc7501: 'reported', hooks: 'shim', 'output cadence': 'inferred' };
   const gradeFor = h => { const rec = C.SET.harness[h]; return rec ? (GRADE_OF[rec.stateFrom] || (rec.hooks ? 'shim' : 'inferred')) : 'inferred'; };
@@ -117,7 +118,7 @@
   else model.spaces[0].epics.push(
     { id: 'e1', title: 'W3 renderer', open: true, items: [
       { id: 's1', type: 'spec', title: 'renderer.md', status: 'accepted' },
-      { id: 'w31', type: 'task', title: 'W3.1 renderer harness', status: 'reported', assignee: 'Nyx Copperwing', artifacts: [{ kind: 'pr', ref: 'bboxy450-term#14', digest: 'fcc8eca', produced_by: 'Nyx Copperwing', responsible: 'Nyx Copperwing', responsibleColor: '#FF4FA3' }, { kind: 'image', ref: 'target/render/smoke/jetbrains-mono-16px-2x-dark.png', digest: '9b1c2e4', produced_by: 'CI' }] },
+      { id: 'w31', type: 'task', title: 'W3.1 renderer harness', status: 'reported', assignee: 'Nyx Copperwing', artifacts: [{ kind: 'pr', ref: 'bboxy450-singularity#14', digest: 'fcc8eca', produced_by: 'Nyx Copperwing', responsible: 'Nyx Copperwing', responsibleColor: '#FF4FA3' }, { kind: 'image', ref: 'target/render/smoke/jetbrains-mono-16px-2x-dark.png', digest: '9b1c2e4', produced_by: 'CI' }] },
       { id: 'w32', type: 'task', title: 'W3.2 GUI component library', status: 'blocked', waits: 'W3.1' },
       { id: 'w33', type: 'task', title: 'W3.3 showcase parity', status: 'open' } ] },
     { id: 'e2', title: 'W1 term core', open: false, items: [
@@ -205,7 +206,7 @@
     const m = C.purgeModal(sd, { graceS: GRACE_MS / 1000, onCancel: closeSpotlight, onPurge: x => {
       closeSpotlight(); const hit = tabOf(x.key); const sp = hit ? hit.sp : space();
       if (hit) { hit.t.seats = hit.t.seats.filter(y => y !== x); hit.t.tree = prune(hit.t.tree, x.key); if (!hit.t.seats.length) sp.tabs.splice(sp.tabs.indexOf(hit.t), 1); }
-      seats.splice(seats.indexOf(x), 1); clearTimeout(x.replay && x.replay.timer);
+      seats.splice(seats.indexOf(x), 1); clearTimeout(x.replay && x.replay.timer); x.player?.stop();
       if (focused === x.key) { const t2 = sp.tabs[0]; focused = t2 ? t2.seats[0].key : null; }
       streamLine(sp, 'operator purged ' + x.name + ' · history moved to cold storage'); render(); } });
     back.append(m); document.body.append(back); spot = back; m.focus();
@@ -436,7 +437,7 @@
     if (!tab.seats.length) sp.tabs.splice(rec.tabIndex, 1);
     rec.closedAt = Date.now(); rec.graceMs = GRACE_MS;
     sp.closed = sp.closed || []; sp.closed.push(rec);
-    rec.timer = setTimeout(() => { sp.closed = sp.closed.filter(r => r !== rec); seats.splice(seats.indexOf(seat), 1); clearTimeout(seat.replay && seat.replay.timer); if (focused === seat.key) focused = null; retain(sp, seat); render(); }, GRACE_MS);
+    rec.timer = setTimeout(() => { sp.closed = sp.closed.filter(r => r !== rec); seats.splice(seats.indexOf(seat), 1); clearTimeout(seat.replay && seat.replay.timer); seat.player?.stop(); if (focused === seat.key) focused = null; retain(sp, seat); render(); }, GRACE_MS);
     if (focused === seat.key) { const t2 = sp.tabs[0]; focused = t2 ? t2.seats[0].key : null; }
     render();
   }
@@ -479,7 +480,13 @@
   const themeBtn = el('span', { class: 'tbtn theme', title: 'toggle light / dark', onclick: () => { themeMode = theme() === 'dark' ? 'light' : 'dark'; Lab.store.set('showcase.theme', themeMode); applyTheme(); drawThemeBtn(); render(); } });
   function drawThemeBtn() { themeBtn.innerHTML = ''; themeBtn.append(C.harnessIcon(theme() === 'dark' ? 'sun' : 'moon')); }
   drawThemeBtn();
-  const titlebar = C.titleBar({ sidebarOpen: true, themeBtn, crumbId: 'crumb' });
+  const phone = matchMedia('(max-width: 760px)');
+  const titlebar = C.titleBar({ sidebarOpen: true, themeBtn, crumbId: 'crumb',
+    onToggleSidebar: () => {
+      app.classList.toggle('sidebar-toggle');
+      measure();
+    }
+  });
   const main = el('div', { id: 'main' });
   app.append(titlebar, main);
   let rects = [];
@@ -503,6 +510,10 @@
     stageTree = stageOf(); stageKeys = stageTree ? C.leaves(stageTree).map(s => s.key) : [];
     if (focused && !stageKeys.includes(focused) && !phantoms.some(p => p.key === focused)) focused = stageKeys[0] || null;
     const birth = editName; editName = null;
+    if (REAL.harnessFor && phone.matches && stageTree) {
+      stageTree = C.leaves(stageTree).find(s => s.key === focused) || C.leaves(stageTree)[0];
+      stageKeys = [stageTree.key];
+    }
     const sb = C.sidebar(model, { openSpaces: [...open], openTabs: model.spaces.flatMap(s => s.tabs.map(t => s.key + '/' + t.name)), focusedKey: focused, currentSpace: space().key,
       onDismissPending: p => { for (const sp of model.spaces) sp.pending = (sp.pending || []).filter(x => x !== p); render(); },
       onToggleSpace: toggleSpace, onNewSpace: newSpace, onNewSeat: sp => openSpotlight(sp), onUndo: undoClose, onAccept: acceptTask, onRename: () => render(), editName: birth,
@@ -562,6 +573,7 @@
     setFocus(focused, { force: true });
     attention();
     for (const seat of seats) paintTerm(seat);
+    syncPlayback();
     measure();
   }
   // Focus change touches classes only: no re-render, no re-measure (rows never move).
@@ -594,6 +606,7 @@
   function setFocus(key, opts) {
     opts = opts || {};
     if (key === focused && !opts.force && !opts.locate) return;
+    if (REAL.harnessFor && phone.matches && !opts.force) app.classList.remove('sidebar-toggle');
     const changed = key !== focused;
     focused = key;
     const fs = seats.find(s => s.key === key); if (fs && fs.state === 'waiting' && !fs.attnDone && !opts.force) { fs.attnDone = true; attention(); }   // focus handles it
@@ -768,10 +781,15 @@
   }
   function startReplay(seat, i) {
     if (seat.settings || seat.graph) return;
+    if (REAL.harnessFor && !seat.hx) REAL.harnessFor(seat, i);
     if (seat.hx) {   // structured envelopes, not lines: the seat's state follows the harness phase
-      seat.hxView = Hx.view({ compact: true, profiles: Hx.DEMO_PROFILES, onOp: Hx.demoOps(() => seat.hxView), onPhase: ph => setState(seat, ph === 'idle' ? 'idle' : 'active') });
-      requestAnimationFrame(() => paintTerm(seat));
-      setTimeout(() => Hx.play(seat.hxView, HARNESS_SESSIONS[seat.hx], { loop: true }), 300 + i * 170);
+      seat.hxView = Hx.view({ compact: !REAL.harnessFor || i !== 1, profiles: Hx.DEMO_PROFILES, onOp: Hx.demoOps(() => seat.hxView), onPhase: ph => setState(seat, ph === 'idle' ? 'idle' : 'active') });
+      paintTerm(seat);
+      seat.player = Hx.play(seat.hxView, HARNESS_SESSIONS[seat.hx], {
+        loop: true, startMs: REAL.harnessFor ? 1750 + (i % 3) * 420 : 0,
+        speed: 0.78 + (i % 5) * 0.09, rest: 4500
+      });
+      seat.player.pause(!seat.hxView.node.isConnected || document.hidden || app.classList.contains('paused'));
       return;
     }
     const lines = fixtureFor(seat, i);
@@ -780,6 +798,23 @@
     if (seat.state === 'waiting' || seat.state === 'errored') { seat.replay.waiting = true; requestAnimationFrame(() => paintTerm(seat)); }   // held until the operator presses 2; its last lines show
     else schedule(seat, 300 + i * 170);
   }
+
+  // A hidden tab keeps its exact place without a polling timer.
+  function syncPlayback() {
+    const paused = document.hidden || app.classList.contains('paused');
+    for (const seat of seats) seat.player?.pause(paused || !seat.hxView.node.isConnected);
+  }
+  document.addEventListener('visibilitychange', syncPlayback);
+  if (REAL.harnessFor) REAL.pause = value => {
+    if (gl && !value && app.classList.contains('paused')) frameId = requestAnimationFrame(frame);
+    if (gl && value) cancelAnimationFrame(frameId);
+    app.classList.toggle('paused', value);
+    syncPlayback();
+  };
+  if (REAL.harnessFor) phone.addEventListener('change', () => {
+    app.classList.remove('sidebar-toggle');
+    render();
+  });
 
   // ---------- WebGL2 ----------
   const cv = document.getElementById('glow');
@@ -856,8 +891,9 @@
   function resize() { const dpr = Math.min(devicePixelRatio, 2); cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; gl.viewport(0, 0, cv.width, cv.height); measure(); }
   addEventListener('resize', resize);
 
-  let frames = 0, fpsT = performance.now(), fps = 0, ftMax = 0, ftAcc = 0, lastNow = 0;
+  let frameId, frames = 0, fpsT = performance.now(), fps = 0, ftMax = 0, ftAcc = 0, lastNow = 0;
   function frame(now) {
+    if (app.classList.contains('paused')) { lastNow = 0; return; }
     const dpr = cv.width / innerWidth;
     let n = 0;
     for (const R of rects) {
@@ -883,9 +919,9 @@
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     if (lastNow) { const ft = now - lastNow; ftAcc += ft; ftMax = Math.max(ftMax, ft); } lastNow = now;
     frames++; if (now - fpsT > 1000) { fps = frames; window.__fps = { fps, avgMs: +(ftAcc / frames).toFixed(2), maxMs: +ftMax.toFixed(1), rects: rects.length, scene: SCENE }; frames = 0; ftAcc = 0; ftMax = 0; fpsT = now; }
-    requestAnimationFrame(frame);
+    frameId = requestAnimationFrame(frame);
   }
 
-  render(); resize(); requestAnimationFrame(frame);
+  render(); resize(); frameId = requestAnimationFrame(frame);
   seats.slice().forEach((seat, i) => startReplay(seat, i));
 })();

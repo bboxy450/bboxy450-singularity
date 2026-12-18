@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -99,19 +99,10 @@ pub fn resolve_with_catalog(
                 }
             })
             .collect();
-        let preferred =
-            policy
-                .map(|policy| policy.default_role.as_str())
-                .unwrap_or(if harness == "claude" {
-                    "oracle"
-                } else {
-                    "executor"
-                });
-        let fallback_role = if harness == "claude" {
-            "oracle"
-        } else {
-            "executor"
-        };
+        let fallback_role = bbt_proto::gui::default_role(harness);
+        let preferred = policy
+            .map(|policy| policy.default_role.as_str())
+            .unwrap_or(fallback_role);
         let role = choices
             .iter()
             .find(|choice| choice.value == preferred)
@@ -647,6 +638,8 @@ mod tests {
                             "shell"
                         } else if harness == "claude" {
                             "oracle"
+                        } else if harness == "bboxy450-harness" {
+                            "solo"
                         } else {
                             "executor"
                         }

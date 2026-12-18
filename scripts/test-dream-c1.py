@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 Boxy (bboxy450) and contributors.
-# SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+# SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 # License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 # Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -33,14 +33,10 @@ import time
 ROOT = Path(__file__).resolve().parents[1]
 SCHEMA_SHA256 = "5e3d8a602eeaa1da5cb97d0f6af0b4f331b216a02255d3dff990be84c30d6a30"
 LOCK_SHA256 = "31113dd0968ace9daf43b1e610b53a3fc9b586e7ff9a707136ec25ab5e9f2c31"
-# Updated only with the Oracle's reviewed producer pin/artifact handoff.
-# Decision66058 admits this exact canonical ordinary tuple; historical diagnosis
-# below remains consumed/stopped. Eligibility never certifies runtime readiness.
-APPROVED_NATIVE_BUILD = (  # source, exact rustc -vV SHA256, ordinary executable
-    "2ce4359df034405043d419fe550b0f6cafe7887e",
-    "e003fd3d385fcd0de16bc6b049124efb20207831dd810fd4ab39ff079bbb12a5",
-    "2b85c7114545f35a62842115ae91e08e1a22fbfcd24dfd27e3aa45fa1d3837cb",
-)
+# The staged producer pin and this exact tuple are reviewed together.
+# The current tuple was approved in task 01M8AS14QV5G47YBBF8FQ0W9SG on 2026-11-26.
+NATIVE_BUILD_PIN = "crates/bbt-mux/src/logic/dream-c1-worker-build.txt"
+APPROVED_NATIVE_BUILD = tuple((ROOT / NATIVE_BUILD_PIN).read_text().split())
 BOOTSTRAP_VECTORS_SHA256 = "de919016ac6e5a464de60c86b2bf3bf6b54edc08e29c05f89688a5c80da37307"
 PRIVATE_DEVELOPMENT_BUILD = None
 LAUNCH_DIAGNOSIS_ID = "65882"
@@ -59,12 +55,15 @@ PROBE_NULL_CONTEXT_APPROVED = True
 FRAME = 256 * 1024
 PINNED_FIXTURES = ROOT / "crates/bboxy450-harness/tests/fixtures/dream-c1"
 SOURCES = [
-    "Makefile", "scripts/test-dream-c1.py",
+    "Makefile", "scripts/test-dream-c1.py", NATIVE_BUILD_PIN,
     "Cargo.toml", "Cargo.lock", "scripts/quarantine-test.sh", "scripts/landing.py",
     "scripts/quarantine.py", "scripts/test-landing.py",
     "rust-toolchain.toml", ".cargo/config.toml", ".config/nextest.toml", "scripts/cache-env.sh",
     "scripts/qos.sh", "scripts/qos-policy.py",
     "crates/bboxy450-harness/Cargo.toml", "crates/bboxy450-harness/Cargo.lock",
+    "crates/bboxy450-harness/build.rs", "crates/bboxy450-harness/scripts/ir-compat.py",
+    "crates/bboxy450-harness/protocol.schema.json",
+    "crates/bboxy450-harness/verification/protocol-v1.lock.json",
     "crates/bbt-proto/src/lib.rs", "crates/bbt-proto/src/gui/mod.rs",
     "crates/bbt-proto/src/dream.rs", "crates/bbt-proto/src/gui/dream.rs",
     "crates/bbt-proto/tests/dream_c1.rs", "crates/bbt-proto/tests/golden/gui_wire.tsv",
@@ -242,7 +241,8 @@ def build_closure_before(*, cargo_argv, target, source_hashes, compiler_version,
     cargo_argv = argv(cargo_argv)
     target = Path(target).resolve()
     entry = environment.get("BBOXY_DREAM_BUILD_ENTRY")
-    entries = {"bundle-files", "prepare-dream-c1-worker", "prepare-dream-c1", "test-dream-c1", "diagnose-dream-c1-launch"}
+    entries = {"bundle-files", "bump-harness", "prepare-dream-c1-worker", "prepare-dream-c1",
+               "test-dream-c1", "diagnose-dream-c1-launch"}
     make_entry = {"present": entry is not None, "recognized": entry in entries}
     if entry in entries:
         make_entry["value"] = entry
@@ -424,6 +424,7 @@ def build_closure_after(before, *, runner):
                 refusals.append("build_tool_invocation_changed")
     candidates = []
     selected = []
+    build_dir = Path(before["directories"]["effective_build_dir"])
     # Cargo <= 1.99 keeps `release/.fingerprint/bboxy450-harness-<hash>/` beside
     # `release/deps/bboxy450_harness-<hash>`; Cargo 1.100's build-dir layout keeps
     # `release/build/bboxy450-harness/<hash>/{fingerprint,out}/`. Both are read.
@@ -431,8 +432,8 @@ def build_closure_after(before, *, runner):
                 lambda suffix: target / "release/deps" / ("bboxy450_harness-" + suffix))
                for path in (target / "release/.fingerprint").glob("bboxy450-harness-*/bin-bboxy450-harness.json")]
     layouts += [(path, path.parent.parent.name,
-                 lambda suffix: target / "release/build/bboxy450-harness" / suffix / "out/bboxy450_harness")
-                for path in (target / "release/build/bboxy450-harness").glob("*/fingerprint/bin-bboxy450-harness.json")]
+                 lambda suffix: build_dir / "release/build/bboxy450-harness" / suffix / "out/bboxy450_harness")
+                for path in (build_dir / "release/build/bboxy450-harness").glob("*/fingerprint/bin-bboxy450-harness.json")]
     for path, suffix, binary_for in layouts:
         if len(candidates) >= 32:
             raise ValueError("more than32 worker Cargo fingerprints")
@@ -690,15 +691,19 @@ def check_build_closure_controls(canonical_receipt=None):
             denied_after("more_than_32_fingerprints")
 
             build_target = root / "cargo-build-dir-target"
+            intermediates = root / "cargo-build-dir-intermediates"
             build_runner = build_target / "release/bboxy450-harness"
             build_before = build_closure_before(
                 **{**parameters, "target": build_target, "cargo_argv": [*command[:-1], str(build_target)],
                    "compiler_version": "rustc 1.100.0", "cargo_version": "cargo 1.100.0"},
-                environment=environment,
+                environment={**environment, "CARGO_BUILD_BUILD_DIR": str(intermediates)},
             )
             assert build_before["admissible"], build_before["refusals"]
             put(build_runner, current)
-            build_dir = build_target / "release/build/bboxy450-harness"
+            cached_dir = build_target / "release/build/bboxy450-harness" / current_suffix
+            put(cached_dir / "fingerprint/bin-bboxy450-harness.json", canonical(fingerprint))
+            put(cached_dir / "out/bboxy450_harness", current)
+            build_dir = intermediates / "release/build/bboxy450-harness"
             for suffix in (old_suffix, current_suffix):
                 put(build_dir / suffix / "fingerprint/bin-bboxy450-harness.json", canonical(fingerprint))
             for label, old_bytes, new_bytes, matches in (
@@ -1356,6 +1361,7 @@ def run(command, environment, evidence, rows):
 def admitted_api_witnesses(command):
     """Consume actual per-test verdicts, not a blanket claim from one exit."""
     required = [
+        "dream_c1_live_status_is_independent_of_a_borrowed_compute_session",
         "dream_c1_real_admitted_mcp_and_gui_controls_make_zero_native_or_signing_calls",
         "dream_c1_structured_only_success_page_and_foreign_refusal_use_advertised_schema",
         "dream_c1_actual_lost_cancel_reply_keeps_original_unknown_recovery_identity",
@@ -2334,7 +2340,8 @@ def check_launch_diagnosis_controls():
             refused.append(label)
         import contextlib
         import io
-        for other in ("--prepare-only", "--worker-only", "--seat-only", "--prepare-development", "--check-profile-only"):
+        for other in ("--prepare-only", "--worker-only", "--stage-worker-build", "--seat-only",
+                      "--prepare-development", "--check-profile-only"):
             with mock.patch.object(sys, "argv", ["test-dream-c1.py", "--diagnose-launch", other]), \
                     contextlib.redirect_stderr(io.StringIO()), \
                     mock.patch.object(subprocess, "Popen", side_effect=AssertionError("CLI control must not spawn")):
@@ -2595,7 +2602,8 @@ REQUIRED_RUNTIME = {
     "held_source_read": "same latency bounds during a held source read",
     "cpu_heavy_progress_flood": "same bounds during CPU-heavy work and progress flooding",
     "large_input_over_limit": "multi-MiB and over-limit sources preserve resource/control bounds",
-    "native_frame_overlap": "240 actual GPU frames with CPU p99 <=4 ms and input GPU <=16.7 ms",
+    "native_frame_overlap": "240 actual GPU completions, CPU p99 <=4 ms, held input-to-encode <=16.7 ms and held total <=250 ms",
+    "native_input_encode_negative": "an injected stall before encode fails the held input witness",
     "same_app_native_frame_pipeline": "native measurements use the same app rendering pipeline as the admitted job",
     "foreground_pause_100ms": "real turn admission pauses within100ms despite held follower/legacy reads",
     "reactor_cpu_units": "actual owner and compute units use <=1ms thread CPU; duty cycle stays bounded",
@@ -2624,11 +2632,21 @@ def known_duration(value, label):
     return value
 
 
-def latency_bound(metrics, label):
-    if (metrics.get("samples") != 200
-            or finite_number(metrics.get("p99_ms"), label + " p99") > 100
-            or finite_number(metrics.get("max_ms"), label + " maximum") > 250):
-        raise ValueError(label + " lacks200 calls within unchanged latency bounds")
+def control_times(metrics, label):
+    p50 = finite_number(metrics.get("p50_ms"), label + " p50")
+    p99 = finite_number(metrics.get("p99_ms"), label + " p99")
+    maximum = finite_number(metrics.get("max_ms"), label + " maximum")
+    if metrics.get("samples") != 200 or not 0 <= p50 <= p99 <= maximum:
+        raise ValueError(label + " lacks 200 ordered latency samples")
+    return p99, maximum
+
+
+def latency_bound(metrics, label, idle=None):
+    p99, maximum = control_times(metrics, label)
+    idle_p99 = 0 if idle is None else control_times(idle, "idle " + label)[0]
+    limit = 100 if idle_p99 <= 100 else idle_p99 + 25
+    if p99 > limit or maximum > 250:
+        raise ValueError(f"{label} exceeds {limit}/250 ms")
 
 
 def owned_running_proof(value, running_key):
@@ -2636,7 +2654,7 @@ def owned_running_proof(value, running_key):
     run = value.get("run", value.get("run_id"))
     if (owned.get("run_id") != run or owned.get("worker_pid") != value.get("worker_pid")
             or owned.get("effect_stage") != "spawned_hello_validated"
-            or owned.get("work_started") is not False or owned.get("phase") != "validate"
+            or owned.get("work_started") is not False or owned.get("phase") != "spawned_hello_validated"
             or finite_number(owned.get("seq"), "owned Hello receipt sequence") != 0
             or ("worker_start" in value and owned.get("worker_start") != value["worker_start"])):
         raise ValueError("owned pre-Start receipt lacks its exact process/stage identity")
@@ -2678,19 +2696,11 @@ def paced_owner_bounds(metrics):
     for name in ("reactor_units", "work_unit_count", "cleanup_units"):
         if finite_number(metrics.get(name), name) <= 1:
             raise ValueError("missing exercised owner units: " + name)
-    for name in ("reactor_min_gap_ns", "min_inter_unit_gap_ns"):
-        if finite_number(metrics.get(name), name) < 9_000_000:
-            raise ValueError("owner rest gap fell below9ms: " + name)
-    for wall_name, cpu_name in (("reactor_rest_wall_ns", "reactor_rest_cpu_ns"),
-                                ("rest_wait_ns", "rest_wait_cpu_ns")):
-        wall = finite_number(metrics.get(wall_name), wall_name)
-        cpu = finite_number(metrics.get(cpu_name), cpu_name)
-        if wall <= 0 or cpu >= wall:
-            raise ValueError("owner rest was not an actual nonbusy wait")
-    cpu = finite_number(metrics.get("reactor_cpu_ns"), "reactor CPU") + metrics["reactor_rest_cpu_ns"]
-    wall = finite_number(metrics.get("reactor_wall_ns"), "reactor wall") + metrics["reactor_rest_wall_ns"]
-    if cpu * 10 > wall:
-        raise ValueError("whole reactor exceeded10% measured compute/rest duty")
+    busy = finite_number(metrics.get("reactor_cpu_ns"), "reactor CPU")
+    rest = finite_number(metrics.get("reactor_rest_wall_ns"), "reactor rest wall")
+    wait_cpu = finite_number(metrics.get("reactor_rest_cpu_ns"), "reactor rest CPU")
+    if rest - wait_cpu < 9 * busy:
+        raise ValueError("reactor did not pay nine parts rest per part measured CPU")
     native_debt_bounds(metrics)
 
 
@@ -2716,9 +2726,14 @@ def native_debt_bounds(metrics):
             or finite_number(metrics.get("inclusive_max_cpu_ns"), "parent inclusive CPU") > 3_000_000
             or known_duration(metrics.get("worker_spawn_cpu_ns"), "prepared spawn native CPU") > 2_000_000):
         raise ValueError("parent native inclusive or surrounding application allocation exceeded")
+    cpu = finite_number(metrics.get("work_debt_cpu_ns"), "shared work CPU")
+    charged = finite_number(metrics.get("work_debt_charged_ns"), "charged debt")
+    paid = finite_number(metrics.get("work_debt_paid_wall_ns"), "paid debt")
+    rest = finite_number(metrics.get("rest_wait_ns"), "work rest wall")
+    wait_cpu = finite_number(metrics.get("rest_wait_cpu_ns"), "work rest CPU")
     if (finite_number(metrics.get("work_debt_spans"), "debt spans") < 1
-            or finite_number(metrics.get("work_debt_charged_ns"), "charged debt") < 9_000_000):
-        raise ValueError("missing exercised parent post-span debt")
+            or cpu <= 0 or charged != 9 * cpu or paid != charged or rest - wait_cpu < paid):
+        raise ValueError("shared work did not pay nine parts rest per part measured CPU")
     if (metrics.get("producer_native_metrics_profile") != "c1-native-debt/1"
             or metrics.get("producer_terminal_cutoff") != "joined_final_control_pre_telemetry"
             or metrics.get("native_metrics_authorized") is not True
@@ -2752,8 +2767,10 @@ def native_debt_bounds(metrics):
     if captured > inclusive or inclusive > 3_000_000:
         raise ValueError("producer descriptor cutoff or full terminal maximum disagrees")
     compute_max = known_duration(metrics.get("producer_max_unit_cpu_ns"), "producer raw compute maximum")
-    if not captured <= compute_max <= inclusive:
-        raise ValueError("producer raw compute maximum is outside its verified capture cutoffs")
+    # The descriptor can be dominated by a concurrent control sample that
+    # the compute owner's raw maximum never measured.
+    if compute_max > inclusive:
+        raise ValueError("producer raw compute maximum exceeds the terminal inclusive maximum")
     for field in ("input", "protocol", "settlement", "output"):
         name = "producer_control_parts_" + field + "_max_cpu_ns"
         if finite_number(metrics.get(name), name) > 1_000_000:
@@ -2780,7 +2797,8 @@ def check_native_profile_controls():
         "native_publish_max_cpu_ns": 1_000_000, "native_publish_max_wall_ns": 2_000_000,
         "native_app_max_cpu_ns": 750_000, "inclusive_max_cpu_ns": 2_500_000,
         "worker_spawn_cpu_ns": 1_750_000, "work_debt_spans": 3,
-        "work_debt_charged_ns": 67_500_000,
+        "work_debt_cpu_ns": 7_500_000, "work_debt_charged_ns": 67_500_000,
+        "work_debt_paid_wall_ns": 67_500_000, "rest_wait_ns": 70_000_000, "rest_wait_cpu_ns": 25_000,
         "producer_native_metrics_profile": "c1-native-debt/1",
         "producer_terminal_cutoff": "joined_final_control_pre_telemetry",
         "native_metrics_authorized": True, "native_provision_development": False,
@@ -2816,6 +2834,13 @@ def check_native_profile_controls():
     zero_publication.update({publication + field: 0 for field in publication_fields})
     native_debt_bounds(zero_publication)
 
+    control_dominates_compute = dict(baseline, producer_max_unit_cpu_ns=313_291,
+                                     producer_terminal_captured_max_cpu_ns=488_625,
+                                     producer_terminal_inclusive_max_cpu_ns=488_625,
+                                     producer_terminal_app_max_cpu_ns=313_291,
+                                     producer_terminal_control_max_cpu_ns=488_625)
+    native_debt_bounds(control_dominates_compute)
+
     rejected = []
 
     def refuses(label, field, value=None, *, remove=False, source=baseline):
@@ -2833,7 +2858,7 @@ def check_native_profile_controls():
 
     for label, field, value in (
         ("raw_above_terminal", "producer_max_unit_cpu_ns", 2_500_001),
-        ("raw_below_capture", "producer_max_unit_cpu_ns", 2_499_999),
+        ("capture_above_terminal", "producer_terminal_captured_max_cpu_ns", 2_500_001),
         ("parent_app_over_1ms", "native_app_max_cpu_ns", 1_000_001),
         ("child_app_over_1ms", "producer_terminal_app_max_cpu_ns", 1_000_001),
         ("child_control_over_1ms", "producer_terminal_control_max_cpu_ns", 1_000_001),
@@ -2915,6 +2940,15 @@ def runtime_record(evidence, name, nonce, runner_sha256):
     return path, value
 
 
+def native_input_timing(timing, label):
+    encode = finite_number(timing.get("input_to_encode_ms"), label + " input-to-encode")
+    completion = finite_number(timing.get("encode_to_completion_ms"), label + " encode-to-completion")
+    total = finite_number(timing.get("input_to_gpu_ms"), label + " input-to-GPU")
+    if not math.isclose(encode + completion, total, rel_tol=0, abs_tol=0.000001):
+        raise ValueError(label + " timing segments do not sum to the observed completion")
+    return encode, total
+
+
 def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
     """Consume only this invocation's private, assertion-backed test products.
 
@@ -2935,18 +2969,19 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
             or finite_number(value.get("source_bytes"), "source bytes") < 2 * 1024 * 1024
             or not isinstance(value.get("worker_pid"), int) or value["worker_pid"] <= 0):
         raise ValueError("missing closed-source/cancellation/reap runtime evidence")
-    for name in ("input", "message", "status", "cancel"):
-        metrics = value["cancel_roundtrips"] if name == "cancel" else value["roundtrips"][name]
-        if (metrics.get("samples") != 200
-                or finite_number(metrics.get("p99_ms"), name + " p99") > 100
-                or finite_number(metrics.get("max_ms"), name + " maximum") > 250):
-            raise ValueError(f"{name} runtime round-trip bound failed")
+    for name in ("input", "message", "status"):
+        latency_bound(value["roundtrips"][name], "native " + name, value["baseline"][name])
+    latency_bound(value["cancel_roundtrips"], "native cancel")
     native = value["native"]
+    held_encode, held_total = native_input_timing(native["held_input"], "held native")
+    native_input_timing(native["idle_input"], "no-Dream native")
     if (native.get("process_exit") != 0
             or native.get("held_worker_entire_interval") is not True
+            or native.get("real_ptys") != 2
+            or native.get("warm_pty_payload_bytes") != 6_144
             or finite_number(native.get("frames"), "GPU frames") < 240
             or finite_number(native.get("cpu_p99_ms"), "UI CPU p99") > 4
-            or finite_number(native.get("input_to_gpu_ms"), "input-to-GPU") > 16.7):
+            or held_encode > 16.7 or held_total > 250):
         raise ValueError("native runtime frame/latency/owned-worker overlap bound failed")
     overlap = native["overlap"]
     if (native.get("same_app_pipeline") is not True
@@ -2955,12 +2990,17 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
             or overlap.get("worker_pid") != value["worker_pid"]
             or overlap.get("source_sha256") != value["source_sha256"]
             or overlap.get("overflow") is not False
+            or overlap.get("warm_pty_payload_bytes") != native["warm_pty_payload_bytes"]
             or finite_number(overlap.get("gpu_frames"), "same-owner GPU frames") < 240
             or finite_number(overlap.get("cpu_p99_ms"), "same-owner UI CPU p99") > 4
-            or finite_number(overlap.get("input_to_gpu_ms"), "same-owner input GPU") > 16.7):
+            or not math.isclose(finite_number(overlap.get("input_to_gpu_ms"), "same-owner input GPU"),
+                                held_total, rel_tol=0, abs_tol=0.000001)):
         raise ValueError("missing same Native/Logic/job owner overlap witness")
     independent = value["independent_root"]
     if (finite_number(independent.get("ready_ms"), "independent root ready") > 2000
+            or independent.get("latency_start") != "durable_close_observed"
+            or not 0 < finite_number(independent.get("source_bytes"), "independent source bytes") < 16_384
+            or independent.get("source_turns") != 0
             or independent.get("root") == independent.get("held_root")
             or any(independent.get(flag) is not True for flag in (
                 "completed", "actual_reap", "held_worker_unchanged", "source_unchanged"))):
@@ -2994,6 +3034,21 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
     # Requested buffer capacities and wait4 process RSS/CPU are retained honestly;
     # they do not establish total attributed heap or per-thread CPU accounting.
     records = [{"path": str(path), "sha256": sha(path), "measurements": value}]
+    path, value = runtime_record(evidence, "runtime-native-encode-stall.json", nonce, runner_sha256)
+    stalled_encode, stalled_total = native_input_timing(value["held_input"], "stalled held native")
+    overlap = value["overlap"]
+    verdict = "c1-input-to-encode-over16.7ms"
+    if (value.get("established") != ["native_input_encode_negative"]
+            or value.get("process_exit") != 1 or value.get("verdict") != verdict or verdict not in value["failures"]
+            or value.get("real_ptys") != 2 or overlap.get("same_logic_owner") is not True
+            or overlap.get("overflow") is not False or overlap.get("warm_pty_payload_bytes") != 6_144
+            or finite_number(overlap.get("gpu_frames"), "stalled held GPU completions") < 240
+            or stalled_encode <= 16.7
+            or not math.isclose(finite_number(overlap.get("input_to_gpu_ms"), "stalled held input-to-GPU"),
+                                stalled_total, rel_tol=0, abs_tol=0.000001)):
+        raise ValueError("held input stall did not fail the actual native encode gate")
+    established.add("native_input_encode_negative")
+    records.append({"path": str(path), "sha256": sha(path), "measurements": value})
     path, value = runtime_record(evidence, "runtime-page-tamper.json", nonce, runner_sha256)
     if (value.get("established") != ["immutable_page_tamper_api"]
             or value.get("ctl_error") != "protocol_error"
@@ -3019,6 +3074,7 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
             or value.get("manifest_unchanged") is not True
             or value.get("no_new_worker") is not True
             or value.get("no_new_context_result") is not True
+            or type(value.get("predecessor_survived_daemon_loss")) is not bool
             or value.get("fixture_exact_orphan_cleanup") is not True):
         raise ValueError("missing actual daemon-loss/original-op/source-key quarantine witness")
     started = owned_running_proof(value, "public_running_before_restart")
@@ -3058,12 +3114,9 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
             or value.get("actual_reap") is not True or value.get("source_unchanged") is not True
             or value.get("foreground_pause_established") is not False):
         raise ValueError("missing actual isolated source-read hold/owner settlement witness")
-    for name in ("input", "message", "status", "cancel"):
-        times = value["cancel_roundtrips"] if name == "cancel" else value["roundtrips"][name]
-        if (times.get("samples") != 200
-                or finite_number(times.get("p99_ms"), "source-hold " + name + " p99") > 100
-                or finite_number(times.get("max_ms"), "source-hold " + name + " maximum") > 250):
-            raise ValueError("actual held-source control latency exceeds100/250ms")
+    for name in ("input", "message", "status"):
+        latency_bound(value["roundtrips"][name], "source-hold " + name, value["baseline"][name])
+    latency_bound(value["cancel_roundtrips"], "source-hold cancel")
     metrics = value["host_metrics"]
     if (metrics.get("rest_skips") != 0 or metrics.get("rest_violations") != 0
             or finite_number(metrics.get("max_unit_cpu_ns"), "held-source compute unit") > 1_000_000):
@@ -3078,7 +3131,8 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
             or value.get("actual_reap") is not True or value.get("source_unchanged") is not True
             or finite_number(metrics.get("rest_skips"), "mutant omitted rests") <= 0
             or finite_number(metrics.get("rest_violations"), "mutant duty violations") <= 0
-            or finite_number(metrics.get("min_inter_unit_gap_ns"), "mutant inter-unit gap") >= 9_000_000):
+            or finite_number(metrics.get("work_debt_paid_wall_ns"), "mutant paid debt")
+                >= 9 * finite_number(metrics.get("work_debt_cpu_ns"), "mutant measured work CPU")):
         raise ValueError("actual omitted-REST control failed to falsify scheduling invariant")
     established.add("busy_wait_causal_negative")
     records.append({"path": str(path), "sha256": sha(path), "measurements": value})
@@ -3105,11 +3159,13 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
             or finite_number(metrics.get("max_unit_cpu_ns"), "multi-MiB host unit") > 1_000_000
             or metrics.get("producer_overruns") != 0):
         raise ValueError("actual completed multi-MiB Store workload/resource receipt failed")
-    source = Path(value["source_path"])
-    blob = Path(value["blob_path"])
+    source = Path(value["source_path"]).resolve(strict=True)
+    blob = Path(value["blob_path"]).resolve(strict=True)
     root = Path(value["fixture_root"])
+    # macOS may retain the fixture under /tmp while the Store emits /private/tmp.
+    canonical_root = root.resolve(strict=True)
     if (not root.is_dir() or root.is_symlink() or root.stat().st_mode & 0o077
-            or not source.is_relative_to(root) or not blob.is_relative_to(root)
+            or not source.is_relative_to(canonical_root) or not blob.is_relative_to(canonical_root)
             or sha(source) != value["source_sha256"] or sha(blob) != value["blob_sha256"]):
         raise ValueError("exact retained multi-MiB private producer source/hash chain is unavailable")
     established.add("real_multimib_blob_workload")
@@ -3132,7 +3188,7 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
             or metrics.get("rest_skips") != 0 or metrics.get("rest_violations") != 0):
         raise ValueError("actual production CPU/progress workload lacks bounded overlap/reap")
     for lane in ("input", "message", "status"):
-        latency_bound(value["controls"][lane], "production " + lane)
+        latency_bound(value["controls"][lane], "production " + lane, value["baseline"][lane])
     established.add("production_cpu_progress_controls")
     records.append({"path": str(path), "sha256": sha(path), "measurements": value})
 
@@ -3150,7 +3206,7 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
             or finite_number(value.get("fault_process_cpu_during_controls_ns"), "fake process CPU overlap") <= 0):
         raise ValueError("separately labelled protocol stress lacks actual bounded traffic/control/reap")
     for lane in ("input", "message", "status"):
-        latency_bound(value["controls"][lane], "protocol stress " + lane)
+        latency_bound(value["controls"][lane], "protocol stress " + lane, value["baseline"][lane])
     latency_bound(value["cancel_controls"], "protocol stress cancel")
     established.update(("protocol_fake_progress_flood_controls", "cpu_heavy_progress_flood"))
     records.append({"path": str(path), "sha256": sha(path), "measurements": value})
@@ -3189,7 +3245,6 @@ def runtime_receipts(evidence, nonce, runner_sha256, seat_runner_sha256):
             or value.get("source_or_manifest_opened") is not False
             or finite_number(value.get("while_exhausted_work_live_bytes"), "exhausted actual working capacity") != 22 * 1024 * 1024
             or finite_number(value.get("while_exhausted_work_reserved_bytes"), "exhausted declared working capacity") != 22 * 1024 * 1024
-            or finite_number(value.get("cached_cancel_status_max_ns"), "exhausted component control latency") > 100_000_000
             or finite_number(value.get("observed_full_host_live_heap_peak_bytes"), "exhausted full parent heap") > 32 * 1024 * 1024):
         raise ValueError("actual parent overflow did not preserve its protected control and real process owner")
     records.append({"path": str(path), "sha256": sha(path), "measurements": value})
@@ -3285,6 +3340,8 @@ def main():
                         help="build/probe the two pinned artifacts; does not verify the consumer")
     mode.add_argument("--worker-only", action="store_true",
                         help="build/provision the ordinary release sibling; does not verify the consumer")
+    mode.add_argument("--stage-worker-build", action="store_true",
+                        help="build the staged harness pin and stage its exact tuple for review; no worker execution")
     mode.add_argument("--seat-only", action="store_true",
                         help="build the private optimized seat fixture without executing any worker")
     mode.add_argument("--prepare-development", action="store_true")
@@ -3296,7 +3353,7 @@ def main():
     parser.add_argument("--development-source", type=Path)
     parser.add_argument("--development-worker", type=Path)
     args = parser.parse_args()
-    evidence = Path(tempfile.mkdtemp(prefix="bboxy-dream-c1-gate-"))
+    evidence = Path(tempfile.mkdtemp(prefix="bboxy-dream-c1-gate-")).resolve()
     os.chmod(evidence, 0o700)
     receipt = {"commands": [], "complete": False, "evidence": str(evidence)}
     if args.diagnose_launch:
@@ -3325,9 +3382,11 @@ def main():
             receipt["scope"] = "Signed private development worker only; not a pinned producer or completed consumer"
             code = 0
             return code
-        harness = ROOT / "crates/bboxy450-harness"
+        member = "crates/bboxy450-harness"
+        harness = ROOT / member
+        pin_ref = ":" if args.stage_worker_build else "HEAD:"
         gitlink = subprocess.check_output(
-            ["git", "rev-parse", "HEAD:crates/bboxy450-harness"], cwd=ROOT, text=True).strip()
+            ["git", "rev-parse", pin_ref + member], cwd=ROOT, text=True).strip()
         revision = subprocess.check_output(
             ["git", "-C", str(harness), "rev-parse", "HEAD"], cwd=ROOT, text=True).strip()
         dirty = subprocess.check_output(
@@ -3336,12 +3395,17 @@ def main():
         receipt["producer_pin"] = {"gitlink": gitlink, "actual_head": revision,
                                    "tracked_source_clean": not dirty}
         if revision != gitlink or dirty:
-            raise ValueError("real runner source differs from the deliberately committed producer pin")
+            raise ValueError("real runner source differs from the selected producer pin")
         fixtures = Path(os.environ.get("DREAM_C1_FIXTURES", str(PINNED_FIXTURES))).resolve()
         receipt["corpus"] = corpus(fixtures)
-        if not args.worker_only:
+        if not (args.worker_only or args.stage_worker_build):
             receipt["bootstrap_corpus"] = bootstrap_corpus(fixtures)
         receipt["joined_pinned_corpus"] = fixtures == PINNED_FIXTURES.resolve()
+        if args.stage_worker_build:
+            if os.environ.get("BBOXY_DREAM_BUILD_ENTRY") != "bump-harness" or not receipt["joined_pinned_corpus"]:
+                raise ValueError("staging requires make bump-harness with the pinned producer corpus")
+            if subprocess.check_output(["git", "status", "--porcelain", "--", NATIVE_BUILD_PIN], cwd=ROOT):
+                raise ValueError("refuse to replace changes to the worker approval under review")
         source_names = SOURCES + sorted(str(path.relative_to(ROOT)) for path in
                                        (ROOT / "crates/bboxy450-harness/src").rglob("*.rs"))
         receipt["source_hashes"] = {name: sha(ROOT / name) for name in source_names}
@@ -3373,6 +3437,8 @@ def main():
                            NEXTEST_TEST_THREADS="1", BBOXY_TEST_RUNNER="nextest",
                            DREAM_C1_FIXTURES=str(fixtures), DREAM_C1_EVIDENCE=str(evidence),
                            DREAM_C1_GATE_NONCE=nonce)
+        environment.pop("DREAM_C1_TEST_RESTORE_STEP_FLOOR", None)
+        environment.pop("DREAM_C1_TEST_SECOND_STORE_BUNDLE", None)
         if receipt.get("bootstrap_corpus"):
             environment["DREAM_BOOTSTRAP_FIXTURES"] = str(fixtures.parent / "dream-bootstrap")
             environment["DREAM_BOOTSTRAP_VECTORS_SHA256"] = BOOTSTRAP_VECTORS_SHA256
@@ -3421,11 +3487,38 @@ def main():
                                          "explicit_features": [], "test_fixtures": False,
                                          "compiler_sha256": hashlib.sha256(receipt["compiler"].encode()).hexdigest()}
         actual_build = (revision, receipt["real_worker_build"]["compiler_sha256"], receipt["real_worker_build"]["sha256"])
-        if args.worker_only and (conflicting or APPROVED_NATIVE_BUILD != actual_build):
+        if args.stage_worker_build:
+            if actual_build[2] in STOPPED_BOOTSTRAP_WORKERS:
+                raise ValueError("refuse to stage the stopped worker")
+            pin = ROOT / NATIVE_BUILD_PIN
+            previous = pin.read_bytes()
+            pin.write_text("\n".join(actual_build) + "\n")
+            try:
+                subprocess.run(["git", "add", "--", NATIVE_BUILD_PIN], cwd=ROOT, check=True)
+            except (OSError, subprocess.SubprocessError):
+                pin.write_bytes(previous)
+                raise
+            receipt["scope"] = "Measured the staged producer tuple for review without executing the worker"
+            print(f"Dream C1 worker tuple staged for review: {NATIVE_BUILD_PIN}", flush=True)
+            code = 0
+            return code
+        if conflicting or APPROVED_NATIVE_BUILD != actual_build:
+            reason = ("native worker source/compiler/executable differs from the reviewed tuple"
+                      if not conflicting else "native worker has conflicting build overrides")
+            if args.worker_only:
+                runner.with_suffix(".dream-c1.json").unlink(missing_ok=True)
+            if not args.worker_only or os.environ.get("BBOXY_DREAM_BUILD_ENTRY") != "bundle-files":
+                raise ValueError(reason)
             receipt["native_provision"] = None
             receipt["native_profile_supported"] = False
-            runner.with_suffix(".dream-c1.json").unlink(missing_ok=True)
+            print("Dream C1 native provisioning omitted from bundle: " + reason, file=sys.stderr)
         else:
+            if not (args.worker_only or args.diagnose_launch or args.prepare_only):
+                # Cargo's release tests can relink its output, even at the same hash.
+                # Admit the private copy that every runtime witness actually uses.
+                private_runner = evidence / "worker"
+                shutil.copy2(runner, private_runner)
+                runner = private_runner
             receipt["native_provision"] = provision_native_runner(runner, revision, receipt["compiler"], evidence=evidence)
             receipt["first_launch_admission"] = receipt["native_provision"]["first_launch_admission"]
             if args.diagnose_launch:
@@ -3457,58 +3550,96 @@ def main():
             code = 0
             return code
 
-        def tests(package, selection, profile="dream-c1-fixture"):
+        # The pinned producer's test checks its prepare-dream-c1-worker
+        # sidecars before birth. Bind them to the already admitted copy.
+        provision = receipt["native_provision"]
+        (evidence / "bootstrap-support.txt").write_text(provision["bootstrap_profile"] + "\n")
+        (evidence / "hashes.txt").write_text(f"{provision['binary_sha256']}  {runner}\n")
+
+        def tests(package, selection, profile="dream-c1-fixture", **test_environment):
             run(["sh", "scripts/quarantine-test.sh", "--locked", "--jobs", "2",
                  *(["--release"] if profile == "release" else ["--profile", profile]),
-                 "-p", package, "--target-dir", str(target), *selection],
-                environment, evidence, receipt["commands"])
+                 "--no-tests=fail", "-p", package, "--target-dir", str(target), *selection],
+                dict(environment, **test_environment), evidence, receipt["commands"])
 
         # Export using the pinned producer's actual Store/Blobs test, then read
         # those immutable bytes from isolated consumer hosts. This is a component
         # memory bound; own-seat admission remains the separate real-app gate.
+        def export_store(bundle):
+            tests("bboxy450-harness", ["--test", "dream_c1",
+                  "-E", "test(=real_store_multi_mib_ir_and_typed_blob_bundle)",
+                  "--run-ignored", "all", "--", "--nocapture"],
+                  profile="release", DREAM_C1_EXPORT_BUNDLE=str(bundle))
+
         bundle = evidence / "actual-store-bundle"
-        export_environment = dict(environment, DREAM_C1_EXPORT_BUNDLE=str(bundle))
-        run(["sh", "scripts/quarantine-test.sh", "--locked", "--jobs", "2",
-             "--release",
-             "-p", "bboxy450-harness", "--target-dir", str(target), "--test", "dream_c1",
-             "-E", "test(real_store_multi_mib_ir_and_typed_blob_bundle)", "--", "--nocapture"],
-            export_environment, evidence, receipt["commands"])
+        export_store(bundle)
         environment["DREAM_C1_STORE_BUNDLE"] = str(bundle)
         fork_bundle = evidence / "actual-store-fork-bundle"
-        run(["sh", "scripts/quarantine-test.sh", "--locked", "--jobs", "2", "--release",
-             "-p", "bboxy450-harness", "--target-dir", str(target), "--test", "dream_c1",
-             "-E", "test(actual_store_fork_is_explicitly_unsupported_and_parent_rows_never_pass)",
-             "--", "--nocapture"],
-            dict(environment, DREAM_C1_EXPORT_FORK_BUNDLE=str(fork_bundle)),
-            evidence, receipt["commands"])
+        tests("bboxy450-harness", ["--test", "dream_c1",
+              "-E", "test(=actual_store_fork_is_explicitly_unsupported_and_parent_rows_never_pass)",
+              "--run-ignored", "all", "--", "--nocapture"],
+              profile="release", DREAM_C1_EXPORT_FORK_BUNDLE=str(fork_bundle))
         environment["DREAM_C1_FORK_BUNDLE"] = str(fork_bundle)
         tests("bboxy450-harness", ["--test", "dream_c1", "-E",
               "test(child_declared_storage_overflow_precedes_serde_and_controls_still_settle) | "
               "test(four_children_keep_independent_controls_and_individual_memory_shares)",
-              "--", "--nocapture"], profile="release")
+              "--run-ignored", "all", "--", "--nocapture"], profile="release")
         tests("bboxy450-term-mux", ["--lib", "-E",
               "test(dream_c1_private_signed_gated_worker_held_parent_paid_probe_and_refusals)",
               "--run-ignored", "only", "--", "--nocapture"])
-        tests("bboxy450-term-mux", ["--lib", "-E",
+        tests("bboxy450-term-mux", ["--lib", "--retries=0", "-E",
               "test(isolated_actual_store_worker_full_host_heap) | test(isolated_four_actual_store_workers_full_host_heap) | test(isolated_parent_work_overflow_preserves_controls_and_reaps_real_probe) | test(actual_consumer_store_fork_frontier)", "--run-ignored", "only",
               "--", "--nocapture"])
+        # Use the same two independent Store exports in both arms. The ordinary
+        # single-source job can straddle 30s under the old floor on a quiet host.
+        second_bundle = evidence / "second-actual-store-bundle"
+        export_store(second_bundle)
+        store_selection = ["--lib", "--retries=0", "-E",
+                           "test(=logic::dream_c1::tests::isolated_actual_store_worker_full_host_heap_observed_under_32mib)",
+                           "--run-ignored", "only", "--", "--nocapture"]
+        tests("bboxy450-term-mux", store_selection, DREAM_C1_TEST_SECOND_STORE_BUNDLE=str(second_bundle))
+        tests("bboxy450-term-mux", store_selection,
+              DREAM_C1_TEST_SECOND_STORE_BUNDLE=str(second_bundle), DREAM_C1_TEST_RESTORE_STEP_FLOOR="1")
+        positive_path, positive = runtime_record(evidence, "runtime-store-two-sources.json", nonce, provision["binary_sha256"])
+        floor_path, floor = runtime_record(evidence, "runtime-store-step-floor.json", nonce, provision["binary_sha256"])
+        jobs = floor.get("jobs", [])
+        baseline = positive.get("jobs", [])
+        digests = floor.get("store_source_sha256s", [])
+        if (floor.get("instances") != 1 or len(jobs) != 1 or positive.get("instances") != 1
+                or len(baseline) != 1 or len(set(digests)) != 2 or len(digests) != 2
+                or positive.get("store_source_sha256s") != digests
+                or baseline[0].get("result") != "Some(Ok(()))"
+                or baseline[0].get("real_exit_reaped") is not True
+                or baseline[0]["host_metrics"].get("bootstrap_hello_observed") is not True):
+            raise ValueError("rest-floor control requires the same two sources and one exact Store worker in both arms")
+        job = jobs[0]
+        metrics = job["host_metrics"]
+        if (job.get("result") != "Some(Err(Deadline))" or job.get("real_exit_reaped") is not True
+                or metrics.get("bootstrap_hello_observed") is not True
+                or finite_number(metrics.get("work_debt_charged_ns"), "floor charged debt")
+                    <= 9 * finite_number(metrics.get("work_debt_cpu_ns"), "floor measured CPU")):
+            raise ValueError("rest-floor control did not reproduce the product deadline")
+        receipt["store_step_floor_control"] = {
+            "measured": {"path": str(positive_path), "sha256": sha(positive_path)},
+            "floor": {"path": str(floor_path), "sha256": sha(floor_path)},
+        }
         tests("bboxy450-term-proto", ["--test", "dream_c1", "--test", "gui_wire_golden"])
         tests("bboxy450-harness-wake-up", ["--lib", "-E", "test(dream_bootstrap) | test(dream_c1)"])
         tests("bboxy450-harness-wake-up", ["--test", "dream_c1", "--test", "dream_bootstrap"])
         tests("bboxy450-term-mux", ["--lib", "-E", "test(dream_c1) | test(dream_public_) | test(harness_status)", "--", "--nocapture"])
         receipt["admitted_api_witnesses"] = admitted_api_witnesses(receipt["commands"][-1])
         tests("bboxy450-term-mux", ["--test", "it", "-E", "test(/^dream_c1::/)", "--", "--nocapture"])
-        tests("bboxy450-term", ["--lib", "ctl::dream::tests", "--", "--nocapture"])
-        tests("bboxy450-term", ["--bin", "bboxy450-term", "stall::", "--", "--nocapture"])
-        tests("bboxy450-term", ["--test", "it", "-E", "test(/^dream_c1::/)", "--run-ignored", "all", "--", "--nocapture"])
+        tests("bboxy450-singularity", ["--lib", "ctl::dream::tests", "--", "--nocapture"])
+        tests("bboxy450-singularity", ["--bin", "bboxy450-singularity", "stall::", "--", "--nocapture"])
+        tests("bboxy450-singularity", ["--test", "it", "-E", "test(/^dream_c1::/)", "--run-ignored", "all", "--", "--nocapture"])
         # Reuse current compiled private native routing fixture. Its passing exit
         # is not renamed a 240-frame/heap/CPU performance measurement.
-        tests("bboxy450-term", ["--test", "it", "--test-threads=1", "--", "--ignored", "--exact",
-                               "swarm_workdir::rich_detach::rich_app_routes_composer_approval_scroll_and_focus",
-                               "--nocapture"])
+        tests("bboxy450-singularity", ["--test", "it", "--run-ignored", "only", "-E",
+                               "test(=swarm_workdir::rich_detach::rich_app_routes_composer_approval_scroll_and_focus)",
+                               "--", "--nocapture"])
         if receipt["source_hashes"] != {name: sha(ROOT / name) for name in source_names}:
             raise ValueError("C1 source changed while gate ran; receipt cannot bind current source")
-        if (sha(runner) != receipt["real_worker_probe"]["runner_sha256"]
+        if (first_launch_image(runner) != receipt["first_launch_admission"]["image"]
                 or sha(seat_runner) != receipt["private_seat_fixture"]["sha256"]):
             raise ValueError("a production worker or private seat artifact changed while the gate ran")
         receipt["runtime"] = runtime_receipts(

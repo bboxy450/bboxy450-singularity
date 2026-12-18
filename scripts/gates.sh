@@ -1,6 +1,6 @@
 #!/bin/sh
 # bboxy450-term — https://github.com/bboxy450/bboxy450-term
-# LicenseRef-Respectful-Slop-1.0-Draft; retain accurate source credit on reuse.
+# LicenseRef-bboxy450-Software-License-1.0-Draft; retain accurate source credit on reuse.
 # Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 # C1d 1000-seat gates (.bboxy/specs/c1-live-seats.md §5, decision #10).
 # Usage: [GATE_BUDGET=N] sh scripts/gates.sh memory|bus|poller|frame
@@ -35,7 +35,7 @@ case "${1:-}" in
     # shellcheck disable=SC3045
     ulimit -n 8192
     target=${BBOXY_CARGO_TARGET_DIR:-${CARGO_TARGET_DIR:-target}}
-    exec "$target/release/bboxy450-term" --stall-test --stall-real --stall-frame-gate \
+    exec "$target/release/bboxy450-singularity" --stall-test --stall-real --stall-frame-gate \
       --stall-seats "$count" --stall-watched "${GATE_WATCHED:-50}" \
       --stall-seconds "${GATE_SECONDS:-10}" --stall-idle 10 \
       --stall-run-dir "$output/run" --stall-report "$output/report.json" \

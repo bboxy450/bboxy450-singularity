@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -507,6 +507,8 @@ pub struct Model {
     pub gui_seats: Arc<[GuiSeat]>,
     /// Presentation leaves only: these keys never identify registry seats or processes.
     pub canvas_sources: BTreeMap<SeatId, bbt_proto::gui::UiCanvasSource>,
+    pub artifact_panes: BTreeMap<SeatId, crate::artifact_pane::Pane>,
+    pub browser_panes: BTreeMap<SeatId, bbt_proto::gui::BrowserPane>,
     pub canvas_catalog: BTreeMap<(ui::SwarmId, String), Arc<Vec<crate::canvas_host::Row>>>,
     pub messaging_deferred: BTreeMap<SeatId, bbt_ui::modules::seat_row::Deferred>,
     pub hosts: Vec<bbt_proto::GuiHost>,
@@ -563,6 +565,39 @@ pub struct Model {
 }
 
 impl Model {
+    pub fn open_artifact(
+        &mut self,
+        id: SeatId,
+        source: crate::artifact_pane::Source,
+        placement: ui::Placement,
+    ) -> Result<(), ui::EditError> {
+        if self.ui.seats.contains_key(&id) {
+            return Err(ui::EditError::DuplicateId);
+        }
+        let pane = crate::artifact_pane::Pane { source, view: Default::default() };
+        self.ui.seats.insert(id, pane.presentation(id));
+        match ui::place(&self.ui, id, placement) {
+            Ok(next) => {
+                self.ui = next;
+                self.artifact_panes.insert(id, pane);
+                Ok(())
+            }
+            Err(error) => {
+                self.ui.seats.remove(&id);
+                Err(error)
+            }
+        }
+    }
+
+    pub fn close_artifact(&mut self, id: SeatId) {
+        if self.artifact_panes.remove(&id).is_some() {
+            if let Ok(next) = ui::detach(&self.ui, id) {
+                self.ui = next;
+            }
+            self.ui.seats.remove(&id);
+        }
+    }
+
     /// Open beside the caller's tab, reusing the existing tab/split presentation.
     /// Canvas pane keys are private UI identities, never the canvas or seat ID.
     pub fn open_canvas(
@@ -711,6 +746,25 @@ impl Model {
     pub fn apply_swarm_metadata(&mut self) {
         for record in self.swarm_metadata.values() {
             let id = ui::SwarmId::from_u128(record.id.0);
+            if record.archived {
+                // A deleted swarm leaves the sidebar; a row that still shows seats stays
+                // until they are gone.
+                let sidebar = &mut self.ui.window.sidebar;
+                let before = sidebar.swarms.len();
+                sidebar.swarms.retain(|s| s.id != id || !s.tabs.is_empty());
+                if sidebar.swarms.len() != before {
+                    sidebar.open.remove(&id);
+                    let stage = &mut self.ui.window.stage;
+                    if stage.swarm == Some(id) {
+                        *stage = ui::Stage {
+                            swarm: None,
+                            tab: None,
+                            focused: stage.focused,
+                        };
+                    }
+                }
+                continue;
+            }
             if !self.ui.window.sidebar.swarms.iter().any(|s| s.id == id) {
                 self.ui
                     .window
@@ -762,6 +816,8 @@ impl Default for Model {
             launch_directory: String::new(),
             gui_seats: Arc::default(),
             canvas_sources: BTreeMap::new(),
+            artifact_panes: BTreeMap::new(),
+            browser_panes: BTreeMap::new(),
             canvas_catalog: BTreeMap::new(),
             messaging_deferred: BTreeMap::new(),
             ui: ui::Model::new(vec![], vec![]).expect("empty model"),
@@ -1344,6 +1400,9 @@ fn build_with_clock(
             (id, seat)
         })
         .collect();
+    for (id, pane) in &previous.artifact_panes {
+        metadata.entry(*id).or_insert_with(|| pane.presentation(*id));
+    }
     for (id, source) in &previous.canvas_sources {
         metadata
             .entry(*id)
@@ -1588,6 +1647,8 @@ fn build_with_clock(
         launch_directory: previous.launch_directory.clone(),
         gui_seats: previous.gui_seats.clone(),
         canvas_sources: previous.canvas_sources.clone(),
+        artifact_panes: previous.artifact_panes.clone(),
+        browser_panes: previous.browser_panes.clone(),
         canvas_catalog: previous.canvas_catalog.clone(),
         messaging_deferred: previous.messaging_deferred.clone(),
         hosts: previous.hosts.clone(),
@@ -1722,7 +1783,7 @@ impl PanePreparer {
         if let Some(settings) = &model.settings {
             let size = settings.preferences.appearance.terminal_font_size;
             if size != self.options.font.size {
-                // bboxy450-term global font change: discard every seat's old glyph geometry,
+                // bboxy450-singularity global font change: discard every seat's old glyph geometry,
                 // then publish complete replacement frames from this IO-owned renderer.
                 // Origin/credit: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
                 let mut options = self.options.clone();
@@ -3075,6 +3136,35 @@ mod event_lane_tests {
 #[cfg(test)]
 mod swarm_metadata_tests {
     use super::*;
+    #[test]
+    fn an_archived_swarm_leaves_the_sidebar_and_returns_when_restored() {
+        let mut model = Model::default();
+        let id = ui::SwarmId::from_u128(8124);
+        let mut record = registry::SwarmRecord::new(Ulid(8124));
+        record.revision = 1;
+        assert!(model.hydrate_swarms([record.clone()]));
+        let listed =
+            |model: &Model| model.ui.window.sidebar.swarms.iter().any(|s| s.id == id);
+        assert!(listed(&model));
+        model.ui.window.stage.swarm = Some(id);
+
+        record.archived = true;
+        record.revision = 2;
+        assert!(model.hydrate_swarms([record.clone()]));
+        assert!(!listed(&model), "a deleted swarm has no row");
+        assert!(!model.ui.window.sidebar.open.contains(&id));
+        assert_eq!(model.ui.window.stage.swarm, None);
+        // An older, unarchived replay cannot bring it back; a newer record does.
+        let mut stale = record.clone();
+        stale.archived = false;
+        stale.revision = 1;
+        assert!(!model.hydrate_swarms([stale]));
+        assert!(!listed(&model));
+        record.archived = false;
+        record.revision = 3;
+        assert!(model.hydrate_swarms([record]));
+        assert!(listed(&model));
+    }
     #[test]
     fn swarm_metadata_versions_survive_rebuild_and_old_replays_cannot_restore_cwd() {
         let mut model = Model::default();

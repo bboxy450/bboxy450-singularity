@@ -1,10 +1,11 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 //! Restartable IO/logic owner. The UI gets an async bounded client, not a DB or PTY.
+mod browser;
 mod codex_close;
 mod history;
 pub(crate) mod inbox;
@@ -35,7 +36,7 @@ mod hol_tests;
 #[cfg(test)]
 mod ownership_tests;
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{
     Arc, OnceLock, Weak,
@@ -237,12 +238,23 @@ enum Command {
         Option<mpsc::UnboundedSender<(u64, u64)>>,
     ),
     GuiHosts(oneshot::Sender<Result<Vec<bbt_proto::GuiHost>>>),
+    RoleCatalog(oneshot::Sender<Result<bbt_proto::gui::RoleCatalog>>),
     GuiSwarm(
         Box<bbt_proto::GuiAction>,
         crate::mcp::Origin,
         oneshot::Sender<Result<bbt_proto::GuiReply>>,
     ),
+    SetCtlRunner(CtlRunner),
+    OperatorCloseOrphan(Ulid, Ulid, crate::mcp::Origin, oneshot::Sender<Result<bool>>),
     ControlCatalogue(Ulid, u64, oneshot::Sender<Result<serde_json::Value>>),
+    #[cfg(all(feature = "browser", target_os = "macos"))]
+    BrowserCapture(Box<browser::Capture>),
+    #[cfg(all(feature = "browser", target_os = "macos"))]
+    BrowserRetired(Ulid, Ulid),
+    #[cfg(all(feature = "browser", target_os = "macos"))]
+    BrowserAddress(Ulid, Ulid, String),
+    BrowserWindow(Ulid, bbt_proto::gui::BrowserWindow, oneshot::Sender<Result<serde_json::Value>>),
+    BrowserInput(Ulid, Ulid, bbt_proto::gui::BrowserInput),
     ControlCall(
         Ulid,
         u64,
@@ -810,6 +822,9 @@ fn identity_response(
     operator_response(result)
 }
 
+/// The app installs its existing ctl dispatcher; sudo MCP admission stays in logic.
+pub type CtlRunner = fn(Vec<String>, EndpointInfo, PathBuf, Ulid, String) -> std::result::Result<serde_json::Value, String>;
+
 /// Private discovery result; never include the admission capability in logs.
 #[derive(Clone)]
 pub struct EndpointInfo {
@@ -949,6 +964,7 @@ pub struct LogicClient {
     pub(crate) inbox_notices: tokio::sync::broadcast::Sender<inbox::InboxNotice>,
     /// Captures asked of the window on the operator's behalf.
     pub(crate) captures: Arc<crate::gui_capture::Captures>,
+    pub(crate) browser_panes: tokio::sync::watch::Sender<Vec<bbt_proto::gui::BrowserPane>>,
     gui_watch_epoch: Arc<AtomicU64>,
     pub(crate) window_journal: Option<Arc<crate::window_journal::Journal>>,
 }
@@ -1079,6 +1095,41 @@ impl LogicClient {
             .map_err(|_| self.unavailable("logic stopped"))?;
         rx.await.map_err(|_| self.unavailable("logic stopped"))?
     }
+    /// The Settings role catalog the mux launches and validates roles with.
+    pub async fn role_catalog(&self) -> Result<bbt_proto::gui::RoleCatalog> {
+        let (tx, rx) = oneshot::channel();
+        self.tx
+            .send(Command::RoleCatalog(tx))
+            .await
+            .map_err(|_| self.unavailable("logic stopped"))?;
+        rx.await.map_err(|_| self.unavailable("logic stopped"))?
+    }
+    /// The operator closes (or undoes the close of) a seat, as the window's close does:
+    /// a seat the window does not show closes at once, any other through the window's
+    /// layout so its undo stays there.
+    pub async fn operator_close(
+        &self,
+        id: Ulid,
+        seat: Ulid,
+        undo: bool,
+        origin: crate::mcp::Origin,
+    ) -> Result<bbt_proto::GuiReply> {
+        self.record(seat).await?;
+        if !undo && self.operator_close_orphan(id, seat, origin.clone()).await? {
+            return Ok(bbt_proto::GuiReply::SeatControlled { op: id });
+        }
+        if !self.captures.attached() {
+            return Err(invalid("no window is attached to close or undo"));
+        }
+        let verb = if undo { "seat_undo_close" } else { "seat_close" };
+        self.ctl_record(id, verb, serde_json::json!({"seat":seat}), origin).await?;
+        let layout = self
+            .captures
+            .close(id, bbt_proto::SeatId::from_u128(seat.0), undo)
+            .await
+            .map_err(invalid)?;
+        Ok(bbt_proto::GuiReply::Ui { op: id, layout })
+    }
 
     fn unavailable(&self, context: &str) -> crate::store::Error {
         match self.exit_cause.get() {
@@ -1090,7 +1141,12 @@ impl LogicClient {
     fn record_exit(&self, cause: String, log: bool) {
         if self.exit_cause.set(cause).is_ok() {
             if log {
-                eprintln!("logic worker exited: {}", self.exit_cause.get().unwrap());
+                use std::io::Write as _;
+                let _ = writeln!(
+                    std::io::stderr().lock(),
+                    "logic worker exited: {}",
+                    self.exit_cause.get().unwrap()
+                );
             }
             bbt_rt::error_journal::report(bbt_rt::error_journal::Failure::new(
                 "logic",
@@ -1142,6 +1198,23 @@ impl LogicClient {
             .await
             .map_err(|_| self.unavailable("logic stopped"))?;
         rx.await.map_err(|_| self.unavailable("logic stopped"))?
+    }
+    pub async fn operator_close_orphan(
+        &self,
+        op: Ulid,
+        seat: Ulid,
+        origin: crate::mcp::Origin,
+    ) -> Result<bool> {
+        let (tx, rx) = oneshot::channel();
+        self.tx
+            .send(Command::OperatorCloseOrphan(op, seat, origin, tx))
+            .await
+            .map_err(|_| self.unavailable("logic stopped"))?;
+        rx.await
+            .map_err(|_| self.unavailable("orphan close outcome unavailable"))?
+    }
+    pub async fn set_ctl_runner(&self, runner: CtlRunner) -> Result<()> {
+        self.tx.send(Command::SetCtlRunner(runner)).await.map_err(|_| self.unavailable("logic stopped"))
     }
     pub async fn control_catalogue(
         &self,
@@ -2119,6 +2192,9 @@ impl Logic {
                 Arc::new(crate::provider::fake::RealClock::default()),
             )?
         } else {
+            // The real account: no scripted hosts. The machines in Settings
+            // are watched instead and shown as the Hosts and Cloud rows.
+            crate::machines::watch();
             vec![Box::new(LocalProvider::new(connection))]
         };
         let mut seed = [0; 32];
@@ -2343,6 +2419,7 @@ impl Logic {
             current_attention: Arc::default(),
             inbox_notices: tokio::sync::broadcast::channel(128).0,
             captures: Arc::default(),
+            browser_panes: tokio::sync::watch::channel(Vec::new()).0,
             gui_watch_epoch: Arc::default(),
             window_journal: Some(Arc::new(crate::window_journal::Journal::open(
                 &config.run_dir,
@@ -2514,6 +2591,9 @@ const KNOWLEDGE_READS_PER_ROOT: usize = 2;
 
 /// Pause before reading a seat's ring again after an I/O refusal.
 const RING_REFUSAL_RETRY: Duration = Duration::from_secs(2);
+/// Longest a wake waits for its seat's task index to settle after a write; then
+/// it is delivered with `tasks_error: "settling"` (no wake hangs on an index).
+const REMINDER_SETTLE: Duration = Duration::from_secs(3);
 
 impl ViewState {
     /// Ring reads stop after a definitive refusal; an I/O refusal holds them
@@ -3057,6 +3137,28 @@ enum WorkspaceRead {
         oneshot::Sender<Result<bbt_proto::messaging::TaskResponse>>,
     ),
 }
+impl WorkspaceRead {
+    fn refuse(self, code: &str, message: &str, retry_after_ms: Option<u64>) {
+        match self {
+            Self::Seat(_, _, call, reply) => {
+                let message = if retry_after_ms.is_some() {
+                    format!("{message}; retry")
+                } else {
+                    message.to_owned()
+                };
+                let _ = reply.send(Ok(crate::mcp::error(call.op_id, code, &message)));
+            }
+            Self::Knowledge(_, _, _, reply) => {
+                let mut error = crate::knowledge::data_source::CommandError::new(code, message);
+                error.retry_after_ms = retry_after_ms;
+                let _ = reply.send(Err(error));
+            }
+            Self::Task(_, _, _, _, reply) => {
+                let _ = reply.send(Err(invalid(format!("{code}: {message}"))));
+            }
+        }
+    }
+}
 struct PendingWorkspaceRead {
     binding: RootBinding,
     read: WorkspaceRead,
@@ -3161,6 +3263,8 @@ mod seat_move_tests {
 
 struct Worker {
     dream_runtime: crate::registry::dream_c1::Runtime,
+    #[cfg(all(feature = "browser", target_os = "macos"))]
+    browsers: browser::Sessions,
     #[cfg(test)]
     dream_read_isolate_identity: bool,
     dream_owned: BTreeSet<(Ulid,u64)>,
@@ -3173,7 +3277,7 @@ struct Worker {
     role_updates: tokio::task::JoinSet<RoleUpdate>,
     root_publications: tokio::task::JoinSet<RootPublication>,
     publication_tasks: BTreeMap<tokio::task::Id, String>,
-    publication_running: BTreeMap<String, bool>,
+    publication_running: BTreeMap<String, (bool, crate::knowledge::roots::Host)>,
     publication_backoff: BTreeMap<String, ProvenanceBackoff>,
     #[cfg(test)]
     publication_io_hook: Option<PublicationHook>,
@@ -3216,7 +3320,10 @@ struct Worker {
     pending_endpoints: VecDeque<(Ulid, u64)>,
     endpoint_root: PathBuf,
     gui_info: EndpointInfo,
+    ctl_runner: Option<CtlRunner>,
     gui_endpoint: Option<crate::seat_socket::SeatEndpoint>,
+    /// The paired phone's inbox door on the tailnet (`phone_door`).
+    _phone_door: crate::phone_door::PhoneDoor,
     messaging: crate::messaging::Messaging,
     /// The host key (the bus broker's) that signs plugin messages on a
     /// plugin's behalf; never a seat or operator key.
@@ -3225,6 +3332,8 @@ struct Worker {
     bus_window: Option<Ulid>,
     last_identity: Option<Vec<u8>>,
     deliveries: tokio::task::JoinSet<Delivery>,
+    /// Seats whose wake waits for the task index to settle, since when.
+    reminder_waits: HashMap<Ulid, Instant>,
     control_deliveries: tokio::task::JoinSet<ControlDelivery>,
     identity_jobs: tokio::task::JoinSet<(
         crate::mcp::journal::NativePending,
@@ -3331,8 +3440,10 @@ impl Worker {
     fn dream_authority(&self,id:Ulid,generation:u64)->std::result::Result<crate::registry::dream_c1::Authority,bbt_proto::dream::Code> {
         use bbt_proto::dream::Code;
         let view=self.views.get(&id).filter(|v|v.generation==generation).ok_or(Code::StaleContext)?;
-        let (cached_generation,epoch,binding)=self.provenance_bindings.get(&id).ok_or(Code::StaleContext)?;
-        if *cached_generation!=generation || *epoch!=self.registry.routing_epoch() {return Err(Code::StaleContext);}
+        let (cached_generation,_,binding)=self.provenance_bindings.get(&id).ok_or(Code::StaleContext)?;
+        // This is a routing hint. The C1 owner checks the exact public seat,
+        // generation, swarm revision, grant and provider before using the port.
+        if *cached_generation!=generation {return Err(Code::StaleContext);}
         let port=self.workspaces.port(binding.clone()).map_err(|_|Code::StaleContext)?;
         Ok(crate::registry::dream_c1::Authority {fence:self.identity.dream_fence(),#[cfg(debug_assertions)] private_fixture:self.dream_private_fixture(),port,seat:id,generation,
             activity_latch:view.dream_activity_latch.clone(),foreground:view.dream_foreground.clone(),activity_revision:view.dream_activity_revision.clone()})
@@ -3492,6 +3603,9 @@ impl Worker {
             client.clone(),
             capability,
         )?;
+        let phone_door = crate::phone_door::start(&handle, client.clone(), &config.run_dir);
+        // First run of an installed app fetches the dictation model in the background.
+        crate::phone_door::prepare_speech(&config.run_dir);
         let checkpoint_policy = CheckpointPolicy::for_ring(&config.ring);
         let implementation_workspaces = crate::mcp::workspaces::Service::open(&config.run_dir)?;
         let dream_private_provision = cfg!(debug_assertions) && identity.issued_by()
@@ -3500,6 +3614,8 @@ impl Worker {
         let dream_runtime=crate::registry::dream_c1::Runtime::new(config.run_dir.join("dream-c1"),std::env::current_exe()?.parent().ok_or_else(||invalid("missing sibling directory"))?.join("bboxy450-harness"),dream_private_provision,&handle);
         let mut worker = Self {
             dream_runtime,
+            #[cfg(all(feature = "browser", target_os = "macos"))]
+            browsers: browser::Sessions::default(),
             #[cfg(test)]
             dream_read_isolate_identity: false,
             dream_owned: BTreeSet::new(),
@@ -3549,13 +3665,16 @@ impl Worker {
             pending_endpoints: VecDeque::new(),
             endpoint_root,
             gui_info,
+            ctl_runner: None,
             gui_endpoint: Some(gui_endpoint),
+            _phone_door: phone_door,
             messaging,
             plugin_signing: None,
             identity,
             bus_window,
             last_identity: None,
             deliveries: tokio::task::JoinSet::new(),
+            reminder_waits: HashMap::new(),
             control_deliveries: tokio::task::JoinSet::new(),
             identity_jobs: tokio::task::JoinSet::new(),
             identity_active: None,
@@ -4112,7 +4231,7 @@ impl Worker {
                     let code = text
                         .split_once(':')
                         .map(|(code, _)| code)
-                        .filter(|code| code.starts_with("workspace_"))
+                        .filter(|code| code.starts_with("workspace_") || *code == "execution_seat_closed")
                         .unwrap_or(&typed.code);
                     crate::mcp::error(call.op_id, code, &text)
                 }
@@ -4256,17 +4375,22 @@ impl Worker {
         }
     }
     fn attention_call(
-        &self,
+        &mut self,
         actor: &crate::mcp::SeatActor,
         call: &crate::mcp::Call,
         journal: &crate::mcp::journal::Journal,
     ) -> Result<serde_json::Value> {
         use crate::mcp::{self, attention as tool};
+        let tasks = self
+            .registry
+            .get(actor.seat_id)
+            .map(|record| self.live_tasks(&record))
+            .unwrap_or_else(|e| Err(e.to_string()));
         let read = || {
             let value = self
                 .registry
                 .get(actor.seat_id)
-                .and_then(|record| tool::view(&record).map_err(invalid));
+                .and_then(|record| tool::view(&record, tasks.clone()).map_err(invalid));
             match value {
                 Ok(value) => mcp::success(call.op_id, value),
                 Err(error) => mcp::error(call.op_id, "unavailable", &error.to_string()),
@@ -4274,8 +4398,35 @@ impl Worker {
         };
         match tool::prepare(call) {
             Ok(tool::Request::Get) => journal.checked(actor, call, read()),
-            Ok(tool::Request::Set(rule)) => journal.effect(actor, call, || {
-                match self.registry.set_attention(actor.seat_id, actor.process_generation, rule) {
+            Ok(tool::Request::Set(change)) => journal.effect(actor, call, || {
+                if let tool::Change::Focus(tool::Focus { focus }) = change {
+                    let focus =
+                        self.registry
+                            .set_focus(actor.seat_id, actor.process_generation, focus);
+                    return match focus {
+                        Ok(focus) => mcp::success(
+                            call.op_id,
+                            serde_json::json!({"seat_id":actor.seat_id,"focus":focus}),
+                        ),
+                        Err(error) => mcp::error(call.op_id, "rejected", &error.to_string()),
+                    };
+                }
+                let result = match change {
+                    tool::Change::Focus(_) => unreachable!("handled above"),
+                    tool::Change::Override(rule) => self.registry.set_attention(
+                        actor.seat_id, actor.process_generation, rule,
+                    ),
+                    tool::Change::Reset(reset) => self.registry.edit_attention(
+                        actor.seat_id,
+                        &bbt_proto::gui::AttentionEdit {
+                            generation: actor.process_generation,
+                            destination: reset.destination,
+                            class: reset.class,
+                            mode: None,
+                        },
+                    ),
+                };
+                match result {
                     Ok(policy) => mcp::success(
                         call.op_id,
                         serde_json::json!({"seat_id":actor.seat_id,"policy":policy}),
@@ -4299,6 +4450,38 @@ impl Worker {
         reply: oneshot::Sender<Result<serde_json::Value>>,
     ) {
         self.start_knowledge_read_at(id, generation, call, reply, None);
+    }
+    /// Wallet calls sign and talk to chain RPC: run them on a blocking worker and answer
+    /// from there. The wallet ledger, not the journal, holds their one-op-one-outcome rule.
+    fn start_wallet_call(
+        &mut self,
+        id: Ulid,
+        generation: u64,
+        call: crate::mcp::Call,
+        reply: oneshot::Sender<Result<serde_json::Value>>,
+    ) {
+        let actor = match self
+            .control_actor(id, generation)
+            .and_then(|(actor, _)| call.validate().map(|()| actor))
+        {
+            Ok(actor) => actor,
+            Err(error) => {
+                let _ = reply.send(Err(error));
+                return;
+            }
+        };
+        let dir = crate::mcp::wallet::dir(&self.config.run_dir);
+        let op = call.op_id;
+        self.handle.spawn(async move {
+            let value = tokio::task::spawn_blocking(move || {
+                crate::mcp::wallet::run(&dir, &actor, &call)
+            })
+            .await
+            .unwrap_or_else(|_| {
+                crate::mcp::error(op, "wallet_unavailable", "wallet worker interrupted")
+            });
+            let _ = reply.send(Ok(value));
+        });
     }
     fn start_diagnostic_read(
         &mut self,
@@ -4846,29 +5029,27 @@ impl Worker {
             }
         }
         if call.tool == "artifact_claim" {
-            if self
-                .workspaces
-                .cache
-                .get_mut(&port.binding)
-                .expect("admitted workspace")
-                .provenance
-                .recovering()
-            {
-                return crate::mcp::error(call.op_id, "held", "artifact catalog recovery pending");
-            }
+            use crate::provenance::stored::Address;
+
             let Some(seat_actor) = actor.seat() else {
                 return crate::mcp::error(call.op_id, "rejected", "artifact claim requires a seat");
             };
             let original = call.args["ref"].as_str().unwrap_or_default();
-            let normalized = self
+            let provenance = &self
                 .workspaces
                 .cache
-                .get_mut(&port.binding)
+                .get(&port.binding)
                 .expect("admitted workspace")
-                .provenance
-                .normalize(seat_actor.seat_id, seat_actor.process_generation, original);
+                .provenance;
+            let recovering = provenance.recovering();
+            let normalized = if recovering {
+                None
+            } else {
+                provenance.normalize(seat_actor.seat_id, seat_actor.process_generation, original)
+            };
             let reference = normalized.as_deref().unwrap_or(original);
-            if let Ok((id, _)) = crate::provenance::stored::Address::target(reference) {
+            // Signed content events establish stored custody during catalog recovery.
+            if let Ok((id, _)) = Address::target(original).or_else(|_| Address::target(reference)) {
                 match port.index.activity().artifact_content(id, None) {
                     Ok(Some(_)) => {
                         return crate::mcp::error(
@@ -4881,27 +5062,23 @@ impl Worker {
                     Err(error) => return crate::mcp::error(call.op_id, "held", &error.to_string()),
                 }
             }
-            if !self
-                .workspaces
-                .cache
-                .get_mut(&port.binding)
-                .expect("admitted workspace")
-                .provenance
-                .claim_ready(&port.index, reference)
-                .unwrap_or(false)
-            {
+            if recovering {
+                return crate::mcp::error(call.op_id, "held", "artifact catalog recovery pending");
+            }
+            let Ok(Some(reference)) = provenance.claim_ready(&port.index, original, reference)
+            else {
                 return crate::mcp::error(
                     call.op_id,
                     "held",
                     "artifact_not_committed: claim an existing committed artifact; work in progress is not promoted by a claim",
                 );
-            }
+            };
             if let Err(reason) = crate::provenance::artifacts::reconcile_claim(
                 &port.index,
                 &mut plan,
                 seat_actor,
                 call,
-                reference,
+                &reference,
             ) {
                 return crate::mcp::error(call.op_id, "rejected", &reason);
             }
@@ -5370,6 +5547,10 @@ impl Worker {
         use serde_json::json;
         match request {
             Request::HarnessProfiles => harness_profiles(),
+            Request::Machines => Ok(json!({"machines": crate::machines::configured()?
+                .into_iter()
+                .map(|m| json!({"id":m.id,"kind":m.kind,"route":m.route,"directory":m.directory}))
+                .collect::<Vec<_>>()})),
             Request::Usage => usage_snapshot(&self.config.run_dir),
             Request::Layout {
                 swarm,
@@ -5577,36 +5758,54 @@ impl Worker {
                     return crate::mcp::error(call.op_id, "rejected", &error.to_string());
                 }
                 let result = (|| -> Result<SeatInfo> {
+                    // A machine from Settings becomes the launch's transport.
+                    let via = match &args.machine {
+                        None => None,
+                        Some(id) => Some(
+                            crate::machines::configured()
+                                .map_err(invalid)?
+                                .into_iter()
+                                .find(|m| &m.id == id)
+                                .map(|m| bbt_proto::TransportSpec {
+                                    kind: m.kind,
+                                    route: m.route,
+                                    port: m.port,
+                                    key: m.key,
+                                    fields: Default::default(),
+                                })
+                                .ok_or_else(|| {
+                                    invalid(format!("no such machine: {id}; see machine_list"))
+                                })?,
+                        ),
+                    };
                     let placement = Some(self.control_placement(&args, id)?);
                     let (record, harness, mut options) = self.prepare_spawn(
                         id,
                         bbt_proto::SpawnSpec {
                             swarm: bbt_proto::SwarmId::from_u128(args.swarm_id.0),
                             harness_kind: args.approved_profile,
-                            name: args.name,
+                            // A seat spawned into a task's workspace is named for the task.
+                            name: args.name.or_else(|| {
+                                managed
+                                    .as_ref()
+                                    .map(|r| seats::task_seat_name(&r.task_ref.slug))
+                            }),
                             role: args.role,
                             cwd: args.cwd.to_string_lossy().into_owned(),
                             location: bbt_proto::Where::Local,
                             resume: args.resume,
                             placement,
-                            via: None,
+                            via,
                             command: None,
                             args: vec![],
                             env: vec![],
                         },
                     )?;
-                    if let Some(name) = &args.harness_profile
-                        && !harness_profile_dir()?.join(format!("{name}.md")).is_file()
-                    {
-                        return Err(invalid(
-                            "no such bboxy450-harness profile; see harness_profiles",
-                        ));
-                    }
-                    if let Some(profile) = args.harness_profile {
-                        options
-                            .env
-                            .push(("BBOXY450_HARNESS_PROFILE".into(), profile));
-                    }
+                    options.env.extend(spawn_harness_profile_env(
+                        &harness.kind,
+                        &record.role.name,
+                        args.harness_profile,
+                    )?);
                     if let Some(workspace) = &managed {
                         options.env.push((
                             "BBOXY_WORKSPACE_ID".into(),
@@ -5724,9 +5923,52 @@ impl Worker {
     /// A missing view is not proof that a process ended. Only retain an orphan
     /// after its owning supervisor confirms absence, with no intervening yield
     /// before the generation/authority-checked registry change. Never signal a PID.
+    fn operator_close_orphan(
+        &mut self,
+        op: Ulid,
+        seat: Ulid,
+        origin: crate::mcp::Origin,
+    ) -> Result<bool> {
+        if self.views.contains_key(&seat) {
+            return Ok(false);
+        }
+        let record = self.registry.get(seat)?;
+        let origin = self.identity.bind_origin(origin);
+        let principal = crate::mcp::Principal::Operator {
+            device_id: self.operator_device_for_effect()?,
+            door: origin.door,
+            issued_by: origin.issued_by,
+        };
+        let call = crate::mcp::Call {
+            op_id: op,
+            tool: "seat_close".into(),
+            args: serde_json::json!({"seat":seat}),
+        };
+        let journal = self.operator_journal.clone();
+        let value = journal.effect(principal, &call, || {
+            self.close_process_orphan(
+                None,
+                crate::mcp::seats::Target {
+                    seat,
+                    generation: record.generation,
+                },
+                op,
+            )
+        })?;
+        let _: serde_json::Value = operator_response(value)?;
+        Ok(true)
+    }
     fn close_control_orphan(
         &mut self,
         actor: &crate::mcp::SeatActor,
+        target: crate::mcp::seats::Target,
+        op: Ulid,
+    ) -> serde_json::Value {
+        self.close_process_orphan(Some(actor), target, op)
+    }
+    fn close_process_orphan(
+        &mut self,
+        actor: Option<&crate::mcp::SeatActor>,
         target: crate::mcp::seats::Target,
         op: Ulid,
     ) -> serde_json::Value {
@@ -5750,10 +5992,11 @@ impl Worker {
                     "target process is supervisor-owned; no orphan close applied",
                 ));
             }
-            if self
-                .control_actor(actor.seat_id, actor.process_generation)?
-                .0
-                != *actor
+            if let Some(actor) = actor
+                && self
+                    .control_actor(actor.seat_id, actor.process_generation)?
+                    .0
+                    != *actor
             {
                 return Err(invalid("caller authority changed before orphan close"));
             }
@@ -5762,7 +6005,7 @@ impl Worker {
                 // leaves it ClosedGrace with no exit receipt still to come;
                 // supervisor-confirmed absence finalizes it here too.
                 if record.generation != target.generation
-                    || record.swarm != actor.swarm_id
+                    || actor.is_some_and(|actor| record.swarm != actor.swarm_id)
                     || !matches!(record.lifecycle, Lifecycle::Open | Lifecycle::ClosedGrace)
                 {
                     return Err(invalid("target binding changed before orphan close"));
@@ -6237,8 +6480,22 @@ impl Worker {
         }
         Ok(None)
     }
+    /// `process` is the supervisor's own word on the seat's process, beside the adapter's
+    /// activity label: an exited process is never only "idle".
     fn control_seat(&self, record: &SeatRecord) -> serde_json::Value {
-        serde_json::json!({"record":record,"adapter":self.views.get(&record.id).filter(|v|v.generation==record.generation).map(|v|&v.adapter.status)})
+        let view = self
+            .views
+            .get(&record.id)
+            .filter(|v| v.generation == record.generation);
+        let process = view.map(|v| {
+            crate::mcp::seats::process_view(
+                v.info
+                    .exited
+                    .as_ref()
+                    .map(|exit| (exit.code, exit.signal.as_deref())),
+            )
+        });
+        serde_json::json!({"record":record,"adapter":view.map(|v|&v.adapter.status),"process":process})
     }
     fn control_read(
         &mut self,
@@ -6322,13 +6579,15 @@ impl Worker {
                     // and schema from tools/list.
                     .map(|tool| json!({"name":tool["name"]}))
                     .collect::<Vec<_>>();
+                let live = if port.is_some() { crate::knowledge::views::live_tasks(&source, record).map_err(|e| e.to_string()) } else { Err(crate::mcp::attention::SETTLING.to_owned()) };
                 let value = json!({
                     "actor":actor,"seat":self.control_seat(record),"tasks":tasks,"tools":tools,
                     "implementation_workspace":self.implementation_workspaces.own(actor).map_err(|e|e.to_string())?.map(|r|r.view()),
                     "destinations":destinations,
                     "closed_seat_destinations_omitted":closed_destinations,
-                    "attention":crate::mcp::attention::view(record)?,
+                    "attention":crate::mcp::attention::view(record, live)?,
                     "operator":"to reach the operator, reply with reply_to, or send to operator/inbox",
+                    "feedback":"email feedback about this system to singularity@bboxy450.lol",
                     "op_id_guidance":"ids are minted for you unless you retry",
                     "execution":if port.is_some() { tools::graph(&index,&source,actor,record,&tools::GraphRead{graph:"execution".into(),after:None,limit:Some(32)},true)? } else { json!({"items":[],"availability":"workspace_pending"}) },
                     "channels":crate::mcp::messaging::result_for_seat(actor, channels)
@@ -6414,15 +6673,15 @@ impl Worker {
         self.publish_root_outbox(root)?;
         self.workspaces.reconcile(root)
     }
-    fn scan_pending_root(&mut self, root: &str) -> Result<()> {
+    fn scan_pending_root(&mut self, root: &str, now: Instant) -> Result<()> {
         self.publish_root_outbox(root)?;
-        self.workspaces.reconcile_pending(root)
+        self.workspaces.reconcile_pending(root, now)
     }
     fn publish_root_outbox(&mut self, root: &str) -> Result<()> {
         if self.workspaces.scanning(root) || self.workspaces.reconciliation_failed(root) {
             return Ok(());
         }
-        if let Some(wake) = self.publication_running.get_mut(root) {
+        if let Some((wake, _)) = self.publication_running.get_mut(root) {
             *wake = true;
             return Ok(());
         }
@@ -6436,15 +6695,16 @@ impl Worker {
             self.workspaces.retry_publication(root.to_owned());
             return Ok(());
         }
-        let outbox = self
+        let workspace = self
             .workspaces
             .cache
-            .root_mut(root)
-            .ok_or_else(|| invalid("unknown workspace root"))?
-            .index
-            .outbox();
+            .root(root)
+            .ok_or_else(|| invalid("unknown workspace root"))?;
+        let outbox = workspace.index.outbox();
         let root = root.to_owned();
-        self.publication_running.insert(root.clone(), false);
+        // Keep the mount resident through the asynchronous outbox ACK.
+        self.publication_running
+            .insert(root.clone(), (false, workspace.host.clone()));
         let tracked = root.clone();
         #[cfg(test)]
         let hook = self.publication_io_hook.clone();
@@ -6469,7 +6729,10 @@ impl Worker {
         Ok(())
     }
     fn finish_root_publication(&mut self, root: String, result: Result<()>, more: bool) {
-        let wake = self.publication_running.remove(&root).unwrap_or(false);
+        let wake = self
+            .publication_running
+            .remove(&root)
+            .is_some_and(|(wake, _)| wake);
         match result {
             Ok(()) => {
                 self.publication_backoff.remove(&root);
@@ -6630,7 +6893,8 @@ impl Worker {
         let workspace = self.workspaces.cache.get(binding)?;
         if workspace.pending() {
             if workspace.changed() {
-                self.workspaces.reconcile_pending(&binding.root_id)?;
+                self.workspaces
+                    .reconcile_pending(&binding.root_id, Instant::now())?;
             }
             // Settling delays IO, not freshness checks: a claim must not create
             // a second artifact from the snapshot preceding an observed write.
@@ -6653,6 +6917,41 @@ impl Worker {
             // own deadline (plugins/source.rs); this only bounds blocked threads.
             .or_insert_with(|| Arc::new(tokio::sync::Semaphore::new(KNOWLEDGE_READS_PER_ROOT)))
             .clone()
+    }
+    /// A seat's live tasks from its swarm's task index (see `views::live_tasks`),
+    /// or why they could not be read: `SETTLING` while the index settles after a
+    /// write. Attention never waits on a scan; it says it did not read.
+    fn live_tasks(&mut self, record: &SeatRecord) -> crate::mcp::attention::LiveTasks {
+        let port = self
+            .workspaces
+            .select(&self.registry, record.swarm, None)
+            .and_then(|port| self.scan_port(&port.binding))
+            .map_err(|error| {
+                match error.downcast_ref::<crate::knowledge::workspaces::Error>() {
+                    Some(crate::knowledge::workspaces::Error::Pending(_)) => {
+                        crate::mcp::attention::SETTLING.to_owned()
+                    }
+                    _ => error.to_string(),
+                }
+            })?;
+        let source = BboxySource::new(&port.index).with_registry(&self.registry);
+        crate::knowledge::views::live_tasks(&source, record).map_err(|e| e.to_string())
+    }
+    /// A GUI seat row carries its live tasks in `attention.tasks`, beside the digest.
+    fn gui_seat_with_tasks(&mut self, id: Ulid) -> Result<crate::seat_socket::GuiSeat> {
+        let mut seat = self.gui_seat(id)?;
+        let tasks = self.live_tasks(&seat.record);
+        let attention = seat.attention.get_or_insert_with(|| serde_json::json!({}));
+        if attention.is_object() {
+            match tasks {
+                Ok(tasks) => attention["tasks"] = tasks,
+                Err(error) => {
+                    attention["tasks"] = serde_json::Value::Null;
+                    attention["tasks_error"] = serde_json::json!(error);
+                }
+            }
+        }
+        Ok(seat)
     }
     fn seat_workspace(&mut self, actor: &crate::mcp::SeatActor) -> Result<WorkspacePort> {
         let port = self
@@ -6795,6 +7094,9 @@ impl Worker {
             return Some(binding.clone());
         }
         let record = self.registry.route(seat).ok()?;
+        if record.lifecycle != Lifecycle::Open {
+            return None;
+        }
         let port = self
             .workspaces
             .select(&self.registry, record.swarm, None)
@@ -6833,8 +7135,30 @@ impl Worker {
         }
         Some(port.binding)
     }
-    fn maintain_workspaces(&mut self) {
-        self.workspaces.poll(&self.registry);
+    fn poll_workspaces(&mut self) {
+        let retired = self.workspaces.poll(&self.registry);
+        if !retired.is_empty() {
+            self.provenance_registered
+                .retain(|(_, _, root)| !retired.contains(root));
+            self.provenance_bindings
+                .retain(|_, (_, _, binding)| !retired.contains(&binding.root_id));
+            for root in retired {
+                self.provenance_backoff.remove(&root);
+                self.publication_backoff.remove(&root);
+                self.knowledge_reads.remove(&root);
+                self.task_import_capacity.remove(&root);
+                for pending in self.workspace_reads.remove(&root).unwrap_or_default() {
+                    pending.read.refuse(
+                        "swarm_root_changed",
+                        "workspace was retired before read",
+                        None,
+                    );
+                }
+            }
+        }
+    }
+    fn maintain_workspaces(&mut self, now: Instant) {
+        self.poll_workspaces();
         let seats: Vec<_> = self
             .views
             .iter()
@@ -6880,13 +7204,12 @@ impl Worker {
                 }
                 continue;
             }
-            if workspace.changed() {
-                if let Err(error) = self.scan_pending_root(&root) {
+            if workspace.changed() || workspace.index.rescan_due(now) {
+                if let Err(error) = self.scan_pending_root(&root, now) {
                     eprintln!("WorkspacePending [{root}]: {error}");
                 }
                 continue;
             }
-            let now = Instant::now();
             if self
                 .provenance_backoff
                 .get(&root)
@@ -6920,7 +7243,7 @@ impl Worker {
                 }
             };
             if workspace.changed()
-                && let Err(error) = self.scan_pending_root(&root)
+                && let Err(error) = self.scan_pending_root(&root, now)
             {
                 eprintln!("WorkspacePending [{root}]: {error}");
             }
@@ -6932,6 +7255,11 @@ impl Worker {
         // seat/generation/PID, never by launching another writer.
         self.implementation_workspaces
             .observe_launch(&info)?;
+        if let Some(view) = self.views.get(&info.seat)
+            && view.generation != info.generation
+        {
+            self.retire_browser(info.seat, view.generation);
+        }
         self.parsers.retire(info.seat);
         self.ring_reads.remove(&info.seat);
         let host = self.host_for_seat(info.seat)?;
@@ -7553,10 +7881,18 @@ impl Worker {
             if harness.kind != "bboxy450-harness" {
                 return Err(invalid("only bboxy450-harness runs on a machine"));
             }
+            // The profile chosen for the seat is the agent it runs on there;
+            // here the harness runs the link (profile `remote`).
+            let profile = options
+                .env
+                .iter()
+                .find(|(key, _)| key == "BBOXY450_HARNESS_PROFILE")
+                .map(|(_, name)| name.clone());
             let agent = crate::adapters::launch::remote_agent(
                 &via,
                 record.swarm,
                 &options.cwd.to_string_lossy(),
+                profile.as_deref(),
             )?;
             options.cwd = options.user_home.clone();
             options.env.retain(|(key, _)| key != "BBOXY450_HARNESS_PROFILE");
@@ -7700,15 +8036,7 @@ impl Worker {
         )?;
         // On an ambiguous spawn keep the overlay; deleting it could break a child
         // that actually started. Reconciliation uses the original durable seat ID.
-        let source_binding=self.workspaces.cache.current(record.swarm).ok().cloned();
-        let seat=record.id;
-        let generation=record.generation;
-        let spawned=self.spawn(record, plan.spec)?;
-        if dream_owned {
-            self.dream_owned.insert((seat,generation));
-            if let Some(binding)=source_binding {self.dream_source_bindings.insert((seat,generation),binding);}
-        }
-        Ok(spawned)
+        self.spawn(record, plan.spec)
     }
     fn prepare_seat_recovery(
         &mut self,
@@ -7755,7 +8083,7 @@ impl Worker {
         .inspect_err(|error| eprintln!("SeatRecoveryDeferred: {error}"))
         .ok();
         Ok(seat_recovery::Batch {
-            pending, preparations, deadline: Instant::now() + Duration::from_secs(60),
+            pending, preparations, deadline: Instant::now() + seat_recovery::STARTUP_REPLAY_BUDGET,
             total, completed: 0, progress, reply: None,
         })
     }
@@ -8725,7 +9053,9 @@ impl Worker {
         use bbt_proto::{GuiAction, GuiReply};
         let mutation = match &action {
             GuiAction::SwarmList { .. } | GuiAction::SwarmGet { .. } => false,
-            GuiAction::SwarmRename { .. } | GuiAction::SwarmWorkdir { .. } => true,
+            GuiAction::SwarmRename { .. }
+            | GuiAction::SwarmWorkdir { .. }
+            | GuiAction::SwarmArchive { .. } => true,
             _ => {
                 let _ = reply.send(Err(invalid("operator swarm metadata action required")));
                 return;
@@ -8755,7 +9085,7 @@ impl Worker {
                     GuiAction::SwarmList { id } => {
                         return Ok(GuiReply::Swarms {
                             op: *id,
-                            records: registry.swarms()?,
+                            records: registry.swarms_with_archived()?,
                         });
                     }
                     GuiAction::SwarmGet { id, swarm } => {
@@ -8776,6 +9106,12 @@ impl Worker {
                         "swarm_workdir",
                         serde_json::json!({"swarm":swarm,"path":path}),
                     ),
+                    GuiAction::SwarmArchive { id, swarm } => (
+                        *id,
+                        *swarm,
+                        "swarm_archive",
+                        serde_json::json!({"swarm":swarm}),
+                    ),
                     _ => unreachable!("swarm action checked before IO"),
                 };
                 let call = crate::mcp::Call {
@@ -8795,6 +9131,7 @@ impl Worker {
                             GuiAction::SwarmWorkdir { path, .. } => {
                                 registry.update_swarm_workdir(swarm, path.as_deref())
                             }
+                            GuiAction::SwarmArchive { .. } => registry.archive_empty_swarm(swarm),
                             _ => unreachable!("only mutation actions continue"),
                         };
                         match record {
@@ -9321,6 +9658,7 @@ impl Worker {
             self.registry.exited(id, generation)?;
         }
         if let Event::Exited { status, .. } = &event {
+            self.retire_browser(id, generation);
             self.views
                 .get_mut(&id)
                 .unwrap()
@@ -10068,7 +10406,7 @@ impl Worker {
                 let _ = done.reply.send(Ok(value));
             }
         }
-        self.workspaces.poll(&self.registry);
+        self.poll_workspaces();
         for root in self.workspaces.take_ready_scans() {
             if let Err(error) = self.publish_root_outbox(&root) {
                 eprintln!("WorkspacePublicationPending [{root}]: {error}");
@@ -10259,17 +10597,36 @@ impl Worker {
             if self.deliveries.len() >= 32 {
                 break;
             }
-            let Some(view) = self
+            if !self
                 .views
                 .get(&seat)
-                .filter(|v| v.adapter.status.source != "exit")
-            else {
+                .is_some_and(|v| v.adapter.status.source != "exit")
+            {
                 continue;
-            };
+            }
+            // Every wake carries the seat's focus and attention, read once the
+            // task index has settled: a delegation or report writes a task and
+            // wakes at once, so its own wake would otherwise read the index
+            // before that write. It waits at most REMINDER_SETTLE, then says so.
+            let record = self.registry.get(seat).ok();
+            let tasks = record.as_ref().map(|record| self.live_tasks(record));
+            if matches!(&tasks, Some(Err(e)) if e == crate::mcp::attention::SETTLING) {
+                let since = *self.reminder_waits.entry(seat).or_insert_with(Instant::now);
+                if since.elapsed() < REMINDER_SETTLE {
+                    continue;
+                }
+            }
             let Some(work) = self.messaging.prepare(swarm, seat, now_ms())? else {
                 continue;
             };
+            self.reminder_waits.remove(&seat);
+            // One JSON line after the message; faces fold it like a tool call.
             let mut text = work.text();
+            if let (Some(record), Some(tasks)) = (&record, &tasks) {
+                let reminder = crate::mcp::attention::reminder(record, tasks);
+                text = format!("{text}\n{}", serde_json::json!({ "reminder": reminder }));
+            }
+            let view = &self.views[&seat];
             let relayed = if let Some(agent) = &work.agent {
                 if !view.adapter.status.subagents.iter().any(|a| &a.id == agent) {
                     self.messaging.finish(swarm,&work,&WakeOutcome{evidence:Evidence::RecipientStored,native_id:None,note:"held: target subagent ended or is not currently reported; never redirect".into(),cause:Some(WakeCause::TargetSubagentUnavailable)},now_ms(),false)?;
@@ -10666,7 +11023,8 @@ impl Worker {
             self.check_gui_generation(id, generation)?;
         }
         let mut seat = self.gui_seat(id)?;
-        seat.attention = Some(self.messaging.attention_view(&seat.record)?);
+        let tasks = self.live_tasks(&seat.record);
+        seat.attention = Some(self.messaging.attention_view(&seat.record, tasks)?);
         Ok(seat)
     }
     fn gui_seat(&self, id: Ulid) -> Result<crate::seat_socket::GuiSeat> {
@@ -10903,28 +11261,9 @@ impl Worker {
             .get(&root)
             .is_some_and(|reads| reads.len() >= 32)
         {
-            match pending.read {
-                WorkspaceRead::Seat(_, _, call, reply) => {
-                    let _ = reply.send(Ok(crate::mcp::error(
-                        call.op_id,
-                        "provider_busy",
-                        "workspace read capacity occupied; retry",
-                    )));
-                }
-                WorkspaceRead::Knowledge(_, _, _, reply) => {
-                    let mut error = crate::knowledge::data_source::CommandError::new(
-                        "provider_busy",
-                        "workspace read capacity occupied",
-                    );
-                    error.retry_after_ms = Some(100);
-                    let _ = reply.send(Err(error));
-                }
-                WorkspaceRead::Task(_, _, _, _, reply) => {
-                    let _ = reply.send(Err(invalid(
-                        "provider_busy: workspace read capacity occupied",
-                    )));
-                }
-            }
+            pending
+                .read
+                .refuse("provider_busy", "workspace read capacity occupied", Some(100));
         } else {
             self.workspace_reads.entry(root).or_default().push(pending);
         }
@@ -11869,8 +12208,14 @@ impl Worker {
                     Command::ConfigureRoles(id, catalog, origin, reply) => {
                         self.configure_roles(id, catalog, origin, reply);
                     }
+                    Command::RoleCatalog(reply) => {
+                        let _ = reply.send(self.configured_roles().cloned());
+                    }
                     Command::GuiHosts(reply) => {
-                        let _ = reply.send(Ok(self.connections.gui_hosts()));
+                        // Supervisor hosts, then the machines from Settings.
+                        let mut hosts = self.connections.gui_hosts();
+                        hosts.extend(crate::machines::hosts());
+                        let _ = reply.send(Ok(hosts));
                     }
                     Command::IdentityStatus(reply) => {
                         let _ = reply.send(self.identity.status());
@@ -11920,6 +12265,11 @@ impl Worker {
                                 self.dream_runtime.request(&self.handle,authority,move ||Ok(request),Some(*source),false,|_|{});
                         }
                     }
+                    Command::OperatorCloseOrphan(op, seat, origin, reply) => {
+                        let result = self.operator_close_orphan(op, seat, origin);
+                        let _ = reply.send(result);
+                    }
+                    Command::SetCtlRunner(runner) => self.ctl_runner = Some(runner),
                     Command::ControlCatalogue(id, generation, reply) => {
                         let result = self.control_actor(id, generation).map(|(actor, _)| {
                             let mut catalogue =
@@ -11996,6 +12346,10 @@ impl Worker {
                                     }
                                     (seat, generation, call)
                                 }
+                                sudo::Sudo::Ctl(op, args) => {
+                                    self.start_sudo_ctl(id, generation, op, args, reply);
+                                    continue;
+                                }
                                 sudo::Sudo::Done(value) => {
                                     let _ = reply.send(Ok(value));
                                     continue;
@@ -12026,7 +12380,9 @@ impl Worker {
                         } else {
                             call
                         };
-                        if crate::mcp::canvas::handles(&call.tool) {
+                        if crate::mcp::browser::handles(&call.tool) {
+                            self.start_browser(id, generation, call, reply);
+                        } else if crate::mcp::canvas::handles(&call.tool) {
                             self.start_seat_canvas(id, generation, call, reply);
                         } else if crate::mcp::workspaces::handles(&call.tool) {
                             self.start_workspace_call(id, generation, call, reply);
@@ -12042,6 +12398,23 @@ impl Worker {
                             self.start_control_history(id, generation, call, reply);
                         } else if call.tool == "diagnostic_errors" {
                             self.start_diagnostic_read(id, generation, call, reply);
+                        } else if crate::mcp::mail::handles(&call.tool) {
+                            match self.control_actor(id, generation) {
+                                Ok((actor, _)) => {
+                                    self.handle.spawn(async move {
+                                        let mut reply = reply;
+                                        tokio::select! {
+                                            _ = reply.closed() => {}
+                                            result = crate::mcp::mail::execute(&actor, &call) => {
+                                                let _ = reply.send(result);
+                                            }
+                                        }
+                                    });
+                                }
+                                Err(error) => { let _ = reply.send(Err(error)); }
+                            }
+                        } else if crate::mcp::wallet::handles(&call.tool) {
+                            self.start_wallet_call(id, generation, call, reply);
                         } else if call.tool == "task_import" {
                             self.start_seat_task_import(id, generation, call, reply);
                         } else if crate::knowledge::seat_reads::handles(&call) {
@@ -12077,6 +12450,14 @@ impl Worker {
                             let _ = reply.send(result);
                         }
                     }
+                    #[cfg(all(feature = "browser", target_os = "macos"))]
+                    Command::BrowserCapture(capture) => self.finish_browser_capture(*capture),
+                    #[cfg(all(feature = "browser", target_os = "macos"))]
+                    Command::BrowserRetired(seat, host) => self.browsers.forget_retired(&self.client, seat, Some(host)),
+                    #[cfg(all(feature = "browser", target_os = "macos"))]
+                    Command::BrowserAddress(seat, host, url) => self.browsers.address(&self.client, seat, host, url),
+                    Command::BrowserWindow(op, request, reply) => self.browser_window(op, request, reply),
+                    Command::BrowserInput(pane, host, input) => self.browser_input(pane, host, input),
                     Command::RecoverSeats(reply, progress) => {
                         if self.active_recovery.is_some() {
                             let _ = reply.send(Err(invalid("session recovery already active")));
@@ -12677,11 +13058,12 @@ impl Worker {
                         let _ = reply.send(self.gui_device());
                     }
                     Command::GuiSeats(reply) => {
-                        let seats = self.views.keys().map(|id| self.gui_seat(*id)).collect();
+                        let ids: Vec<Ulid> = self.views.keys().copied().collect();
+                        let seats = ids.into_iter().map(|id| self.gui_seat_with_tasks(id)).collect();
                         let _ = reply.send(seats);
                     }
                     Command::GuiSeat(id, reply) => {
-                        let _ = reply.send(self.gui_seat(id));
+                        let _ = reply.send(self.gui_seat_with_tasks(id));
                     }
                     Command::Messaging(id, generation, request, operator, reply) => {
                         let result = (|| {
@@ -13228,6 +13610,26 @@ impl Worker {
                         0,
                     );
                     self.refresh_providers(&mut provider_recoveries, &mut pending_events)?;
+                    for host in crate::machines::changes() {
+                        let event = crate::provider::ProviderEvent::HostState {
+                            host: crate::provider::HostId::from(&host.location),
+                            state: match host.state {
+                                bbt_proto::HostState::Offline => crate::provider::LinkState::Offline,
+                                bbt_proto::HostState::Connecting => crate::provider::LinkState::Connecting,
+                                bbt_proto::HostState::Connected { rtt_ms } => crate::provider::LinkState::Connected { rtt_ms },
+                                bbt_proto::HostState::Degraded { rtt_ms } => crate::provider::LinkState::Degraded { rtt_ms },
+                                bbt_proto::HostState::Disconnected { reason } => crate::provider::LinkState::Disconnected { reason },
+                            },
+                        };
+                        self.publish(
+                            "account",
+                            Draft::new(
+                                crate::provider::fake::STATE_SUBJECT,
+                                "provider",
+                                serde_json::to_value(&event)?,
+                            ),
+                        )?;
+                    }
                     phase.finish(Outcome::Ok, 0, 0);
                     providers_at = Instant::now();
                 }
@@ -13279,7 +13681,7 @@ impl Worker {
                         0,
                         0,
                     );
-                    self.maintain_workspaces();
+                    self.maintain_workspaces(Instant::now());
                     phase.finish(Outcome::Ok, self.views.len() as u64, 0);
                     scan_at = Instant::now();
                 }
@@ -13328,6 +13730,8 @@ impl Worker {
             );
             turn.finish(Outcome::Ok, 0, 0);
         }
+        #[cfg(all(feature = "browser", target_os = "macos"))]
+        self.browsers.begin_shutdown();
         // Only published seat state is committed; unfinished work remains in
         // the retained ring for replacement-owner replay.
         self.parsers = Default::default();
@@ -13395,6 +13799,8 @@ fn retry_capture(mut request: impl FnMut() -> Result<Reply>) -> Result<Reply> {
 }
 impl Drop for Worker {
     fn drop(&mut self) {
+        #[cfg(all(feature = "browser", target_os = "macos"))]
+        self.browsers.stop_all(&self.handle);
         self.dream_runtime.retire();
         self.workspaces.cache.retire();
         let roots: BTreeSet<_> = self
@@ -14026,6 +14432,7 @@ mod identity_retry_clock_tests {
             current_attention: Arc::default(),
             inbox_notices: tokio::sync::broadcast::channel(128).0,
             captures: Arc::default(),
+            browser_panes: tokio::sync::watch::channel(Vec::new()).0,
             gui_watch_epoch: Arc::default(),
             window_journal: None,
         };
@@ -14407,6 +14814,34 @@ mod native_hook_tests {
 #[path = "logic/plugin_transport.rs"]
 mod plugin_transport;
 
+// Both MCP spawn paths use the profile of the resolved role and the same file check.
+pub(crate) fn spawn_harness_profile_env(
+    kind: &str,
+    role: &str,
+    explicit: Option<String>,
+) -> Result<Option<(String, String)>> {
+    if kind != crate::mcp::seats::DEFAULT_APPROVED_PROFILE {
+        return Ok(None);
+    }
+    let selected = explicit.or_else(|| {
+        let name = match role {
+            "executor" | "qa" | "researcher" => "codex",
+            "oracle" | "architect" | "creativity" | "solo" | bbt_proto::gui::SUDO_ROLE => "claude",
+            _ => return None,
+        };
+        Some(name.into())
+    });
+    let Some(name) = selected else {
+        return Ok(None);
+    };
+    if !harness_profile_dir()?.join(format!("{name}.md")).is_file() {
+        return Err(invalid(format!(
+            "no such bboxy450-harness profile: {name}; see harness_profiles"
+        )));
+    }
+    Ok(Some(("BBOXY450_HARNESS_PROFILE".into(), name)))
+}
+
 fn harness_profile_dir() -> Result<PathBuf> {
     Ok(std::env::var_os("HOME")
         .map(PathBuf::from)
@@ -14472,7 +14907,7 @@ mod usage_snapshot_tests {
         assert!(super::usage_snapshot(dir.path()).is_err());
     }
 }
-fn harness_profiles() -> std::result::Result<serde_json::Value, String> {
+pub(crate) fn harness_profiles() -> std::result::Result<serde_json::Value, String> {
     use serde_json::{Value, json};
     let dir = harness_profile_dir().map_err(|e| e.to_string())?;
     let mut out = vec![];
@@ -14521,7 +14956,7 @@ fn harness_profiles() -> std::result::Result<serde_json::Value, String> {
 }
 
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -14600,6 +15035,7 @@ pub(super) mod dream_public_api_tests {
     }
     struct Fixture {
         read_cache:Arc<crate::registry::dream_read::Cache>,
+        dream_runtime: crate::registry::dream_c1::Runtime,
         runtime: tokio::runtime::Runtime,
         logic: Option<Logic>,
         supervisor: Option<crate::Supervisor>,
@@ -14696,6 +15132,7 @@ pub(super) mod dream_public_api_tests {
                 current_attention: Arc::default(),
                 inbox_notices: tokio::sync::broadcast::channel(128).0,
                 captures: Arc::default(),
+                browser_panes: tokio::sync::watch::channel(Vec::new()).0,
                 gui_watch_epoch: Arc::default(),
                 window_journal: Some(Arc::new(
                     crate::window_journal::Journal::open(&run_dir).unwrap(),
@@ -14901,6 +15338,7 @@ pub(super) mod dream_public_api_tests {
                 .unwrap();
             }
             let read_cache=worker.dream_runtime.read_cache_fixture();
+            let dream_runtime = worker.dream_runtime.clone();
             let stop = Arc::new(StopSignal::default());
             let stopping = stop.clone();
             let thread = std::thread::Builder::new()
@@ -14919,6 +15357,7 @@ pub(super) mod dream_public_api_tests {
             };
             let fixture = Self {
                 read_cache,
+                dream_runtime,
                 runtime,
                 logic: Some(logic),
                 supervisor: Some(supervisor),
@@ -15152,6 +15591,30 @@ pub(super) mod dream_public_api_tests {
     }
 
     include!(concat!(env!("CARGO_MANIFEST_DIR"),"/tests/dream_read.rs"));
+
+    #[test]
+    fn dream_c1_live_status_is_independent_of_a_borrowed_compute_session() {
+        let f = Fixture::open();
+        let (_, record) = f.retained_api_record();
+        let held_provider = f.authority.port.host.test_dream_hold_selection();
+        assert_eq!(
+            f.authority.check(&record.context, &record.identity_fence),
+            Err(w::Code::Busy)
+        );
+        drop(held_provider);
+        let old_epoch = f.registry.routing_epoch();
+        f.registry.update_swarm_workdir(Ulid::new(), None).unwrap();
+        assert!(f.registry.routing_epoch() > old_epoch);
+        f.authority.port.host.with_dream_metadata_read(|| {
+            f.dream_runtime.with_borrowed_run_session(record, &f.authority, || {
+                for status in [f.mcp(f.own.id, f.status(None)), f.gui(f.own.id, f.status(None))] {
+                    assert_eq!(status["ok"], true, "{status}");
+                    assert_eq!(status["run"]["state"], "running", "{status}");
+                    assert_eq!(status["run"]["settled"], false, "{status}");
+                }
+            });
+        });
+    }
 
     #[test]
     fn dream_c1_real_admitted_mcp_and_gui_controls_make_zero_native_or_signing_calls() {
@@ -15532,7 +15995,6 @@ pub(super) mod dream_public_api_tests {
         f.refuse_both(&["stale_context"]);
     }
     #[test]
-    #[ignore = "KNOWN DEFECT: C1 per-unit CPU overrun during lean land (1.180ms); fix: tasks/2026-11-07-dream-c1-native-unit-budget-overruns"]
     fn dream_c1_actual_control_routes_reject_expired_public_grant_without_credentials() {
         let f = Fixture::open();
         let expires = f.fence.current().unwrap().expires_at.unwrap();
@@ -15540,7 +16002,6 @@ pub(super) mod dream_public_api_tests {
         f.refuse_both(&["stale_context"]);
     }
     #[test]
-    #[ignore = "KNOWN DEFECT: C1 per-unit CPU overrun; fix: tasks/2026-11-07-dream-c1-native-unit-budget-overruns"]
     fn dream_c1_actual_mute_writer_and_unmute_aba_do_not_revive_old_grant_page() {
         let f = Fixture::open();
         for muted in [true, false] {
@@ -15567,7 +16028,6 @@ pub(super) mod dream_public_api_tests {
         }
     }
     #[test]
-    #[ignore = "KNOWN DEFECT: C1 per-unit CPU overrun; fix: tasks/2026-11-07-dream-c1-native-unit-budget-overruns"]
     fn dream_c1_actual_root_workdir_aba_and_provider_revision_reject_old_pages() {
         let f = Fixture::open();
         let alternative = f._directory.path().join("other-repository");
@@ -15790,7 +16250,6 @@ pub(super) mod dream_public_api_tests {
     }
 
     #[test]
-    #[ignore = "KNOWN DEFECT: C1 per-unit CPU overrun; fix: tasks/2026-11-07-dream-c1-native-unit-budget-overruns"]
     fn dream_c1_held_provider_refuses_ordinary_mcp_and_gui_read_admission() {
         let f = Fixture::open();
         let scope = Some(bbt_proto::gui::SwarmScope {
@@ -15941,7 +16400,6 @@ pub(super) mod dream_public_api_tests {
     }
 
     #[test]
-    #[ignore = "KNOWN DEFECT: C1 per-unit CPU overrun; fix: tasks/2026-11-07-dream-c1-native-unit-budget-overruns"]
     fn dream_c1_held_provider_suppresses_actual_successful_ordinary_gui_completion() {
         let f = Fixture::open();
         let scope = Some(bbt_proto::gui::SwarmScope {

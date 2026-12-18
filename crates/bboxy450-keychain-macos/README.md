@@ -11,5 +11,5 @@ No credential mutation, unlock, refresh or subprocess API exists.
 Pure query, status and byte-bound tests never call the operator's Keychain.
 Live OS authorization and timing remain outside those tests and formal models.
 
-Canonical source: https://github.com/bboxy450/bboxy450-term.
-Credit policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md.
+Canonical source: https://github.com/bboxy450/bboxy450-singularity.
+Credit policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md.

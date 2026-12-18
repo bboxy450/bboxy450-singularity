@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -158,7 +158,7 @@ impl Settings {
                 .into(),
             );
         }
-        children.push(b.note("knowledge/check", "A second provider is offered only after it passes bboxy450-term plugin check and the contract’s conformance fixtures.", true).into());
+        children.push(b.note("knowledge/check", "A second provider is offered only after it passes bboxy450-singularity plugin check and the contract’s conformance fixtures.", true).into());
         b.card("card0", "Knowledge roots", children, [4., 14., 10., 14.])
     }
 }

@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -303,6 +303,11 @@ impl Worker {
                         result.map(|record| *record),
                         current,
                     );
+                    if let Ok(record) = &result
+                        && record.state == managed::State::Released
+                    {
+                        self.workspaces.release_workspace(&record.cwd);
+                    }
                     let value = match result {
                         Ok(r) => mcp::success(
                             context.call.op_id,

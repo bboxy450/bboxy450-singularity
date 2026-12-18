@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -132,7 +132,7 @@ pub(crate) fn in_login_shell(
     fn wrap(program: &mut String, args: &mut Vec<String>, shell: &str, kind: &str) {
         let executable = std::mem::replace(program, shell.into());
         let original = std::mem::take(args);
-        let missing = "bboxy450-harness is not installed on PATH. In a bboxy450-term checkout run make build-harness, then add target/debug to PATH.";
+        let missing = "bboxy450-harness is not installed on PATH. In a bboxy450-singularity checkout run make build-harness, then add target/debug to PATH.";
         if Path::new(shell)
             .file_name()
             .is_some_and(|name| name == "fish")
@@ -204,6 +204,27 @@ pub(super) fn plan_neutral(
 ) -> Result<LaunchPlan> {
     super::validate_role(&record.kind, &context.seat.role)?;
     let skill = workflow_skill(&context.seat.role)?;
+    let executor_prompt;
+    let role_prompt = if record.kind == "bboxy450-harness" && context.seat.role.name == "executor" {
+        executor_prompt = format!(
+            "{}\nKeep the task open while your make land runs until you have its result or its completion wake is pending. When the wake is pending, end the turn and let it resume work.",
+            context.role_prompt
+        );
+        &executor_prompt
+    } else {
+        context.role_prompt
+    };
+    // The same role filter the MCP skill tools apply, over the seat's working
+    // folder; MCP stays the live view when skills change mid-generation.
+    let selected = crate::mcp::skills::launch_skills(context.cwd, &context.seat.role);
+    let skills: Vec<_> = selected
+        .iter()
+        .map(|s| bboxy450_harness_wake_up::launch::SkillFile {
+            name: &s.name,
+            description: &s.description,
+            content: &s.content,
+        })
+        .collect();
     let plan = bboxy450_harness_wake_up::launch::plan(
         record,
         &bboxy450_harness_wake_up::LaunchContext {
@@ -213,8 +234,9 @@ pub(super) fn plan_neutral(
             role_name: &context.seat.role.name,
             harness_session_id: context.seat.harness_session_id.as_deref(),
             skill: &skill,
+            skills: &skills,
             cwd: context.cwd,
-            role_prompt: context.role_prompt,
+            role_prompt,
             executable: context.executable,
             overlay_parent: context.overlay_parent,
             user_home: context.user_home,
@@ -230,53 +252,62 @@ pub(super) fn plan_neutral(
 }
 
 /// The agent command of a `bboxy450-harness` seat placed on a machine: this
-/// process's sibling `bboxy450-term-remote attach`, carried by ssh to the
-/// machine's remote supervisor for `swarm`, with the machine's directory as
-/// the session cwd. The harness GUI stays local; only the agent runs there.
+/// process's sibling `bboxy450-term-remote attach`, carried by ssh or to a
+/// Fly.io app, to the machine's remote supervisor for `swarm`, with the
+/// machine's directory as the session cwd and `profile` as the harness
+/// profile the agent runs on there. The harness GUI stays local.
 pub fn remote_agent(
     via: &bbt_proto::TransportSpec,
     swarm: crate::Ulid,
     remote_cwd: &str,
+    profile: Option<&str>,
 ) -> Result<Vec<String>> {
-    if via.kind != "ssh" {
-        return Err(crate::store::invalid(
-            "a machine seat is carried by ssh; mosh and et carry shells only",
-        ));
-    }
     via.validate().map_err(crate::store::invalid)?;
     let link = std::env::current_exe()?
         .parent()
         .ok_or_else(|| crate::store::invalid("missing sibling directory"))?
         .join("bboxy450-term-remote");
-    let mut carrier = vec![
-        "ssh".to_owned(),
-        "-T".into(),
-        "-o".into(),
-        "BatchMode=yes".into(),
-        "-o".into(),
-        "ConnectTimeout=10".into(),
-        "-o".into(),
-        "ServerAliveInterval=15".into(),
-    ];
-    if let Some(port) = via.port {
-        carrier.extend(["-p".into(), port.to_string()]);
+    let mut agent = vec![link.to_string_lossy().into_owned(), "attach".into()];
+    match via.kind.as_str() {
+        "fly" => agent.extend(["--fly".into(), via.route.clone()]),
+        "ssh" => {
+            let mut carrier = vec![
+                "ssh".to_owned(),
+                "-T".into(),
+                "-o".into(),
+                "BatchMode=yes".into(),
+                "-o".into(),
+                "ConnectTimeout=10".into(),
+                "-o".into(),
+                "ServerAliveInterval=15".into(),
+            ];
+            if let Some(port) = via.port {
+                carrier.extend(["-p".into(), port.to_string()]);
+            }
+            if let Some(key) = via.key.as_deref().filter(|k| !k.is_empty()) {
+                carrier.extend(["-i".into(), key.into()]);
+            }
+            carrier.extend(["--".into(), via.route.clone()]);
+            agent.extend(["--via".into(), shell_words::join(carrier)]);
+        }
+        _ => {
+            return Err(crate::store::invalid(
+                "a machine is an ssh host or a fly app",
+            ));
+        }
     }
-    if let Some(key) = via.key.as_deref().filter(|k| !k.is_empty()) {
-        carrier.extend(["-i".into(), key.into()]);
-    }
-    carrier.extend(["--".into(), via.route.clone()]);
-    Ok(vec![
-        link.to_string_lossy().into_owned(),
-        "attach".into(),
-        "--via".into(),
-        shell_words::join(carrier),
+    agent.extend([
         "--state".into(),
         format!("~/.bboxy450-remote/swarm-{swarm}"),
         "--swarm".into(),
         swarm.to_string(),
         "--cwd".into(),
         remote_cwd.to_owned(),
-    ])
+    ]);
+    if let Some(profile) = profile {
+        agent.extend(["--profile".into(), profile.to_owned()]);
+    }
+    Ok(agent)
 }
 
 /// The local supervisor owns the transport client. Remote cwd/environment live
@@ -317,9 +348,26 @@ pub fn transport_spec(
 mod login_shell_tests {
     use super::*;
     use std::{
-        os::unix::fs::PermissionsExt,
+        os::unix::{fs::PermissionsExt, process::CommandExt},
         process::{Command, Stdio},
     };
+
+    fn private_login_shell(program: &str) -> Command {
+        let mut command = Command::new(program);
+        command.stdin(Stdio::null());
+        // An interactive login shell can open /dev/tty even with null stdin.
+        // Give it a fresh session before exec so its job control cannot take
+        // over the terminal that is running the test.
+        unsafe {
+            command.pre_exec(|| {
+                if libc::setsid() == -1 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        command
+    }
 
     #[test]
     fn harness_branding_missing_binary_names_the_canonical_build() {
@@ -334,10 +382,9 @@ mod login_shell_tests {
             root.path(),
             Some(root.path()),
         );
-        let output = std::process::Command::new(&spec.program)
+        let output = private_login_shell(&spec.program)
             .args(&spec.args)
             .envs(&spec.env)
-            .stdin(std::process::Stdio::null())
             .output()
             .unwrap();
         assert_eq!(output.status.code(), Some(127));
@@ -396,12 +443,11 @@ mod login_shell_tests {
                 vec!["app-server", literal],
             ),
         ] {
-            let child = Command::new(program)
+            let child = private_login_shell(program)
                 .args(args)
                 .env_clear()
                 .envs(env)
                 .current_dir(root.path())
-                .stdin(Stdio::null())
                 .stdout(Stdio::piped())
                 .stderr(Stdio::piped())
                 .spawn()
@@ -435,7 +481,7 @@ mod remote_agent_tests {
     // State: a machine with route, port and key. Safety: the agent is this
     // process's sibling link over ssh with those options, the swarm's state
     // directory under the remote home, and the machine's directory as cwd;
-    // mosh and et are refused for a harness.
+    // Anything but an ssh host or a fly app is refused.
     #[test]
     fn machine_seat_agent_is_the_sibling_link_over_ssh() {
         let via = bbt_proto::TransportSpec {
@@ -446,7 +492,7 @@ mod remote_agent_tests {
             fields: Default::default(),
         };
         let swarm = crate::Ulid::from(7_u128);
-        let argv = remote_agent(&via, swarm, "~/work").unwrap();
+        let argv = remote_agent(&via, swarm, "~/work", None).unwrap();
         assert!(argv[0].ends_with("/bboxy450-term-remote"));
         assert_eq!(argv[1], "attach");
         assert_eq!(argv[2], "--via");
@@ -465,10 +511,21 @@ mod remote_agent_tests {
                 "~/work"
             ]
         );
+        // A Fly.io app is its own carrier; the seat's profile rides along.
+        let fly = bbt_proto::TransportSpec {
+            kind: "fly".into(),
+            route: "my-app".into(),
+            port: None,
+            key: None,
+            fields: Default::default(),
+        };
+        let argv = remote_agent(&fly, swarm, "~", Some("codex")).unwrap();
+        assert_eq!(&argv[1..4], ["attach", "--fly", "my-app"]);
+        assert_eq!(&argv[argv.len() - 2..], ["--profile", "codex"]);
         let mosh = bbt_proto::TransportSpec {
             kind: "mosh".into(),
-            ..via
+            ..fly
         };
-        assert!(remote_agent(&mosh, swarm, "~").is_err());
+        assert!(remote_agent(&mosh, swarm, "~", None).is_err());
     }
 }

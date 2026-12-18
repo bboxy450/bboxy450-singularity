@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -219,7 +219,7 @@ fn newest_crash_report(directory: &Path, pid: u32, launched: SystemTime) -> Opti
         .filter_map(|entry| {
             let name = entry.file_name();
             let name = name.to_str()?;
-            if !name.starts_with("bboxy450-term-")
+            if !(name.starts_with("bboxy450-singularity-") || name.starts_with("bboxy450-term-"))
                 || !name.ends_with(".ips")
                 || !entry.file_type().ok()?.is_file()
             {
@@ -246,7 +246,7 @@ fn newest_crash_report(directory: &Path, pid: u32, launched: SystemTime) -> Opti
                 .filter_map(Result::ok)
                 .any(|report| {
                     report["pid"].as_u64() == Some(u64::from(pid))
-                        && report["procName"].as_str() == Some("bboxy450-term")
+                        && matches!(report["procName"].as_str(), Some("bboxy450-singularity" | "bboxy450-term"))
                 });
             matches.then_some((modified, path))
         })
@@ -287,6 +287,7 @@ pub(super) const VERBS: &[super::Verb] = &[
     ("app", "status", "App"),
     ("app", "resize", "Ui"),
     ("app", "stop", "App"),
+    ("app", "restart", "-"),
 ];
 
 /// This noun's `Command` variants, spliced into the flat enum by `commands` in `ctl.rs`.
@@ -311,6 +312,8 @@ macro_rules! app_commands {
             },
             /// Stop through the authenticated app relay, never by PID.
             AppStop,
+            /// Restart the app and resume every running seat, from a detached worker.
+            AppRestart,
         ]] $($head)*);
     };
 }
@@ -353,6 +356,7 @@ pub(super) fn parse(words: &[&str], cx: &super::ParseCx) -> Result<Option<Comman
             Command::AppResize { cols, rows }
         }
         ["app", "stop"] => Command::AppStop,
+        ["app", "restart"] => Command::AppRestart,
         _ => return Ok(None),
     }))
 }
@@ -378,6 +382,11 @@ pub(super) fn run_verb(cx: super::VerbCx<'_>, command: Command) -> Result<(), St
             .map_err(|e| e.to_string())?,
         Command::AppStop => serde_json::to_value(app::stop(&mut client, &endpoint_file)?)
             .map_err(|e| e.to_string())?,
+        Command::AppRestart => {
+            let run_dir = crate::restart::run_dir().ok_or("run directory unavailable")?;
+            let log = crate::restart::start(&run_dir)?;
+            serde_json::json!({"restarting": true, "log": log})
+        }
         command => super::flat_reply(&mut client, command, verb)?,
     };
     super::print_reply(out, noun, verb, id, data, human)
@@ -391,6 +400,7 @@ pub(super) const PARSE_SAMPLES: &[&str] = &[
     "app status",
     "app resize 100x30",
     "app stop",
+    "app restart",
 ];
 
 #[cfg(test)]
@@ -400,7 +410,7 @@ mod tests {
     fn report_fixture(directory: &Path, name: &str, pid: u32, modified: SystemTime) -> PathBuf {
         let path = directory.join(name);
         std::fs::write(&path, format!(
-            "{{\"app_name\":\"bboxy450-term\"}}\n{{\"pid\":{pid},\"procName\":\"bboxy450-term\"}}\n"
+            "{{\"app_name\":\"bboxy450-singularity\"}}\n{{\"pid\":{pid},\"procName\":\"bboxy450-singularity\"}}\n"
         )).unwrap();
         std::fs::File::open(&path)
             .unwrap()

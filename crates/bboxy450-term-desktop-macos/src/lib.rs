@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -12,7 +12,7 @@ use bboxy450_term_desktop_core::{
     run_without_native, tray_menu,
 };
 use objc2::{
-    DefinedClass, MainThreadOnly, define_class, msg_send,
+    AnyThread, DefinedClass, MainThreadOnly, define_class, msg_send,
     rc::Retained,
     runtime::{AnyObject, ProtocolObject, Sel},
     sel,
@@ -23,7 +23,7 @@ use objc2_app_kit::{
     NSView, NSWindow,
 };
 use objc2_foundation::{
-    MainThreadMarker, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString,
+    MainThreadMarker, NSData, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString,
     NSUserDefaults, NSValue, ns_string,
 };
 use raw_window_handle::{HasWindowHandle, RawWindowHandle};
@@ -216,15 +216,20 @@ pub struct Tray {
 impl Tray {
     pub fn install(callback: Callback) -> Result<Self, Error> {
         let mtm = MainThreadMarker::new().ok_or(Error::MainThreadRequired)?;
-        let image = NSImage::imageWithSystemSymbolName_accessibilityDescription(
-            ns_string!("terminal"),
-            Some(ns_string!("bboxy450-term")),
-        )
-        .ok_or_else(|| Error::Native("terminal status symbol unavailable".into()))?;
+        // The monochrome bboxy450 mark; as a template the menu bar tints it.
+        let mark = NSData::with_bytes(include_bytes!("tray.svg"));
+        let image = NSImage::initWithData(NSImage::alloc(), &mark)
+            .or_else(|| {
+                NSImage::imageWithSystemSymbolName_accessibilityDescription(
+                    ns_string!("terminal"),
+                    Some(ns_string!("Singularity")),
+                )
+            })
+            .ok_or_else(|| Error::Native("status image unavailable".into()))?;
         image.setTemplate(true);
         image.setSize(NSSize::new(18., 18.));
         let mut native = NativeMenu::new(mtm, callback);
-        let menu = native.build(mtm, "bboxy450-term", &tray_menu());
+        let menu = native.build(mtm, "Singularity", &tray_menu());
         let bar = NSStatusBar::systemStatusBar();
         let item = bar.statusItemWithLength(-1.);
         let Some(button) = item.button(mtm) else {
@@ -232,7 +237,7 @@ impl Tray {
             return Err(Error::Native("status item button unavailable".into()));
         };
         button.setImage(Some(&image));
-        button.setToolTip(Some(ns_string!("bboxy450-term — sessions keep running")));
+        button.setToolTip(Some(ns_string!("Singularity — sessions keep running")));
         item.setMenu(Some(&menu));
         Ok(Self { item, native })
     }

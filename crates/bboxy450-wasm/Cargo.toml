@@ -1,0 +1,53 @@
+[package]
+name = "bboxy450-wasm"
+version.workspace = true
+edition.workspace = true
+license-file = "LICENSE"
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+description = "Run a wasm artifact in a sandbox: it draws, reads input and talks over granted ports; the host owns its state bytes"
+readme = "README.md"
+
+[features]
+# `host` runs artifacts (wasmtime). A cartridge built for wasm32 depends on this crate with
+# `default-features = false` and gets only the `guest` module.
+default = ["host"]
+host = ["dep:wasmtime"]
+# Interpret Pulley bytecode on every platform, as iOS must: tests the iPhone path on a Mac.
+pulley = ["host", "wasmtime/pulley"]
+# `render` draws what an artifact draws with wgpu: to a window, a texture or an RGBA picture.
+render = ["host", "dep:wgpu", "dep:bytemuck", "dep:pollster"]
+
+[dependencies]
+bboxy450-servitor = { version = "0.2.0", path = "../bboxy450-servitor" }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+wasmtime = { version = "=51.0.1", default-features = false, features = ["runtime", "cranelift", "std"], optional = true }
+bytemuck = { version = "1.25", features = ["derive"], optional = true }
+pollster = { version = "0.4", optional = true }
+wgpu = { version = "=30.0.1", default-features = false, features = ["std", "wgsl"], optional = true }
+
+[target.'cfg(any(target_os = "android", target_os = "linux"))'.dependencies]
+wgpu = { version = "=30.0.1", default-features = false, features = ["vulkan", "gles"], optional = true }
+
+[target.'cfg(target_vendor = "apple")'.dependencies]
+wgpu = { version = "=30.0.1", default-features = false, features = ["metal"], optional = true }
+
+# iOS forbids making memory executable: there, artifacts always run as Pulley bytecode.
+[target.'cfg(target_os = "ios")'.dependencies]
+wasmtime = { version = "=51.0.1", default-features = false, features = ["runtime", "cranelift", "std", "pulley"], optional = true }
+
+[dev-dependencies]
+wat = "1"
+
+# The process body of a servitor: `ssh host bboxy450-servitor`, or `--listen ADDR`.
+[[bin]]
+name = "bboxy450-servitor"
+path = "src/bin/bboxy450-servitor.rs"
+required-features = ["host"]
+
+[[test]]
+name = "render"
+path = "tests/render.rs"
+required-features = ["render"]

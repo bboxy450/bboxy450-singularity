@@ -1,7 +1,7 @@
 module specs.harness.AcpTurn
 
 spec AcpTurn {
-  intent "An operator turn on an ACP agent seat always ends or waits on the operator; operator input is never parked while it could reach the running turn; a closed tool call opens no second card."
+  intent "An operator turn on an ACP agent seat always ends or waits on the operator; operator input is never parked while it could reach the running turn, and never waits out the turn of an agent that cannot steer; a closed tool call opens no second card."
 
   enum Turn { Idle, Running, Cancelling, Ended }
   enum Agent { Live, Hung }
@@ -14,6 +14,7 @@ spec AcpTurn {
     silent: Bool = false
     asking: Bool = false
     steering: Bool = false
+    unsteerable: Bool = false
     tool: Tool = Tool.NoTool
     opens: Int[0..2] = 0
     input: Input = Input.NoInput
@@ -34,6 +35,7 @@ spec AcpTurn {
   event ToolDone
   event LateUpdate
   event Negotiate
+  event Refuse
   event Send
   event Dispatch
 
@@ -103,13 +105,22 @@ spec AcpTurn {
   // Steering becomes available when the agent's session is negotiated; input that
   // arrived before then goes into the running turn at once.
   on Negotiate {
-    case negotiate if !steering && turn == Turn.Running && input == Input.Parked => { steering = true; input = Input.Delivered }
-    case ready if !steering && !(turn == Turn.Running && input == Input.Parked) => { steering = true }
+    case negotiate if !steering && !unsteerable && turn == Turn.Running && input == Input.Parked => { steering = true; input = Input.Delivered }
+    case ready if !steering && !unsteerable && !(turn == Turn.Running && input == Input.Parked) => { steering = true }
     case known otherwise => ignore AlreadyNegotiated
+  }
+  // The agent's session is negotiated without steering (Antigravity: no
+  // `_meta.steering`, -32601 for `_session/steering`). Input cannot enter its
+  // running turn, so the turn is interrupted and the input is the next prompt.
+  on Refuse {
+    case preempt if !steering && !unsteerable && turn == Turn.Running && input == Input.Parked => { unsteerable = true; turn = Turn.Cancelling }
+    case refuse if !steering && !unsteerable && !(turn == Turn.Running && input == Input.Parked) => { unsteerable = true }
+    case settled otherwise => ignore AlreadyNegotiated
   }
   on Send {
     case steer if input == Input.NoInput && turn == Turn.Running && steering => { input = Input.Delivered }
-    case park if input == Input.NoInput && turn != Turn.Ended && !(turn == Turn.Running && steering) => { input = Input.Parked }
+    case interrupt if input == Input.NoInput && turn == Turn.Running && unsteerable && !steering => { input = Input.Parked; turn = Turn.Cancelling }
+    case park if input == Input.NoInput && turn != Turn.Ended && !(turn == Turn.Running && (steering || unsteerable)) => { input = Input.Parked }
     case nosend otherwise => ignore AlreadySent
   }
   // Input parked for an idle seat goes out as a normal prompt once the turn ends.
@@ -124,6 +135,8 @@ spec AcpTurn {
     opens <= 1
   theorem ACPTURN_003 "input is never parked while steering could deliver it into the running turn" =
     !(input == Input.Parked && steering && turn == Turn.Running)
+  theorem ACPTURN_004 "input never waits behind the running turn of an agent that cannot steer" =
+    !(input == Input.Parked && unsteerable && turn == Turn.Running)
 
   property ACPTURN_L1 "a hung agent's turn ends unless it waits on the operator" =
     (turn == Turn.Running && agent == Agent.Hung && !asking) leads to turn == Turn.Ended
@@ -147,6 +160,15 @@ spec AcpTurn {
     Send       ~> accepted
     Negotiate  ~> accepted
     expect input == Input.Delivered && turn == Turn.Running
+  }
+  scenario "input interrupts the turn of an agent that cannot steer and is the next prompt" {
+    Start      ~> accepted
+    Refuse     ~> accepted
+    Send       ~> accepted
+    expect turn == Turn.Cancelling && input == Input.Parked
+    CancelAck  ~> accepted
+    Dispatch   ~> accepted
+    expect turn == Turn.Ended && input == Input.Delivered
   }
   scenario "a waiting question holds off the watchdog" {
     Start      ~> accepted

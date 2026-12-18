@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -13,6 +13,7 @@ use serde_json::{Value, json};
 
 pub(super) enum Sudo {
     Done(Value),
+    Ctl(Ulid, Vec<String>),
     /// Continue the ordinary dispatch as this seat and generation.
     As(Ulid, u64, crate::mcp::Call),
     /// Reply `value` once these operator swarm actions commit.
@@ -27,6 +28,46 @@ fn origin() -> crate::mcp::Origin {
 }
 
 impl Worker {
+    pub(super) fn start_sudo_ctl(
+        &self,
+        seat: Ulid,
+        generation: u64,
+        op: Ulid,
+        args: Vec<String>,
+        reply: oneshot::Sender<Result<Value>>,
+    ) {
+        let Some(run) = self.ctl_runner else {
+            let _ = reply.send(Ok(crate::mcp::error(
+                op,
+                "unavailable",
+                "ctl dispatcher is not installed in this host",
+            )));
+            return;
+        };
+        let endpoint = self.gui_info.clone();
+        let root = self.config.run_dir.clone();
+        self.handle.spawn_blocking(move || {
+            let result = match run(
+                args,
+                endpoint,
+                root,
+                op,
+                format!("sudo:{seat}:{generation}"),
+            ) {
+                Ok(value) if value.is_object() => {
+                    let failed = value["ok"] == false;
+                    let mut result = crate::mcp::success(op, value);
+                    result["isError"] = json!(failed);
+                    result
+                }
+                Ok(_) => {
+                    crate::mcp::error(op, "unknown", "ctl dispatcher returned a non-object reply")
+                }
+                Err(reason) => crate::mcp::error(op, "unknown", &reason),
+            };
+            let _ = reply.send(Ok(result));
+        });
+    }
     pub(super) fn sudo_call(&mut self, id: Ulid, generation: u64, call: crate::mcp::Call) -> Sudo {
         let op = call.op_id;
         let result = (|| -> std::result::Result<Sudo, String> {
@@ -34,6 +75,7 @@ impl Worker {
                 .control_actor(id, generation)
                 .map_err(|e| e.to_string())?;
             Ok(match request(&actor, &call)? {
+                Request::Ctl(args) => Sudo::Ctl(op, args),
                 Request::Swarms => Sudo::Done(crate::mcp::success(op, self.sudo_swarms()?)),
                 Request::As {
                     seat,
@@ -49,12 +91,31 @@ impl Worker {
                             "target seat is closed or its process generation changed".into()
                         );
                     }
+                    let Reply::Seats { seats } = self
+                        .request_for_seat(seat, Action::ListOwnedSeats)
+                        .map_err(|e| e.to_string())?
+                    else {
+                        return Err("target supervisor ownership unavailable".into());
+                    };
+                    let Some(owned) = seats.iter().find(|info| info.seat == seat) else {
+                        return Ok(Sudo::Done(crate::mcp::error(
+                            op,
+                            "process_gone",
+                            "target process is gone; its open registry record is stale",
+                        )));
+                    };
+                    if owned.generation != generation {
+                        return Err("target process generation changed at its supervisor".into());
+                    }
+                    self.control_actor(seat, generation)
+                        .map_err(|e| format!("target control unavailable: {e}"))?;
                     Sudo::As(seat, generation, call)
                 }
                 Request::Spawn {
                     swarm,
                     swarm_name,
                     profile,
+                    harness_profile,
                     cwd,
                     role,
                     name,
@@ -76,6 +137,13 @@ impl Worker {
                     if !cwd.is_dir() {
                         return Err("spawn cwd is not an available directory".into());
                     }
+                    self.roles_idle().map_err(|e| e.to_string())?;
+                    let (resolved_role, _) = self
+                        .configured_role(&profile, role.as_deref())
+                        .map_err(|e| e.to_string())?;
+                    let env =
+                        spawn_harness_profile_env(&profile, &resolved_role.name, harness_profile)
+                            .map_err(|e| e.to_string())?;
                     let seat = self
                         .gui_spawn(
                             op,
@@ -93,7 +161,7 @@ impl Worker {
                                 via: None,
                                 command: None,
                                 args: vec![],
-                                env: vec![],
+                                env: env.into_iter().collect(),
                             },
                             crate::mcp::Door::Ctl,
                         )
@@ -123,6 +191,32 @@ impl Worker {
                         });
                     }
                     Sudo::Swarm(value, actions)
+                }
+                Request::Archive { swarm } => {
+                    let principal = crate::mcp::Principal::Operator {
+                        device_id: self
+                            .operator_device_for_effect()
+                            .map_err(|e| e.to_string())?,
+                        door: crate::mcp::Door::Ctl,
+                        issued_by: Some(format!(
+                            "sudo:{}:{}",
+                            actor.seat_id, actor.process_generation
+                        )),
+                    };
+                    let registry = self.registry.clone();
+                    let value = self
+                        .operator_journal
+                        .effect(principal, &call, || {
+                            match registry.archive_empty_swarm(swarm) {
+                                Ok(record) => crate::mcp::success(
+                                    op,
+                                    json!({"status":"applied","swarm":record}),
+                                ),
+                                Err(error) => crate::mcp::error(op, "rejected", &error.to_string()),
+                            }
+                        })
+                        .map_err(|e| e.to_string())?;
+                    Sudo::Done(value)
                 }
                 Request::Swarm {
                     swarm,
@@ -238,9 +332,15 @@ impl Worker {
         Ok(ids.into_iter().collect())
     }
 
-    fn sudo_swarms(&self) -> std::result::Result<Value, String> {
+    fn sudo_swarms(&mut self) -> std::result::Result<Value, String> {
         let records = self.registry.swarms().map_err(|e| e.to_string())?;
         let seats = self.registry.list().map_err(|e| e.to_string())?;
+        let owned = self.connections.owned_seats().map(|rows| {
+            rows.into_iter()
+                .map(|(_, info)| (info.seat, info.generation))
+                .collect::<std::collections::BTreeSet<_>>()
+        });
+        let process_error = owned.as_ref().err().map(ToString::to_string);
         let swarms: Vec<_> =
             self.sudo_swarm_ids()?
                 .into_iter()
@@ -249,10 +349,19 @@ impl Worker {
                     let members: Vec<_> = seats
                     .iter()
                     .filter(|r| r.swarm == swarm && r.lifecycle == Lifecycle::Open)
-                    .map(|r| json!({
-                        "seat_id":r.id,"name":r.name,"role":r.role.name,"class":r.role.class,
-                        "harness":r.harness_kind,"process_generation":r.generation.to_string(),
-                    }))
+                    .map(|r| {
+                        let projection = self.control_seat(r);
+                        let task_paths: Vec<_> = self.workspaces.cache.current(r.swarm).ok()
+                            .and_then(|binding| self.workspaces.cache.get(binding).ok())
+                            .map(|root| root.index.documents.values().filter(|doc| doc.id.parse::<Ulid>().is_ok_and(|id| r.tasks.contains(&id))).map(|doc| doc.path.clone()).collect())
+                            .unwrap_or_default();
+                        json!({
+                            "seat_id":r.id,"name":r.name,"role":r.role.name,"class":r.role.class,
+                            "harness":r.harness_kind,"process_generation":r.generation.to_string(),
+                            "process_state": match &owned { Ok(seats) if seats.contains(&(r.id,r.generation)) => "running", Ok(_) => "gone", Err(_) => "unknown" },
+                            "adapter":projection["adapter"],"tasks":r.tasks,"task_paths":task_paths,
+                        })
+                    })
                     .collect();
                     json!({
                         "swarm_id":swarm,
@@ -262,7 +371,7 @@ impl Worker {
                     })
                 })
                 .collect();
-        Ok(json!({"swarms":swarms}))
+        Ok(json!({"swarms":swarms,"process_error":process_error}))
     }
 
     /// Commits the swarm actions in order on the metadata journal, then replies.

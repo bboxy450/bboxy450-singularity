@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -197,6 +197,41 @@ impl Worker {
             ),
             Err(reason) => {
                 let _ = reply.send(Ok(mcp::artifacts::failure(call.op_id, reason.as_ref())));
+            }
+        }
+    }
+
+    #[cfg(all(feature = "browser", target_os = "macos"))]
+    pub(super) fn finish_browser_capture(&mut self, capture: browser::Capture) {
+        let prepared = (|| -> Result<_> {
+            let (actor, record) =
+                self.control_actor(capture.actor.seat_id, capture.actor.process_generation)?;
+            let port = self.seat_workspace(&actor)?;
+            if actor != capture.actor
+                || port.binding != capture.binding
+                || record.lifecycle != Lifecycle::Open
+            {
+                return Err(invalid("browser capture authority or workspace changed"));
+            }
+            let control = self.control_journal(actor.seat_id)?;
+            let journal = self.root_journal(&control, &port);
+            let mut artifact = self.artifact_admission(&actor, &port, None)?;
+            artifact.browser_png = Some(capture.png);
+            Ok(((Actor::from(&actor), port, journal), artifact))
+        })();
+        match prepared {
+            Ok((prepared, artifact)) => self.dispatch_document_effect(
+                Ok(prepared),
+                capture.call,
+                EffectReply::Seat(capture.reply),
+                false,
+                Some(artifact),
+            ),
+            Err(reason) => {
+                let _ = capture.reply.send(Ok(mcp::artifacts::failure(
+                    capture.call.op_id,
+                    reason.as_ref(),
+                )));
             }
         }
     }

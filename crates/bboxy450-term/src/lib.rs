@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -7,6 +7,8 @@
 //! App process boundaries, IO-owned terminal models and worker-prepared frames.
 #[cfg(any(feature = "desktop", target_os = "linux"))]
 pub mod attention;
+#[cfg(feature = "desktop")]
+pub mod artifact_pane;
 #[cfg(feature = "desktop")]
 pub mod canvas_host;
 pub mod chat_scroll;
@@ -44,6 +46,7 @@ pub mod model;
 pub mod notifications;
 pub mod scrollback;
 #[cfg(feature = "desktop")]
+pub mod restart;
 pub mod settings;
 #[cfg(feature = "desktop")]
 pub mod spawn_params;

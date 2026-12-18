@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -945,7 +945,7 @@ pub fn convert_kind(
 /// The `kb-convert` command line; the exit status: 0 clean, 1 when a record
 /// was refused, 2 for a usage error.
 pub fn run_cli(args: &[String]) -> i32 {
-    let usage = "usage: bboxy450-term kb-convert --kind DIR [--root DIR] [--dry-run]";
+    let usage = "usage: bboxy450-singularity kb-convert --kind DIR [--root DIR] [--dry-run]";
     let (mut root, mut kind, mut dry_run) = (std::path::PathBuf::from(".bboxy"), None, false);
     let mut args = args.iter();
     while let Some(arg) = args.next() {

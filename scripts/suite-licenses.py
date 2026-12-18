@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 Boxy (bboxy450) and contributors.
-# SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+# SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 # License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 # Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -18,9 +18,9 @@ import subprocess
 import sys
 import tomllib
 
-POLICY = "Respectful Slop License 1.0-Draft"
-SPDX = "LicenseRef-Respectful-Slop-1.0-Draft"
-LICENSE_SHA256 = "07c15c9bc6b7c6ca2b8ef48c57421f4317cacc3ba6b27272dbbbc1c99013daaa"
+POLICY = "bboxy450 Software License 1.0-Draft"
+SPDX = "LicenseRef-bboxy450-Software-License-1.0-Draft"
+LICENSE_SHA256 = "8f1d16f0d3077c4c498b2bd8f6b413d00a5e6417e66348ecd1b2dcc7245679b2"
 DOCUMENTS = ("LICENSE", "NOTICE", "ATTRIBUTION.md")
 SUFFIXES = {".rs", ".py", ".sh", ".wgsl", ".js", ".mjs", ".cjs", ".ts", ".tsx", ".css", ".html", ".c", ".h", ".cc", ".cpp", ".m", ".mm"}
 IGNORED = {".git", ".bboxy", "target", "node_modules", ".venv", "__pycache__"}
@@ -58,7 +58,7 @@ def sources(root, scopes):
     return sorted(found)
 
 
-def packages(root):
+def packages(root, prior_package_licenses):
     manifest = root / "Cargo.toml"
     if not manifest.exists():
         return []
@@ -78,8 +78,9 @@ def packages(root):
             raise ValueError(f"{relative}: use explicit local license-file = LICENSE")
         directory = path.parent
         for name in DOCUMENTS:
-            content = regular(root, str((directory / name).relative_to(root)))
-            if name == "LICENSE" and digest(content) != LICENSE_SHA256:
+            document = str((directory / name).relative_to(root))
+            content = regular(root, document)
+            if name == "LICENSE" and digest(content) not in (LICENSE_SHA256, prior_package_licenses.get(document)):
                 raise ValueError(f"{relative}: package LICENSE differs from the suite license")
         result.append((package["name"], path))
     return result
@@ -116,7 +117,7 @@ def check(root, package_lists=False, selected=None):
         if not all(piece in prefix for piece in required):
             raise ValueError(f"{name}: source-attached license/credit notice is missing")
         count += 1
-    members = packages(root)
+    members = packages(root, config.get("prior_package_licenses", {}))
     if selected and selected not in {name for name, _ in members}:
         raise ValueError(f"{selected}: unknown package")
     listed = 0

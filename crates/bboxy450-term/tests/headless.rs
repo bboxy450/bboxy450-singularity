@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -16,7 +16,7 @@ use std::{
     time::{Duration, Instant},
 };
 
-const BIN: &str = env!("CARGO_BIN_EXE_bboxy450-term");
+const BIN: &str = env!("CARGO_BIN_EXE_bboxy450-singularity");
 
 // keeps: release #54 (Finder launches from / keep real logic alive with file custody).
 #[test]
@@ -1167,8 +1167,8 @@ fn main() {{ println!("{{}} {{}} {{}}",
     )
     .unwrap();
     for (profile, debug, opted_out) in [
-        ("debug", "yes", "false true false\n"),
-        ("release", "no", "false true true\n"),
+        ("debug", "yes", "false false false\n"),
+        ("release", "no", "false false true\n"),
     ] {
         let bin = root.path().join(profile);
         // Honor the same inherited compiler policy as Cargo for this fixture.
@@ -1204,7 +1204,8 @@ fn main() {{ println!("{{}} {{}} {{}}",
             let expected = if selector == Some("off") {
                 opted_out
             } else {
-                "false true true\n"
+                // A real account (no test account) never gets scripted hosts.
+                "false false true\n"
             };
             assert_eq!(String::from_utf8(out.stdout).unwrap(), expected);
         }

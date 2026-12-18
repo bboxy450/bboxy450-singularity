@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -187,7 +187,7 @@ fn dirty_parent_supervisor_child() {
                     seat: &seat,
                     cwd: root.path(),
                     role_prompt: "fixture",
-                    executable: Path::new(env!("CARGO_BIN_EXE_bboxy450-term")),
+                    executable: Path::new(env!("CARGO_BIN_EXE_bboxy450-singularity")),
                     overlay_parent: root.path(),
                     user_home: Path::new(&std::env::var_os("HOME").unwrap()),
                     user_zdotdir: None,

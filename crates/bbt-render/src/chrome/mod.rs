@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -81,6 +81,7 @@ impl ChromeRenderer {
         self.text.counters()
     }
     pub fn begin_frame(&mut self) {
+        self.icons.begin_frame();
         self.compositor.begin_frame();
     }
     /// Upload this frame's per-draw slices: call right before submitting the commands that use
@@ -663,11 +664,16 @@ impl ChromeRenderer {
                         continue;
                     }
                     let mut item = make(*rect, *color, 3.0, clip);
-                    item.uv = self.icons.raster(
+                    item.uv = match self.icons.raster(
                         icon.as_ref(),
                         [rect.w * scale, rect.h * scale],
                         scale,
-                    )?;
+                    ) {
+                        Ok(uv) => uv,
+                        // No room until the next repack: skip the icon, keep the frame.
+                        Err(_) if self.icons.is_full() => continue,
+                        Err(error) => return Err(error),
+                    };
                     if self.icons.is_svg(icon.as_ref()) {
                         // The Chrome 1x/2x device-origin probe snaps SVG origins
                         // in CSS pixels, before the device transform. Place the
@@ -683,6 +689,9 @@ impl ChromeRenderer {
                     image,
                     radius,
                 } => {
+                    if self.icons.skips(image.as_ref()) {
+                        continue;
+                    }
                     let uv = self.icons.image(
                         image.as_ref(),
                         [rect.w * scale, rect.h * scale],
@@ -926,6 +935,9 @@ impl ChromeRenderer {
         transform.validate()?;
         let [a, b, c, d, e, f] = transform.0.map(|n| n * target.scale);
         if a * d - b * c == 0. {
+            return Ok(());
+        }
+        if self.icons.skips(key) {
             return Ok(());
         }
         let rect = [0., 0., size[0] as f32, size[1] as f32];

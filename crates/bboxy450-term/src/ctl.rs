@@ -1,10 +1,10 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
-//! `bboxy450-term ctl`: the operator's channel into a running app from outside it
+//! `bboxy450-singularity ctl`: the operator's channel into a running app from outside it
 //! (e2e-acceptance §3). It speaks `gui.sock` exactly as the GUI does, the same `GuiRequest`
 //! frames under the same admission, so logic attaches the same operator principal
 //! (decision #31) and dispatches through the same `GuiAction::Spawn`, `Messaging` and `Task`
@@ -26,6 +26,7 @@ mod knowledge;
 mod message;
 mod plugin;
 mod records;
+mod remote;
 mod seat;
 mod task;
 mod ui;
@@ -47,7 +48,7 @@ const FRAME_LIMIT: usize = bbt_proto::gui::MAX_REPLY_BYTES;
 const TIMEOUT: Duration = Duration::from_secs(15);
 const PAGE: usize = 128;
 
-pub const USAGE: &str = "usage: bboxy450-term ctl <noun> <verb> [args] [flags]   (ctl-cli rev. 2)
+pub const USAGE: &str = "usage: bboxy450-singularity ctl <noun> <verb> [args] [flags]   (ctl-cli rev. 2)
   ui open <graph|settings|launcher|docs <path>>
   ui paste-image <path>                  copy PNG/TIFF into the focused composer; returns owned path
   ui key <named-key>...                  cmd-t cmd-d cmd-shift-d cmd-g cmd-i cmd-m cmd-comma esc enter tab arrows
@@ -151,6 +152,8 @@ pub const USAGE: &str = "usage: bboxy450-term ctl <noun> <verb> [args] [flags]  
   app status                              actual backend, GUI, events and custody readiness
   app resize <cols>x<rows>                the window (offscreen or real) to that cell grid
   app stop                                orderly shutdown through the admitted app relay
+  remote serve [--port 7450] [--scopes view,answer,tell] [--name grok-car] [--token-file F]
+                                          MCP over HTTP on loopback for a voice assistant: orient, status, inbox, answer, tell
 Flags on every verb: --json (default) | --human, --op ULID (an idempotent retry), --as LABEL or
 BBOXY_CTL_ISSUER (who issues it, #269), --run-dir DIR or BBOXY_RUN_DIR, --endpoint FILE.
 A <seat> is a seat id or a unique seat name. Each reply is one JSON line
@@ -235,6 +238,7 @@ use knowledge::knowledge_commands;
 use message::message_commands;
 use plugin::plugin_commands;
 use records::record_commands;
+use remote::remote_commands;
 use seat::seat_commands;
 use task::task_commands;
 use ui::ui_commands;
@@ -256,6 +260,7 @@ commands! {
         dream_commands,
         app_commands,
         canvas_commands,
+        remote_commands,
     ]
 }
 
@@ -277,6 +282,7 @@ const NOUN_VERBS: &[&[Verb]] = &[
     dream::VERBS,
     app::VERBS,
     canvas::VERBS,
+    remote::VERBS,
 ];
 const fn verb_count(parts: &[&[Verb]]) -> usize {
     let (mut n, mut i) = (0, 0);
@@ -356,6 +362,7 @@ const NOUN_PARSERS: &[NounParse] = &[
     identity::parse,
     app::parse,
     canvas::parse,
+    remote::parse,
 ];
 
 /// Parses everything after `ctl`; returns the endpoint file override and the command.
@@ -646,6 +653,9 @@ pub fn parse_full(args: &[String]) -> Result<Parsed, String> {
             "tier",
             "sha256",
             "resume",
+            "port",
+            "token-file",
+            "scopes",
         ]
         .contains(&k.as_str())
     }) {
@@ -1444,7 +1454,7 @@ pub fn classify(reason: &str) -> Fail {
         return Fail {
             kind: "usage",
             message: rest.to_owned(),
-            hint: "bboxy450-term ctl --help lists every noun and verb".into(),
+            hint: "bboxy450-singularity ctl --help lists every noun and verb".into(),
             exit: 2,
         };
     }
@@ -1546,7 +1556,7 @@ pub fn classify(reason: &str) -> Fail {
     if reason.starts_with("no seat ") || reason.contains("seats are named") {
         return fail(
             "refused",
-            "bboxy450-term ctl seat ls lists the seats by id and name",
+            "bboxy450-singularity ctl seat ls lists the seats by id and name",
             1,
         );
     }
@@ -1579,14 +1589,16 @@ fn operation_failure(op: Option<Ulid>, reason: &str) -> (Option<Ulid>, Fail) {
 /// Preserve stdout's error kind before noun runners turn I/O errors into strings.
 /// A closed reader ends output; errors from backend sockets remain failures.
 struct CliOutput {
-    inner: std::io::StdoutLock<'static>,
+    inner: Option<std::io::StdoutLock<'static>>,
+    captured: Vec<u8>,
     closed: bool,
 }
 
 impl CliOutput {
     fn new() -> Self {
         Self {
-            inner: std::io::stdout().lock(),
+            inner: Some(std::io::stdout().lock()),
+            captured: Vec::new(),
             closed: false,
         }
     }
@@ -1608,12 +1620,19 @@ impl CliOutput {
 
 impl Write for CliOutput {
     fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
-        let result = self.inner.write(bytes);
+        let Some(inner) = &mut self.inner else {
+            if self.captured.len().saturating_add(bytes.len()) > bbt_mux::mcp::bridge::MAX_FRAME / 4 {
+                return Err(std::io::Error::other("ctl reply exceeds MCP byte bound"));
+            }
+            return self.captured.write(bytes);
+        };
+        let result = inner.write(bytes);
         self.observe(result)
     }
 
     fn flush(&mut self) -> std::io::Result<()> {
-        let result = self.inner.flush();
+        let Some(inner) = &mut self.inner else { return Ok(()) };
+        let result = inner.flush();
         self.observe(result)
     }
 }
@@ -1673,8 +1692,12 @@ fn journal_line(reason: &str) -> &str {
     }
 }
 
+fn help_requested(args: &[String]) -> bool {
+    args.iter().any(|arg| arg == "--help" || arg == "-h") || args == ["help"]
+}
+
 pub fn main(args: &[String], default_endpoint: &Path) -> Result<(), String> {
-    if args.iter().any(|arg| arg == "--help" || arg == "-h") || args == ["help"] {
+    if help_requested(args) {
         return print_line(format_args!("{USAGE}")).map(|_| ());
     }
     let parsed = parse_full(args);
@@ -1702,7 +1725,7 @@ pub fn main(args: &[String], default_endpoint: &Path) -> Result<(), String> {
         if let Some(word) = args.iter().find(|a| !a.starts_with("--"))
             && let Some((_, new)) = LEGACY.iter().find(|(old, _)| old == word)
         {
-            eprintln!("bboxy450-term ctl {word}: deprecated, use: ctl {new}");
+            eprintln!("bboxy450-singularity ctl {word}: deprecated, use: ctl {new}");
         }
         let result = run_main(args, default_endpoint);
         if let Err(reason) = &result
@@ -1765,40 +1788,45 @@ pub fn main(args: &[String], default_endpoint: &Path) -> Result<(), String> {
                 bbt_rt::error_journal::Failure::new("ctl", &failure_operation, journal_line(&reason)),
             );
         }
-        let (op, fail) = operation_failure(op, &reason);
-        let mut line = json!({ "ok": false, "op": op.unwrap_or_else(fresh), "error": {
-            "kind": fail.kind, "message": fail.message, "hint": fail.hint } });
-        if fail.kind == "not_on_screen"
-            && let Some(seat) = capture_seat
-        {
-            line["error"]["seat"] = json!(seat);
-        }
-        // not_on_screen names the frame it checked: before a relayed verb's reply that frame
-        // means early, after it hidden (ctl-cli §1a).
-        if let Some(frame) = fail
-            .message
-            .split_once(" in frame ")
-            .and_then(|(_, n)| n.split_whitespace().next()?.parse::<u64>().ok())
-            .filter(|_| fail.kind == "not_on_screen")
-        {
-            line["error"]["frame_seq"] = json!(frame);
-        }
-        if let Some(tail) = tail {
-            tail.error(&mut line);
-        }
-        let exit = if message_refusal.is_some() {
-            1
-        } else {
-            fail.exit
-        };
-        if let Some(error) = message_refusal {
-            line["error"] = json!(error);
-        }
+        let (line, exit) = failure_reply(op, &reason, tail, capture_seat, message_refusal);
         if print_line(format_args!("{line}"))? {
             std::process::exit(exit);
         }
     }
     Ok(())
+}
+
+fn failure_reply(op: Option<Ulid>, reason: &str, tail: Option<events::Progress>, capture_seat: Option<Ulid>, message_refusal: Option<bbt_proto::messaging::MessageRefusal>) -> (Value, i32) {
+    let (op, fail) = operation_failure(op, reason);
+    let mut line = json!({ "ok": false, "op": op.unwrap_or_else(fresh), "error": {
+        "kind": fail.kind, "message": fail.message, "hint": fail.hint } });
+    if fail.kind == "not_on_screen"
+        && let Some(seat) = capture_seat
+    {
+        line["error"]["seat"] = json!(seat);
+    }
+    // not_on_screen names the frame it checked: before a relayed verb's reply that frame
+    // means early, after it hidden (ctl-cli §1a).
+    if let Some(frame) = fail
+        .message
+        .split_once(" in frame ")
+        .and_then(|(_, n)| n.split_whitespace().next()?.parse::<u64>().ok())
+        .filter(|_| fail.kind == "not_on_screen")
+    {
+        line["error"]["frame_seq"] = json!(frame);
+    }
+    if let Some(tail) = tail {
+        tail.error(&mut line);
+    }
+    let exit = if message_refusal.is_some() {
+        1
+    } else {
+        fail.exit
+    };
+    if let Some(error) = message_refusal {
+        line["error"] = json!(error);
+    }
+    (line, exit)
 }
 
 /// One noun-verb verb: connect (unless it only reads the run directory), issue its action,
@@ -1885,137 +1913,247 @@ fn run_verb(
     message_refusal: &mut Option<bbt_proto::messaging::MessageRefusal>,
 ) -> Result<(), String> {
     with_stdout(|out| {
-        let (noun, verb) = parsed.verb.expect("a noun-verb form");
-        if matches!(&parsed.command, Command::DebugReport) {
-            return print_reply(
-                out,
-                noun,
-                verb,
-                parsed.op.unwrap_or_else(fresh),
-                debug::report(),
-                parsed.human,
-            );
-        }
-        let endpoint_file = parsed
-            .endpoint
-            .clone()
-            .unwrap_or_else(|| default_endpoint.to_path_buf());
-        // File-only diagnostics remain readable after a backend exit.
-        if matches!(parsed.command, Command::DebugNativeNotifications) {
-            // Explicit local settings read: no GUI admission, permission request,
-            // notification submission or dependency on a running frontend.
-            return print_reply(
-                out,
-                noun,
-                verb,
-                op.unwrap_or_else(fresh),
-                debug::native_settings()?,
-                parsed.human,
-            );
-        }
-        if let Command::Debug {
-            request: bbt_proto::gui::DebugRequest::Errors { since, seat },
-            ..
-        } = &parsed.command
-        {
-            // This read bypasses the door, so refuse a seat here as the door would: an
-            // unfiltered read acknowledges the operator's journal. Seats use MCP
-            // diagnostic_errors, which reads only their own rows.
-            if std::env::var_os("BBOXY_SEAT_ID").is_some() {
-                return Err(bbt_mux::ctl_door::REFUSAL.into());
-            }
-            let root = endpoint_file
-                .parent()
-                .ok_or("diagnostics run directory unavailable")?;
-            let data = bbt_rt::error_journal::read(
-                root,
-                *since,
-                seat.as_ref().map(ToString::to_string).as_deref(),
-                true,
-            )
-            .map_err(|e| e.to_string())?;
-            return print_reply(
-                out,
-                noun,
-                verb,
-                op.unwrap_or_else(fresh),
-                data,
-                parsed.human,
-            );
-        }
-        if let Command::AppStart {
-            headless,
-            ctl,
-            unattended,
-            test_account,
-            record_notifications,
-        } = &parsed.command
-        {
-            let data = app::start(
-                &endpoint_file,
-                *headless,
-                *ctl,
-                *unattended,
-                test_account.as_deref(),
-                *record_notifications,
-            )?;
-            return print_reply(
-                out,
-                noun,
-                verb,
-                op.unwrap_or_else(fresh),
-                data,
-                parsed.human,
-            );
-        }
-        if let Command::AppEndpoint = parsed.command {
-            // The run directory and the generation, never the capability (#275).
-            let text = std::fs::read_to_string(&endpoint_file)
-                .map_err(|e| format!("endpoint {}: {e}", endpoint_file.display()))?;
-            let value: Value = serde_json::from_str(&text).map_err(|e| format!("endpoint: {e}"))?;
-            let id = op.unwrap_or_else(fresh);
-            return print_reply(
-                out,
-                noun,
-                verb,
-                id,
-                json!({ "run_dir": endpoint_file.parent(), "path": value["path"],
-                "generation": value["generation"] }),
-                parsed.human,
-            );
-        }
-        let mut client = connect(args, &endpoint_file).map_err(|reason| {
-            if matches!(&parsed.command, Command::AppStop) {
-                format!("app endpoint unavailable: {reason}")
-            } else {
-                reason
-            }
-        })?;
-        client.op = parsed.op;
-        let id = parsed.op.unwrap_or_else(fresh);
-        *op = Some(id);
-        client.op = Some(id);
-        let human = parsed.human;
-        let cx = VerbCx {
-            client,
-            id,
-            human,
-            endpoint_file,
+        run_verb_output(
+            args,
+            parsed,
+            default_endpoint,
+            op,
             tail,
             capture_seat,
             message_refusal,
             out,
-            noun,
-            verb,
-        };
-        let noun_of = parsed.command.noun();
-        match NOUN_VERB_RUNNERS.iter().find(|(noun, _)| *noun == noun_of) {
-            Some((_, run)) => run(cx, parsed.command),
-            None => unreachable!("every noun with table verbs has a runner"),
-        }
+            None,
+        )
     })
 }
 
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one ctl dispatcher for stdout and admitted MCP capture"
+)]
+fn run_verb_output(
+    args: &[String],
+    parsed: Parsed,
+    default_endpoint: &Path,
+    op: &mut Option<Ulid>,
+    tail: &mut Option<events::Progress>,
+    capture_seat: &mut Option<Ulid>,
+    message_refusal: &mut Option<bbt_proto::messaging::MessageRefusal>,
+    out: &mut CliOutput,
+    admitted: Option<(&Endpoint, &str)>,
+) -> Result<(), String> {
+    let (noun, verb) = parsed.verb.expect("a noun-verb form");
+    if matches!(&parsed.command, Command::DebugReport) {
+        return print_reply(
+            out,
+            noun,
+            verb,
+            parsed.op.unwrap_or_else(fresh),
+            debug::report(),
+            parsed.human,
+        );
+    }
+    let endpoint_file = parsed
+        .endpoint
+        .clone()
+        .unwrap_or_else(|| default_endpoint.to_path_buf());
+    // File-only diagnostics remain readable after a backend exit.
+    if matches!(parsed.command, Command::DebugNativeNotifications) {
+        // Explicit local settings read: no GUI admission, permission request,
+        // notification submission or dependency on a running frontend.
+        return print_reply(
+            out,
+            noun,
+            verb,
+            op.unwrap_or_else(fresh),
+            debug::native_settings()?,
+            parsed.human,
+        );
+    }
+    if let Command::Debug {
+        request: bbt_proto::gui::DebugRequest::Errors { since, seat },
+        ..
+    } = &parsed.command
+    {
+        // This read bypasses the door, so refuse a seat here as the door would: an
+        // unfiltered read acknowledges the operator's journal. Seats use MCP
+        // diagnostic_errors, which reads only their own rows.
+        if admitted.is_none() && std::env::var_os("BBOXY_SEAT_ID").is_some() {
+            return Err(bbt_mux::ctl_door::REFUSAL.into());
+        }
+        let root = endpoint_file
+            .parent()
+            .ok_or("diagnostics run directory unavailable")?;
+        let data = bbt_rt::error_journal::read(
+            root,
+            *since,
+            seat.as_ref().map(ToString::to_string).as_deref(),
+            true,
+        )
+        .map_err(|e| e.to_string())?;
+        return print_reply(
+            out,
+            noun,
+            verb,
+            op.unwrap_or_else(fresh),
+            data,
+            parsed.human,
+        );
+    }
+    if let Command::AppStart {
+        headless,
+        ctl,
+        unattended,
+        test_account,
+        record_notifications,
+    } = &parsed.command
+    {
+        let data = app::start(
+            &endpoint_file,
+            *headless,
+            *ctl,
+            *unattended,
+            test_account.as_deref(),
+            *record_notifications,
+        )?;
+        return print_reply(
+            out,
+            noun,
+            verb,
+            op.unwrap_or_else(fresh),
+            data,
+            parsed.human,
+        );
+    }
+    if let Command::AppEndpoint = parsed.command {
+        // The run directory and the generation, never the capability (#275).
+        let text = std::fs::read_to_string(&endpoint_file)
+            .map_err(|e| format!("endpoint {}: {e}", endpoint_file.display()))?;
+        let value: Value = serde_json::from_str(&text).map_err(|e| format!("endpoint: {e}"))?;
+        let id = op.unwrap_or_else(fresh);
+        return print_reply(
+            out,
+            noun,
+            verb,
+            id,
+            json!({ "run_dir": endpoint_file.parent(), "path": value["path"],
+            "generation": value["generation"] }),
+            parsed.human,
+        );
+    }
+    if matches!(parsed.command, Command::RemoteServe { .. }) {
+        // The door is the operator's to open: a seat, or sudo acting inside the app,
+        // is refused as at the ctl door, and it would block the caller forever.
+        if admitted.is_some() || std::env::var_os("BBOXY_SEAT_ID").is_some() {
+            return Err(bbt_mux::ctl_door::REFUSAL.into());
+        }
+        return remote::serve(
+            out,
+            op.unwrap_or_else(fresh),
+            parsed.human,
+            &endpoint_file,
+            parsed.command,
+        );
+    }
+    let mut client = match admitted {
+        Some((endpoint, issuer)) => Client::connect(endpoint).and_then(|mut client| {
+            client.issue(issuer.to_owned())?;
+            Ok(client)
+        }),
+        None => connect(args, &endpoint_file),
+    }
+    .map_err(|reason| {
+        if matches!(&parsed.command, Command::AppStop) {
+            format!("app endpoint unavailable: {reason}")
+        } else {
+            reason
+        }
+    })?;
+    client.op = parsed.op;
+    let id = parsed.op.unwrap_or_else(fresh);
+    *op = Some(id);
+    client.op = Some(id);
+    let human = parsed.human;
+    let cx = VerbCx {
+        client,
+        id,
+        human,
+        endpoint_file,
+        tail,
+        capture_seat,
+        message_refusal,
+        out,
+        noun,
+        verb,
+    };
+    let noun_of = parsed.command.noun();
+    match NOUN_VERB_RUNNERS.iter().find(|(noun, _)| *noun == noun_of) {
+        Some((_, run)) => run(cx, parsed.command),
+        None => unreachable!("every noun with table verbs has a runner"),
+    }
+}
+
+/// The sudo host calls the same noun/verb dispatcher with its own admitted endpoint.
+/// No CLI process, endpoint file, command table or stdout capture is involved.
+pub fn execute_sudo_ctl(
+    args: Vec<String>,
+    endpoint: bbt_mux::logic::EndpointInfo,
+    root: PathBuf,
+    id: Ulid,
+    issuer: String,
+) -> Result<Value, String> {
+    if help_requested(&args) {
+        return Ok(json!({"ok":true,"op":id,"usage":USAGE,"verbs":VERBS}));
+    }
+    let mut out = CliOutput {
+        inner: None,
+        captured: Vec::new(),
+        closed: false,
+    };
+    let mut op = Some(id);
+    let mut tail = None;
+    let mut capture = None;
+    let mut refusal = None;
+    let result = parse_full(&args).and_then(|mut parsed| {
+        if parsed.verb.is_none() || parsed.endpoint.is_some() {
+            return Err(
+                "sudo_ctl requires a noun/verb in this running app; omit endpoint overrides".into(),
+            );
+        }
+        parsed.op = Some(id);
+        parsed.human = false;
+        let endpoint = Endpoint {
+            path: endpoint.path,
+            capability: endpoint.capability,
+        };
+        run_verb_output(
+            &args,
+            parsed,
+            &root.join(bbt_mux::ctl_door::ENDPOINT),
+            &mut op,
+            &mut tail,
+            &mut capture,
+            &mut refusal,
+            &mut out,
+            Some((&endpoint, &issuer)),
+        )
+    });
+    if let Err(reason) = result {
+        return Ok(failure_reply(op, &reason, tail, capture, refusal).0);
+    }
+    let text = String::from_utf8(out.captured).map_err(|e| e.to_string())?;
+    let mut rows = text
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(serde_json::from_str)
+        .collect::<Result<Vec<Value>, _>>()
+        .map_err(|e| e.to_string())?;
+    Ok(if rows.len() == 1 {
+        rows.remove(0)
+    } else {
+        json!({"ok":true,"op":id,"replies":rows})
+    })
+}
 /// Connects and names the issuer (`--as` or `BBOXY_CTL_ISSUER`, #269).
 fn connect(args: &[String], endpoint_file: &Path) -> Result<Client, String> {
     let issuer = args
@@ -2433,6 +2571,7 @@ mod tests {
             events::PARSE_SAMPLES,
             app::PARSE_SAMPLES,
             canvas::PARSE_SAMPLES,
+            remote::PARSE_SAMPLES,
         ]
         .concat();
         assert_eq!(

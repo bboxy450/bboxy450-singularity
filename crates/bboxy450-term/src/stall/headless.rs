@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -18,14 +18,14 @@ fn bootstrap() -> Result<VerificationFrame, String> {
 
 pub fn run(config: Config) -> Result<(), String> {
     let mut gpu = bootstrap()?;
-    struct Wake(Arc<AtomicBool>);
+    struct Wake;
     impl bbt_rt::Waker for Wake {
-        fn wake(&self) {
-            self.0.store(true, Ordering::Release);
-        }
+        fn wake(&self) {}
     }
-    let wake = Arc::new(AtomicBool::new(false));
-    let inbox = bbt_rt::init_ui(Wake(wake.clone()));
+    if cfg!(debug_assertions) && std::env::var_os("BBOXY_DREAM_C1_NATIVE_JOIN").is_some() {
+        let _ = C1_DISPLAY.set(std::thread::current());
+    }
+    let inbox = bbt_rt::init_ui(Wake);
     let updates = Arc::new(Latest::new(inbox.dirty.source(5)));
     let (context, rendering) = oneshot::channel();
     context
@@ -36,15 +36,12 @@ pub fn run(config: Config) -> Result<(), String> {
         })
         .ok()
         .ok_or("r5-headless-render-context")?;
-    let poll = wake.clone();
     let mut controller = Native::start(
         config.clone(),
         updates.clone(),
         rendering,
         inbox.sender.clone(),
-        move || {
-            poll.store(true, Ordering::Release);
-        },
+        || {},
     );
     let (completed, completions) = std::sync::mpsc::sync_channel(256);
     let mut scene = Scene::live();
@@ -86,7 +83,6 @@ pub fn run(config: Config) -> Result<(), String> {
             .drain()
             .iter()
             .any(|source| !matches!(*source, 0 | 1));
-        wake.store(false, Ordering::Release);
         controller.drain();
         while drain.elapsed() < Duration::from_millis(1) {
             let a = inbox.messages.try_recv();
@@ -144,11 +140,41 @@ struct C1Overlap {
     overflow: AtomicBool,
 }
 static C1_OVERLAP: std::sync::OnceLock<Arc<C1Overlap>> = std::sync::OnceLock::new();
-pub(super) struct C1JoinGuard(Arc<C1Overlap>);
+static C1_DISPLAY: std::sync::OnceLock<std::thread::Thread> = std::sync::OnceLock::new();
+
+pub(super) fn wake_c1_probe_frame() {
+    if let Some(display) = C1_DISPLAY.get() {
+        display.unpark();
+    }
+}
+
+pub(super) fn c1_held_join() -> bool {
+    C1_OVERLAP.get().is_some()
+}
+
+pub(super) fn c1_overlap_finished() -> bool {
+    C1_OVERLAP
+        .get()
+        .is_some_and(|shared| !shared.active.load(Ordering::Acquire))
+}
+pub(super) struct C1JoinGuard {
+    shared: Option<Arc<C1Overlap>>,
+    controls: Option<oneshot::Receiver<()>>,
+}
+impl C1JoinGuard {
+    pub(super) async fn controls_settled(&mut self) -> Result<(), String> {
+        if let Some(done) = self.controls.take() {
+            done.await.map_err(|_| "c1-native-control-witness-ended")?;
+        }
+        Ok(())
+    }
+}
 impl Drop for C1JoinGuard {
     fn drop(&mut self) {
-        self.0.active.store(false, Ordering::Release);
-        self.0.stopped.store(true, Ordering::Release);
+        if let Some(shared) = &self.shared {
+            shared.active.store(false, Ordering::Release);
+            shared.stopped.store(true, Ordering::Release);
+        }
     }
 }
 fn c1_encoded(frame: u64, cpu: Option<Duration>, phase: u8) {
@@ -216,6 +242,8 @@ pub(super) async fn join_c1(
         || !config.real
         || !config.headless
         || !config.frame_gate
+        || config.seats != 2
+        || config.watched != 2
         || std::env::var("BBOXY_TEST_CUSTODY").as_deref() != Ok("memory")
     {
         return Err("c1-native-private-headless-memory-admission-required".into());
@@ -245,9 +273,12 @@ pub(super) async fn join_c1(
             .env_clear().env("HOME",&home).env("PATH","/usr/bin:/bin").output().map_err(|e|e.to_string())?;
         if !git.status.success() { return Err("c1-native-private-source-repository-init".into()); }
         let write_new = |path: &std::path::Path, value: &serde_json::Value| -> Result<(),String> {
-            let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(path).map_err(|e|e.to_string())?;
+            let pending = path.with_extension("new");
+            let mut file = fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&pending).map_err(|e|e.to_string())?;
             file.write_all(&serde_json::to_vec(value).map_err(|e|e.to_string())?).map_err(|e|e.to_string())?;
-            file.sync_all().map_err(|e|e.to_string())
+            file.sync_all().map_err(|e|e.to_string())?;
+            fs::hard_link(&pending, path).map_err(|e|e.to_string())?;
+            fs::remove_file(pending).map_err(|e|e.to_string())
         };
         let hex = endpoint.capability.iter().map(|v|format!("{v:02x}")).collect::<String>();
         write_new(&directory.join("gui.endpoint"), &serde_json::json!({"path":endpoint.path,"capability":hex}))?;
@@ -269,6 +300,9 @@ pub(super) async fn join_c1(
                 Err(e) => return Err(e.to_string()),
             }
         };
+        if ready == serde_json::json!({"baseline":true}) {
+            return Ok(C1JoinGuard { shared: None, controls: None });
+        }
         let pid = ready["worker_pid"].as_u64().and_then(|v|u32::try_from(v).ok()).ok_or("c1-native-private-worker-pid-required")?;
         let stamp=ready["worker_start"].as_str().ok_or("c1-native-private-worker-start-required")?.to_owned();
         if bbt_mux::adapters::dream_c1::process_stamp(pid).map_err(|e|format!("{e:?}"))? != stamp {
@@ -283,13 +317,16 @@ pub(super) async fn join_c1(
         });
         C1_OVERLAP.set(shared.clone()).map_err(|_|"c1-native-only-one-private-render-owner")?;
         let monitor=shared.clone();
+        let (controls_settled, controls)=oneshot::channel();
         std::thread::Builder::new()
             .name("c1-native-evidence".into())
             .spawn(move || {
                 let result = (|| -> Result<(), String> {
                     let finish = directory.join("c1-finish-overlap");
+                    let settled = directory.join("c1-controls-settled");
                     let deadline = Instant::now() + Duration::from_secs(60);
                     let mut published = false;
+                    let mut reported = (false, false);
                     while !monitor.stopped.load(Ordering::Acquire) {
                         if directory.join("c1-abort").is_file() {
                             monitor.active.store(false, Ordering::Release);
@@ -306,13 +343,25 @@ pub(super) async fn join_c1(
                                 return Err("c1-native-worker-exited-during-measured-overlap".into());
                             }
                             let count = monitor.completed.load(Ordering::Acquire);
-                            let progress = serde_json::json!({"gpu_frames":count,"worker_pid":pid,"same_logic_owner":true});
-                            let temporary = directory.join("c1-overlap-progress.tmp");
-                            {
-                                let mut file = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&temporary).map_err(|e|e.to_string())?;
-                                file.write_all(&serde_json::to_vec(&progress).unwrap()).map_err(|e|e.to_string())?;
+                            let milestones = (
+                                monitor.input_ns.load(Ordering::Acquire) > 0,
+                                count >= 240,
+                            );
+                            if milestones != reported {
+                                let progress = serde_json::json!({
+                                    "gpu_frames": count,
+                                    "input_to_gpu_complete": milestones.0,
+                                    "worker_pid": pid,
+                                    "same_logic_owner": true,
+                                });
+                                let temporary = directory.join("c1-overlap-progress.tmp");
+                                {
+                                    let mut file = fs::OpenOptions::new().write(true).create(true).truncate(true).mode(0o600).open(&temporary).map_err(|e|e.to_string())?;
+                                    file.write_all(&serde_json::to_vec(&progress).unwrap()).map_err(|e|e.to_string())?;
+                                }
+                                fs::rename(temporary, directory.join("c1-overlap-progress.json")).map_err(|e|e.to_string())?;
+                                reported = milestones;
                             }
-                            fs::rename(temporary, directory.join("c1-overlap-progress.json")).map_err(|e|e.to_string())?;
                         }
                         if !published && finish.is_file() {
                             monitor.active.store(false, Ordering::Release);
@@ -335,9 +384,14 @@ pub(super) async fn join_c1(
                                 "source_sha256":ready["source_sha256"],"gpu_frames":count,
                                 "cpu_p99_ms":p99,"cpu_samples_ms":cpu,
                                 "input_to_gpu_ms":(input>0).then_some(input as f64/1_000_000.),
+                                "warm_pty_payload_bytes":super::load::C1_WARM_BYTES,
                                 "overflow":monitor.overflow.load(Ordering::Acquire)});
                             write_new(&directory.join("c1-overlap.json"), &value)?;
                             published = true;
+                        }
+                        if published && settled.is_file() {
+                            let _ = controls_settled.send(());
+                            return Ok(());
                         }
                         std::thread::sleep(Duration::from_millis(10));
                     }
@@ -349,7 +403,7 @@ pub(super) async fn join_c1(
                 }
             })
             .map_err(|e|e.to_string())?;
-        Ok(C1JoinGuard(shared))
+        Ok(C1JoinGuard { shared: Some(shared), controls: Some(controls) })
     }).await.map_err(|e|e.to_string())??;
     Ok(Some(state))
 }

@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -281,6 +281,43 @@ fn selected_question_answer_models() -> Result<(), Box<dyn std::error::Error>> {
     }) {
         export(model, expected, &root, &mut manifest)?;
     }
+    std::fs::write(root.join("manifest.tsv"), manifest)?;
+    Ok(())
+}
+
+
+#[test]
+fn selected_wasm_cartridge_models() -> Result<(), Box<dyn std::error::Error>> {
+    let temporary = tempfile::tempdir()?;
+    let output = std::env::var_os("BBOXY_WASM_CARTRIDGE_MODELS");
+    let root = output.as_ref().map_or(temporary.path(), Path::new);
+    std::fs::create_dir_all(root)?;
+    let names = [
+        "WasmCartridge",
+        "BrokenWasmMatchingSwap",
+        "BrokenWasmFailedSwap",
+        "BrokenWasmRewind",
+        "ServitorWorld",
+        "BrokenServitorStaleWorld",
+        "BrokenServitorStaleLoad",
+        "ArtifactWindowOwnership",
+        "BrokenArtifactWindowDuplicate",
+        "ArtifactPaneReload",
+        "BrokenArtifactPaneRevision",
+        "BrokenArtifactPaneInstance",
+        "BrokenArtifactPaneVisibility",
+        "BrokenArtifactPaneInputFocus",
+    ];
+    let mut manifest = String::new();
+    let mut count = 0;
+    for (m, expected) in models::cases()
+        .into_iter()
+        .filter(|(m, _)| names.contains(&m.name.as_str()))
+    {
+        export(m, expected, root, &mut manifest)?;
+        count += 1;
+    }
+    assert_eq!(count, names.len());
     std::fs::write(root.join("manifest.tsv"), manifest)?;
     Ok(())
 }

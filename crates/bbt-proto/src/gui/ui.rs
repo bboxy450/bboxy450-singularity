@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -18,7 +18,8 @@ use super::*;
 // frozen clocks expose the requested intermediate frame for deterministic ctl.
 // Version 14: native wheel input and private shared HarnessView observations.
 // Version 15: explicit kept canvas panes and nonblocking refresh notices.
-pub const UI_CONTROL_VERSION: u16 = 15;
+// Version 16 adds artifact panes and their displayed revision receipts.
+pub const UI_CONTROL_VERSION: u16 = 16;
 pub const MAX_SECTION_WHEEL_DY: f32 = 32768.;
 
 /// The completed frame which acknowledged a focus command.
@@ -179,6 +180,12 @@ impl UiRequest {
                     || pick.swarm == Some(Ulid::nil()) =>
             {
                 Err("invalid_ui_spawn: invalid launch inputs")
+            }
+            Self::Open(UiTarget::Browser(url)) => super::browser_url(url),
+            Self::Open(UiTarget::Artifact { id, revision, place })
+                if *id == Ulid::nil() || *revision == Some(0) || *place == SpawnPlace::Space =>
+            {
+                Err("invalid_artifact_pane: expected an artifact and tab, right, or down placement")
             }
             Self::Open(UiTarget::Docs(path))
                 if path.is_empty() || path.len() > 4096 || path.chars().any(char::is_control) =>
@@ -513,6 +520,12 @@ pub enum UiTarget {
     Settings,
     Launcher,
     Docs(String),
+    Browser(String),
+    Artifact {
+        id: Ulid,
+        revision: Option<u64>,
+        place: SpawnPlace,
+    },
 }
 
 /// A canvas pane is content, never a process identity or an execution grant.
@@ -531,6 +544,15 @@ pub struct UiCanvasView {
     pub camera: [f64; 3],
     pub seq: u64,
     pub digest: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+pub struct UiArtifactView {
+    pub id: Ulid,
+    pub revision: Option<u64>,
+    pub pinned: bool,
+    pub rect: [f32; 4],
+    pub error: Option<String>,
 }
 
 /// Bounded rich face evidence; the replay cursor never grants input authority.
@@ -556,6 +578,9 @@ pub struct UiLayout {
     /// Canvas facts sampled from the same snapshot and camera actually painted.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub canvases: std::collections::BTreeMap<Ulid, UiCanvasView>,
+    /// Artifact revisions sampled from the inputs to this produced frame.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub artifacts: std::collections::BTreeMap<Ulid, UiArtifactView>,
     /// Private recording account state sampled with this produced frame.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub notification_frontmost: Option<bool>,

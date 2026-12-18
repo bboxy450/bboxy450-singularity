@@ -1,12 +1,12 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 use crate::{
     knowledge::BboxySource,
-    provenance::stored::{MAX_FILE, PNG, SVG},
+    provenance::stored::{MAX_FILE, PNG, SVG, WASM},
     store::{Result, invalid},
 };
 use std::{io::Read, os::unix::fs::MetadataExt, path::Path};
@@ -67,14 +67,23 @@ pub(crate) fn read(root: &Path, path: &str) -> Result<Vec<u8>> {
     Ok(bytes)
 }
 
+#[cfg(any(
+    feature = "canvas-image",
+    all(feature = "browser", target_os = "macos")
+))]
+pub(crate) const MAX_IMAGE_PIXELS: u64 = 4_000_000;
+
 /// A displayed revision reaches the same bounded preparation as a viewed image.
 #[cfg(feature = "canvas-image")]
 pub(crate) fn validate_image(media_type: &str, bytes: &[u8]) -> Result<()> {
     match media_type {
-        SVG => bboxy450_svg::prepare_image(bytes, 4_000_000)
+        SVG => bboxy450_svg::prepare_image(bytes, MAX_IMAGE_PIXELS)
             .map(|_| ())
             .map_err(|reason| invalid(format!("artifact_image_refused: {reason}"))),
-        PNG => bbt_render::image::decode_png(bytes, 4_000_000)
+        PNG => bbt_render::image::decode_png(bytes, MAX_IMAGE_PIXELS)
+            .map(|_| ())
+            .map_err(|reason| invalid(format!("artifact_image_refused: {reason}"))),
+        WASM => bboxy450_wasm::Cart::new(bytes, &[], bboxy450_wasm::Limits::default())
             .map(|_| ())
             .map_err(|reason| invalid(format!("artifact_image_refused: {reason}"))),
         _ => Ok(()),
@@ -84,7 +93,7 @@ pub(crate) fn validate_image(media_type: &str, bytes: &[u8]) -> Result<()> {
 #[cfg(not(feature = "canvas-image"))]
 pub(crate) fn validate_image(media_type: &str, _bytes: &[u8]) -> Result<()> {
     match media_type {
-        PNG | SVG => Err(invalid(
+        PNG | SVG | WASM => Err(invalid(
             "artifact_image_refused: image validation requires the desktop build",
         )),
         _ => Ok(()),

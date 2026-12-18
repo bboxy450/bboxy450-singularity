@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -7,6 +7,10 @@
 //! Bounded predecessor replay. Workers never publish views or change ownership.
 use super::*;
 use std::sync::{Mutex, mpsc as sync};
+
+// The window waits for this batch. If replay is slow, resume from saved
+// launch/session IDs and preserve the predecessor capture on disk.
+pub(super) const STARTUP_REPLAY_BUDGET: Duration = Duration::from_secs(5);
 
 fn lanes() -> usize {
     std::thread::available_parallelism().map_or(1, |cores| (cores.get() / 2).clamp(1, 2))
@@ -58,13 +62,10 @@ impl Preparations {
         }
         Ok(batch)
     }
-    pub fn cancel(&self) {
-        self.cancelled.store(true, Ordering::Release);
-    }
 }
 impl Drop for Preparations {
     fn drop(&mut self) {
-        self.cancel();
+        self.cancelled.store(true, Ordering::Release);
     }
 }
 
@@ -106,9 +107,13 @@ impl Batch {
                 }
             }
             Err(sync::TryRecvError::Empty) if now < self.deadline => None,
-            Err(_) => {
-                if let Some(pool) = &self.preparations {
-                    pool.cancel();
+            Err(error) => {
+                drop(self.preparations.take());
+                if error == sync::TryRecvError::Empty {
+                    eprintln!(
+                        "SeatRecoveryDeferred: startup replay budget expired ({} seats remaining)",
+                        self.pending.len()
+                    );
                 }
                 self.pending
                     .pop_first()
@@ -121,6 +126,40 @@ impl Batch {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn startup_replay_expires_and_drops_the_preparation_receiver() {
+        let first = SeatRecord::new(Ulid::from(1), Ulid::from(9), "first", "zsh");
+        let second = SeatRecord::new(Ulid::from(2), Ulid::from(9), "second", "zsh");
+        let (sender, receiver) = sync::sync_channel(1);
+        let cancelled = Arc::new(AtomicBool::new(false));
+        let before = Instant::now();
+        let mut batch = Batch {
+            pending: [(first.id, first.clone()), (second.id, second.clone())].into(),
+            preparations: Some(Preparations {
+                receiver,
+                cancelled: cancelled.clone(),
+            }),
+            deadline: before + STARTUP_REPLAY_BUDGET,
+            total: 2,
+            completed: 0,
+            progress: None,
+            reply: None,
+        };
+
+        assert!(batch.next(before + Duration::from_secs(4)).is_none());
+        let (record, replay, deferred) = batch.next(before + Duration::from_secs(5)).unwrap();
+        assert_eq!(record.id, first.id);
+        assert!(deferred && replay.is_none());
+        assert!(cancelled.load(Ordering::Acquire));
+
+        let playback = Playback::new(second.id, second.generation, SeatSize::default());
+        assert!(sender.try_send((second.clone(), Ok(playback))).is_err());
+        let (record, replay, deferred) = batch.next(before + Duration::from_secs(5)).unwrap();
+        assert_eq!(record.id, second.id);
+        assert!(deferred && replay.is_none());
+        assert!(batch.pending.is_empty());
+    }
+
     #[test]
     fn two_workers_bound_replay_and_cancel_discards_late_completions() {
         let gate = Arc::new((Mutex::new(false), std::sync::Condvar::new()));
@@ -157,7 +196,7 @@ mod tests {
         let mut batch = Batch {
             pending,
             preparations: Some(batch),
-            deadline: before + Duration::from_secs(60),
+            deadline: before + STARTUP_REPLAY_BUDGET,
             total: 4,
             completed: 0,
             progress: None,

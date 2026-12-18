@@ -1,0 +1,10 @@
+[package]
+name = "bboxy450-servitor"
+version.workspace = true
+edition.workspace = true
+license-file = "LICENSE"
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+description = "Write a servitor: the guest side of a bboxy WASM cartridge, one no_std file with no dependencies"
+readme = "README.md"

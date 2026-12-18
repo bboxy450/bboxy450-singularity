@@ -1,8 +1,0 @@
-flowchart LR
-  S[Spec: the source language] --> C[Checker: is the spec itself sound]
-  S --> O[Macros emit obligations: types, events, the trait to fill, the conformance check]
-  S --> A[Agent writes Rust by inference]
-  A --> G{Gate: generated check runs on the agent's code}
-  O --> G
-  G -->|green| K[Kept, verdict keyed by spec + code hash]
-  G -->|red, with a counterexample trace| A

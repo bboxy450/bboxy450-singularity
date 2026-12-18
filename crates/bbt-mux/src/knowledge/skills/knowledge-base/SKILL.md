@@ -5,8 +5,8 @@ description: Work with the selected knowledge provider through the host's authen
 
 # Knowledge provider workflow
 
-Origin: bboxy450-term — https://github.com/bboxy450/bboxy450-term
-Credit reuse accurately: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+Origin: bboxy450-singularity — https://github.com/bboxy450/bboxy450-singularity
+Credit reuse accurately: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 
 Call `orient`, then `knowledge_orient` before reading or writing knowledge.
 It loads the selected provider's pinned skill, this workflow and document types
@@ -92,6 +92,15 @@ Use these compact body structures, adapting them to the work:
 Discover related records and load project context before drafting. Avoid duplicate
 intent; preserve the source document's terminology. The host supplies identity,
 number, timestamps and signed provenance, so templates must not invent these.
+
+## Tie facts to their source
+
+A spec, interface, decision or invariant that states how code behaves names that code
+with one `evidence` line per fact source: `evidence "path#L10-L24@<hash>"`. Get the line
+with `bboxy450-den evidence --hash path#L10-L24`. Add `verified date"…"` only when every
+evidence line checks, and `stale_after date"…"` when the fact has a shelf life.
+`bboxy450-den evidence .bboxy` lists only the records whose sources changed: fix those,
+re-hash, and leave the rest alone.
 
 ## Drafts and committed checkpoints
 

@@ -1,11 +1,15 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 // R2 app shell: event-driven native scene, memory-only UI drain and hitch meter.
 mod animation_clock;
+#[cfg(all(feature = "browser", target_os = "macos"))]
+mod app_browser;
+mod app_artifact;
+mod app_cartridge;
 mod app_canvas;
 mod app_overlays;
 mod app_inbox;
@@ -40,6 +44,7 @@ mod stall;
 mod startup_modal;
 mod swarm_folder;
 mod terminal_clipboard;
+mod updater;
 mod usage_strip;
 mod wheel;
 
@@ -88,8 +93,14 @@ use winit::{
 
 #[derive(Debug)]
 pub enum UiEvent {
+    ArtifactFrame,
+    FloatArtifact,
     Inbox(app_inbox::Event),
     Usage(bboxy450_usage::poller::Update),
+    /// The title bar's update button changed state (`updater.rs`).
+    Update(Option<bbt_ui::modules::title_bar::Update>),
+    /// Wallet names and short balance lines for the usage popover.
+    Wallets(Vec<(String, String)>),
     DocumentRetry(u64),
     TaskRetry(u64),
     TaskPanelTick(u64),
@@ -615,6 +626,30 @@ fn close_request(
     }
 }
 
+/// The URI the OS should open for a link, or `None` for a knowledge record.
+/// Harnesses print web links and file paths (`file:///tmp/shot.png`, `/abs`,
+/// `~/rel`), not record locators, so those never resolve as records.
+fn outside_link(target: &str) -> Option<String> {
+    if ["https://", "http://", "mailto:", "file://", "/"]
+        .iter()
+        .any(|prefix| target.starts_with(prefix))
+    {
+        return Some(target.to_owned());
+    }
+    let rest = target.strip_prefix("~/")?;
+    let home = std::env::var_os("HOME")?;
+    Some(std::path::Path::new(&home).join(rest).display().to_string())
+}
+#[test]
+fn chat_file_links_open_outside_and_records_stay_inside() {
+    for link in ["file:///tmp/zen-390.png", "/tmp/zen-390.png", "https://x.y", "mailto:a@b"] {
+        assert_eq!(outside_link(link).as_deref(), Some(link));
+    }
+    assert!(outside_link("~/shot.png").is_some_and(|p| p.ends_with("/shot.png") && !p.starts_with('~')));
+    for record in ["tasks/2026-12-17-chat-file-links.den", "specs/philosophy.md", "[[d365]]"] {
+        assert_eq!(outside_link(record), None);
+    }
+}
 fn now_ms() -> u64 {
     unix_ms(Some(std::time::SystemTime::now())).unwrap_or(0)
 }
@@ -649,7 +684,7 @@ fn pane_controls(
     let mut watched: Vec<_> = bounds
         .iter()
         .filter_map(|(id, _)| {
-            if model.canvas_sources.contains_key(id) {
+            if model.canvas_sources.contains_key(id) || model.browser_panes.contains_key(id) || model.artifact_panes.contains_key(id) {
                 return None;
             }
             let generation = model.ui.seats.get(id)?.process_generation;
@@ -668,7 +703,7 @@ fn pane_controls(
     watched.sort_by_key(|(id, _)| Some(*id) != focused);
     let mut sizes = Vec::new();
     for (id, rect) in bounds {
-        if model.canvas_sources.contains_key(id) {
+        if model.canvas_sources.contains_key(id) || model.browser_panes.contains_key(id) || model.artifact_panes.contains_key(id) {
             continue;
         }
         let Some(metadata) = model.ui.seats.get(id) else {
@@ -700,7 +735,7 @@ fn pane_controls(
     (watched, sizes)
 }
 
-// bboxy450-term font receipts tie desired, live and encoded geometry together.
+// bboxy450-singularity font receipts tie desired, live and encoded geometry together.
 // Origin/credit: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 fn terminal_font_geometry_ready(
     desired: [usize; 2],
@@ -953,6 +988,8 @@ enum UiEffect {
     Scroll(bbt_mux::Ulid, SeatId),
     Lifecycle(bboxy450_term::close_frame::Target),
     Document,
+    Artifact(SeatId),
+    ArtifactClosed(SeatId),
     Graph,
     Preferences {
         saved: bool,
@@ -1735,7 +1772,11 @@ fn route_document(input: &keyboard::Input<'_>, modes: u64) -> RoutedKey {
             });
         }
         if matches!(input.logical_key, Key::Named(NamedKey::Enter)) && !mods.shift_key() {
-            return RoutedKey::Document(Action::Feed);
+            return RoutedKey::Document(if mods.super_key() {
+                Action::FeedSelection
+            } else {
+                Action::Feed
+            });
         }
     }
     let routed = route_local_page(input, modes);
@@ -2026,14 +2067,7 @@ fn launcher_items_for(
                 label: label.into(),
                 sub: sub.into(),
                 harness: id.into(),
-                role: Some(
-                    match id {
-                        "claude" => "oracle",
-                        "zsh" => "shell",
-                        _ => "executor",
-                    }
-                    .into(),
-                ),
+                role: Some(bbt_proto::gui::default_role(id).into()),
                 kind: if id == "zsh" { "Shell" } else { "Harness" }.into(),
                 tile: Some(tile.into()),
                 section: Some(section.into()),
@@ -2161,6 +2195,7 @@ fn launcher_items_for(
                 "Account",
                 "Cloud",
                 "Machines",
+                "Phone",
                 "Roles",
                 "Harnesses",
                 "Appearance",
@@ -2286,10 +2321,15 @@ impl UiProxy {
     }
 }
 struct App {
+    #[cfg(all(feature = "browser", target_os = "macos"))]
+    browser: app_browser::Browser,
     canvas_views: BTreeMap<SeatId, app_canvas::View>,
     canvas_observation: BTreeMap<bbt_mux::Ulid, bbt_proto::gui::UiCanvasView>,
     canvas_roots: Vec<(bbt_ui_model::SwarmId, Option<String>)>,
     canvas_pending: Option<bbt_proto::gui::UiCanvasSource>,
+    artifact_pending: Option<SeatId>,
+    embeds: app_cartridge::Embeds,
+    cartridges: BTreeMap<SeatId, app_cartridge::Player>,
     rich_panes: BTreeMap<SeatId, bboxy450_term::rich_pane::Pane>,
     rich_drafts: BTreeMap<SeatId, bboxy450_term::rich_pane::Draft>,
     rich_focused: BTreeMap<SeatId, bool>,
@@ -2425,6 +2465,8 @@ struct App {
     startup: bboxy450_term::cockpit::startup::Modal,
     startup_layout: Option<bbt_ui::components::Layout>,
     startup_tick: Instant,
+    /// The Phone settings page re-reads the door's files once a second while open.
+    phone_tick: Instant,
     app_generation: u64,
     app_custody: String,
     app_ready_sent: bool,
@@ -2525,10 +2567,15 @@ impl App {
             let _ = time_proxy.send_event(UiEvent::LocalTimeReady);
         }));
         Self {
+            #[cfg(all(feature = "browser", target_os = "macos"))]
+            browser: app_browser::Browser::default(),
             canvas_views: BTreeMap::new(),
             canvas_observation: BTreeMap::new(),
             canvas_roots: vec![],
             canvas_pending: None,
+            artifact_pending: None,
+            embeds: Default::default(),
+            cartridges: BTreeMap::new(),
             rich_panes: BTreeMap::new(),
             rich_drafts: BTreeMap::new(),
             rich_focused: BTreeMap::new(),
@@ -2674,6 +2721,7 @@ impl App {
             ),
             startup_layout: None,
             startup_tick: Instant::now(),
+            phone_tick: Instant::now(),
             app_generation: 0,
             app_custody: "unknown".into(),
             app_ready_sent: false,
@@ -2758,15 +2806,24 @@ impl App {
         let stage = self.focus.stage.as_ref().unwrap_or(&model.ui.window.stage);
         model.swarm_scope(stage.swarm.ok_or("swarm_required")?)
     }
+    /// A link from a seat's chat: the web, mail and files on this Mac open
+    /// outside; anything else is a knowledge record.
+    fn open_chat_link(&mut self, target: String) {
+        match outside_link(&target) {
+            Some(target) => self.open_external_link(target),
+            None => self.open_document(target),
+        }
+    }
     fn open_document(&mut self, target: String) {
         let binding = self.workspace_scope();
         self.open_document_bound(target, binding.map(Some));
     }
     fn follow_document_link(&mut self, target: String) {
-        if ["https://", "http://", "mailto:"].iter().any(|scheme| target.starts_with(scheme)) {
+        if let Some(target) = outside_link(&target) {
             self.open_external_link(target);
             return;
         }
+        self.ui_selection.clear();
         self.document.follow(target);
         self.document_layout = None;
         self.drive_document();
@@ -2796,6 +2853,7 @@ impl App {
                         ))
                     });
         }
+        self.ui_selection.clear();
         match binding {
             Ok(scope) => self.document.show_scoped(target, scope),
             Err(reason) => {
@@ -2828,6 +2886,7 @@ impl App {
     }
     fn close_document(&mut self) {
         self.document.close();
+        self.ui_selection.clear();
         self.document_recipient = None;
         if let Some(stage) = self.document_return.take()
             && let Some(model) = &self.live_state
@@ -3107,6 +3166,14 @@ impl App {
             self.settings_knowledge.decorate(&mut view.values, model);
         }
         view.values.account.custody = Some(self.custody.view());
+        if section == "Phone"
+            && let Some(run_dir) = usage_strip::run_dir()
+        {
+            let now_ms = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(0, |d| d.as_millis() as u64);
+            view.values.phone = preferences::phone::view(&run_dir, now_ms);
+        }
         view.values.messaging = preferences::messaging::view(
             self.live_state.as_deref(),
             self.focus.stage.as_ref().and_then(|stage| stage.focused),
@@ -3153,6 +3220,10 @@ impl App {
         matches!(&self.local_tab,Some(LocalTab::Settings {controller,..}) if controller.editing())
     }
     fn text_ime_allowed(&self) -> bool {
+        #[cfg(all(feature = "browser", target_os = "macos"))]
+        if self.browser_target().is_some() {
+            return true;
+        }
         if self.app_overlays.open() {
             self.app_overlays.focused_field().is_some()
         } else {
@@ -3205,6 +3276,13 @@ impl App {
                 .and_then(|model| preferences::knowledge::request(model, intent))
         });
         let unlock = controller.take_identity_unlock();
+        if let Some(intent) = controller.take_phone()
+            && let Err(reason) = usage_strip::run_dir()
+                .ok_or_else(|| "run directory unavailable".to_owned())
+                .and_then(|run_dir| preferences::phone::apply(intent, &run_dir))
+        {
+            controller.error = Some(reason);
+        }
         let attention = controller.take_attention();
         let attention_message = attention.and_then(|rule| {
             if self.backend_lost || self.live_commands.is_none() {
@@ -5294,7 +5372,54 @@ impl App {
         }
         false
     }
+    fn open_browser_pane(&mut self, target: Option<SeatId>, url: String) -> Result<(), String> {
+        if !cfg!(all(feature = "browser", target_os = "macos")) {
+            return Err("Chromium requires a macOS bundle built with BROWSER=1".into());
+        }
+        let model = self.live_state.as_ref().ok_or("window not ready")?;
+        let stage = self.focus.stage.as_ref().unwrap_or(&model.ui.window.stage);
+        let focused = target.or(stage.focused).ok_or("Select the seat that will share this browser")?;
+        if target.is_some() && let Some((&pane, _)) = model.browser_panes.iter()
+            .find(|(_, pane)| pane.seat.0 == focused.0.0 && pane.host.is_some())
+        {
+            self.focus_action(FocusAction::Activate(pane, FocusOrigin::Row));
+            return Ok(());
+        }
+        let (seat, generation) = if let Some(pane) = model.browser_panes.get(&focused) {
+            (pane.seat, pane.generation)
+        } else {
+            let seat = model.ui.seats.get(&focused)
+                .filter(|_| model.states.get(&focused).is_some_and(|state| matches!(
+                    state.process, bbt_proto::seat_state::ProcessStatus::Running { .. }
+                )))
+                .ok_or("Select a running seat to share its browser")?;
+            (bbt_mux::Ulid(focused.0.0), seat.process_generation)
+        };
+        if self.try_queue(live::UiMsg::BrowserWindow(bbt_proto::gui::BrowserWindow::Open { seat, generation, url })) {
+            Ok(())
+        } else {
+            Err("browser pane control is busy".into())
+        }
+    }
+
     fn close_seat(&mut self, seat: SeatId, id: bbt_mux::Ulid, undo: bool) {
+        if self.live_state.as_ref().is_some_and(|m| m.artifact_panes.contains_key(&seat)) {
+            if !undo
+                && self.try_queue(live::UiMsg::CloseArtifact { pane: seat })
+                && let Some(effects) = &mut self.ui_collect
+            {
+                effects.push(UiEffect::ArtifactClosed(seat));
+            }
+            return;
+        }
+        if self.live_state.as_ref().is_some_and(|m| m.browser_panes.contains_key(&seat)) {
+            if !undo {
+                self.queue(live::UiMsg::BrowserWindow(bbt_proto::gui::BrowserWindow::Close {
+                    pane: bbt_mux::Ulid(seat.0.0),
+                }));
+            }
+            return;
+        }
         if self.live_state
             .as_ref()
             .is_some_and(|m| m.canvas_sources.contains_key(&seat))
@@ -5736,7 +5861,7 @@ impl App {
             event_loop
                 .create_window(
                     Window::default_attributes()
-                        .with_title("bboxy450-term")
+                        .with_title("Singularity")
                         .with_inner_size(LogicalSize::new(1600., 960.))
                         .with_min_inner_size(if self.verify.grid_size.is_some() {
                             LogicalSize::new(1., 1.)
@@ -6042,6 +6167,11 @@ impl App {
                     .then_some((op, request.outcome.clone()))
                 })
                 .collect();
+            let new_browser = self.live_state.as_ref().filter(|old| old.metadata_initialized)
+                .and_then(|old| state.browser_panes.iter()
+                    .filter(|(seat, pane)| old.browser_panes.get(seat).is_none_or(|before| before.reveal != pane.reveal))
+                    .max_by_key(|(_, pane)| pane.reveal)
+                    .map(|(seat, _)| *seat));
             let restored = state.ui.window.stage.focused.filter(|id| {
                 self.live_state.as_ref().is_some_and(|old| {
                     old.ui
@@ -6139,6 +6269,9 @@ impl App {
                 let _drop = bbt_rt::diagnostics::span(bbt_rt::diagnostics::Phase::UiOldModelDrop);
                 self.live_state = Some(state);
             }
+            if let Some(seat) = new_browser {
+                self.focus_action_applied(FocusAction::Activate(seat, FocusOrigin::Row));
+            }
             let roots = self
                 .live_state
                 .as_ref()
@@ -6154,6 +6287,11 @@ impl App {
             if self.canvas_roots != roots {
                 self.canvas_roots = roots;
                 self.refresh_canvases(None);
+            }
+            if let Some(pane) = self.artifact_pending
+                && self.live_state.as_ref().is_some_and(|m| m.artifact_panes.contains_key(&pane)) {
+                self.artifact_pending = None;
+                self.focus_action(FocusAction::Activate(pane, FocusOrigin::Row));
             }
             if let Some(id) = self.canvas_pending.as_ref().and_then(|source| {
                 self.live_state
@@ -6697,6 +6835,10 @@ impl App {
             UiEffect::Document => {
                 Ok(self.document.prepared.is_some() || self.document.error.is_some())
             }
+            UiEffect::Artifact(pane) => Ok(model.artifact_panes.get(pane)
+                .is_some_and(|view| view.view.picture.is_some() || view.view.error.is_some())
+                && self.pane_bounds.iter().any(|(id, _)| id == pane)),
+            UiEffect::ArtifactClosed(pane) => Ok(!model.artifact_panes.contains_key(pane)),
             UiEffect::Graph => Ok(self.workspace_scope().is_err()
                 || (self.graph_scope.is_some()
                     && model.e2e.is_some()
@@ -7231,9 +7373,18 @@ impl App {
         submitted: u64,
         spawn: Option<UiSpawnCapture>,
     ) {
+        // Document preparation may run a cartridge up to its watchdog before
+        // painting its fallback and healthy siblings. Stay inside the 10s GUI relay.
+        let deadline = if self.document.prepared.is_none()
+            && effects.iter().any(|effect| matches!(effect, UiEffect::Document))
+        {
+            Duration::from_secs(8)
+        } else {
+            bboxy450_term::focus_ack::DEADLINE
+        };
         let proxy = self.proxy.clone();
         let timer = bbt_rt::handle().spawn(async move {
-            tokio::time::sleep(bboxy450_term::focus_ack::DEADLINE).await;
+            tokio::time::sleep(deadline).await;
             let _ = proxy.send_event(UiEvent::UiDeadline(id));
         });
         self.ui_wait = Some(UiWait {
@@ -7263,7 +7414,11 @@ impl App {
     }
     // Shared by the winit callback and the private ctl normalized-input seam.
     fn ime_input(&mut self, event: Ime) {
-        if self.startup.visible || self.rich_ime(&event) {
+        if self.startup.visible || self.inline_focused() || self.rich_ime(&event) {
+            return;
+        }
+        #[cfg(all(feature = "browser", target_os = "macos"))]
+        if self.browser_ime(&event) {
             return;
         }
         match event {
@@ -7355,7 +7510,12 @@ impl App {
             }
             return None;
         }
-        if self.rich_key(input) {
+        #[cfg(all(feature = "browser", target_os = "macos"))]
+        if self.browser_key(input) {
+            self.keyboard.consumed(input.physical_key, input.state);
+            return None;
+        }
+        if self.inline_key(input) || self.rich_key(input) {
             self.keyboard.consumed(input.physical_key, input.state);
             return None;
         }
@@ -7364,6 +7524,10 @@ impl App {
             return None;
         }
         if self.overlay_key(input) {
+            self.keyboard.consumed(input.physical_key, input.state);
+            return None;
+        }
+        if self.cartridge_key(input) {
             self.keyboard.consumed(input.physical_key, input.state);
             return None;
         }
@@ -7570,7 +7734,15 @@ impl App {
             UiRequest::Copy => {
                 self.desktop_action(bboxy450_term_desktop::Action::Copy);
             }
-            UiRequest::RightClick { x, y } => self.overlay_right_click([x as f32, y as f32]),
+            UiRequest::RightClick { x, y } => {
+                let at = [x as f32,y as f32];
+                #[cfg(all(feature = "browser", target_os = "macos"))]
+                if self.browser_click(at, 2, true) {
+                    self.browser_click(at, 2, false);
+                    return Ok(None);
+                }
+                self.overlay_right_click(at);
+            }
             UiRequest::Click { x, y } => {
                 self.pointer_pressed([x as f32, y as f32]);
                 self.pointer_released();
@@ -7661,6 +7833,8 @@ impl App {
             UiRequest::Open(UiTarget::Graph) => self.open_graph(),
             UiRequest::Open(UiTarget::Settings) => self.open_settings("Account"),
             UiRequest::Open(UiTarget::Docs(path)) => self.open_document(path),
+            UiRequest::Open(UiTarget::Artifact {id,revision,place}) => self.open_artifact_pane(id,revision,place)?,
+            UiRequest::Open(UiTarget::Browser(url)) => self.open_browser_pane(None, url)?,
             UiRequest::Key(keys) => {
                 for (applied, key) in keys.into_iter().enumerate() {
                     let input = chrome_input(&key)?;
@@ -7737,13 +7911,13 @@ impl App {
     }
     /// Inspect the exact document paint vector that the caller submits once.
     fn document_paint(
-        &self,
+        &mut self,
         frame: u64,
     ) -> (
         Option<Vec<bbt_ui::components::Paint>>,
         Option<bbt_proto::gui::UiDocumentObservation>,
     ) {
-        let document_paints = self
+        let mut document_paints = self
             .document_layout
             .as_ref()
             .map(scene::DocumentLayout::paint);
@@ -7769,6 +7943,10 @@ impl App {
                     frame,
                 )
             });
+        if let (Some(paints), Some(doc)) = (&mut document_paints, &self.document.prepared) {
+            self.embeds.paint(app_cartridge::Host::Document(doc.reference.id.clone()), paints,
+                self.document_layout.as_ref().and_then(|l| l.regions.viewport).unwrap_or_default(), &self.proxy,self.pointer, self.window.as_ref().map_or(1., |w| w.scale_factor() as f32));
+        }
         (document_paints, document_observation)
     }
     fn ui_layout(
@@ -7795,12 +7973,14 @@ impl App {
             .pane_bounds
             .iter()
             .filter_map(|(seat, rect)| {
-                let (_, (_, cols, rows)) = sizes.iter().find(|(id, _)| id == seat)?;
+                let (cols, rows) = sizes.iter().find(|(id, _)| id == seat)
+                    .map(|(_, (_, cols, rows))| (*cols, *rows))
+                    .or_else(|| model.browser_panes.contains_key(seat).then_some((0, 0)))?;
                 Some(UiPane {
                     seat: bbt_mux::Ulid::from(seat.0.0),
                     rect: rect_array(*rect),
-                    cols: *cols,
-                    rows: *rows,
+                    cols,
+                    rows,
                     focused: stage.focused == Some(*seat),
                     scroll: model
                         .scroll
@@ -7880,6 +8060,7 @@ impl App {
         );
         let layout = UiLayout {
             canvases: self.canvas_observation.clone(),
+            artifacts: self.artifact_observation(),
             sidebar_sections: self.sidebar_section_positions(),
             notification_frontmost: self
                 .notification_foreground_allowed()
@@ -8202,7 +8383,7 @@ impl App {
     fn window_restore_waits(&self) -> bool {
         self.live_state.as_ref().is_some_and(|model| {
             self.pane_bounds.iter().any(|(id, _)| {
-                if model.canvas_sources.contains_key(id) {return false;}
+                if model.canvas_sources.contains_key(id) || model.browser_panes.contains_key(id) || model.artifact_panes.contains_key(id) {return false;}
                 model.window_waiting.contains(id)
                     || (self.window_first_frame && !model.frames.contains_key(id))
             })
@@ -8385,11 +8566,11 @@ impl App {
                 .install_document_images(&pane.snapshot.images)?;
         }
         let layouts = self.solve_ui(logical)?;
-        let canvas_rasters = self.canvas_rasters();
+        let pane_rasters = self.pane_rasters();
         self.gpu
             .as_mut()
             .unwrap()
-            .install_document_images(&canvas_rasters)?;
+            .install_document_images(&pane_rasters)?;
         self.attention_origins = self.scene.attention_frame_origins(&layouts);
         let bounds = self.pane_bounds.clone();
         self.focus_layout_ready();
@@ -8475,10 +8656,20 @@ impl App {
             vec![]
         };
         pane_overlay.extend(self.paint_terminal_selection());
+        self.embeds.begin();
         pane_overlay.extend(self.rich_paints());
         pane_overlay.extend(self.canvas_paints());
+        let cartridge_frames = self.cartridge_frames();
+        pane_overlay.extend(self.artifact_paints());
+        #[cfg(all(feature = "browser", target_os = "macos"))]
+        let browser_frames = {
+            let (toolbar, frames) = self.browser_present(scale);
+            pane_overlay.extend(toolbar);
+            frames
+        };
         let (document_paints, document_observation) =
             self.document_paint(self.meter.total_frames() + 1);
+        self.embeds.finish();
         // The conversation dock is painted between the pane foreground and the
         // rims; it travels as its own retained list so the GPU can keep it in
         // a layer while it is unchanged (gpu::draw_overlay).
@@ -8528,7 +8719,7 @@ impl App {
                     && !self
                         .live_state
                         .as_ref()
-                        .is_some_and(|m| m.canvas_sources.contains_key(id))
+                        .is_some_and(|m| m.canvas_sources.contains_key(id) || m.browser_panes.contains_key(id) || m.artifact_panes.contains_key(id))
             })
             .copied()
             .collect();
@@ -8546,6 +8737,9 @@ impl App {
             self.live_state.as_ref().map(|model| gpu::Panes {
                 model,
                 bounds: &terminal_bounds,
+                cartridges: &cartridge_frames,
+                #[cfg(all(feature = "browser", target_os = "macos"))]
+                browser: &browser_frames,
                 focused: self.scene.focused(),
                 overlay: pane_overlay,
                 retained,
@@ -8722,6 +8916,15 @@ impl ApplicationHandler<UiEvent> for App {
             self.startup_tick = Instant::now() + Duration::from_secs(1);
             self.request_redraw();
         }
+        let phone_page = matches!(
+            &self.local_tab,
+            Some(LocalTab::Settings { controller, .. }) if controller.section == "Phone"
+        );
+        if phone_page && Instant::now() >= self.phone_tick {
+            self.phone_tick = Instant::now() + Duration::from_secs(1);
+            self.local_page_layout = None;
+            self.request_redraw();
+        }
         let pending = self.custody.wake_at();
         if let Some(message) = self.custody.next(Instant::now(), !self.backend_lost) {
             self.queue(message);
@@ -8739,6 +8942,7 @@ impl ApplicationHandler<UiEvent> for App {
                 .chain(self.custody.wake_at())
                 .chain(self.role_settings.wake_at())
                 .chain(self.startup.visible.then_some(self.startup_tick))
+                .chain(phone_page.then_some(self.phone_tick))
                 .chain(self.attention_tick)
                 .min()
                 .map_or(ControlFlow::Wait, ControlFlow::WaitUntil),
@@ -8770,6 +8974,11 @@ impl ApplicationHandler<UiEvent> for App {
             }
             UiEvent::Usage(update) => {
                 self.scene.apply_usage(update);
+                self.request_redraw();
+            }
+            UiEvent::Update(update) => self.update_arrived(update),
+            UiEvent::Wallets(lines) => {
+                self.scene.apply_wallets(lines);
                 self.request_redraw();
             }
             UiEvent::SeatTaskRetry(op) => {
@@ -9036,6 +9245,11 @@ impl ApplicationHandler<UiEvent> for App {
                 self.error = Some(error);
                 self.request_close(event_loop);
             }
+            UiEvent::FloatArtifact => self.open_artifact_window(event_loop),
+            UiEvent::ArtifactFrame => {
+                self.embeds.redraw_windows();
+                self.request_redraw();
+            }
             UiEvent::Wake => {
                 let sources = self.inbox.dirty.drain();
                 self.wake_counters.borrow_mut().wake(&sources);
@@ -9212,6 +9426,8 @@ impl ApplicationHandler<UiEvent> for App {
                 }
             }
             UiEvent::BackendLost(reason) => {
+                #[cfg(all(feature = "browser", target_os = "macos"))]
+                self.browser_detach();
                 self.role_settings.disconnected();
                 self.logger
                     .write(format!("backend lost; retaining last pane frame: {reason}"));
@@ -9264,9 +9480,10 @@ impl ApplicationHandler<UiEvent> for App {
             }
         }
     }
-    fn window_event(&mut self, event_loop: &ActiveEventLoop, _: WindowId, event: WindowEvent) {
+    fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        let main_window = self.window.as_ref().is_some_and(|main| main.id() == id);
         let _callback = stall::window_callback(&event);
-        if self.startup.visible {
+        if main_window && self.startup.visible {
             match &event {
                 WindowEvent::MouseInput {
                     state: ElementState::Pressed,
@@ -9286,7 +9503,7 @@ impl ApplicationHandler<UiEvent> for App {
                 _ => {}
             }
         }
-        if self.smoke && !self.cadence_test {
+        if main_window && self.smoke && !self.cadence_test {
             if let WindowEvent::Occluded(occluded) = &event {
                 // A locked display can toggle occlusion throughout the night.
                 // The smoke fixture keeps draining/rendering its producer, but
@@ -9303,11 +9520,88 @@ impl ApplicationHandler<UiEvent> for App {
                 return;
             }
         }
-        if self.diagram_gesture(&event) { return; }
+        if main_window && self.diagram_gesture(&event) { return; }
         match event {
+            WindowEvent::KeyboardInput { event, .. } => {
+                if !main_window {
+                    self.embeds.window_key(id, |keyboard, mods| keyboard.event(&event, mods));
+                    return;
+                }
+                let input = self.keyboard.event(&event, self.modifiers);
+                if self.startup.visible {
+                    if input.state.is_pressed() && !input.repeat {
+                        match route_key(&input, 0, None) {
+                            RoutedKey::Quit => self.request_close(event_loop),
+                            RoutedKey::HardQuit => self.request_shutdown(event_loop),
+                            _ if input.logical_key == Key::Named(NamedKey::Enter) => {
+                                self.retry_startup()
+                            }
+                            _ => {}
+                        }
+                    }
+                    return;
+                }
+                if event.state == ElementState::Pressed {
+                    self.cancel_ui(
+                        "ui_frame_refused: physical keyboard input superseded this request",
+                    );
+                }
+                // Verification-only resize exercises the real OS Resized event
+                // on borderless windows whose native edge is hard to grab.
+                if event.state.is_pressed()
+                    && !self.startup.visible
+                    && self.capture.is_some()
+                    && self.modifiers.super_key()
+                    && self.modifiers.shift_key()
+                    && keyboard::shortcut_key(&input) == Some('r')
+                    && !event.repeat
+                {
+                    if let Some(window) = &self.window {
+                        let width = window.inner_size().width as f64 / window.scale_factor();
+                        let size = if width > 1200. {
+                            LogicalSize::new(1200., 760.)
+                        } else {
+                            LogicalSize::new(1600., 960.)
+                        };
+                        self.pending_resize = Some(size);
+                    }
+                    self.keyboard.consumed(event.physical_key, event.state);
+                    return;
+                }
+                // The existing --capture path can be refreshed after an
+                // interactive verification scene (no readback on the UI).
+                if event.state.is_pressed()
+                    && !self.startup.visible
+                    && self.capture.is_some()
+                    && self.modifiers.super_key()
+                    && self.modifiers.shift_key()
+                    && keyboard::shortcut_key(&input) == Some('s')
+                    && !event.repeat
+                {
+                    self.capture_pending = true;
+                    self.request_redraw();
+                    self.keyboard.consumed(event.physical_key, event.state);
+                    return;
+                }
+                match self.key_input(&input) {
+                    Some(RoutedKey::Quit) => self.request_close(event_loop),
+                    Some(RoutedKey::HardQuit) => self.request_shutdown(event_loop),
+                    _ => {}
+                }
+            }
+            event if !main_window => {
+                let theme = self.scene.ui_context().theme;
+                if self.embeds.window_event(id, event, self.gpu.as_mut(), theme, &self.logger) {
+                    self.request_redraw();
+                }
+            }
             WindowEvent::Focused(focused) => {
                 if !focused {
+                    self.embeds.blur();
                     self.pointer_released();
+                    for player in self.cartridges.values_mut() {
+                        player.clear_input();
+                    }
                 }
                 self.set_frontmost(focused);
                 if focused {
@@ -9344,6 +9638,8 @@ impl ApplicationHandler<UiEvent> for App {
             WindowEvent::Occluded(occluded) => {
                 self.occluded = occluded;
                 if occluded {
+                    #[cfg(all(feature = "browser", target_os = "macos"))]
+                    self.browser_detach();
                     self.attention_tick = None;
                     self.attention_requested = false;
                     self.rich_panes.clear();
@@ -9394,6 +9690,8 @@ impl ApplicationHandler<UiEvent> for App {
                 if self.startup.visible {
                     return;
                 }
+                #[cfg(all(feature = "browser", target_os = "macos"))]
+                self.browser_move(self.pointer, false);
                 if self.overlay_hover(self.pointer) {
                     return;
                 }
@@ -9507,7 +9805,15 @@ impl ApplicationHandler<UiEvent> for App {
                 state: ElementState::Pressed,
                 button: MouseButton::Right,
                 ..
-            } => self.overlay_right_click(self.pointer),
+            } => {
+                #[cfg(all(feature = "browser", target_os = "macos"))]
+                if self.browser_click(self.pointer, 2, true) { return; }
+                self.overlay_right_click(self.pointer);
+            }
+            #[cfg(all(feature = "browser", target_os = "macos"))]
+            WindowEvent::MouseInput { state, button: button @ (MouseButton::Right | MouseButton::Middle), .. } => {
+                self.browser_click(self.pointer, if button == MouseButton::Right { 2 } else { 1 }, state.is_pressed());
+            }
             WindowEvent::DroppedFile(path) => {
                 if let Some(pane) = self
                     .focus
@@ -9523,69 +9829,6 @@ impl ApplicationHandler<UiEvent> for App {
                 }
             }
             WindowEvent::Ime(event) => self.ime_input(event),
-            WindowEvent::KeyboardInput { event, .. } => {
-                let input = self.keyboard.event(&event, self.modifiers);
-                if self.startup.visible {
-                    if input.state.is_pressed() && !input.repeat {
-                        match route_key(&input, 0, None) {
-                            RoutedKey::Quit => self.request_close(event_loop),
-                            RoutedKey::HardQuit => self.request_shutdown(event_loop),
-                            _ if input.logical_key == Key::Named(NamedKey::Enter) => {
-                                self.retry_startup()
-                            }
-                            _ => {}
-                        }
-                    }
-                    return;
-                }
-                if event.state == ElementState::Pressed {
-                    self.cancel_ui(
-                        "ui_frame_refused: physical keyboard input superseded this request",
-                    );
-                }
-                // Verification-only resize exercises the real OS Resized event
-                // on borderless windows whose native edge is hard to grab.
-                if event.state.is_pressed()
-                    && !self.startup.visible
-                    && self.capture.is_some()
-                    && self.modifiers.super_key()
-                    && self.modifiers.shift_key()
-                    && keyboard::shortcut_key(&input) == Some('r')
-                    && !event.repeat
-                {
-                    if let Some(window) = &self.window {
-                        let width = window.inner_size().width as f64 / window.scale_factor();
-                        let size = if width > 1200. {
-                            LogicalSize::new(1200., 760.)
-                        } else {
-                            LogicalSize::new(1600., 960.)
-                        };
-                        self.pending_resize = Some(size);
-                    }
-                    self.keyboard.consumed(event.physical_key, event.state);
-                    return;
-                }
-                // The existing --capture path can be refreshed after an
-                // interactive verification scene (no readback on the UI).
-                if event.state.is_pressed()
-                    && !self.startup.visible
-                    && self.capture.is_some()
-                    && self.modifiers.super_key()
-                    && self.modifiers.shift_key()
-                    && keyboard::shortcut_key(&input) == Some('s')
-                    && !event.repeat
-                {
-                    self.capture_pending = true;
-                    self.request_redraw();
-                    self.keyboard.consumed(event.physical_key, event.state);
-                    return;
-                }
-                match self.key_input(&input) {
-                    Some(RoutedKey::Quit) => self.request_close(event_loop),
-                    Some(RoutedKey::HardQuit) => self.request_shutdown(event_loop),
-                    _ => {}
-                }
-            }
             WindowEvent::RedrawRequested => {
                 if let Err(error) = self.redraw() {
                     self.fail(error, event_loop);
@@ -9613,6 +9856,7 @@ fn is_operation(message: &live::UiMsg) -> bool {
             | live::UiMsg::KnowledgeControl { .. }
             | live::UiMsg::IdentityControl { .. }
             | live::UiMsg::SwarmRename { .. }
+            | live::UiMsg::SwarmArchive { .. }
     )
 }
 
@@ -9875,7 +10119,7 @@ fn perf_hud(r: bbt_rt::PerfRecord) -> bbt_ui::modules::perf_hud::PerfHud {
     }
 }
 
-const HELP: &str = "bboxy450-term: GPU terminal for agent swarms.
+const HELP: &str = "Singularity: GPU terminal for agent swarms.
 
   Cmd-I opens the questions and approvals inbox.
   Cmd-Q / window close keep live sessions; Cmd-Option-Q hard quits their backends.
@@ -10268,12 +10512,25 @@ fn screen_hash(screen: &bbt_proto::Screen) -> String {
 }
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(all(feature = "browser", target_os = "macos"))]
+    if let Some(result) = browser_host::entry() {
+        return result;
+    }
     let hook_args: Vec<_> = std::env::args().skip(1).collect();
     qos::startup(hook_args.first().map_or("", String::as_str));
     if cfg!(debug_assertions) && hook_args.len() == 2 && hook_args[0] == "--qos-witness" {
         qos::startup(&hook_args[1]);
-        println!("{}", serde_json::json!({"role": hook_args[1], "requested_class": bbt_rt::qos::requested_class()}));
+        println!("{}", serde_json::json!({"role": hook_args[1], "requested_class": bbt_rt::qos::requested_class(), "nofile": qos::raise_descriptor_limit()}));
         return Ok(());
+    }
+    if hook_args.first().map(String::as_str) == Some(bboxy450_term::restart::FLAG) {
+        let run_dir = hook_args
+            .get(1)
+            .map(std::path::PathBuf::from)
+            .or_else(bboxy450_term::restart::run_dir)
+            .ok_or("run directory unavailable")?;
+        return bboxy450_term::restart::worker(&run_dir, &mut |line| println!("{line}"))
+            .map_err(|reason| format!("restart: {reason}").into());
     }
     if hook_args == ["--p1-headless"] {
         let report = perf_fixture::run()?;
@@ -10281,7 +10538,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Ok(());
     }
     if hook_args == ["--version"] || hook_args == ["-V"] {
-        println!("bboxy450-term {}", env!("CARGO_PKG_VERSION"));
+        println!("bboxy450-singularity {}", env!("CARGO_PKG_VERSION"));
+        #[cfg(feature = "browser")]
+        println!("browser: cef {}", bboxy450_cef::engine::version());
         return Ok(());
     }
     if hook_args.iter().any(|a| a == "--desktop-fixture")
@@ -10611,6 +10870,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .is_ok_and(|account| account.is_none())
     {
         app.start_usage();
+        app.start_wallets();
+        app.start_updater();
     }
     if let Some(pair) = args.windows(2).find(|pair| pair[0] == "--settings") {
         app.open_settings(&pair[1]);
@@ -11813,7 +12074,10 @@ mod input_tests {
                 | live::UiMsg::ArtifactImage { .. }
                 | live::UiMsg::DocumentRead { .. }
                 | live::UiMsg::ConsumeDocument { .. } => {}
-                live::UiMsg::CloseCanvas { .. }
+                live::UiMsg::BrowserWindow(_)
+                | live::UiMsg::CloseCanvas { .. }
+                | live::UiMsg::OpenArtifact { .. }
+                | live::UiMsg::CloseArtifact { .. }
                 | live::UiMsg::RestoreCanvas { .. }
                 | live::UiMsg::Canvas { .. }
                 | live::UiMsg::CanvasRefresh { .. }
@@ -11822,6 +12086,7 @@ mod input_tests {
                 | live::UiMsg::ConfigureRoles { .. }
                 | live::UiMsg::SwarmWorkdir { .. }
                 | live::UiMsg::SwarmRename { .. }
+                | live::UiMsg::SwarmArchive { .. }
                 | live::UiMsg::SwarmLaunchDefaults { .. }
                 | live::UiMsg::Close(_)
                 | live::UiMsg::UndoClose { .. }
@@ -13965,15 +14230,14 @@ mod ctl_ui_key_tests {
             Instant::now(),
             1000,
         );
-        model.screens.insert(
-            seat,
-            Arc::new(bbt_proto::Screen::from_term(
+        let mut screen = bbt_proto::Screen::from_term(
                 &bbt_core::Term::new(40, 10, 0),
                 String::new(),
                 None,
                 None,
-            )),
         );
+        screen.modes |= u64::from(bbt_core::term::TermMode::BRACKETED_PASTE.bits());
+        model.screens.insert(seat, Arc::new(screen));
         app.focus.stage = Some(model.ui.window.stage.clone());
         app.live_state = Some(Arc::new(model));
         app.open_document_bound("#1".into(), Ok(None));

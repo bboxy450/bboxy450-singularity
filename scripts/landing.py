@@ -1,5 +1,5 @@
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
-# LicenseRef-Respectful-Slop-1.0-Draft; credit copied/adapted/translated reuse.
+# LicenseRef-bboxy450-Software-License-1.0-Draft; credit copied/adapted/translated reuse.
 # Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 """The landing scripts' shared state and bounded command implementation (#323).
 
@@ -660,21 +660,27 @@ def lean(range_spec, *, root=None, wide=False):
     packages = metadata(root)
     lines = []
     bump = harness_pointer_bump(range_spec, root=root)
+    # Term consumes the harness only through its embedded library features. Its
+    # default features, standalone fixtures and serialized timing families belong
+    # to the harness repository's own gate, whether a pointer bump or a broad
+    # change (Cargo.lock, toolchain) touched it.
+    harness = bump or HARNESS_PACKAGE in result["touched"]
     full = set()
-    if bump:
+    if harness:
         if HARNESS_PACKAGE not in packages:
             raise Refusal("harness pointer changed without its workspace package")
         selection = harness_library_selection(packages, root)
         lines += [shlex.join([kind, HARNESS_PACKAGE, *selection])
                   for kind in ("harness-check", "harness-test")]
+    if bump:
         owners = {HARNESS_PACKAGE} | (HARNESS_CONSUMER_OWNERS & set(packages))
         full = dependent_closure(owners, package_dependencies(packages)) - {HARNESS_PACKAGE}
     if wide:
-        full |= set(result["affected"]) - ({HARNESS_PACKAGE} if bump else set())
+        full |= set(result["affected"]) - ({HARNESS_PACKAGE} if harness else set())
     for name in sorted(full):
         lines.append(shlex.join(["full", name]))
     for name in result["touched"]:
-        if name in full or (bump and name == HARNESS_PACKAGE):
+        if name in full or (harness and name == HARNESS_PACKAGE):
             continue
         package = packages[name]
         base = Path(package["manifest_path"]).parent.resolve()
@@ -708,11 +714,18 @@ def lean(range_spec, *, root=None, wide=False):
             selection += ["--bins"] if any("bin" in t["kind"] for t in targets) else []
         if selection:
             lines.append(shlex.join(["test", name, *selection]))
-        lines += [shlex.join(["test", name, "--test", "it", "-E", f"test(/^{module}::/)"])
-                  for module in sorted(modules)]
-        lines += [shlex.join(["test", name, "--test", test]) for test in sorted(tests)]
+        def integration(target):
+            args = ["test", name, "--test", target["name"]]
+            features = target.get("required-features", [])
+            return args + ["--features", ",".join(features)] if features else args
+
+        for module in sorted(modules):
+            lines.append(shlex.join(integration(aggregate) + ["-E", f"test(/^{module}::/)"]))
+        for target in sorted(targets, key=lambda t: t["name"]):
+            if "test" in target["kind"] and target["name"] in tests:
+                lines.append(shlex.join(integration(target)))
     check = sorted(set(result["affected"]) - set(result["touched"]) - full
-                   - ({HARNESS_PACKAGE} if bump else set()))
+                   - ({HARNESS_PACKAGE} if harness else set()))
     if check:
         lines.append(" ".join(["check", *check]))
     return lines
@@ -739,9 +752,28 @@ def restrict_selection(argv, expression):
     return [*argv[:split], "-E", expression, *argv[split:]]
 
 
+def harness_serialized_families(root=None):
+    """The harness lib-test families its own gate runs optimized and one at a
+    time (SERIALIZED_LIB_FAMILIES in the pinned harness scripts/land.py). They
+    measure real processes against millisecond deadlines and flake in a
+    concurrent debug pass, so the lean land leaves them to that gate."""
+    path = Path(root or repository()) / HARNESS_PATH / "scripts/land.py"
+    if not path.exists():
+        return ()  # No harness gate here: exclude nothing, run every test.
+    for node in ast.parse(path.read_text()).body:
+        if (isinstance(node, ast.Assign) and len(node.targets) == 1
+                and getattr(node.targets[0], "id", None) == "SERIALIZED_LIB_FAMILIES"):
+            families = ast.literal_eval(node.value)
+            if families and all(isinstance(f, str) and f.endswith("::") for f in families):
+                return families
+    raise Refusal(f"{path}: no SERIALIZED_LIB_FAMILIES tuple of '::' prefixes")
+
+
 def lean_test(package, selection):
     argv = shlex.split(selection)
     family = DREAM_C1_GATE_TESTS.get(package)
+    if package == HARNESS_PACKAGE and (families := harness_serialized_families()):
+        family = " | ".join(f"test(/^{re.escape(f)}/)" for f in families)
     if family:
         argv = restrict_selection(argv, f"not ({family})")
     # Crates can have no unit tests here. An explicit integration selection must
@@ -1870,6 +1902,49 @@ def release_slot(path, root):
     (path / "owner.json").unlink(missing_ok=True)
 
 
+def disk_budget(need_gib, label):
+    """A build starts only with its allocation of disk free; a refusal, never a queue.
+
+    The lean land is allocated 10 GiB and the full gate 30 GiB (2026-11-27: three
+    builds took the volume from 35 GiB to 4). Fixtures do not measure the machine;
+    BBOXY_DISK_FREE_GIB injects the reading and BBOXY_DISK_BUDGET=off skips the check.
+    """
+    if os.environ.get("BBOXY_DISK_BUDGET") == "off":
+        return
+    reading = os.environ.get("BBOXY_DISK_FREE_GIB")
+    if reading is None and os.environ.get("BBOXY_LANDING_STATE_DIR"):
+        return
+    try:
+        free = float(reading) if reading is not None else shutil.disk_usage(Path.cwd()).free / 1024 ** 3
+    except ValueError:
+        raise Refusal("BBOXY_DISK_FREE_GIB must be a number")
+    if free < need_gib:
+        raise Refusal(f"disk_budget: {label} is allocated {need_gib} GiB of free disk and the volume has {free:.1f}; "
+                      "release finished workspaces or delete idle target directories, then run it again")
+
+
+TRACE_TRAILER = re.compile(r"^(Task: \S+|Asked: \S.*)$", re.M)
+
+
+def untraced_commits(revision_range, cwd=None):
+    """Commits that change code and name neither their task nor who asked.
+
+    Every change traces upward: `Task: tasks/<record>` for delegated work, or
+    `Asked: <who> <date>` for a direct request. Commits that touch only `.bboxy/`
+    are records and need none. BBOXY_TRACE_TRAILER=off skips the check.
+    """
+    if os.environ.get("BBOXY_TRACE_TRAILER") == "off":
+        return []
+    missing = []
+    for sha in git("rev-list", "--no-merges", revision_range, cwd=cwd).split():
+        paths = git("diff-tree", "--no-commit-id", "--name-only", "-r", sha, cwd=cwd).splitlines()
+        if not any(path and not path.startswith(".bboxy/") for path in paths):
+            continue
+        if not TRACE_TRAILER.search(git("log", "-1", "--format=%B", sha, cwd=cwd)):
+            missing.append(sha[:9] + " " + git("log", "-1", "--format=%s", sha, cwd=cwd))
+    return missing
+
+
 def slot_limit():
     """One gate at a time by default: a queued gate at full width beats three thrashing."""
     try:
@@ -1923,6 +1998,7 @@ class Slot:
                 time.sleep(5)
 
     def acquire(self):
+        disk_budget(30, self.label)
         directory = slot_directory()
         directory.mkdir(parents=True, exist_ok=True)
         limit = slot_limit()
@@ -2269,6 +2345,21 @@ def main():
         return cost_command(sys.argv[2:])
     if len(sys.argv) > 1 and sys.argv[1] == "ci-local":
         return ci_local(sys.argv[2:])
+    if len(sys.argv) > 1 and sys.argv[1] == "trace":
+        missing = untraced_commits(sys.argv[2] if len(sys.argv) > 2 else "origin/main..HEAD")
+        for line in missing:
+            print(f"land: no Task: or Asked: trailer: {line}", file=sys.stderr)
+        if missing:
+            print("land: every code commit names its task (Task: tasks/<record>) or who asked (Asked: operator 2026-11-30); "
+                  "amend the message and run make land again", file=sys.stderr)
+        return 2 if missing else 0
+    if len(sys.argv) > 1 and sys.argv[1] == "disk-budget":
+        try:
+            disk_budget(float(sys.argv[2]), sys.argv[3])
+        except Refusal as refusal:
+            print(f"{sys.argv[3]}: {refusal}", file=sys.stderr)
+            return refusal.code
+        return 0
     if len(sys.argv) > 1 and sys.argv[1] in DELEGATES:
         module_name, function = DELEGATES[sys.argv[1]]
         spec = importlib.util.spec_from_file_location(module_name, Path(__file__).with_name(module_name + ".py"))

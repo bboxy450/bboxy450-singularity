@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>toolbar icon · bboxy450-term lab</title>
+<title>toolbar icon · bboxy450-singularity lab</title>
 <link rel="stylesheet" href="lab.css">
 <script src="tokens.js"></script><script src="lab.js"></script><script src="components.js"></script><script src="glow.js"></script>
 </head><body><script>
@@ -15,7 +15,7 @@ Lab.page({ title: 'toolbar icon', checker: true, wide: true, note: 'Pick §8 sha
     if (s === 'in our title bar') {
       let open = true;
       const bar = el('div', { class: 'titlebar' });
-      const draw = () => { bar.innerHTML = ''; const b = el('span', { class: 'tbtn' + (open ? ' on' : ''), onclick: () => { open = !open; draw(); } }, C.harnessIcon(open ? 'sidebarfoxopen' : 'sidebarfox')); bar.append(el('span', { class: 'win' }, el('i'), el('i'), el('i')), b, el('span', { class: 'ttl' }, 'bboxy450-term'), el('span', {}, '· term · Vesper Greywind'), el('span', { class: 'spacer' }), el('span', { class: 'tbtn' }, C.harnessIcon('gear'))); };
+      const draw = () => { bar.innerHTML = ''; const b = el('span', { class: 'tbtn' + (open ? ' on' : ''), onclick: () => { open = !open; draw(); } }, C.harnessIcon(open ? 'sidebarfoxopen' : 'sidebarfox')); bar.append(el('span', { class: 'win' }, el('i'), el('i'), el('i')), b, el('span', { class: 'ttl' }, 'bboxy450-singularity'), el('span', {}, '· term · Vesper Greywind'), el('span', { class: 'spacer' }), el('span', { class: 'tbtn' }, C.harnessIcon('gear'))); };
       draw();
       body.append(el('div', { style: 'max-width:640px' }, bar, el('div', { style: 'height:120px;background:var(--bg);border:1px solid var(--line);border-top:0;border-radius:0 0 var(--r-pill) var(--r-pill)' })), el('p', { class: 'lab-note', style: 'padding:8px 0 0' }, 'click the icon to toggle'));
     }

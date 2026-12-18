@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -11,7 +11,7 @@ use crate::{
     mcp::{self, Call, SeatActor, artifacts},
     provenance::{
         author::Author,
-        stored::{Attempt, ExecutionSource, Store, Write},
+        stored::{Attempt, ExecutionSource, Store, Target, Write},
     },
     store::{Result, invalid},
 };
@@ -31,6 +31,8 @@ pub(super) struct Admission {
     pub(super) guard: Option<Guard>,
     harness: Option<crate::adapters::Binding>,
     pub(super) fresh: bool,
+    #[cfg(all(feature = "browser", target_os = "macos"))]
+    pub(super) browser_png: Option<Vec<u8>>,
 }
 
 pub(super) fn stage_root(port: &WorkspacePort) -> Result<PathBuf> {
@@ -77,6 +79,8 @@ impl Worker {
             guard,
             harness,
             fresh: false,
+            #[cfg(all(feature = "browser", target_os = "macos"))]
+            browser_png: None,
         })
     }
 }
@@ -108,6 +112,13 @@ impl Admission {
             .actor
             .seat()
             .ok_or_else(|| invalid("artifact write requires an admitted seat"))?;
+        #[cfg(all(feature = "browser", target_os = "macos"))]
+        let write = if self.browser_png.is_some() {
+            artifacts::Write::browser(&context.call)?
+        } else {
+            artifacts::Write::parse(&context.call)?
+        };
+        #[cfg(not(all(feature = "browser", target_os = "macos")))]
         let write = artifacts::Write::parse(&context.call)?;
         let store = Store::new(
             &context.port.index,
@@ -129,9 +140,10 @@ impl Admission {
                 "unknown: original operation has no durable capture",
             ));
         }
-        if let Some(expected) = write.expected {
-            store.check_expected(actor.seat_id, expected)?;
-        }
+        let media_type = match &write.target {
+            Target::Create(media_type) => media_type.clone(),
+            Target::Update(expected) => store.check_expected(actor.seat_id, *expected)?,
+        };
         let source = self.guard.as_ref().map(|guard| {
             let offer = guard.offer.as_ref().ok_or_else(|| invalid("execution_source_unavailable: guarded artifact write has no broker dispatch"))?;
             let offer: crate::mcp::artifact_source::Offer = serde_json::from_value(offer.clone())
@@ -140,12 +152,17 @@ impl Admission {
             handle.block_on(offer.resolve(binding, &context.call, &guard.expected))
         }).transpose()?;
         let bytes = match &write.payload {
+            #[cfg(all(feature = "browser", target_os = "macos"))]
+            artifacts::Payload::Browser => self
+                .browser_png
+                .clone()
+                .ok_or_else(|| invalid("browser capture unavailable"))?,
             artifacts::Payload::Inline(value) => {
-                artifacts::inline_bytes(&write.media_type, value.clone())?
+                artifacts::inline_bytes(&media_type, value.clone())?
             }
             artifacts::Payload::Staged(path) => artifacts::staging::read(&self.stage_root, path)?,
         };
-        artifacts::staging::validate_image(&write.media_type, &bytes)?;
+        artifacts::staging::validate_image(&media_type, &bytes)?;
         Ok(artifacts::Prepared {
             write,
             bytes: Some(bytes),
@@ -185,8 +202,7 @@ impl Admission {
                 &Write {
                     operation: call.op_id,
                     request_digest: plan.write.fingerprint.clone(),
-                    expected: plan.write.expected,
-                    media_type: &plan.write.media_type,
+                    target: plan.write.target.clone(),
                     inputs: &plan.write.inputs,
                     execution,
                     reader: (actor.role.class != crate::registry::Class::Oracle)
@@ -197,7 +213,15 @@ impl Admission {
             )
         })();
         let value = result
-            .map(|revision| mcp::success(call.op_id, revision.value(true)))
+            .map(|revision| {
+                let mut value=revision.value(true);
+                if revision.media_type == crate::provenance::stored::WASM {
+                    let url=format!("bboxy://artifact/{}/{}",port.binding.swarm,revision.address.id);
+                    value["mobile_url"]=json!(url);
+                    value["mobile_snapshot_url"]=json!(format!("{url}/{}",revision.address.revision));
+                }
+                mcp::success(call.op_id,value)
+            })
             .unwrap_or_else(|error| artifacts::failure(call.op_id, error.as_ref()));
         let applied =
             value["isError"] != true || value["structuredContent"]["status"] == json!("unknown");

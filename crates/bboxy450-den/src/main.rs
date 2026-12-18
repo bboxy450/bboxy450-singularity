@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -61,7 +61,7 @@ fn json_string(value: &str) -> String {
     result
 }
 
-const USAGE: &str = "usage: bboxy450-den check [--json] [--root DIR] PATH...\n       bboxy450-den render --markdown [--out DIR] [--overwrite] [--no-mermaid] PATH...\n       bboxy450-den lean --out DIR [--expect-fail] PATH...\n       bboxy450-den replay SPEC TRACE...";
+const USAGE: &str = "usage: bboxy450-den check [--json] [--root DIR] PATH...\n       bboxy450-den render --markdown [--out DIR] [--overwrite] [--no-mermaid] PATH...\n       bboxy450-den lean --out DIR [--expect-fail] PATH...\n       bboxy450-den replay SPEC TRACE...\n       bboxy450-den evidence [--check] [--root DIR] [--today YYYY-MM-DD] [--hash LOCATOR]... [PATH...]";
 
 /// `replay SPEC TRACE...`: each trace file is a recorded run in scenario-step
 /// syntax; exit 1 when the spec does not allow one of them.
@@ -252,6 +252,113 @@ fn render(args: impl Iterator<Item = std::ffi::OsString>) -> Result<bool, String
     Ok(sound)
 }
 
+/// Today's date in UTC as `YYYY-MM-DD` (days-to-civil, Howard Hinnant's algorithm).
+fn today() -> String {
+    let days = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs() / 86_400) as i64;
+    let z = days + 719_468;
+    let era = z.div_euclid(146_097);
+    let doe = z.rem_euclid(146_097);
+    let yoe = (doe - doe / 1460 + doe / 36_524 - doe / 146_096) / 365;
+    let doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
+    let mp = (5 * doy + 2) / 153;
+    let (day, month) = (doy - (153 * mp + 2) / 5 + 1, if mp < 10 { mp + 3 } else { mp - 9 });
+    let year = yoe + era * 400 + i64::from(month <= 2);
+    format!("{year:04}-{month:02}-{day:02}")
+}
+
+/// `evidence`: check the `evidence` lines of every record under the paths against
+/// the files under `--root` (default: the current directory). Prints one line for
+/// each thing that needs a look and nothing for records whose sources are unchanged,
+/// then one JSON line with the four-state score: the last stdout line a locked
+/// `loop.run` scorer reads. `--check` exits 1 when anything needed a look.
+/// `--hash LOCATOR` prints the locator with the hash of its lines now, to paste.
+fn evidence(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<bool, String> {
+    use bboxy450_den::evidence::{Evidence, Score, State, audit};
+    let (mut check, mut root, mut day) = (false, PathBuf::from("."), today());
+    let (mut hashes, mut paths) = (Vec::new(), Vec::new());
+    while let Some(arg) = args.next() {
+        let mut value = |what: &str| {
+            args.next()
+                .map(|v| v.to_string_lossy().into_owned())
+                .ok_or(format!("{what} needs a value"))
+        };
+        match arg.to_string_lossy().as_ref() {
+            "--check" => check = true,
+            "--root" => root = PathBuf::from(value("--root")?),
+            "--today" => day = value("--today")?,
+            "--hash" => hashes.push(value("--hash")?),
+            option if option.starts_with('-') => return Err(format!("unknown option: {option}")),
+            path => paths.push(PathBuf::from(path)),
+        }
+    }
+    if !hashes.is_empty() {
+        for text in hashes {
+            let evidence = Evidence::parse(&text).ok_or(format!("{text}: not an evidence locator"))?;
+            let digest = evidence
+                .digest(&root)
+                .ok_or(format!("{}: no such lines under {}", evidence.locator(), root.display()))?;
+            println!("{}@{digest}", evidence.locator());
+        }
+        return Ok(true);
+    }
+    if paths.is_empty() {
+        return Err(USAGE.into());
+    }
+    let mut files = Vec::new();
+    for path in &paths {
+        collect(path, &mut files).map_err(|error| format!("{}: {error}", path.display()))?;
+    }
+    files.sort();
+    files.dedup();
+    // A path missing now is stale if Git ever had it, invented if not.
+    let existed = |path: &str| {
+        std::process::Command::new("git")
+            .arg("-C")
+            .arg(&root)
+            .args(["log", "-1", "--format=%H", "--", path])
+            .output()
+            .is_ok_and(|out| out.status.success() && !out.stdout.is_empty())
+    };
+    let (mut score, mut flagged) = (Score::default(), 0usize);
+    for file in files {
+        // A machine spec or an unsound record has no header fields to audit: `check` reports those.
+        let Ok(records) = fs::read_to_string(&file).map_err(drop).and_then(|s| bboxy450_den::load(&s).map_err(drop)) else {
+            continue;
+        };
+        for record in &records {
+            let audit = audit(record, &root, &existed);
+            score.add(&audit);
+            let name = file.display();
+            for line in &audit.malformed {
+                println!("{name}:{line}: evidence is not a locator (path#L1-L9@hash)");
+            }
+            for claim in &audit.claims {
+                if matches!(claim.state, State::Stale | State::Invented) {
+                    println!(
+                        "{name}:{}: {} evidence {} (recorded {}, now {})",
+                        claim.line,
+                        claim.state.name(),
+                        claim.evidence.locator(),
+                        claim.evidence.hash.as_deref().unwrap_or("-"),
+                        claim.evidence.digest(&root).as_deref().unwrap_or("gone"),
+                    );
+                }
+            }
+            if audit.expired(&day) {
+                println!("{name}: stale_after {} has passed", audit.stale_after.as_deref().unwrap_or(""));
+            }
+            if audit.overclaims() {
+                println!("{name}: verified is stronger than its evidence: it needs every evidence line supported, and at least one");
+            }
+            flagged += usize::from(audit.drifted(&day) || audit.overclaims());
+        }
+    }
+    println!("{}", score.json());
+    Ok(!(check && flagged > 0))
+}
+
 fn run() -> Result<bool, String> {
     let mut args = std::env::args_os().skip(1);
     match args.next() {
@@ -259,6 +366,7 @@ fn run() -> Result<bool, String> {
         Some(verb) if verb == OsStr::new("render") => return render(args),
         Some(verb) if verb == OsStr::new("lean") => return lean(args),
         Some(verb) if verb == OsStr::new("replay") => return replay(args),
+        Some(verb) if verb == OsStr::new("evidence") => return evidence(args),
         _ => return Err(USAGE.into()),
     }
     let mut json = false;

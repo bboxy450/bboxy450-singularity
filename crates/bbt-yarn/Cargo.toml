@@ -38,6 +38,10 @@ trybuild = "=1.0.120"
 [lints.rust]
 unexpected_cfgs = { level = "warn", check-cfg = ['cfg(loom)', 'cfg(shuttle)', 'cfg(yarn_broken_controls)', 'cfg(kani)'] }
 
+[[test]]
+name = "protocol"
+required-features = ["macros", "model"]
+
 [[example]]
 name = "minimal"
 required-features = ["macros", "tokio"]

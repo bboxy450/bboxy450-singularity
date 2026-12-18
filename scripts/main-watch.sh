@@ -1,6 +1,6 @@
 #!/bin/sh
 # bboxy450-term — https://github.com/bboxy450/bboxy450-term
-# LicenseRef-Respectful-Slop-1.0-Draft; keep accurate source credit on reuse.
+# LicenseRef-bboxy450-Software-License-1.0-Draft; keep accurate source credit on reuse.
 # Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 # The Oracle starts one watcher; postsubmit does not occupy a presubmit slot.
 set -eu

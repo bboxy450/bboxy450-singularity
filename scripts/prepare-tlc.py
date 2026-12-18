@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 Boxy (bboxy450) and contributors.
-# SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+# SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 # License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 # Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -70,7 +70,7 @@ models = ["Counter", "FairResponse", "WeakFairFlicker", "StutteringIsNotFairProg
 scope = "Finite native checker/expression exporter conformance; no complete TLA+ parser or arbitrary implementation proof."
 sources = ["src/lib.rs", "examples/verify.rs"]
 ''')
-    (mirror / "Makefile").write_text('''# Generated canonical standalone interface by bboxy450-term/scripts/prepare-tlc.py.
+    (mirror / "Makefile").write_text('''# Generated canonical standalone interface by bboxy450-singularity/scripts/prepare-tlc.py.
 # Policy: https://github.com/bboxy450/bboxy450-tlc/blob/main/ATTRIBUTION.md
 SHELL := /bin/sh
 TARGET_DIR ?= target
@@ -117,7 +117,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - run: make test
 ''')
-    provenance = {"source": "https://github.com/bboxy450/bboxy450-term",
+    provenance = {"source": "https://github.com/bboxy450/bboxy450-singularity",
                   "revision": subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=ROOT, text=True).strip(),
                   "publication": "https://github.com/bboxy450/bboxy450-tlc"}
     for path in sorted(mirror.rglob('*')):

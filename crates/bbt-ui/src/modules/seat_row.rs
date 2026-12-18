@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -29,7 +29,8 @@ pub(crate) fn chrome_line(value: &str) -> String {
 }
 
 /// Harness activity captions carry an operation, never the operation's arguments.
-pub(crate) fn chrome_title(harness: &str, title: &str) -> String {
+/// Caption shared by a harness pane and its detached artifact windows.
+pub fn chrome_title(harness: &str, title: &str) -> String {
     if harness == "bboxy450-harness" {
         let (prefix, phase) = title.split_once(" · ").unwrap_or(("", title));
         if phase == "reasoning" {

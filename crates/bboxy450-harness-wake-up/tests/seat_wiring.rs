@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -69,6 +69,7 @@ fn a_failed_plan_removes_its_capability_overlay() {
             role_name: "executor",
             harness_session_id: None,
             skill: "fixture",
+            skills: &[],
             cwd: root.path(),
             role_prompt: PROMPT,
             executable: Path::new("/tmp/owned app"),
@@ -134,6 +135,7 @@ fn failed_wiring_child() {
             role_name: "executor",
             harness_session_id: None,
             skill: "fixture",
+            skills: &[],
             cwd: &root,
             role_prompt: PROMPT,
             executable: Path::new("/tmp/owned app"),
@@ -178,6 +180,7 @@ fn resumed_generation_gets_a_fresh_overlay_and_keeps_the_native_resume_path() {
                 role_name: "executor",
                 harness_session_id: Some(session),
                 skill: "caller-owned skill content",
+                skills: &[],
                 cwd: temp.path(),
                 role_prompt: PROMPT,
                 executable: Path::new("/tmp/our app"),
@@ -199,6 +202,7 @@ fn resumed_generation_gets_a_fresh_overlay_and_keeps_the_native_resume_path() {
                 role_name: "executor",
                 harness_session_id: Some(session),
                 skill: "caller-owned skill content",
+                skills: &[],
                 cwd: temp.path(),
                 role_prompt: PROMPT,
                 executable: Path::new("/tmp/our app"),
@@ -301,6 +305,7 @@ fn first_launch_fixture_checks_wiring_and_preserves_user_config() {
                 role_name: "executor",
                 harness_session_id: None,
                 skill: &skill,
+                skills: &[],
                 cwd: temp.path(),
                 role_prompt: PROMPT,
                 executable: &shim,

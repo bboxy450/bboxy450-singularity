@@ -1,7 +1,0 @@
-flowchart LR
-  W[Agent writes a record] --> C{den check}
-  C -->|sound| K[Committed to the KB]
-  C -->|unsound: code, line, repair| W
-  K --> I[Agents implement from specs]
-  K --> V[Cards and views are generated]
-  K --> G[The graph is queryable as data]

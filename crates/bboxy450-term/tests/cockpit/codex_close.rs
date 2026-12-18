@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -133,8 +133,13 @@ for line in sys.stdin:
         response = {"protocolVersion": request["params"]["protocolVersion"],
                     "capabilities": {"tools": {}},
                     "serverInfo": {"name": "process-fixture", "version": "1"}}
-    else:
+    elif request["method"] == "tools/list":
         response = {"tools": []}
+    else:
+        # Like the real bridge, decline optional probes such as server/discover.
+        print(json.dumps({"jsonrpc": "2.0", "id": request["id"],
+                          "error": {"code": -32601, "message": "Method not found"}}), flush=True)
+        continue
     print(json.dumps({"jsonrpc": "2.0", "id": request["id"], "result": response}), flush=True)
 "#,
     )
@@ -219,14 +224,14 @@ code_mode_prewarm = true
                     env: vec![],
                     cwd: checkout.clone(),
                     role_prompt: "No model turn for this fixture".into(),
-                    executable: PathBuf::from(env!("CARGO_BIN_EXE_bboxy450-term")),
+                    executable: PathBuf::from(env!("CARGO_BIN_EXE_bboxy450-singularity")),
                     user_home: home.clone(),
                     user_zdotdir: None,
                     resume: false,
                 },
             ))
             .unwrap();
-        wait_for("real Codex MCP child did not open its checkout", || {
+        wait_for("real Codex MCP child did not retain its checkout", || {
             if let Ok(pid) = fs::read_to_string(&marker) {
                 let owners = holders(checkout);
                 owners.lines().any(|line| line == format!("p{pid}")) && owners.contains("/held.txt")

@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -58,6 +58,9 @@ pub struct Resolved {
 impl Resolved {
     pub fn reference(&self) -> String {
         format!("artifact:{}:{}", self.id, self.revision)
+    }
+    pub fn is_display_image(&self) -> bool {
+        crate::provenance::stored::is_display_image(&self.media_type)
     }
     pub fn bytes(&self, runtime: &Path) -> Result<Vec<u8>> {
         if self.root.len() != 64
@@ -129,6 +132,9 @@ pub struct Prepared {
 
 #[cfg(feature = "canvas-image")]
 impl Prepared {
+    pub fn asset_mut(&mut self) -> &mut ImageAsset {
+        &mut self.asset
+    }
     pub fn raster(raster: Image) -> Self {
         let asset = ImageAsset {
             key: raster.name.clone(),
@@ -150,7 +156,7 @@ impl Prepared {
         cache: &GeometryCache,
         remaining: u64,
     ) -> Result<Self> {
-        use crate::provenance::stored::{PNG, SVG};
+        use crate::provenance::stored::{PNG, SVG, WASM};
         let key = format!("artifact/{}", image.digest);
         let mut prepared = match image.media_type.as_str() {
             PNG => {
@@ -178,11 +184,58 @@ impl Prepared {
                     png_pixels: geometry.png_pixels,
                 }
             }
+            WASM => return Self::wasm_frame(image, &image.bytes(runtime)?, remaining, 30),
             _ => return Err(invalid("stored artifact is not a display image")),
         };
         prepared.asset.revision = Some(image.reference());
         Ok(prepared)
     }
+
+    /// An inline player needs its first frame; a static export samples half a second.
+    pub fn wasm_frame(image: &Resolved, wasm: &[u8], remaining: u64, frames: u32) -> Result<Self> {
+        let (width, height) = still_size(&bboxy450_wasm::meta(wasm), remaining)?;
+        let name = if frames == 30 {
+            format!("artifact/{}", image.digest)
+        } else {
+            format!("artifact/{}/frame-{frames}", image.digest)
+        };
+        let mut prepared = Self::raster(Image {
+            name,
+            width,
+            height,
+            rgba: still(wasm, width, height, frames)?,
+        });
+        prepared.asset.revision = Some(image.reference());
+        Ok(prepared)
+    }
+}
+
+/// How big a wasm artifact's still is: the size it asks for in its `bboxy` section, else 480x270
+/// points, at one pixel a point and within the caller's pixel budget.
+#[cfg(feature = "canvas-image")]
+fn still_size(meta: &bboxy450_wasm::Meta, remaining: u64) -> Result<(u32, u32)> {
+    let side = |v: Option<f32>, default: u32| v.map_or(default, |v| v.clamp(1., 4096.) as u32);
+    let (width, height) = (side(meta.w, 480), side(meta.h, 270));
+    if u64::from(width) * u64::from(height) > remaining {
+        return Err(invalid("wasm artifact still exceeds the host image budget"));
+    }
+    Ok((width, height))
+}
+
+/// The still a wasm artifact shows in a document: its frame after half a second, run with no
+/// ports. One headless renderer serves every still; it is made on first use.
+#[cfg(feature = "canvas-image")]
+fn still(wasm: &[u8], width: u32, height: u32, frames: u32) -> Result<Vec<u8>> {
+    static RENDERER: std::sync::Mutex<Option<bboxy450_wasm::render::Renderer>> =
+        std::sync::Mutex::new(None);
+    let draws = bboxy450_wasm::render::still_draws(wasm, width, height, frames)
+        .map_err(|reason| invalid(format!("wasm artifact did not draw: {reason}")))?;
+    let mut slot = RENDERER.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    if slot.is_none() {
+        *slot = Some(bboxy450_wasm::render::Renderer::headless().map_err(invalid)?);
+    }
+    let renderer = slot.as_mut().ok_or_else(|| invalid("no wasm renderer"))?;
+    renderer.snapshot(width, height, &draws, 1.).map_err(invalid)
 }
 
 #[cfg(feature = "canvas-image")]
@@ -248,5 +301,33 @@ impl Images {
     }
     pub fn into_rasters(self) -> Vec<Arc<Image>> {
         self.rasters.into_values().collect()
+    }
+}
+
+#[cfg(all(test, feature = "canvas-image"))]
+mod wasm_still {
+    use super::*;
+
+    const RED_SKY: &str = r#"(module (import "bboxy" "sky" (func $sky (param i32)))
+      (memory (export "memory") 1)
+      (func (export "frame") (param f32) (call $sky (i32.const 0xff0000))))"#;
+
+    #[test]
+    fn a_wasm_artifact_shows_its_frame_at_the_size_it_asks_for() {
+        let mut wasm = wat::parse_str(RED_SKY).unwrap();
+        let meta = br#"{"w":40,"h":20}"#;
+        wasm.extend([0, (6 + meta.len()) as u8, 5]);
+        wasm.extend(b"bboxy");
+        wasm.extend(meta);
+        let size = still_size(&bboxy450_wasm::meta(&wasm), 4_000_000).unwrap();
+        assert_eq!(size, (40, 20));
+        assert!(still_size(&bboxy450_wasm::meta(&wasm), 799).is_err(), "the pixel budget holds");
+        let Ok(rgba) = still(&wasm, 40, 20, 30) else {
+            eprintln!("SKIPPED: no GPU adapter for the still");
+            return;
+        };
+        assert_eq!(rgba.len(), 40 * 20 * 4);
+        assert!(rgba.chunks(4).all(|p| p == [255, 0, 0, 255]));
+        assert!(still(b"not wasm", 8, 8, 1).is_err());
     }
 }

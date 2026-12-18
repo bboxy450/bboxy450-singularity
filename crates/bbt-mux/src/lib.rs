@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -18,6 +18,10 @@ compile_error!("bbt-mux currently requires Unix PTYs and Unix sockets");
 
 pub mod adapters;
 pub mod artifact_images;
+#[cfg(feature = "canvas-image")]
+pub use bboxy450_wasm as cartridge;
+#[cfg(feature = "canvas-image")]
+pub mod cartridge_tools;
 mod attention_observer;
 pub mod bus;
 mod checkpoint;
@@ -31,8 +35,10 @@ pub mod identity;
 pub mod index;
 pub mod knowledge;
 pub mod logic;
+pub mod machines;
 pub mod mcp;
 pub mod messaging;
+pub mod phone_door;
 #[cfg(feature = "model")]
 pub mod models;
 pub mod plugins;
@@ -60,11 +66,11 @@ mod rich;
 #[cfg(test)]
 mod qos_probe {
     // Copyright 2026 Boxy (bboxy450) and contributors.
-    // SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+    // SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
     // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
     // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
     // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
-    // LicenseRef-Respectful-Slop-1.0-Draft; credit copied/adapted/translated reuse.
+    // LicenseRef-bboxy450-Software-License-1.0-Draft; credit copied/adapted/translated reuse.
     // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
     // Adapted from this project's crates/bbt-mux/tests/mcp.rs private Fixture.
     // Own temporary identity, repository, supervisor and seat socket; never installed.

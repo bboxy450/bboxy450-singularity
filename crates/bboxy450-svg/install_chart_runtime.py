@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 Boxy (bboxy450) and contributors.
-# SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+# SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 # License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 # Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -24,17 +24,18 @@ def install(destination):
     with tempfile.TemporaryDirectory(prefix=".chart-install-", dir=destination.parent) as staging:
         staging = Path(staging)
         if not (version / "bin/python").is_file():
+            uv = os.environ.get("BBOXY_UV", "uv")
             venv = staging / "venv"
             python = venv / "bin/python"
             subprocess.run(
-                ["uv", "venv", "--python", "3.12", "--relocatable", str(venv)], check=True
+                [uv, "venv", "--python", "3.12", "--relocatable", str(venv)], check=True
             )
             subprocess.run(
-                ["uv", "pip", "sync", "--python", str(python), "--require-hashes",
+                [uv, "pip", "sync", "--python", str(python), "--require-hashes",
                  "--only-binary", ":all:", str(lock)], check=True
             )
             subprocess.run(
-                [str(python), "-I", "-c", "import altair, fontTools, matplotlib, vl_convert"],
+                [str(python), "-I", "-c", "import altair, fontTools, matplotlib, pydantic, vl_convert"],
                 check=True,
             )
             try:

@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -783,6 +783,20 @@ impl App {
                 ("cwd", "Choose cwd…"),
                 ("new-seat", "New seat"),
                 (
+                    "delete",
+                    if self.live_state.as_ref().is_some_and(|m| {
+                        m.ui.window
+                            .sidebar
+                            .swarms
+                            .iter()
+                            .any(|s| s.id == id && s.tabs.is_empty())
+                    }) {
+                        "Delete swarm"
+                    } else {
+                        "Close its seats to delete"
+                    },
+                ),
+                (
                     "collapse",
                     if self.scene.open_swarms.contains(&id) {
                         "Collapse"
@@ -797,7 +811,10 @@ impl App {
                     .as_ref()
                     .and_then(|m| m.ui.seats.get(&id))
                     .is_some_and(|s| s.muted);
-                vec![
+                if self.live_state.as_ref().is_some_and(|m| m.browser_panes.contains_key(&id)) {
+                    vec![("focus", "Focus pane"), ("close", "Close pane")]
+                } else {
+                    let mut items = vec![
                     ("focus", "Focus seat"),
                     ("mute", if muted { "Unmute" } else { "Mute" }),
                     ("role", "Change role…"),
@@ -805,7 +822,16 @@ impl App {
                     ("restart", "Restart seat…"),
                     ("kill", "Kill process…"),
                     ("close", "Close seat"),
-                ]
+                    ];
+                    if cfg!(all(feature = "browser", target_os = "macos"))
+                        && self.live_state.as_ref().and_then(|m| m.states.get(&id)).is_some_and(|state| {
+                            matches!(state.process, bbt_proto::seat_state::ProcessStatus::Running { .. })
+                        })
+                    {
+                        items.insert(1, ("browser", "Open Browser Pane"));
+                    }
+                    items
+                }
             }
         };
         self.suspend_overlay_focus();
@@ -1056,6 +1082,12 @@ impl App {
                             (Target::Swarm(id), "collapse") => {
                                 self.toggle_sidebar_section(&format!("swarm:{id}"))
                             }
+                            (Target::Swarm(id), "delete") => {
+                                // The backend refuses a swarm with open or undoable seats.
+                                self.operation_backlog
+                                    .push_back(live::UiMsg::SwarmArchive { swarm: id });
+                                self.flush_operations();
+                            }
                             (Target::Swarm(id), "cwd") => {
                                 let directory = self
                                     .live_state
@@ -1073,6 +1105,11 @@ impl App {
                             }
                             (Target::Seat(id), "focus") => {
                                 self.focus_action(FocusAction::Activate(id, FocusOrigin::Row))
+                            }
+                            (Target::Seat(id), "browser") => {
+                                if let Err(reason) = self.open_browser_pane(Some(id), "about:blank".into()) {
+                                    self.logger.write(reason);
+                                }
                             }
                             (Target::Seat(id), "mute") => self.mute_seat(id),
                             (Target::Seat(id), "close") => {

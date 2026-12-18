@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -16,12 +16,15 @@ use bboxy450_tlc::{Expr, Model, Response};
 
 /// Every shipped family of this crate.
 mod artifacts;
+mod closed_exit_follower;
 mod hook_budget;
 mod managed_workspace;
+mod measured_work_debt;
 mod transport_launch;
 mod workspace_ready;
+mod workspace_retention;
 
-pub fn families() -> [fn(bool) -> Model; 21] {
+pub fn families() -> [fn(bool) -> Model; 29] {
     [
         plugin_activation,
         plugin_connection,
@@ -32,6 +35,7 @@ pub fn families() -> [fn(bool) -> Model; 21] {
         transport_launch::plugin_transport_launch,
         transport_launch::plugin_transport_progress,
         workspace_ready::workspace_ready,
+        workspace_retention::workspace_retention,
         crate::mcp::canvas::store_migration_model,
         crate::mcp::live_models::live_catalogue,
         crate::mcp::live_models::delegation_pointer,
@@ -44,6 +48,13 @@ pub fn families() -> [fn(bool) -> Model; 21] {
         managed_workspace::managed_workspace_release,
         managed_workspace::managed_workspace_ownership,
         managed_workspace::managed_workspace_provider_lease,
+        dream_read_prepare,
+        dream_live_status,
+        dream_permit_monitor,
+        dream_native_pty_drain,
+        dream_native_exit,
+        dream_automatic_close_admission,
+        dream_checkpoint_transaction,
     ]
 }
 
@@ -57,7 +68,286 @@ pub fn cases() -> Vec<(Model, &'static str)> {
             "safety",
         )])
         .chain(artifacts::cases())
+        .chain(measured_work_debt::cases())
+        .chain(closed_exit_follower::cases())
         .collect()
+}
+
+fn dream_native_pty_drain(broken: bool) -> Model {
+    const PTY: usize = 0;
+    const MEASURE: usize = 1;
+    const SIDE: usize = 2;
+    let mut m = model(
+        "TermDreamC1NativePtyDrain",
+        broken,
+        &[("pty", 2, 0), ("measuring", 1, 0), ("sideComplete", 1, 0)],
+    );
+    action(&mut m, "QueueWarmMarker", eq(PTY, 0), &[(PTY, Int(1))]);
+    action(&mut m, "ApplyWarmMarker", eq(PTY, 1), &[(PTY, Int(2))]);
+    action(&mut m, "JoinSideLoads", eq(SIDE, 0), &[(SIDE, Int(1))]);
+    action(
+        &mut m,
+        "EnterMeasurement",
+        if broken {
+            eq(MEASURE, 0)
+        } else {
+            all([eq(MEASURE, 0), eq(PTY, 2), eq(SIDE, 1)])
+        },
+        &[(MEASURE, Int(1))],
+    );
+    safe(
+        &mut m,
+        "MeasurementRequiresAppliedWarmMarker",
+        implies(eq(MEASURE, 1), all([eq(PTY, 2), eq(SIDE, 1)])),
+    );
+    m
+}
+
+fn dream_native_exit(broken: bool) -> Model {
+    const GPU: usize = 0;
+    const CONTROLS: usize = 1;
+    const CLOSED: usize = 2;
+    let mut m = model(
+        "TermDreamC1NativeExit",
+        broken,
+        &[("frameReport", 1, 0), ("controlsSettled", 1, 0), ("closed", 1, 0)],
+    );
+    action(&mut m, "FrameReport", eq(GPU, 0), &[(GPU, Int(1))]);
+    action(&mut m, "ControlWitness", eq(CONTROLS, 0), &[(CONTROLS, Int(1))]);
+    action(
+        &mut m,
+        "ClosePrivateLogic",
+        if broken {
+            all([eq(CLOSED, 0), eq(GPU, 1)])
+        } else {
+            all([eq(CLOSED, 0), eq(GPU, 1), eq(CONTROLS, 1)])
+        },
+        &[(CLOSED, Int(1))],
+    );
+    safe(
+        &mut m,
+        "ExitRequiresControlsAndFrameReport",
+        implies(eq(CLOSED, 1), all([eq(GPU, 1), eq(CONTROLS, 1)])),
+    );
+    m
+}
+
+fn dream_automatic_close_admission(broken: bool) -> Model {
+    const PUBLIC: usize = 2;
+    let mut m = model(
+        "TermDreamC1AutomaticCloseAdmission",
+        broken,
+        &[("rootA", 2, 0), ("rootB", 2, 0), ("publicFull", 1, 1)],
+    );
+    for (root, register, reject) in [(0, "RegisterA", "RejectA"), (1, "RegisterB", "RejectB")] {
+        action(
+            &mut m,
+            register,
+            if broken { all([eq(root, 0), eq(PUBLIC, 0)]) } else { eq(root, 0) },
+            &[(root, Int(1))],
+        );
+        if broken {
+            action(&mut m, reject, all([eq(root, 0), eq(PUBLIC, 1)]), &[(root, Int(2))]);
+        }
+    }
+    action(&mut m, "ReleasePublic", eq(PUBLIC, 1), &[(PUBLIC, Int(0))]);
+    safe(&mut m, "NoAutomaticCloseLostToPublicCapacity", all([ne(0, 2), ne(1, 2)]));
+    m
+}
+
+fn dream_checkpoint_transaction(broken: bool) -> Model {
+    const TX: usize = 0;
+    const VISIBLE: usize = 1;
+    let mut m = model(
+        "TermDreamC1CheckpointTransaction",
+        broken,
+        &[("transaction", 3, 0), ("newRecordVisible", 1, 0)],
+    );
+    action(&mut m, "Begin", eq(TX, 0), &[(TX, Int(1))]);
+    action(&mut m, "Write", eq(TX, 1), &[(TX, Int(2))]);
+    action(&mut m, "Commit", eq(TX, 2), &[(TX, Int(3))]);
+    action(&mut m, "RollBack", eq(TX, 1).or(eq(TX, 2)), &[(TX, Int(0))]);
+    action(
+        &mut m,
+        "Observe",
+        all([eq(VISIBLE, 0), eq(TX, if broken { 2 } else { 3 })]),
+        &[(VISIBLE, Int(1))],
+    );
+    safe(&mut m, "NewRecordRequiresCommit", implies(eq(VISIBLE, 1), eq(TX, 3)));
+    m
+}
+
+// The one-shot Permit is the only prepared proof reader until paid Hello.
+fn dream_permit_monitor(broken: bool) -> Model {
+    const PHASE: usize = 0;
+    const MONITOR_BORROWED: usize = 1;
+    let mut m = model(
+        "TermDreamC1PermitMonitor",
+        broken,
+        &[
+            ("phase", 3, 0), // preparing, permitted, paid Hello, false Busy
+            ("monitorBorrowed", 1, 0),
+        ],
+    );
+    action(
+        &mut m,
+        "BorrowPreparedProofForMonitor",
+        if broken {
+            eq(MONITOR_BORROWED, 0)
+        } else {
+            all([eq(MONITOR_BORROWED, 0), eq(PHASE, 2)])
+        },
+        &[(MONITOR_BORROWED, Int(1))],
+    );
+    action(
+        &mut m,
+        "ReleaseMonitorProof",
+        eq(MONITOR_BORROWED, 1),
+        &[(MONITOR_BORROWED, Int(0))],
+    );
+    action(
+        &mut m,
+        "CheckAndGrantPermit",
+        all([eq(PHASE, 0), eq(MONITOR_BORROWED, 0)]),
+        &[(PHASE, Int(1))],
+    );
+    action(
+        &mut m,
+        "PermitRefusedByMonitorBorrow",
+        all([eq(PHASE, 0), eq(MONITOR_BORROWED, 1)]),
+        &[(PHASE, Int(3))],
+    );
+    action(&mut m, "ObservePaidHello", eq(PHASE, 1), &[(PHASE, Int(2))]);
+    safe(
+        &mut m,
+        "PermitCannotReturnBusyFromItsOwnMonitor",
+        ne(PHASE, 3),
+    );
+    m
+}
+
+// An owned, published run stays addressable while the compute session is held.
+fn dream_live_status(broken: bool) -> Model {
+    const BINDING: usize = 0;
+    const PUBLISHED: usize = 1;
+    const BORROWED: usize = 2;
+    const REPLY: usize = 3;
+    let mut m = model(
+        "TermDreamC1LiveStatus",
+        broken,
+        &[
+            ("currentBinding", 2, 0), // A1, B2, A3
+            ("published", 1, 0),
+            ("borrowed", 2, 0), // no borrow, prepared compute, public metadata
+            ("statusReply", 3, 0), // pending, visible, stale, missing
+        ],
+    );
+    let current_run = all([eq(BINDING, 0), eq(PUBLISHED, 1)]);
+    action(&mut m, "Publish", all([eq(BINDING, 0), eq(PUBLISHED, 0)]), &[(PUBLISHED, Int(1))]);
+    action(&mut m, "BorrowComputeSession", all([eq(PUBLISHED, 1), eq(BORROWED, 0)]), &[(BORROWED, Int(1))]);
+    action(&mut m, "ReleaseRead", ne(BORROWED, 0), &[(BORROWED, Int(0))]);
+    action(&mut m, "SelectB", eq(BINDING, 0), &[(BINDING, Int(1)), (REPLY, Int(0))]);
+    action(&mut m, "SelectAAgain", eq(BINDING, 1), &[(BINDING, Int(2)), (REPLY, Int(0))]);
+    action(
+        &mut m,
+        "StatusWhileIdle",
+        all([current_run.clone(), eq(BORROWED, 0), eq(REPLY, 0)]),
+        &[(REPLY, Int(1))],
+    );
+    action(
+        &mut m,
+        "StatusWhileBorrowed",
+        all([current_run.clone(), ne(BORROWED, 0), eq(REPLY, 0)]),
+        &[(REPLY, Int(if broken { 3 } else { 1 }))],
+    );
+    action(
+        &mut m,
+        "RefuseStaleStatus",
+        all([ne(BINDING, 0), eq(PUBLISHED, 1), eq(REPLY, 0)]),
+        &[(REPLY, Int(2))],
+    );
+    action(
+        &mut m,
+        "BorrowPublicMetadata",
+        all([eq(PUBLISHED, 1), eq(BORROWED, 0)]),
+        &[(BORROWED, Int(2))],
+    );
+    safe(&mut m, "OnlyCurrentRunVisible", implies(eq(REPLY, 1), current_run));
+    safe(&mut m, "ComputeBorrowDoesNotHideRun", ne(REPLY, 3));
+    m
+}
+
+// One immutable producer pin, one Child/permit, two purposes and two
+// Start modes. The detailed debt/authority/custody laws remain in
+// C1BootstrapAdmission; this model checks the protocol selected by that gate.
+fn dream_read_prepare(broken: bool) -> Model {
+    let (stage, purpose, probe, hello, started) = (0, 1, 2, 3, 4);
+    let mut m = model(
+        "DreamReadPreparePurpose",
+        broken,
+        &[
+            ("stage", 6, 0),
+            ("purpose", 1, 0),
+            ("probe", 1, 0),
+            ("hello", 1, 0),
+            ("started", 1, 0),
+        ],
+    );
+    for (mode, value) in [("Inspect", 0), ("Prepare", 1)] {
+        for (kind, is_probe) in [("Job", 0), ("Probe", 1)] {
+            action(
+                &mut m,
+                &format!("Admit{mode}{kind}"),
+                eq(stage, 0),
+                &[
+                    (stage, Int(1)),
+                    (purpose, Int(value)),
+                    (probe, Int(is_probe)),
+                ],
+            );
+        }
+        let ready = if broken {
+            eq(stage, 3)
+        } else {
+            all([eq(stage, 3), eq(purpose, value)])
+        };
+        action(
+            &mut m,
+            &format!("Accept{mode}Hello"),
+            ready,
+            &[(stage, Int(4)), (hello, Int(value))],
+        );
+    }
+    action(
+        &mut m,
+        "SpawnBoundCommand",
+        eq(stage, 1),
+        &[(stage, Int(2))],
+    );
+    action(&mut m, "GrantPaidPermit", eq(stage, 2), &[(stage, Int(3))]);
+    action(
+        &mut m,
+        "SendBoundStart",
+        all([eq(stage, 4), eq(probe, 0)]),
+        &[(stage, Int(5)), (started, Int(1))],
+    );
+    action(
+        &mut m,
+        "RetireOwnedChild",
+        Int(1).lt(Var(stage)).and(Var(stage).lt(Int(6))),
+        &[(stage, Int(6))],
+    );
+    safe(
+        &mut m,
+        "OnlyPurposeMatchedHello",
+        implies(eq(stage, 4).or(eq(started, 1)), Var(purpose).eq(Var(hello))),
+    );
+    safe(
+        &mut m,
+        "ProbeCannotStart",
+        implies(eq(probe, 1), eq(started, 0)),
+    );
+    m
 }
 
 // The per-root hook queue (plugins/hooks.rs, HOOK_QUEUE) shared by many
@@ -584,4 +874,24 @@ pub fn plugin_setup(b: bool) -> Model {
         implies(eq(5, 1), eq(8, 1)),
     );
     m
+}
+
+#[cfg(test)]
+#[test]
+fn dream_read_prepare_purpose_has_reachable_start_and_broken_hello() {
+    use bboxy450_tlc::build::family;
+    let output = std::env::var_os("BBOXY_DREAM_READ_PREPARE_MODELS");
+    let mut manifest = String::new();
+    for (model, expected) in family(dream_read_prepare) {
+        let checked = model.check(1_000).unwrap();
+        assert_eq!(checked.violations.is_empty(), expected == "pass");
+        assert!(checked.states.iter().any(|s| s[1] == 1 && s[4] == 1));
+        if let Some(root) = output.as_deref().map(std::path::Path::new) {
+            std::fs::create_dir_all(root).unwrap();
+            bboxy450_tlc::corpus::export(model, expected, root, &mut manifest).unwrap();
+        }
+    }
+    if let Some(root) = output.as_deref().map(std::path::Path::new) {
+        std::fs::write(root.join("manifest.tsv"), manifest).unwrap();
+    }
 }

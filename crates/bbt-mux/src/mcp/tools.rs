@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -87,18 +87,30 @@ pub(crate) fn catalogue(actor: &Actor, plugins: Vec<Value>) -> Value {
     tools.extend(super::knowledge::catalogue(actor));
     tools.extend(super::provenance::catalogue());
     tools.extend(super::artifacts::catalogue());
+    tools.extend(super::browser::catalogue());
     tools.extend(super::skills::catalogue());
     tools.extend(super::canvas::catalogue());
+    if oracle {
+        tools.extend(super::mail::catalogue());
+    }
+    tools.extend(super::wallet::catalogue());
     tools.push(super::recovery::catalogue());
     tools.push(super::diagnostics::catalogue());
     tools.extend(plugins);
     for tool in &mut tools {
         // Host advice stays outside a plugin's nested `result` schema.
         tool["outputSchema"]["properties"]["hints"] = super::hints::schema();
+        let operation = if super::browser::handles(tool["name"].as_str().unwrap_or_default())
+            && tool["name"] != "browser_screenshot"
+        {
+            "Optional correlation ID. Browser commands operate on a live session and are not replayed from storage."
+        } else {
+            "Optional. Omit unless you are retrying: the server mints and returns it. Reuse with the same arguments returns the first result; different arguments are refused as op_id_reused."
+        };
         tool["inputSchema"]["properties"]["op_id"] = json!({
             "type":"string",
             "pattern":"^[0-7][0-9A-HJKMNP-TV-Z]{25}$",
-            "description":"Optional. Omit unless you are retrying: the server mints and returns it. Reuse with the same arguments returns the first result; different arguments are refused as op_id_reused."
+            "description":operation
         });
         tool["inputSchema"]["required"]
             .as_array_mut()

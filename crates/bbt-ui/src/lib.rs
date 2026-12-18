@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -9,9 +9,11 @@
 pub mod atoms;
 pub mod components;
 pub mod cursor;
+pub mod floating_window;
 pub mod marks;
 pub mod modules;
 pub mod overlays;
+pub mod qr;
 pub mod style;
 pub mod text_edit;
 pub mod text_selection;

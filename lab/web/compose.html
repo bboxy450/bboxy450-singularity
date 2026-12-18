@@ -1,13 +1,13 @@
 <!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>compose · bboxy450-term lab</title>
+<title>compose · bboxy450-singularity lab</title>
 <link rel="stylesheet" href="lab.css">
 <script src="tokens.js"></script><script src="lab.js"></script><script src="components.js"></script><script src="glow.js"></script><script src="fixtures.js"></script><script src="ui.js"></script>
 </head><body><script>
 const el = Lab.el;
 const COL = { v: '#FFC53D', n: '#FF4FA3', r: '#34D399', s: '#FF8A3D', w: '#B57BFF' };
 const seat = (k, label, sub, load, sel) => ({ kind: 'seat', label, sub, color: COL[k], load, sel });
-const ch = { kind: 'channel', label: 'bboxy450-term' };
+const ch = { kind: 'channel', label: 'bboxy450-singularity' };
 const nyx = { kind: 'seat', label: 'Nyx Copperwing', color: COL.n };
 const task = (title, status) => ({ kind: 'task', title, status });
 // the W2 epic with open work to hand out; the delegation states rewrite W2.3
@@ -21,7 +21,7 @@ const REPORT = { task: 'W2.3 adapters', status: 'reported', summary: 'Two adapte
   verify_result: { command: 'cargo test -p bbt-mux --locked', exit_code: 0, evidence: [{ criterion: 'claude and codex hook payloads parse', reference: 'crates/bbt-mux/tests/adapters.rs:41' }, { criterion: 'omp adapter', reference: 'untested · no omp binary here' }] } };
 // what [[ can attach in this swarm: its tasks (TaskCard) and artifacts
 const ATTACHABLE = [{ kind: 'task', title: 'W2.3 adapters', status: 'reported' }, { kind: 'task', title: 'W2.2 logic, bus, index', status: 'running' }, { kind: 'task', title: 'W1.2 byte ring', status: 'open' },
-  { kind: 'artifact', akind: 'markdown', title: '.bboxy/runs/w2-3-adapters-report.md', meta: 'report' }, { kind: 'artifact', akind: 'image', title: 'target/bboxybook/launchers/final', meta: '48 PNG' }, { kind: 'artifact', akind: 'pr', title: 'bboxy450-term#14', meta: 'PR' }];
+  { kind: 'artifact', akind: 'markdown', title: '.bboxy/runs/w2-3-adapters-report.md', meta: 'report' }, { kind: 'artifact', akind: 'image', title: 'target/bboxybook/launchers/final', meta: '48 PNG' }, { kind: 'artifact', akind: 'pr', title: 'bboxy450-singularity#14', meta: 'PR' }];
 // the operator's own sends (MessageRow, author kind operator, Oracle class) with their receipts
 const OPA = { kind: 'operator', id: 'operator:dev', name: 'operator' };
 const sent = (extra) => ({ author: OPA, issuer_kind: 'gpg-root', kind: 'text', priority_class: 'oracle', priority: 0, ts: C.atHM('14:20'), receipts: { delivered: 1, acked: 1, held: 0 }, ...extra });
@@ -32,7 +32,7 @@ const STATES = {
     { title: 'Seats', items: [seat('n', 'Nyx Copperwing', 'executor · 7.9', null, true), seat('w', 'Wren Thistledown', 'creativity · lab')] },
     { title: 'Subagents', items: [{ kind: 'subagent', label: 'Nyx ▸ parity sweep', sub: 'running' }] }] })],
   'to a role': () => [...FIX.stream.slice(-2).map(m => C.messageRow(m)), C.composer({ focus: true, to: [{ kind: 'role', role: 'executor', label: 'executors', n: 3, color: 'var(--role-executor)' }], text: 'Freeze parity captures at 650f548; rerun after the merge.' })],
-  'to a channel': () => [...FIX.stream.slice(-2).map(m => C.messageRow(m)), C.composer({ focus: true, to: [{ kind: 'channel', label: 'bboxy450-term/render' }], text: 'decision: glyph atlas stays retained across passes.' })],
+  'to a channel': () => [...FIX.stream.slice(-2).map(m => C.messageRow(m)), C.composer({ focus: true, to: [{ kind: 'channel', label: 'bboxy450-singularity/render' }], text: 'decision: glyph atlas stays retained across passes.' })],
   'to a subagent': () => [...FIX.stream.slice(-2).map(m => C.messageRow(m)), C.composer({ focus: true, to: [{ kind: 'subagent', parent: 'Nyx', label: 'parity sweep' }], text: 'skip the compact density; it is already within policy.' })],
   'priority': () => [C.composer({ to: [nyx], priority: 0, text: 'when free: tidy the bboxybook gallery index.' }), C.composer({ to: [nyx], priority: 5, text: 'next after 7.9: DocumentModal.' }), C.composer({ focus: true, to: [ch], priority: 9, kind: 'decision', text: 'Stop pushes to main until the merge lands.' })],
   'attachments': () => [...FIX.stream.slice(-2).map(m => C.messageRow(m)), C.composer({ focus: true, to: [nyx], attach: [{ kind: 'artifact', akind: 'image', title: 'target/bboxybook/launchers/final', meta: '48 PNG' }, task('7.8 Channels', 'open')], text: 'Reference set for 7.8 attached; same keys as the lab.' })],
@@ -43,7 +43,7 @@ const STATES = {
   'send · pending': () => [...FIX.stream.slice(-1).map(m => C.messageRow(m)), C.composer({ focus: true, to: [nyx], text: 'next after 7.9: DocumentModal.', edit: { caret: 30 }, notice: { kind: 'pending', text: 'sending…' } })],
   'send · sent': () => [...FIX.stream.slice(-1).map(m => C.messageRow(m)), C.messageRow(sent({ toLabel: 'Nyx Copperwing', text: 'next after 7.9: DocumentModal.' })), C.composer({ focus: true, to: [nyx], text: '', edit: { caret: 0 }, notice: { kind: 'sent', text: 'stored · 01M5N9Q3' } })],
   'send · held': () => [...FIX.stream.slice(-1).map(m => C.messageRow(m)), C.messageRow(sent({ toLabel: 'Nyx Copperwing', text: 'freeze the gallery index', receipts: { delivered: 0, acked: 0, held: 1 } })), C.composer({ focus: true, to: [nyx], text: '', edit: { caret: 0 }, notice: { kind: 'held', text: 'held · Nyx Copperwing is muted; delivers on unmute' } })],
-  'send · refused': () => [...FIX.stream.slice(-1).map(m => C.messageRow(m)), C.composer({ focus: true, to: [{ kind: 'channel', label: 'bboxy450-term/render' }], text: 'decision: glyph atlas stays retained.', edit: { caret: 37 }, notice: { kind: 'refused', text: 'refused · no grant for #bboxy450-term/render in this swarm' } })],
+  'send · refused': () => [...FIX.stream.slice(-1).map(m => C.messageRow(m)), C.composer({ focus: true, to: [{ kind: 'channel', label: 'bboxy450-singularity/render' }], text: 'decision: glyph atlas stays retained.', edit: { caret: 37 }, notice: { kind: 'refused', text: 'refused · no grant for #bboxy450-singularity/render in this swarm' } })],
   // a role send (M2): one row for the whole send, one receipt per seat the role held when it went out; over 32 seats it is refused by name (role_recipient_limit_32)
   'role · sent': () => [...FIX.stream.slice(-1).map(m => C.messageRow(m)), C.messageRow(sent({ toLabel: 'executor · 3 recipients', text: 'Freeze parity captures at 650f548; rerun after the merge.', receipts: { delivered: 3, acked: 2, held: 0 } })), C.composer({ focus: true, to: [{ kind: 'role', role: 'executor', label: 'executors', n: 3, color: 'var(--role-executor)' }], text: '', edit: { caret: 0 }, notice: { kind: 'sent', text: 'stored · 3 recipients · 01M5NA2K' } })],
   'role · refused': () => [...FIX.stream.slice(-1).map(m => C.messageRow(m)), C.composer({ focus: true, to: [{ kind: 'role', role: 'executor', label: 'executors', n: 33, color: 'var(--role-executor)' }], text: 'Freeze parity captures at 650f548.', edit: { caret: 34 }, notice: { kind: 'refused', text: 'refused · executors is 33 seats; limit 32' } })],
@@ -78,7 +78,7 @@ function shapes() {
     cell('F · drag to seat', 'drop text on a seat row or pane. Spatial; no subagents, no roles.', 'text ──drag──▶ ● Nyx'),
     cell('G · walkie-talkie', 'the dock tab is the channel; whatever tab you are on is the target.', '[all][render][decisions]\n> to #render'),
     cell('H · postcard', 'priority as a stamp, attachments clipped on. Charming; slow to fill.', '┌───────[p0]┐\n│ to Nyx    │\n└───────────┘'),
-    cell('Pick · E typed like A, defaulting like G', 'typed @ # ↳ tokens become chips; the target defaults to the dock tab; p0 only for the Oracle.', '[#bboxy450-term ×]\nMessage #bboxy450-term\n📎 [[ attach   [p1 Send ⌘↵]', true)),
+    cell('Pick · E typed like A, defaulting like G', 'typed @ # ↳ tokens become chips; the target defaults to the dock tab; p0 only for the Oracle.', '[#bboxy450-singularity ×]\nMessage #bboxy450-singularity\n📎 [[ attach   [p1 Send ⌘↵]', true)),
     el('h3', { style: 'margin:16px 0 8px;font-size:var(--t-subtitle)' }, 'Delegation'), grid(
     cell('1 · drag task to seat', 'drop a task row on a seat. Quick; no brief, no load shown.', '○ W2.3 ──▶ ● Sable'),
     cell('2 · composer delegate mode', 'the composer with a task attached; the verb becomes Delegate.', '[○ W2.3 adapters]\n[Delegate ⌘↵]'),

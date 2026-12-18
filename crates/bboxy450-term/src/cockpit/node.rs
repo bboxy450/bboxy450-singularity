@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -14,7 +14,7 @@ use bbt_proto::{GuiAction, GuiReply, gui::AppStatus};
 use std::{path::PathBuf, sync::Arc};
 use tokio::signal::unix::{SignalKind, signal};
 
-pub const USAGE: &str = "usage: bboxy450-term node [--run-dir DIR] [--repository DIR] [--no-ctl]
+pub const USAGE: &str = "usage: bboxy450-singularity node [--run-dir DIR] [--repository DIR] [--no-ctl]
                           [--unattended --test-account DIR]";
 
 #[allow(

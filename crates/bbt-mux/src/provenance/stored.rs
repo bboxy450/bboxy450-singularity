@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -26,6 +26,12 @@ pub(crate) const MAX_FILE: usize = 16_777_216;
 pub(crate) const MAX_PINS: usize = 32;
 pub(crate) const SVG: &str = "image/svg+xml";
 pub(crate) const PNG: &str = "image/png";
+/// A bboxy450-wasm artifact: shown as the picture it draws.
+pub(crate) const WASM: &str = "application/wasm";
+
+pub(crate) fn is_display_image(media_type: &str) -> bool {
+    matches!(media_type, SVG | PNG | WASM)
+}
 
 #[derive(Debug, Clone, Copy, Deserialize, Serialize)]
 pub(crate) struct Address {
@@ -118,7 +124,7 @@ impl Revision {
 
     pub(crate) fn value(&self, write: bool) -> Value {
         let Address { id, revision } = self.address;
-        let image = matches!(self.media_type.as_str(), SVG | PNG);
+        let image = is_display_image(&self.media_type);
         let prefix = if image { "!" } else { "" };
         let reference = format!("{prefix}[[artifact:{id}]]");
         let snapshot = format!("{prefix}[[artifact:{id}:{revision}]]");
@@ -127,7 +133,11 @@ impl Revision {
             "digest": self.digest, "bytes": self.bytes, "reference": reference,
             "snapshot_reference": snapshot, "capture": self.capture, "custody": "stored",
         });
-        if image && write {
+        if self.media_type == WASM && write {
+            value["display_hint"] = json!(format!(
+                "Print [Play](artifact:{id}) in ordinary Markdown to run the cartridge inline. Use [Play](artifact:{id}:{revision}) to pin this revision."
+            ));
+        } else if image && write {
             value["display_hint"] = json!(format!(
                 "Print {reference} verbatim outside a code fence to show this image. Use {snapshot} for an unchanged historical view."
             ));
@@ -187,11 +197,25 @@ pub(crate) struct ExecutionSource<'a> {
     pub(crate) observer: &'a Author<'a>,
 }
 
+#[derive(Clone)]
+pub(crate) enum Target {
+    Create(String),
+    Update(Address),
+}
+
+impl Target {
+    pub(crate) fn expected(&self) -> Option<Address> {
+        match self {
+            Self::Create(_) => None,
+            Self::Update(address) => Some(*address),
+        }
+    }
+}
+
 pub(crate) struct Write<'a> {
     pub(crate) operation: Ulid,
     pub(crate) request_digest: String,
-    pub(crate) expected: Option<Address>,
-    pub(crate) media_type: &'a str,
+    pub(crate) target: Target,
     pub(crate) inputs: &'a [Address],
     pub(crate) execution: Option<ExecutionSource<'a>>,
     pub(crate) reader: Option<Ulid>,
@@ -446,12 +470,12 @@ impl<'a> Store<'a> {
         Ok(Attempt::Captured(Box::new(captured)))
     }
 
-    pub(crate) fn check_expected(&self, owner: Ulid, expected: Address) -> Result<()> {
+    pub(crate) fn check_expected(&self, owner: Ulid, expected: Address) -> Result<String> {
         let current = self.verified_revision(expected.id, None)?;
         Self::authorize(&current, Some(owner))?;
-        if current.revision.media_type != SVG {
+        if !matches!(current.revision.media_type.as_str(), SVG | WASM) {
             return Err(invalid(
-                "artifact_immutable: only an SVG image admits updates",
+                "artifact_immutable: only SVG and WASM artifacts admit updates",
             ));
         }
         if current.revision.address.revision != expected.revision {
@@ -459,7 +483,7 @@ impl<'a> Store<'a> {
                 "artifact_conflict: read the current revision and reconcile before updating",
             ));
         }
-        Ok(())
+        Ok(current.revision.media_type)
     }
 
     fn pin_input(&self, address: Address, caller: Option<Ulid>) -> Result<Pin> {
@@ -480,23 +504,26 @@ impl<'a> Store<'a> {
         if bytes.len() > MAX_FILE {
             return Err(invalid("artifact_too_large: staged bytes exceed 16 MiB"));
         }
-        let (address, media_type) = if let Some(expected) = request.expected {
-            self.check_expected(owner, expected)?;
-            let revision = expected
-                .revision
-                .checked_add(1)
-                .ok_or_else(|| invalid("artifact revision exhausted"))?;
-            (
-                Address {
-                    id: expected.id,
-                    revision,
-                },
-                SVG,
-            )
-        } else {
-            let id = Ulid::new();
-            self.refuse_reference(id)?;
-            (Address { id, revision: 1 }, request.media_type)
+        let (address, media_type) = match &request.target {
+            Target::Update(expected) => {
+                let media_type = self.check_expected(owner, *expected)?;
+                let revision = expected
+                    .revision
+                    .checked_add(1)
+                    .ok_or_else(|| invalid("artifact revision exhausted"))?;
+                (
+                    Address {
+                        id: expected.id,
+                        revision,
+                    },
+                    media_type,
+                )
+            }
+            Target::Create(media_type) => {
+                let id = Ulid::new();
+                self.refuse_reference(id)?;
+                (Address { id, revision: 1 }, media_type.clone())
+            }
         };
         if request.inputs.len() > MAX_PINS {
             return Err(invalid("artifact_input_limit: at most 32 pins"));
@@ -526,7 +553,7 @@ impl<'a> Store<'a> {
             producer: author.id.clone(),
             revision: Revision {
                 address,
-                media_type: media_type.into(),
+                media_type,
                 digest: blobs.put(bytes)?,
                 bytes: bytes.len(),
                 capture: Capture {
@@ -538,7 +565,7 @@ impl<'a> Store<'a> {
         };
         let captured = Captured {
             content,
-            expected: request.expected,
+            expected: request.target.expected(),
         };
         let id = event_id("capture", owner, request.operation);
         let mut draft = Draft::new(
@@ -598,31 +625,32 @@ impl<'a> Store<'a> {
         }
         self.read_bytes(revision)?;
         let id = revision.address.id;
-        self.index.with_publication(|| {
-            if let Some(expected) = captured.expected {
-                self.check_expected(owner, expected)?;
-            } else {
-                self.refuse_reference(id)?;
-            }
-            self.append(
-                event_id("operation", owner, request.operation),
-                &captured.content,
-                author,
-            )
-            .map_err(|e| {
-                invalid(format!(
-                    "unknown: artifact publication outcome unavailable: {e}"
-                ))
-            })?;
-            Ok(captured.content.revision)
-        })
-        .map_err(|error| {
-            if error.is::<crate::index::IndexBusy>() {
-                invalid("unknown: artifact captured; retry the original operation to publish")
-            } else {
-                error
-            }
-        })
+        self.index
+            .with_publication(|| {
+                if let Some(expected) = captured.expected {
+                    self.check_expected(owner, expected)?;
+                } else {
+                    self.refuse_reference(id)?;
+                }
+                self.append(
+                    event_id("operation", owner, request.operation),
+                    &captured.content,
+                    author,
+                )
+                .map_err(|e| {
+                    invalid(format!(
+                        "unknown: artifact publication outcome unavailable: {e}"
+                    ))
+                })?;
+                Ok(captured.content.revision)
+            })
+            .map_err(|error| {
+                if error.is::<crate::index::IndexBusy>() {
+                    invalid("unknown: artifact captured; retry the original operation to publish")
+                } else {
+                    error
+                }
+            })
     }
 }
 

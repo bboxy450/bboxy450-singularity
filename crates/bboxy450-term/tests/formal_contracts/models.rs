@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -11,6 +11,9 @@ use bboxy450_tlc::{Action, Expr, Invariant, Model, Response, Variable};
 
 #[path = "idle_frame_model.rs"]
 mod idle_frame_model;
+
+#[path = "browser_host.rs"]
+mod browser_host;
 
 #[path = "dream_c1.rs"]
 mod dream_c1;
@@ -60,8 +63,22 @@ mod launch_readiness;
 mod rich_host;
 #[path = "usage_models.rs"]
 mod usage_models;
+#[path = "phone_door_model.rs"]
+mod phone_door_model;
 #[path = "../../../../verification/question_answer_model.rs"]
 mod question_answer_model;
+#[path = "../../../../verification/wake_reminder_model.rs"]
+mod wake_reminder_model;
+#[path = "../../../../verification/wasm_cart_model.rs"]
+mod wasm_cart_model;
+#[path = "../../../../verification/servitor_world_model.rs"]
+mod servitor_world_model;
+#[path = "../../../../verification/wallet_allowance_model.rs"]
+mod wallet_allowance_model;
+#[path = "mail_bridge_model.rs"]
+mod mail_bridge_model;
+#[path = "../../../../verification/artifact_pane_model.rs"]
+mod artifact_pane_model;
 
 #[path = "gitkb_models.rs"]
 mod gitkb_models;
@@ -1605,6 +1622,7 @@ fn document_feed(b: bool) -> Model {
             ("emissions", 2, 0),
             ("queue_ready", 1, 1),
             ("bad", 1, 0),
+            ("transport", 2, 0), // rich, bracketed PTY, or unframed PTY
         ],
     );
     action(
@@ -1624,7 +1642,11 @@ fn document_feed(b: bool) -> Model {
     action(&mut m, "QueueReady", Bool(true), &[(5, Int(1))]);
     action(&mut m, "Copy", all([eq(0, 1), eq(1, 1)]), &[]);
     action(&mut m, "Close", eq(0, 1), &[(0, Int(0))]);
-    let current = all([eq(0, 1), eq(1, 1), Var(2).eq(Var(3)), eq(5, 1)]);
+    for transport in 0..=2 {
+        action(&mut m, &format!("Transport{transport}"), Bool(true), &[(7, Int(transport))]);
+    }
+    let ready = all([eq(0, 1), eq(1, 1), Var(2).eq(Var(3)), eq(5, 1)]);
+    let current = all([ready.clone(), Var(7).lt(Int(2))]);
     action(
         &mut m,
         "Feed",
@@ -1632,6 +1654,7 @@ fn document_feed(b: bool) -> Model {
         &[(0, Int(0)), (4, Var(4).plus(Int(1)))],
     );
     if b {
+        action(&mut m, "UnframedMultiline", all([ready, eq(7, 2)]), &[(6, Int(1))]);
         action(
             &mut m,
             "FeedReplacement",
@@ -1934,7 +1957,14 @@ pub fn cases() -> Vec<(Model, &'static str)> {
     cases.extend(capability_models::cases());
     cases.extend(gitkb_models::cases());
     cases.extend(usage_models::cases());
+    cases.extend(phone_door_model::cases());
     cases.extend(question_answer_model::cases());
+    cases.extend(wake_reminder_model::cases());
+    cases.extend(wasm_cart_model::cases());
+    cases.extend(servitor_world_model::cases());
+    cases.extend(wallet_allowance_model::cases());
+    cases.extend(mail_bridge_model::cases());
+    cases.extend(artifact_pane_model::cases());
     cases.extend(rich_host::cases());
     cases.extend(gui_replacement::cases());
     cases.extend(launch_environment::cases());
@@ -1953,6 +1983,7 @@ pub fn cases() -> Vec<(Model, &'static str)> {
     // Includes d93377961364581 declared credits and public-authority controls;
     // opaque helper/native heap remains measured implementation coverage.
     cases.extend(dream_c1::cases());
+    cases.extend(browser_host::cases());
     cases
 }
 

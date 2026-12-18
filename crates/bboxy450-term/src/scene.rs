@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -250,6 +250,8 @@ pub struct Scene {
     canvas_rows: BTreeMap<bbt_ui_model::SwarmId, Vec<ui::modules::sidebar::CanvasRow>>,
     pub canvas_closed: BTreeSet<bbt_ui_model::SwarmId>,
     pub usage: bbt_ui_model::usage::UsageStrip,
+    /// The title bar's update button (`updater.rs`).
+    pub update: Option<ui::modules::title_bar::Update>,
     pub sidebar_scroll: f32,
     pub sidebar_width: f32,
     pub sidebar_layout: ui::modules::composer::SidebarLayout,
@@ -507,6 +509,7 @@ impl Scene {
             closed: vec![],
             layout_revision: 0,
             usage: Default::default(),
+            update: None,
             swarms: vec![],
             tree: Some(tree(&fixture["tree"])),
             starting: None,
@@ -608,6 +611,20 @@ impl Scene {
         self.layout_cache.borrow_mut().take();
     }
 
+    pub fn apply_update(&mut self, update: Option<ui::modules::title_bar::Update>) {
+        if self.update != update {
+            self.update = update;
+            self.layout_cache.borrow_mut().take();
+        }
+    }
+
+    pub fn apply_wallets(&mut self, lines: Vec<(String, String)>) {
+        if self.usage.wallets != lines {
+            self.usage.wallets = lines;
+            self.layout_cache.borrow_mut().take();
+        }
+    }
+
     pub fn inherit_usage(&mut self, previous: &mut Self) {
         self.usage = std::mem::take(&mut previous.usage);
         self.layout_cache.borrow_mut().take();
@@ -615,12 +632,12 @@ impl Scene {
 
     pub fn usage_tooltip(&self, size: [f32; 2]) -> Vec<c::Paint> {
         let mut style = ui::Style::new(ui::Preset::Modal);
-        style.overrides.padding = Some([ui::Length::Px(16.); 4]);
+        style.overrides.padding = Some([ui::Length::Px(14.); 4]);
         // Tachyon-style breakdown: rings, per-window progress bars, resets and pace.
-        let width = (size[0] - 24.).clamp(1., 360.);
+        let width = (size[0] - 24.).clamp(1., 320.);
         let element = c::Element::Box(c::Box::new(
             style,
-            vec![bbt_ui::modules::title_bar::usage_breakdown(&self.usage, width - 32.).into()],
+            vec![bbt_ui::modules::title_bar::usage_breakdown(&self.usage, width - 28.).into()],
         ));
         element
             .layout(
@@ -848,6 +865,7 @@ impl Scene {
             closed: vec![],
             layout_revision: 0,
             usage: Default::default(),
+            update: None,
             swarms: vec![],
             tree: None,
             starting: None,
@@ -1054,7 +1072,15 @@ impl Scene {
             .filter(|(_, s)| s.lifecycle == bbt_ui_model::Lifecycle::Open)
             .map(|(id, seat)| {
                 let mut row = SeatRow::new(id.to_string(), &seat.name, &seat.harness.0);
-                row.role = if model.canvas_sources.contains_key(id) {Some("canvas".into())} else {seat.role.as_ref().map(|role|role.name.clone())};
+                row.role = if model.canvas_sources.contains_key(id) {
+                    Some("canvas".into())
+                } else if model.artifact_panes.contains_key(id) {
+                    Some("artifact".into())
+                } else if model.browser_panes.contains_key(id) {
+                    None
+                } else {
+                    seat.role.as_ref().map(|role| role.name.clone())
+                };
                 row.title = model
                     .history_errors
                     .get(id)
@@ -1068,7 +1094,7 @@ impl Scene {
                 row.grade = seat.grade;
                 row.stale = model.states.get(id).is_some_and(|state| state.stale);
                 row.muted = seat.muted;
-                row.may_mute = self.live && !model.canvas_sources.contains_key(id);
+                row.may_mute = self.live && !model.canvas_sources.contains_key(id) && !model.browser_panes.contains_key(id) && !model.artifact_panes.contains_key(id);
                 // Only a harness seat asks questions a decision model can answer.
                 row.automation = (self.live && seat.harness.0 == "bboxy450-harness")
                     .then_some(seat.automation);
@@ -1671,6 +1697,7 @@ impl Scene {
             unfocused: false,
             body: true,
             new_seat: true,
+            new_seat_key: true,
             extra,
             shadows: vec![],
             tabs: self
@@ -1763,6 +1790,7 @@ impl Scene {
                     view.extra.push(ui::modules::swarm_card::workdir_row(
                         &swarm.id.to_string(),
                         swarm.workdir.as_deref(),
+                        true,
                         ctx,
                     ));
                     view
@@ -1802,7 +1830,7 @@ impl Scene {
                 theme: self.theme_setting.clone(),
                 ..Default::default()
             }
-            .element_with_usage(ctx, &self.usage)
+            .element_with_update(ctx, &self.usage, self.update.as_ref())
             .layout(Rect::new(0., 0., size[0], title), ctx, &self.metrics)
             .map_err(|e| e.to_string())?,
             {

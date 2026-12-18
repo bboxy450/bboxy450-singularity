@@ -97,7 +97,7 @@ Never ship credentials, raw private process traces or downloaded runtime binarie
 ## License and respectful slopping
 
 Copyright 2026 Boxy (bboxy450) and contributors. Project-owned code uses
-[Respectful Slop License 1.0-Draft](LICENSE), a custom license (not an SPDX/OSI
+[bboxy450 Software License 1.0-Draft](LICENSE), a custom license (not an SPDX/OSI
 approval claim). Keep attribution attached: accurately mark protected reuse as
 “Copied from”, “Adapted from” or “Translated from”; independent conceptual
 inspiration credit remains a request. See [ATTRIBUTION.md](ATTRIBUTION.md) and
@@ -109,7 +109,7 @@ No upstream TLC implementation code was copied. Upstream TLC and Temurin retain
 their own licenses; neither is shipped in this Rust crate.
 
 Original integration source and policy:
-https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md.
+https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md.
 Slop respectfully. Keep the credit attached.
 
 ## Shared exporters

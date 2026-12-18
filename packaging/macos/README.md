@@ -11,7 +11,9 @@ The old bundle script forwards to `make bundle`; it contains no signing recipe.
 
 ## Repeated 1Password app-data prompts
 
-When a harness uses 1Password, macOS can ask whether bboxy450-term may access
+Fresh installs and upgrades use `Singularity.app`. Installation renames the existing bundle after signature verification and preserves its inode and signing identifier. The display name is Singularity. The executable is `bboxy450-singularity`, with `bboxy450-term` retained as a compatibility symlink.
+
+When a harness uses 1Password, macOS can ask whether bboxy450-singularity may access
 data from other apps. **Allow** lasts only for the current app run. For persistent
 access, run `make privacy-1password`: it reveals the installed signed app and
 opens **System Settings → Privacy & Security → Full Disk Access**. Add that app

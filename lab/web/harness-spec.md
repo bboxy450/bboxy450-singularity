@@ -1,10 +1,10 @@
 <!--
 Copyright 2026 Boxy (bboxy450) and contributors.
-SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
-Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
-License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
+SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
+Project: bboxy450-singularity — https://github.com/bboxy450/bboxy450-singularity
+License: https://github.com/bboxy450/bboxy450-singularity/blob/main/LICENSE
 Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
-Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 -->
 # Harness face: native design spec
 
@@ -195,9 +195,14 @@ The radius scale is 4 (tags), 5–7 (tiles), 8 (buttons, inner blocks), 11 (card
 - When a loop was folded, the row adds `↻ N repeated replies folded` in `ask`.
 
 ### Runaway loop card (`acp-opencode-loop`)
-- **Rule:** in one turn, a reply whose first line matches an earlier reply's first line opens the loop card where that
-  reply was. Lines are compared lowercased, letters only, first 48 characters.
-- Every later reply, thought, tool call and notice of that turn goes into the card. The first answer stays in the transcript.
+- **Rule:** in one turn, a reply repeats when its first line matches the first line of one of the three replies before
+  it. Lines are compared lowercased, letters only, first 48 characters. The first repeat of a run opens the loop card
+  where that reply was.
+- The card folds only through the run's latest repeat: each new repeat takes the replies, thoughts, tool calls and
+  notices since the previous one into the card. What the agent does after its latest repeat stays in the transcript,
+  so live work and a new answer are never hidden. The first answer stays in the transcript too.
+- Three replies in a row without a repeat end the run; a later repeat opens a new card.
+- Native implements this rule (`src/frontends/gui/face_rows.rs`). `harness.js` still folds the whole rest of the turn.
 - Card: radius 11, border `ask-30`, fill `ask-5`. The header is like a tool header: an ask-coloured `↻` kind tile,
   "The agent kept repeating itself" (650), then `N replies · N thoughts · N tool calls` in 12 `fg-dim`, a `folded` chip,
   and a chevron that rotates 90° when open.
@@ -272,7 +277,7 @@ Operator, 2026-11-03, on a screenful of "SYSTEM Native · agent_message_chunk ·
 
 The standalone app is the term's window, not an OS window.
 
-- Create the window with `with_decorations(false)`, as `bboxy450-term` `main.rs` does. There is no OS title bar and no system-drawn chrome.
+- Create the window with `with_decorations(false)`, as `bboxy450-singularity` `main.rs` does. There is no OS title bar and no system-drawn chrome.
 - Draw the term's own title bar, `bbt_ui::modules::title_bar::TitleBar` (web `C.titleBar`):
   - window dots, the bboxy mark, title `bboxy450-harness`, crumb `profile · cwd leaf`, and the theme button;
   - no sidebar toggle.

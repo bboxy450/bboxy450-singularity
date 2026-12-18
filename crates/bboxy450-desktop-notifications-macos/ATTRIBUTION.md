@@ -1,17 +1,25 @@
 # Respectful Slopping — Source Attribution and Reuse
 
-Project: **bboxy450-term**, including the bboxy450 crate suite in this repository.
-Canonical source: https://github.com/bboxy450/bboxy450-term
+Project: **bboxy450-singularity**, including the bboxy450 crate suite in this repository.
+Canonical source: https://github.com/bboxy450/bboxy450-singularity
+Former project name and source origin: bboxy450-term (https://github.com/bboxy450/bboxy450-term)
 Copyright 2026 Boxy (bboxy450) and contributors, for their respective contributions.
 
-Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
-License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
+Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
+License: https://github.com/bboxy450/bboxy450-singularity/blob/main/LICENSE
 
 Runtime app-menu naming is a project-owned contribution; its source header carries
 this policy and origin with extracts.
 
 Event-log checkpoint verification and its bounded formal model are project-owned
 contributions; their source headers carry this policy and origin with extracts.
+
+The WASM cartridge host, artifact panes and workspace port are project-owned
+contributions. The renderer was adapted from the bboxy450 Lanternkit game engine.
+
+The wallet crate (allowance ledger, EVM signing, wallet tools and cartridge port) is a
+project-owned contribution. Its EIP-1559 and RLP encodings follow the public Ethereum
+specifications (https://eips.ethereum.org/EIPS/eip-1559); no code was copied.
 
 **Slop respectfully. Keep the credit attached.**
 
@@ -22,11 +30,11 @@ instructions that the next reader may never load.
 
 ## Terms and adoption
 
-On 2026-10-28 the operator adopted **Respectful Slop License 1.0-Draft** for
+On 2026-10-28 the operator adopted **bboxy450 Software License 1.0-Draft** for
 bboxy450-owned code and subsequent contributions in this repository. The complete
 supplied draft, including its explanatory appendix, is in [LICENSE](LICENSE).
 Its local source-header identifier is
-`LicenseRef-Respectful-Slop-1.0-Draft`; this is a custom draft, not an SPDX-listed
+`LicenseRef-bboxy450-Software-License-1.0-Draft`; this is a custom draft, not an SPDX-listed
 license or a claim of OSI approval. Cargo packages use `license-file = "LICENSE"`.
 
 Sections 10(a)–(e) make accurate attribution a condition when reusing protected
@@ -90,10 +98,10 @@ their own licenses and are not relicensed by this document.
 
 | Material | Origin and retained terms |
 |---|---|
-| Project-authored source, tests, examples, manifests and design data in `crates/`, except the boundaries below | bboxy450-term; Respectful Slop License 1.0-Draft for bboxy450-owned contributions, with prior grants preserved. Headers identify source files; this row also identifies commentless JSON schemas, goldens and configuration data. |
-| `verification/`, `scripts/formal.py`, and the new Yarn native model checker/exporter | bboxy450-term, project-owned contributions under Respectful Slop License 1.0-Draft. Independently implemented using TLA state-machine/fairness concepts (Leslie Lamport, https://lamport.azurewebsites.net/tla/high-level-view.html). No TLC implementation source copied. Downloaded TLC/Temurin tools retain their own licenses and stay outside source/binary packages. |
-| `crates/bboxy450-tlc/src/lean.rs`, `scripts/lean.py`, the Den and Yarn Lean printers and the `.lean` proofs | bboxy450-term, project-owned contributions under Respectful Slop License 1.0-Draft. Inspired by Veil's embedding of transition systems in Lean 4 (https://github.com/verse-lab/veil) and by TLA+ reachability; independently implemented, no source copied, and the output needs only Lean's core library. The downloaded Lean 4 toolchain (Apache-2.0, https://github.com/leanprover/lean4) keeps its own license and stays outside source and binary packages. |
-| Byte-bounded task summary paging in `crates/bbt-mux/src/mcp/work_items.rs` and its `TaskBytePage` contract/witnesses | bboxy450-term, project-owned implementation under Respectful Slop License 1.0-Draft; canonical source and reuse policy above apply. |
+| Project-authored source, tests, examples, manifests and design data in `crates/`, except the boundaries below | bboxy450-term; bboxy450 Software License 1.0-Draft for bboxy450-owned contributions, with prior grants preserved. Headers identify source files; this row also identifies commentless JSON schemas, goldens and configuration data. |
+| `verification/`, `scripts/formal.py`, and the new Yarn native model checker/exporter | bboxy450-term, project-owned contributions under bboxy450 Software License 1.0-Draft. Independently implemented using TLA state-machine/fairness concepts (Leslie Lamport, https://lamport.azurewebsites.net/tla/high-level-view.html). No TLC implementation source copied. Downloaded TLC/Temurin tools retain their own licenses and stay outside source/binary packages. |
+| `crates/bboxy450-tlc/src/lean.rs`, `scripts/lean.py`, the Den and Yarn Lean printers and the `.lean` proofs | bboxy450-term, project-owned contributions under bboxy450 Software License 1.0-Draft. Inspired by Veil's embedding of transition systems in Lean 4 (https://github.com/verse-lab/veil) and by TLA+ reachability; independently implemented, no source copied, and the output needs only Lean's core library. The downloaded Lean 4 toolchain (Apache-2.0, https://github.com/leanprover/lean4) keeps its own license and stays outside source and binary packages. |
+| Byte-bounded task summary paging in `crates/bbt-mux/src/mcp/work_items.rs` and its `TaskBytePage` contract/witnesses | bboxy450-term, project-owned implementation under bboxy450 Software License 1.0-Draft; canonical source and reuse policy above apply. |
 | Project-authored launcher/design reference in `lab/web/` and repository scripts | bboxy450-term, same owned-contribution terms. Generated/mirrored files retain their generator origin; regenerate/synchronize rather than changing their content independently. |
 | `crates/bbt-core/src/vendor/alacritty/` and `crates/bbt-core/src/keyboard.rs` | Alacritty, Apache-2.0; revisions, original notices and local changes in `bbt-core/VENDOR.md` and source headers. |
 | Other pre-adoption `crates/bbt-core/` source | Retained Apache-2.0 fork terms; project attribution requests do not amend that grant. New separately identified bboxy450 contributions may use the new license. |
@@ -102,7 +110,8 @@ their own licenses and are not relicensed by this document.
 | `crates/bbt-render/tests/fonts/` | JetBrains Mono, OFL-1.1, including the accompanying `OFL.txt`. |
 | `crates/bbt-mermaid/tests/fixtures/docs/`, `state/` | Mermaid documentation examples, MIT; attribution and license in the fixture directory. The original import revision was not recorded; do not invent it. |
 | `crates/bboxy-firehose/reference/vendor/` | Pinned xterm.js assets, MIT; accompanying notices/provenance apply. Excluded from its Cargo package. |
-| `crates/bboxy450-usage/src/{claude,codex,grok}.rs`, provider abstraction and quota selection in `src/lib.rs`, and `tests/fixtures/*.json` | Translated from Tachyon (MIT), https://github.com/Gonzih/tachyon, `Sources/Tachyon/Providers/{Provider,ClaudeProvider,CodexProvider,GrokProvider}.swift`, `Model/UsageModel.swift`; JSON copied from `Tests/TachyonTests/ProviderDecodeTests.swift`. Rust workers/OS sampling and integration additions are bboxy450-owned. Original notice retained below and in `crates/bboxy450-usage/LICENSE-TACHYON`. |
+| `crates/bboxy450-usage/src/{antigravity,claude,codex,grok}.rs`, provider abstraction and quota selection in `src/lib.rs`, and `tests/fixtures/*.json` | Translated from Tachyon (MIT), https://github.com/Gonzih/tachyon, `Sources/Tachyon/Providers/{Provider,AntigravityProvider,ClaudeProvider,CodexProvider,GrokProvider}.swift`, `Model/UsageModel.swift`; JSON copied from `Tests/TachyonTests/{ProviderDecodeTests,AntigravityProviderTests}.swift`. Rust workers/OS sampling and integration additions are bboxy450-owned. Original notice retained below and in `crates/bboxy450-usage/LICENSE-TACHYON`. |
+| The `claude`, `codex`, `grok`, `antigravity` and `omp` marks in `lab/web/components.js` (`ICON_SVG`) and its packaged copies under `crates/*/release-inputs/` | Copied from Tachyon (MIT), https://github.com/Gonzih/tachyon, `Sources/Tachyon/Glyphs.swift`. Geometry, per Tachyon: Claude starburst via simple-icons (CC0), OpenAI knot via Wikimedia Commons, Grok comet via lobehub icons (MIT), Antigravity arch from Google's product SVG, Oh My Pi traced from its mark. Drawn in one colour to name a provider; the marks belong to their owners and no endorsement is implied. Tachyon's notice is retained below. |
 | Figure frame and callouts in `crates/bbt-doc/src/markdown/layout.rs` (`frame`, `framed_code`, the `Callout` block) | Adapted from mdxcn (MIT), https://github.com/shadcn-labs/mdxcn at 884eba5356762cf49f8828db8f861dc2f33d65e4: the dashed frame with `+` corners and a centred `[ TITLE ]` on the top edge (`registry/default/graph-knap/frame.ts` `frameAscii`, `registry/default/graph-frame/graph-frame.tsx`) and the callout glyphs and tones (`registry/default/callout/callout.tsx`). Redrawn natively in Rust; no source copied verbatim. Original notice retained below. |
 | `crates/bbt-ui-model/src/emphasis.rs`; the pill, label-symbol and mark drawing in `crates/bbt-doc/src/markdown/layout.rs` (`pill_chip`, `marks`, `with_action`, the leading label in `rich`) | Adapted from pi-emphasis (MIT), https://github.com/johnlindquist/pi-emphasis at f884b736c489944ee778ab951c7f78580f137b02, `index.ts`: the pill word tables, synonyms, label and action lead-in word lists, the word-plus-detail rule and the shape of the reply-style prompt. Symbols are Unicode instead of Nerd Font glyphs, tones are this suite's tokens, task and message states join the table; drawn natively in Rust, no source copied verbatim. Original notice retained below. |
 | Names, logos and identity images | Identity/trademark rights stay with their respective owners. Existing project-brand exclusions and upstream logo rights remain unchanged. No blanket ownership claim over harness logos. |
@@ -271,6 +280,17 @@ including Adobe's original notice and Reserved Font Name in
 the exact face, weight, PostScript name, upstream revision and file/license
 hashes. App resources copy those same four files to `Resources/chart-fonts`.
 
+## Bundled whisper.cpp
+
+`Contents/MacOS/whisper-cli` is an unmodified build of
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp) v1.9.6
+(`96ec4d9823e9d0211944172da35f9f29134af990`), Copyright The ggml authors,
+under the MIT License, which ships beside it as
+`Contents/Resources/whisper.cpp-LICENSE`. `scripts/bundle-whisper.sh` builds it.
+The speech model the app fetches on first run is OpenAI Whisper large-v3-turbo
+(MIT) in whisper.cpp's quantized GGML form, downloaded from
+`huggingface.co/ggerganov/whisper.cpp` and checked against a pinned SHA-256.
+
 ### Stored chart artifacts
 
 The live chart exporter adapts the project’s verified font and measurement
@@ -280,3 +300,5 @@ display result was inspired by
 [Marimo’s Altair formatter](https://github.com/marimo-team/marimo/blob/91667bcb46e81d36893705a68e46202e273043a5/marimo/_output/formatters/altair_formatters.py#L71).
 The runtime source capture, artifact storage and GUI integration are original
 bboxy450-term and bboxy450-harness code. No Marimo source was copied.
+
+The native artifact window and panel controls originate in bboxy450-singularity. They reuse the harness pane caption and the cartridge renderer credited in its source.

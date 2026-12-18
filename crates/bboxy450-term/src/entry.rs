@@ -1,21 +1,31 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 //! CLI entry points shared by the node and the rendered app.
 mod qos;
+#[cfg(all(feature = "browser", target_os = "macos"))]
+mod browser_host;
+#[cfg(all(feature = "browser", target_os = "macos"))]
+mod browser_surface;
 
 #[cfg(feature = "desktop")]
 include!("main.rs");
 
 #[cfg(not(feature = "desktop"))]
 fn main() -> Result<(), Box<dyn std::error::Error>> {
+    #[cfg(all(feature = "browser", target_os = "macos"))]
+    if let Some(result) = browser_host::entry() {
+        return result;
+    }
     let args: Vec<_> = std::env::args().skip(1).collect();
     qos::startup(args.first().map_or("", String::as_str));
     if args == ["--version"] || args == ["-V"] {
-        println!("bboxy450-term {}", env!("CARGO_PKG_VERSION"));
+        println!("bboxy450-singularity {}", env!("CARGO_PKG_VERSION"));
+        #[cfg(feature = "browser")]
+        println!("browser: cef {}", bboxy450_cef::engine::version());
         return Ok(());
     }
     if !args

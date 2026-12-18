@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -117,9 +117,19 @@ impl App {
     }
 
     pub(super) fn rich_sync(&mut self) {
-        if self.occluded || self.document.open || self.local_tab.is_some() {
+        if self.occluded || self.local_tab.is_some() {
             self.rich_panes.clear();
             self.rich_focused.clear();
+            return;
+        }
+        if self.document.open {
+            // Keep only the captured recipient's existing bridge while the modal is up.
+            self.rich_panes.retain(|seat, pane| self.document_recipient == Some((*seat, pane.generation)));
+            for (seat, focused) in std::mem::take(&mut self.rich_focused) {
+                if focused && let Some(pane) = self.rich_panes.get(&seat) {
+                    pane.send(bboxy450_term::rich_pane::Input::Focus(false));
+                }
+            }
             return;
         }
         let visible: Vec<_> = self
@@ -276,7 +286,7 @@ impl App {
             self.rich_round = (self.rich_round + 1) % ids.len();
         }
     }
-    pub(super) fn rich_paints(&self) -> Vec<bbt_ui::components::Paint> {
+    pub(super) fn rich_paints(&mut self) -> Vec<bbt_ui::components::Paint> {
         let mut ops = Vec::new();
         for (id, rect) in &self.pane_bounds {
             if !self.rich_face(*id) {
@@ -285,7 +295,10 @@ impl App {
             if let Some(pane) = self.rich_panes.get(id)
                 && !pane.painted().is_empty()
             {
-                let paints = pane.painted().to_vec();
+                let mut paints = pane.painted().to_vec();
+                let viewport = if self.document.open || self.local_tab.is_some() { Rect::default() } else { *rect };
+                self.embeds.paint(app_cartridge::Host::Transcript(*id), &mut paints, viewport,
+                    &self.proxy, self.pointer, self.window.as_ref().map_or(1., |w| w.scale_factor() as f32));
                 if self.scene.focused() == Some(*id) {
                     ops.extend(paints);
                 } else {
@@ -404,14 +417,7 @@ impl App {
                         if let Some(bbt_ui::modules::document_modal::controller::Action::Open(target)) =
                             pane.snapshot.links.hit(local)
                         {
-                            if ["https://", "http://", "mailto:"]
-                                .iter()
-                                .any(|scheme| target.starts_with(scheme))
-                            {
-                                self.open_external_link(target);
-                            } else {
-                                self.open_document(target);
-                            }
+                            self.open_chat_link(target);
                             return true;
                         }
                         if self.ui_selection.begin(at, self.scene.text_metrics()) {
@@ -862,8 +868,11 @@ mod verification {
         gpu.draw_layers_notifying(
             ops,
             crate::gpu::Panes {
+                cartridges: &[],
                 model: &model,
                 bounds: &[],
+                #[cfg(all(feature = "browser", target_os = "macos"))]
+                browser: &[],
                 focused: None,
                 overlay: vec![],
                 retained: None,

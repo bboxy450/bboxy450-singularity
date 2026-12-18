@@ -1259,6 +1259,16 @@ expected = "liveness"
 frontend = "project"
 
 [[model]]
+name = "WorkspaceRetention"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenWorkspaceRetention"
+expected = "safety"
+frontend = "project"
+
+[[model]]
 name = "WatcherChanges"
 expected = "pass"
 frontend = "project"
@@ -1271,6 +1281,11 @@ frontend = "project"
 [[model]]
 name = "BrokenWatcherChanges"
 expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWatcherRescan"
+expected = "liveness"
 frontend = "project"
 
 [[model]]
@@ -1614,6 +1629,86 @@ expected = "safety"
 frontend = "project"
 
 [[model]]
+name = "TermDreamC1LiveStatus"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenTermDreamC1LiveStatus"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "TermDreamC1PermitMonitor"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenTermDreamC1PermitMonitor"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "TermDreamC1SourceObservation"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenTermDreamC1SourceObservation"
+expected = "liveness"
+frontend = "project"
+
+[[model]]
+name = "TermDreamC1OpenSourceStamp"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenTermDreamC1OpenSourceStamp"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "TermDreamC1NativePtyDrain"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenTermDreamC1NativePtyDrain"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "TermDreamC1NativeExit"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenTermDreamC1NativeExit"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "TermDreamC1AutomaticCloseAdmission"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenTermDreamC1AutomaticCloseAdmission"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "TermDreamC1CheckpointTransaction"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenTermDreamC1CheckpointTransaction"
+expected = "safety"
+frontend = "project"
+
+[[model]]
 name = "TermDreamC1Scheduling"
 expected = "pass"
 frontend = "project"
@@ -1854,6 +1949,16 @@ expected = "safety"
 frontend = "project"
 
 [[model]]
+name = "TermDreamC1ClosedExitFollower"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenTermDreamC1ClosedExitFollower"
+expected = "liveness"
+frontend = "project"
+
+[[model]]
 name = "TermDreamC1ClosedExitLateCallback"
 expected = "pass"
 frontend = "project"
@@ -1902,6 +2007,21 @@ frontend = "project"
 name = "BrokenC1QuantumDebtHotOwner"
 expected = "safety"
 frontend = "project"
+
+[[model]]
+name = "C1MeasuredWorkDebt"
+frontend = "project"
+expected = "pass"
+
+[[model]]
+name = "BrokenC1MeasuredWorkDebt"
+frontend = "project"
+expected = "safety"
+
+[[model]]
+name = "BrokenC1MeasuredWorkDebtStepFloor"
+frontend = "project"
+expected = "safety"
 
 [[model]]
 name = "C1BootstrapAdmission"
@@ -2149,6 +2269,16 @@ expected = "safety"
 frontend = "project"
 
 [[model]]
+name = "DreamReadPreparePurpose"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenDreamReadPreparePurpose"
+expected = "safety"
+frontend = "project"
+
+[[model]]
 name = "DreamReadFeedback"
 expected = "pass"
 frontend = "project"
@@ -2292,6 +2422,26 @@ expected = "safety"
 frontend = "project"
 
 [[model]]
+name = "WakeReminderSettle"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenWakeReminderSettle"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "WakeReminderAdmission"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenWakeReminderAdmission"
+expected = "safety"
+frontend = "project"
+
+[[model]]
 name = "ArtifactPublication"
 expected = "pass"
 frontend = "project"
@@ -2358,5 +2508,150 @@ frontend = "project"
 
 [[model]]
 name = "BrokenArtifactViewDropsContention"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrowserHost"
+frontend = "project"
+expected = "pass"
+
+[[model]]
+name = "BrokenBrowserHost"
+frontend = "project"
+expected = "safety"
+
+[[model]]
+name = "BrokenBrowserPaneFrame"
+frontend = "project"
+expected = "safety"
+
+[[model]]
+name = "PhoneDoor"
+frontend = "project"
+expected = "pass"
+
+[[model]]
+name = "BrokenPhoneDoor"
+frontend = "project"
+expected = "safety"
+
+[[model]]
+name = "WasmCartridge"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenWasmMatchingSwap"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWasmFailedSwap"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWasmRewind"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "ServitorStage"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenServitorStageRewind"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenServitorStageOrphan"
+expected = "liveness"
+frontend = "project"
+
+[[model]]
+name = "ServitorWorld"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenServitorStaleWorld"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenServitorStaleLoad"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "ArtifactWindowOwnership"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenArtifactWindowDuplicate"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "ArtifactPaneReload"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenArtifactPaneRevision"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenArtifactPaneInstance"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenArtifactPaneVisibility"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenArtifactPaneInputFocus"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "WalletAllowance"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenWalletUnlockedCharge"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWalletRefundUnknown"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWalletReplayResend"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "MailBridge"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenMailBridgeDuplicate"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenMailBridgeForeignStop"
 expected = "safety"
 frontend = "project"

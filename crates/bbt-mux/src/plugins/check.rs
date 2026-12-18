@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -827,7 +827,7 @@ pub async fn measure(binary: &Path, samples: usize) -> Result<Measurement, Refus
 pub fn run_cli(args: &[String]) -> i32 {
     if args.is_empty() || args.iter().any(|s| s == "--help" || s == "-h") {
         println!(
-            "bboxy450-term plugin check <binary> [--declared-grants]\nbboxy450-term plugin measure <binary> [--samples N]\nRuns in an isolated fixture account; never writes production trust.\n--declared-grants checks with every grant the shape requests (payload events, host API)."
+            "bboxy450-singularity plugin check <binary> [--declared-grants]\nbboxy450-singularity plugin measure <binary> [--samples N]\nRuns in an isolated fixture account; never writes production trust.\n--declared-grants checks with every grant the shape requests (payload events, host API)."
         );
         return 0;
     }

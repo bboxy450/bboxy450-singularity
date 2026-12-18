@@ -26,7 +26,7 @@ Flowcharts and state diagrams use a layered (Sugiyama-lite) layout, `src/layered
 
 ## Fixtures
 
-- `tests/fixtures/bboxy`: every Mermaid block in `.bboxy`. `every_bboxy_mermaid_block_has_a_fixture` fails when a new block has no fixture, so copy it in as `<spec>-<n>.mmd`.
+- `.bboxy` records: every Mermaid block in them is read where it lives and joins the layout corpus; one the engine cannot draw is listed by `every_bboxy_mermaid_block_lays_out_or_degrades` and shown as source by the viewer, so a new diagram never blocks a record
 - `tests/fixtures/docs`, `tests/fixtures/state`: examples from the Mermaid docs.
 
 Debug dump, one SVG per fixture:
@@ -45,7 +45,7 @@ bbt-mermaid = { package = "bboxy450-mermaid", version = "0.1.0" }
 
 ## Respectful slopping
 
-Project-owned contributions use [Respectful Slop License 1.0-Draft](LICENSE).
+Project-owned contributions use [bboxy450 Software License 1.0-Draft](LICENSE).
 Retained upstream material keeps its original terms; earlier grants are not
 withdrawn. [ATTRIBUTION.md](ATTRIBUTION.md) identifies the scope, source and reuse
 examples; [NOTICE](NOTICE) preserves factual upstream notices.

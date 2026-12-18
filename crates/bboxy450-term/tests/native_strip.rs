@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -18,7 +18,7 @@ fn native_window_codex_recording_and_replay_reject_blank_strips() {
         .args(["-I", "-B"])
         .arg(root.join("scripts/e2e/native_strip.py"))
         .arg("--binary")
-        .arg(env!("CARGO_BIN_EXE_bboxy450-term"))
+        .arg(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .arg("--night")
         .stdin(std::process::Stdio::null())
         .output()

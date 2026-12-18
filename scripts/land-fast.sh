@@ -1,6 +1,6 @@
 #!/bin/sh
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
-# LicenseRef-Respectful-Slop-1.0-Draft; credit copied/adapted/translated reuse.
+# LicenseRef-bboxy450-Software-License-1.0-Draft; credit copied/adapted/translated reuse.
 # Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 # Lean landing (LAND.md), the default: rebase, lint and test the crates the diff
 # touches (their lib/bin tests, plus each changed integration-test file), compile-
@@ -24,12 +24,14 @@ run() {
 }
 
 test -z "$(git status --porcelain --untracked-files=no)" || { echo "land: commit or stash your changes first" >&2; exit 2; }
+python3 -I scripts/landing.py disk-budget 10 land || exit 2
 git fetch -q origin main
 git rebase -q origin/main || { git rebase --abort; echo "land: rebase conflict; resolve it and run make land again" >&2; exit 78; }
 test -n "$(git rev-list origin/main..HEAD)" || { echo "land: nothing to land"; exit 0; }
 for revision in $(git rev-list origin/main..HEAD); do
     git verify-commit "$revision" 2>/dev/null || { echo "land: unsigned commit $revision" >&2; exit 2; }
 done
+python3 -I scripts/landing.py trace origin/main..HEAD || exit 2
 run make init-submodules || { echo "land: pinned submodule initialization failed" >&2; exit 77; }
 
 changed=$(git diff --name-only origin/main...HEAD)
@@ -90,6 +92,9 @@ gate() {
     fi
     if printf '%s\n' "$changed" | grep -q '^\.bboxy/'; then
         run cargo test --locked -q -p bboxy450-doc --test corpus || return 1
+    fi
+    if printf '%s\n' "$changed" | grep -qE '^(crates/bboxy450-cef/|crates/bboxy450-term/src/(app_browser|browser_host|browser_surface)\.rs|crates/bbt-proto/src/gui/browser\.rs|crates/bbt-mux/src/(logic|mcp)/browser([/.])|scripts/(bundle|test)-browser\.|packaging/macos/|Makefile$)'; then
+        run make test-browser || return 1
     fi
     if printf '%s\n' "$changed" | grep -qE '(^|/)models(/|\.rs$)|^verification/'; then
         run make test-formal FORMAL_REUSE=1 || return 1

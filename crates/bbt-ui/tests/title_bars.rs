@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -51,6 +51,7 @@ fn usage_strip_renders_snapshot_hides_absent_accounts_and_retains_error_reason()
         reason: None,
     };
     let mut strip = UsageStrip {
+        wallets: vec![("ops".into(), "0.042 ETH · 12.5 USDC".into())],
         machine: vec![
             metric("CPU", Some(42)),
             metric("MEM", Some(80)),
@@ -145,7 +146,7 @@ fn usage_strip_renders_snapshot_hides_absent_accounts_and_retains_error_reason()
         .layout(Rect::new(0., 0., 300., 0.), context(), &Metrics)
         .unwrap();
     let text = format!("{breakdown:?}");
-    for want in ["Claude", "Weekly", "Resets Fri 8:00 AM", "40% Used", "At this pace, ~91% by reset", "Click to refresh accounts"] {
+    for want in ["Claude", "Weekly", "Resets Fri 8:00 AM", "40% Used", "At this pace, ~91% by reset", "ops", "USDC", "Click to refresh accounts"] {
         assert!(text.contains(want), "{want}");
     }
 }
@@ -153,6 +154,8 @@ fn usage_strip_renders_snapshot_hides_absent_accounts_and_retains_error_reason()
 #[test]
 fn narrow_bar_wraps_title_and_ellipsizes_crumb_without_shrinking_controls() {
     let make = || TitleBar {
+        // Exercise wrapping independently of the default product name.
+        title: "Singularity workspace".into(),
         crumb: "· term · Vesper Greywind".into(),
         ..Default::default()
     };
@@ -247,6 +250,7 @@ fn breakdown_rows_span_the_width() {
     use bbt_ui_model::usage::{UsageMetric, UsageStrip, UsageWindow};
     let strip = UsageStrip {
         machine: vec![],
+        wallets: vec![("ops".into(), "0.042 ETH · 12.5 USDC".into())],
         providers: vec![UsageMetric {
             label: "claude".into(),
             percent: Some(40),
@@ -273,4 +277,28 @@ fn breakdown_rows_span_the_width() {
     }
     let right = text_right(&l, "Resets Fri 8:00 AM").unwrap();
     assert!((right - 300.).abs() < 1., "resets ends at {right}");
+    // A wallet is one row: its balance flush right too.
+    let right = text_right(&l, "USDC").unwrap();
+    assert!((right - 300.).abs() < 1., "wallet balance ends at {right}");
+    assert!(format!("{l:?}").contains("usage/wallets"));
+}
+
+#[test]
+fn update_button_sits_left_of_the_theme_toggle_only_when_a_release_waits() {
+    use bbt_ui::modules::title_bar::Update;
+    let ctx = context();
+    let usage = Default::default();
+    let bar = TitleBar::default();
+    let keys = |element: c::Element| format!("{element:?}");
+    assert!(!keys(bar.element_with_update(ctx, &usage, None)).contains("bar/update"));
+    let shown =
+        keys(bar.element_with_update(ctx, &usage, Some(&Update::Available("9.9.9".into()))));
+    let (update, theme) = (
+        shown.find("\"bar/update\"").unwrap(),
+        shown.find("\"bar/tbtn1\"").unwrap(),
+    );
+    assert!(update < theme, "the arrow comes before the theme toggle");
+    assert!(shown.contains("\"update\""));
+    let ready = keys(bar.element_with_update(ctx, &usage, Some(&Update::Ready("9.9.9".into()))));
+    assert!(ready.contains("\"relaunch\""));
 }

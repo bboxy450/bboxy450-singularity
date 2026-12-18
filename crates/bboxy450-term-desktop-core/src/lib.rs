@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -37,9 +37,10 @@ pub enum Action {
     DecreaseTerminalFont,
     Paste,
     Copy,
+    Restart,
 }
 impl Action {
-    pub const ALL: [Self; 17] = [
+    pub const ALL: [Self; 18] = [
         Self::ShowWindow,
         Self::NewTab,
         Self::SplitRight,
@@ -57,6 +58,7 @@ impl Action {
         Self::DecreaseTerminalFont,
         Self::Paste,
         Self::Copy,
+        Self::Restart,
     ];
     pub const fn as_str(self) -> &'static str {
         match self {
@@ -77,6 +79,7 @@ impl Action {
             Self::DecreaseTerminalFont => "decrease_terminal_font",
             Self::Paste => "paste",
             Self::Copy => "copy",
+            Self::Restart => "restart",
         }
     }
     pub fn parse(value: &str) -> Result<Self, Error> {
@@ -173,6 +176,7 @@ pub fn app_menu() -> Vec<MenuGroup> {
         path.file_stem()
             .is_some_and(|name| name == "bboxy450-harness")
     });
+    let restart = "Restart (Keep Sessions)";
     let (name, hide, quit) = if harness {
         (
             "bboxy450-harness",
@@ -181,9 +185,9 @@ pub fn app_menu() -> Vec<MenuGroup> {
         )
     } else {
         (
-            "bboxy450-term",
-            "Hide bboxy450-term",
-            "Quit bboxy450-term (Keep Sessions)",
+            "bboxy450-singularity",
+            "Hide bboxy450-singularity",
+            "Quit bboxy450-singularity (Keep Sessions)",
         )
     };
     vec![
@@ -193,6 +197,7 @@ pub fn app_menu() -> Vec<MenuGroup> {
                 MenuItem::action("Settings…", Settings, ","),
                 MenuItem::separator(),
                 MenuItem::action(hide, HideWindow, "h"),
+                MenuItem::action(restart, Restart, ""),
                 MenuItem::action(quit, CloseWindow, "q"),
                 MenuItem {
                     option: true,
@@ -248,7 +253,7 @@ pub fn app_menu() -> Vec<MenuGroup> {
 }
 pub fn tray_menu() -> Vec<MenuItem> {
     vec![
-        MenuItem::action("Show bboxy450-term", Action::ShowWindow, ""),
+        MenuItem::action("Show bboxy450-singularity", Action::ShowWindow, ""),
         MenuItem::action("New Tab", Action::NewTab, ""),
         MenuItem::action("Settings…", Action::Settings, ""),
         MenuItem::separator(),

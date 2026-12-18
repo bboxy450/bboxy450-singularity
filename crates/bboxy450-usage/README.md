@@ -1,8 +1,8 @@
 # bboxy450-usage
 
-Read-only machine and AI account usage for bboxy450-term.
-Canonical source: https://github.com/bboxy450/bboxy450-term.
-Credit policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md.
+Read-only machine and AI account usage for bboxy450-singularity.
+Canonical source: https://github.com/bboxy450/bboxy450-singularity.
+Credit policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md.
 
 Claude, Codex and Grok providers and quota selection are translated from
 [Tachyon](https://github.com/Gonzih/tachyon) (MIT; LICENSE-TACHYON).

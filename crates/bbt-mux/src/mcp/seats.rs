@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -19,7 +19,102 @@ use crate::{
     registry::{Class, SeatRecord},
 };
 
-const APPROVED_PROFILES: [&str; 6] = ["zsh", "claude", "codex", "pi", "omp", "bboxy450-harness"];
+pub(crate) const DEFAULT_APPROVED_PROFILE: &str = "bboxy450-harness";
+/// The default name of a seat spawned into a task's workspace: the task's slug without
+/// its date, as words. `2026-11-27-browser-pane` is `browser pane`.
+pub(crate) fn task_seat_name(slug: &str) -> String {
+    let dated = slug.len() > 11
+        && slug.as_bytes()[..10]
+            .iter()
+            .enumerate()
+            .all(|(i, b)| if matches!(i, 4 | 7) { *b == b'-' } else { b.is_ascii_digit() })
+        && slug.as_bytes()[10] == b'-';
+    let words = if dated { &slug[11..] } else { slug }.replace('-', " ");
+    let name: String = words.trim().chars().take(64).collect();
+    if name.is_empty() { "task".into() } else { name }
+}
+/// A seat's process as the supervisor reports it. It travels beside the adapter's
+/// activity label, so `idle` never stands in for a process that has exited.
+pub(crate) fn process_view(exited: Option<(u32, Option<&str>)>) -> serde_json::Value {
+    match exited {
+        Some((code, signal)) => json!({"state":"exited","code":code,"signal":signal}),
+        None => json!({"state":"running"}),
+    }
+}
+#[cfg(test)]
+mod process_view_tests {
+    use serde_json::json;
+    #[test]
+    fn process_label_reports_an_exit_and_never_calls_it_running() {
+        assert_eq!(super::process_view(None), json!({"state":"running"}));
+        assert_eq!(
+            super::process_view(Some((0, None))),
+            json!({"state":"exited","code":0,"signal":null})
+        );
+        assert_eq!(
+            super::process_view(Some((137, Some("SIGKILL")))),
+            json!({"state":"exited","code":137,"signal":"SIGKILL"})
+        );
+    }
+}
+#[cfg(test)]
+mod task_seat_name_tests {
+    #[test]
+    fn a_task_seat_is_named_for_its_task() {
+        assert_eq!(super::task_seat_name("2026-11-27-browser-pane"), "browser pane");
+        assert_eq!(super::task_seat_name("harmony-plugin-host"), "harmony plugin host");
+        assert_eq!(super::task_seat_name("2026-11-27-"), "2026 11 27");
+        assert_eq!(super::task_seat_name(""), "task");
+        assert_eq!(super::task_seat_name(&"x".repeat(200)).chars().count(), 64);
+    }
+}
+const APPROVED_PROFILES: [&str; 6] = [
+    DEFAULT_APPROVED_PROFILE,
+    "claude",
+    "codex",
+    "pi",
+    "omp",
+    "zsh",
+];
+
+pub(super) fn default_approved_profile() -> String {
+    DEFAULT_APPROVED_PROFILE.into()
+}
+
+pub(super) fn spawn_profile_properties(mut properties: Value) -> Value {
+    properties["approved_profile"] = json!({
+        "enum": APPROVED_PROFILES, "default": DEFAULT_APPROVED_PROFILE
+    });
+    properties["machine"] = json!({
+        "type": "string", "minLength": 1, "maxLength": 256,
+        "description": "Run the seat on this machine (see machine_list): bboxy450-harness only, cwd is a directory there (absolute or ~/…), harness_profile is the agent signed in there."
+    });
+    properties["harness_profile"] = json!({
+        "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$",
+        "description": "Profile for bboxy450-harness. Omit for the role's default. See harness_profiles."
+    });
+    properties
+}
+
+pub(crate) fn validate_spawn_profiles(approved: &str, profile: Option<&str>) -> Result<(), String> {
+    if !APPROVED_PROFILES.contains(&approved) {
+        return Err("unapproved spawn profile".into());
+    }
+    if let Some(name) = profile {
+        if approved != DEFAULT_APPROVED_PROFILE {
+            return Err("harness_profile applies to bboxy450-harness".into());
+        }
+        if name.is_empty()
+            || name.len() > 64
+            || !name
+                .bytes()
+                .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
+        {
+            return Err("harness_profile: 1 to 64 letters, digits, - or _".into());
+        }
+    }
+    Ok(())
+}
 
 pub(crate) fn handles(name: &str) -> bool {
     mutation(name)
@@ -29,6 +124,7 @@ pub(crate) fn handles(name: &str) -> bool {
                 | "history_read"
                 | "layout_read"
                 | "harness_profiles"
+                | "machine_list"
                 | "usage_read"
                 | "ctl"
         )
@@ -77,10 +173,16 @@ pub(crate) fn catalogue(actor: &Actor) -> Vec<Value> {
         ),
     ];
     if actor.role.class == Class::Oracle {
+        let spawn = spawn_profile_properties(
+            json!({"swarm_id":id,"cwd":{"type":"string","minLength":1,"maxLength":4096},"workspace":{"type":"object","properties":{"id":id,"expected_revision":{"type":"integer","minimum":1}},"required":["id","expected_revision"],"additionalProperties":false},"role":{"type":"string","minLength":1,"maxLength":128},"name":{"type":"string","minLength":1,"maxLength":128},"tab_id":id,"resume":{"type":"string","minLength":1,"maxLength":128}}),
+        );
+        let mut split = spawn.clone();
+        split["side"] = json!({"enum":["right","bottom"]});
         defs.extend([
             ("seat_input_text","Paste literal text only through the live positive-readiness guard. submit explicitly chooses Enter; rejected input is not queued.",json!({"text":text,"submit":{"type":"boolean"}}),vec!["text","submit"]),
-            ("seat_spawn","Launch an approved builtin in your swarm through the per-seat wiring kit. Defaults to a new tab; optional tab_id names that new tab. resume names a native Claude session, Codex thread or bboxy450-harness session ULID to continue. harness_profile starts a bboxy450-harness seat on that profile (see harness_profiles). For managed workers use workspace {id, expected_revision} from workspace_prepare instead of cwd; the canonical KB stays with the swarm. No arbitrary commands, environment or privilege class.",json!({"swarm_id":id,"approved_profile":{"enum":APPROVED_PROFILES},"cwd":{"type":"string","minLength":1,"maxLength":4096},"workspace":{"type":"object","properties":{"id":id,"expected_revision":{"type":"integer","minimum":1}},"required":["id","expected_revision"],"additionalProperties":false},"role":{"type":"string","minLength":1,"maxLength":128},"name":{"type":"string","minLength":1,"maxLength":128},"tab_id":id,"resume":{"type":"string","minLength":1,"maxLength":128},"harness_profile":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"}}),vec!["swarm_id","approved_profile"]),
-            ("seat_split","Launch an approved builtin beside an exact live seat in your swarm, even while the UI is detached. side is right or bottom (equal halves). tab_id optionally asserts the anchor tab. resume names a native Claude session, Codex thread or bboxy450-harness session ULID to continue.",json!({"swarm_id":id,"approved_profile":{"enum":APPROVED_PROFILES},"cwd":{"type":"string","minLength":1,"maxLength":4096},"workspace":{"type":"object","properties":{"id":id,"expected_revision":{"type":"integer","minimum":1}},"required":["id","expected_revision"],"additionalProperties":false},"role":{"type":"string","minLength":1,"maxLength":128},"name":{"type":"string","minLength":1,"maxLength":128},"tab_id":id,"side":{"enum":["right","bottom"]},"resume":{"type":"string","minLength":1,"maxLength":128},"harness_profile":{"type":"string","pattern":"^[A-Za-z0-9_-]{1,64}$"}}),vec!["swarm_id","approved_profile","side"]),
+            ("seat_spawn","Launch a seat in a new tab in your swarm. Optional tab_id names the new tab. resume continues an existing Claude, Codex or bboxy450-harness session. For managed workers use workspace {id, expected_revision} from workspace_prepare instead of cwd. The canonical KB stays with the swarm.",spawn,vec!["swarm_id"]),
+            ("seat_split","Launch a seat to the right of or below an exact live seat in your swarm, even while the UI is detached. Optional tab_id asserts the anchor tab. Uses the same launch options as seat_spawn.",split,vec!["swarm_id","side"]),
+            ("machine_list","List the machines the operator set up in Settings, where bboxy450-harness seats can run besides this computer: id, kind (ssh host or fly app), route and default directory. Never keys. Spawn a seat on one with seat_spawn machine; nothing needs installing there first.",json!({}),vec![]),
             ("seat_focus","Focus a seat in your swarm, acknowledging a completed frame. Unavailable while the UI is detached.",json!({}),vec![]),
             ("layout_read","Read your swarm's saved tab membership and durable seat placements, with exact process generations for orchestration. Saved membership can lag the attached UI.",json!({"after":id,"limit":{"type":"integer","minimum":1,"maximum":128}}),vec![]),
             ("seat_close","Close a different seat in your swarm through the window's close control (60 s undo), even when its process has exited. Without a viewport, a confirmed supervisor-absent orphan is retained closed without a window or process signal. Missing views never authorize closing a supervisor-owned process. Ordinary window closure is unavailable while the UI is detached.",json!({}),vec![]),
@@ -90,7 +192,7 @@ pub(crate) fn catalogue(actor: &Actor) -> Vec<Value> {
         ]);
     }
     defs.into_iter().map(|(name,description,mut properties,mut required)| {
-        if !matches!(name,"seat_spawn" | "layout_read" | "harness_profiles" | "usage_read") {
+        if !matches!(name,"seat_spawn" | "layout_read" | "harness_profiles" | "usage_read" | "machine_list") {
             properties["seat_id"]=id.clone();properties["expected_process_generation"]=revision.clone();
             required.extend(["seat_id","expected_process_generation"]);
         }
@@ -114,6 +216,7 @@ const CTL_COMMANDS: &[&str] = &[
     "screen_read",
     "history_read",
     "harness_profiles",
+    "machine_list",
     "usage_read",
     "workspace_orient",
     "workspace_prepare",
@@ -214,6 +317,7 @@ struct Input {
 #[serde(deny_unknown_fields)]
 pub(crate) struct Spawn {
     pub swarm_id: Ulid,
+    #[serde(default = "default_approved_profile")]
     pub approved_profile: String,
     #[serde(default)]
     pub cwd: PathBuf,
@@ -224,6 +328,8 @@ pub(crate) struct Spawn {
     pub resume: Option<String>,
     /// A bboxy450-harness profile name; the seat starts on it.
     pub harness_profile: Option<String>,
+    /// A machine id from Settings; the seat's agent runs there.
+    pub machine: Option<String>,
     seat_id: Option<Ulid>,
     expected_process_generation: Option<Revision>,
     pub side: Option<bbt_proto::seat_state::Side>,
@@ -261,6 +367,7 @@ struct Interrupt {
 
 pub(crate) enum Request {
     HarnessProfiles,
+    Machines,
     Usage,
     Layout {
         swarm: Ulid,
@@ -310,7 +417,7 @@ impl Request {
             | Self::Mute { target, .. }
             | Self::Interrupt { target, .. } => Some(*target),
             Self::Spawn(args) => args.target(),
-            Self::Layout { .. } | Self::HarnessProfiles | Self::Usage => None,
+            Self::Layout { .. } | Self::HarnessProfiles | Self::Machines | Self::Usage => None,
         }
     }
     pub fn is_read(&self) -> bool {
@@ -320,12 +427,13 @@ impl Request {
                 | Self::Screen { .. }
                 | Self::History { .. }
                 | Self::HarnessProfiles
+                | Self::Machines
                 | Self::Usage
         )
     }
 }
 pub(crate) fn request(actor: &Actor, call: &Call) -> Result<Request, String> {
-    if (mutation(&call.tool) || matches!(call.tool.as_str(), "layout_read" | "ctl"))
+    if (mutation(&call.tool) || matches!(call.tool.as_str(), "layout_read" | "machine_list" | "ctl"))
         && actor.role.class != Class::Oracle
     {
         return Err("tool requires oracle-class authority".into());
@@ -352,6 +460,10 @@ pub(crate) fn request(actor: &Actor, call: &Call) -> Result<Request, String> {
         "harness_profiles" => {
             tools::parse::<tools::Empty>(&call.args)?;
             Request::HarnessProfiles
+        }
+        "machine_list" => {
+            tools::parse::<tools::Empty>(&call.args)?;
+            Request::Machines
         }
         "usage_read" => {
             tools::parse::<tools::Empty>(&call.args)?;
@@ -397,9 +509,7 @@ pub(crate) fn request(actor: &Actor, call: &Call) -> Result<Request, String> {
             if a.swarm_id != actor.swarm_id || a.swarm_id == Ulid::nil() {
                 return Err("spawn outside caller swarm".into());
             }
-            if !APPROVED_PROFILES.contains(&a.approved_profile.as_str()) {
-                return Err("unapproved spawn profile".into());
-            }
+            validate_spawn_profiles(&a.approved_profile, a.harness_profile.as_deref())?;
             if a.workspace.is_some() == !a.cwd.as_os_str().is_empty() {
                 return Err("supply exactly one of workspace or cwd".into());
             }
@@ -409,7 +519,21 @@ pub(crate) fn request(actor: &Actor, call: &Call) -> Result<Request, String> {
             {
                 return Err("invalid workspace reference".into());
             }
-            if a.workspace.is_none() && (!a.cwd.is_absolute() || a.cwd.as_os_str().len() > 4096) {
+            if let Some(machine) = &a.machine {
+                if a.approved_profile != DEFAULT_APPROVED_PROFILE {
+                    return Err("only bboxy450-harness runs on a machine".into());
+                }
+                if a.workspace.is_some() || a.resume.is_some() {
+                    return Err("a machine seat takes cwd, not workspace or resume".into());
+                }
+                if machine.is_empty() || machine.len() > 256 || machine.contains('\0') {
+                    return Err("invalid machine id".into());
+                }
+                bbt_ui_model::transport::remote_directory(&a.cwd.to_string_lossy())
+                    .map_err(|e| format!("cwd on a machine: {e}"))?;
+            } else if a.workspace.is_none()
+                && (!a.cwd.is_absolute() || a.cwd.as_os_str().len() > 4096)
+            {
                 return Err("cwd must be an explicit absolute directory".into());
             }
             if a.role.as_ref().is_some_and(|s| {
@@ -446,19 +570,6 @@ pub(crate) fn request(actor: &Actor, call: &Call) -> Result<Request, String> {
                     || id.chars().any(|c| c.is_whitespace() || c.is_control())
                 {
                     return Err("resume: a session id of 1 to 128 characters, no spaces or control characters".into());
-                }
-            }
-            if let Some(name) = &a.harness_profile {
-                if a.approved_profile != "bboxy450-harness" {
-                    return Err("harness_profile applies to bboxy450-harness".into());
-                }
-                if name.is_empty()
-                    || name.len() > 64
-                    || !name
-                        .bytes()
-                        .all(|b| b.is_ascii_alphanumeric() || b"-_".contains(&b))
-                {
-                    return Err("harness_profile: 1 to 64 letters, digits, - or _".into());
                 }
             }
             if call.tool == "seat_split" {
@@ -834,6 +945,98 @@ mod tests {
                 .execute("UPDATE msg_policies SET epoch=1", [])
                 .unwrap();
         }
+    }
+    fn fixture(class: Class) -> Actor {
+        Actor {
+            seat_id: Ulid::new(),
+            process_generation: 1,
+            swarm_id: Ulid::new(),
+            role: crate::registry::Role {
+                name: "fixture".into(),
+                class,
+            },
+            grant_epoch: 1,
+            issuer_kind: IssuerKind::LocalDev,
+        }
+    }
+    fn ask(actor: &Actor, tool: &str, args: Value) -> Result<Request, String> {
+        request(
+            actor,
+            &Call {
+                op_id: Ulid::new(),
+                tool: tool.into(),
+                args,
+            },
+        )
+    }
+
+    // Owner: the operator's Settings. Safety: only an Oracle-class seat sees
+    // the machines, and the tool is in its catalogue and nobody else's.
+    #[test]
+    fn machine_list_is_an_oracle_tool() {
+        let (oracle, worker) = (fixture(Class::Oracle), fixture(Class::Worker));
+        assert!(matches!(
+            ask(&oracle, "machine_list", json!({})),
+            Ok(Request::Machines)
+        ));
+        assert_eq!(
+            ask(&worker, "machine_list", json!({})).err().unwrap(),
+            "tool requires oracle-class authority"
+        );
+        let names = |actor: &Actor| -> Vec<String> {
+            catalogue(actor)
+                .iter()
+                .map(|d| d["name"].as_str().unwrap().to_owned())
+                .collect()
+        };
+        assert!(names(&oracle).contains(&"machine_list".to_owned()));
+        assert!(!names(&worker).contains(&"machine_list".to_owned()));
+        assert!(handles("machine_list") && !mutation("machine_list"));
+    }
+
+    // A machine seat is bboxy450-harness with a directory on the machine;
+    // every other shape is refused before anything is launched.
+    #[test]
+    fn machine_spawn_takes_a_remote_directory_and_only_the_harness() {
+        let oracle = fixture(Class::Oracle);
+        let spawn = |extra: Value| {
+            let mut args = json!({"swarm_id": oracle.swarm_id, "machine": "box"});
+            args.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            ask(&oracle, "seat_spawn", args)
+        };
+        let Ok(Request::Spawn(args)) = spawn(json!({"cwd": "~/work", "harness_profile": "codex"}))
+        else {
+            panic!("a ~/ directory on the machine is accepted");
+        };
+        assert_eq!(args.machine.as_deref(), Some("box"));
+        assert_eq!(args.cwd, PathBuf::from("~/work"));
+        assert!(spawn(json!({"cwd": "/srv/app"})).is_ok());
+        for (extra, refused) in [
+            (json!({"cwd": "relative"}), "cwd on a machine"),
+            (
+                json!({"cwd": "~", "approved_profile": "claude"}),
+                "only bboxy450-harness runs on a machine",
+            ),
+            (
+                json!({"cwd": "~", "resume": "01M8ZR0F1E314QX0A2V5YX18HQ"}),
+                "a machine seat takes cwd",
+            ),
+        ] {
+            let error = spawn(extra).err().unwrap();
+            assert!(error.contains(refused), "{error}");
+        }
+        assert_eq!(
+            ask(
+                &fixture(Class::Worker),
+                "seat_spawn",
+                json!({"swarm_id": Ulid::new(), "machine": "box", "cwd": "~"})
+            )
+            .err()
+            .unwrap(),
+            "tool requires oracle-class authority"
+        );
     }
 }
 

@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -18,7 +18,7 @@ fn ui_status_public_probe_refuses_cold_start_without_creating_owners() {
     let run = account.join("run");
     let repository = root.path().join("repository");
     std::fs::create_dir_all(&repository).unwrap();
-    let mut child = Command::new(env!("CARGO_BIN_EXE_bboxy450-term"))
+    let mut child = Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .args([
             "--gui-handoff-probe",
             "--preserve-backend-check",

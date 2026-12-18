@@ -1,21 +1,26 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 //! Actual App, native rich actor, independent backend and real scripted harness turn.
 use super::*;
+use bboxy450_harness::protocol::{Item, ItemStatus};
 use serde_json::json;
 
 #[track_caller]
-pub(super) fn wait<T>(mut read: impl FnMut() -> Option<T>) -> T {
+pub(super) fn wait<T>(read: impl FnMut() -> Option<T>) -> T {
+    wait_with_message("rich App witness did not progress", read)
+}
+#[track_caller]
+fn wait_with_message<T>(failure: &str, mut read: impl FnMut() -> Option<T>) -> T {
     let until = Instant::now() + Duration::from_secs(35);
     loop {
         if let Some(value) = read() {
             return value;
         }
-        assert!(Instant::now() < until, "rich App witness did not progress");
+        assert!(Instant::now() < until, "{failure}");
         std::thread::sleep(Duration::from_millis(20));
     }
 }
@@ -63,7 +68,7 @@ fn events(path: &Path) -> Vec<Value> {
         .map(|l| serde_json::from_str(l).unwrap())
         .collect()
 }
-fn submit(f: &Fixture, text: &str) {
+pub(super) fn submit(f: &Fixture, text: &str) {
     f.ctl(&[
         "ui",
         "input",
@@ -83,7 +88,7 @@ fn rich_app_images_use_the_swarm_root_and_paint_the_png() {
             .tempdir_in("/tmp")
             .unwrap(),
     );
-    fs::copy(BIN, f.root.join("bin/bboxy450-term")).unwrap();
+    fs::copy(BIN, f.root.join("bin/bboxy450-singularity")).unwrap();
     let repository = f.root.join("repository").canonicalize().unwrap();
     let images = repository.join(".bboxy/images");
     fs::create_dir_all(&images).unwrap();
@@ -232,7 +237,7 @@ fn rich_app_routes_composer_approval_scroll_and_focus() {
             .tempdir_in("/tmp")
             .unwrap(),
     );
-    fs::copy(BIN, f.root.join("bin/bboxy450-term")).unwrap();
+    fs::copy(BIN, f.root.join("bin/bboxy450-singularity")).unwrap();
     let quote = |p: &Path| format!("'{}'", p.to_str().unwrap().replace('\'', "'\\''"));
     let response = |delta: Value, finish: &str| {
         format!(
@@ -372,7 +377,7 @@ fn rich_app_routes_composer_approval_scroll_and_focus() {
     );
 }
 #[test]
-#[ignore = "real private headless App, native harness and 30-second tool; make test-rich-app-detach"]
+#[ignore = "real private headless App, native harness and held tool; make test-rich-app-detach"]
 fn rich_app_detach_during_native_turn_retains_owner_and_replays() {
     app_detach(false);
 }
@@ -427,11 +432,18 @@ fn app_detach(replace: bool) {
             .tempdir_in("/tmp")
             .unwrap(),
     );
-    fs::copy(BIN, f.root.join("bin/bboxy450-term")).unwrap();
+    fs::copy(BIN, f.root.join("bin/bboxy450-singularity")).unwrap();
     println!("rich-app-detach: private_root={}", f.root.display());
     let quote = |p: &Path| format!("'{}'", p.to_str().unwrap().replace('\'', "'\\''"));
     let pid_path = f.root.join("tool.pid");
-    let command = format!("printf '%s\\n' \"$$\" > {}; sleep 30", quote(&pid_path));
+    let release_path = f.root.join("tool.release");
+    let command = format!(
+        "printf '%s\\n' \"$$\" > {}; SECONDS=0; while [ ! -f {} ]; do \
+         if [ \"$SECONDS\" -ge 120 ]; then echo 'detach tool timed out waiting for fixture release' >&2; exit 1; fi; \
+         sleep 0.1; done",
+        quote(&pid_path),
+        quote(&release_path),
+    );
     let delta = json!({"choices":[{"index":0,"delta":{"tool_calls":[{"index":0,"id":"detach-tool","type":"function","function":{"name":"bash","arguments":serde_json::to_string(&json!({"command":command})).unwrap()}}]},"finish_reason":null}]});
     let tool = f.root.join("tool.sse");
     fs::write(&tool,format!("data: {delta}\n\ndata: {{\"choices\":[{{\"index\":0,\"delta\":{{}},\"finish_reason\":\"tool_calls\"}}]}}\n\ndata: [DONE]\n\n")).unwrap();
@@ -544,7 +556,14 @@ fn app_detach(replace: bool) {
         active["cursor"]["generation"]
     );
     assert_eq!(resumed["cursor"]["epoch"], active["cursor"]["epoch"]);
-    wait(|| {
+    assert_eq!(
+        unsafe { libc::kill(tool_pid, 0) },
+        0,
+        "tool exited before release"
+    );
+    let survived_ms = detached.elapsed().as_millis();
+    fs::write(&release_path, b"release\n").expect("release the detached tool");
+    wait_with_message("detached tool did not finish after fixture release", || {
         events(&log)
             .iter()
             .any(|e| e["event"]["type"] == "turn_ended")
@@ -569,6 +588,23 @@ fn app_detach(replace: bool) {
             .count(),
         1
     );
+    let turn_ends: Vec<_> = complete
+        .iter()
+        .filter(|e| e["event"]["type"] == "turn_ended")
+        .collect();
+    assert_eq!(turn_ends.len(), 1, "turn must end exactly once");
+    assert_eq!(turn_ends[0]["event"]["reason"]["reason"], "end_turn");
+    let tool_completions: Vec<_> = complete
+        .iter()
+        .filter(|e| {
+            e["event"]["type"] == "item_completed" && e["event"]["body"]["call_id"] == "detach-tool"
+        })
+        .collect();
+    assert_eq!(tool_completions.len(), 1, "tool must complete exactly once");
+    assert_eq!(
+        tool_completions[0]["event"]["status"]["status"],
+        "completed"
+    );
     let tail = complete.last().unwrap()["seq"].as_u64().unwrap();
     let final_frame = rich(&f, &seat, tail);
     let mut transcript = bboxy450_harness::frontends::gui::model::Transcript::default();
@@ -577,6 +613,19 @@ fn app_detach(replace: bool) {
             &bboxy450_harness::protocol::Envelope::from_line(&format!("{event}\n")).unwrap(),
         );
     }
+    let completed_items = transcript
+        .order
+        .iter()
+        .filter_map(|id| transcript.items.get(id))
+        .filter(|row| {
+            matches!(&row.body, Item::ToolCall { call_id, .. } if call_id == "detach-tool")
+                && row.status == Some(ItemStatus::Completed)
+        })
+        .count();
+    assert_eq!(
+        completed_items, 1,
+        "replayed rich transcript must contain one completed detach tool"
+    );
     assert_eq!(
         final_frame["retained_items"].as_u64().unwrap(),
         transcript.items.len() as u64,
@@ -642,7 +691,7 @@ fn app_detach(replace: bool) {
             "rich-gui-handoff: incompatible preserved owners refused before GUI disruption; exact PID/birth/session retained"
         );
         let active_gui = f.ctl(&["app", "status"])["gui"].clone();
-        let contents = f.root.join("installed/bboxy450-term.app/Contents");
+        let contents = f.root.join("installed/Singularity.app/Contents");
         let inode = std::os::unix::fs::MetadataExt::ino(&fs::metadata(&contents).unwrap());
         let failed = handoff(&f, true);
         assert_eq!(
@@ -712,7 +761,8 @@ fn app_detach(replace: bool) {
         "GUI replacement/face toggles changed the durable session"
     );
     println!(
-        "rich-app-detach: ui_pid={ui_pid} exit={exit} detached_ms={} owners={owners:?} identity={before} before={} after={} head={tail}",
+        "rich-app-detach: ui_pid={ui_pid} exit={exit} survived_ms={survived_ms} completion_seq={} detached_ms={} owners={owners:?} identity={before} before={} after={} head={tail}",
+        tool_completions[0]["seq"],
         detached.elapsed().as_millis(),
         active["cursor"],
         final_frame["cursor"]
@@ -723,7 +773,7 @@ fn app_detach(replace: bool) {
 #[ignore = "make test-chart-artifacts supplies the private unsigned install"]
 fn chart_artifact_live_and_pinned_images_paint_in_private_app() {
     let install = PathBuf::from(std::env::var_os("BBOXY_CHART_TEST_INSTALL").unwrap());
-    let contents = install.join("bboxy450-term.app/Contents");
+    let contents = install.join("Singularity.app/Contents");
     let harness = contents.join("MacOS/bboxy450-harness");
     let mut f = Fixture::with_directory(
         tempfile::Builder::new()
@@ -733,11 +783,11 @@ fn chart_artifact_live_and_pinned_images_paint_in_private_app() {
     );
     // Keep the installed bundle intact. The isolated copy replaces only the
     // bundled harness entry point, to feed scripts to the installed harness.
-    let private_contents = f.root.join("bboxy450-term.app/Contents");
+    let private_contents = f.root.join("Singularity.app/Contents");
     let bin = private_contents.join("MacOS");
     fs::create_dir_all(&bin).unwrap();
-    let app = bin.join("bboxy450-term");
-    fs::copy(contents.join("MacOS/bboxy450-term"), &app).unwrap();
+    let app = bin.join("bboxy450-singularity");
+    fs::copy(contents.join("MacOS/bboxy450-singularity"), &app).unwrap();
     std::os::unix::fs::symlink(
         contents.join("Resources"),
         private_contents.join("Resources"),

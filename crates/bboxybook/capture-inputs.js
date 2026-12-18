@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -577,7 +577,7 @@
       node.dataset.bboxyTitlebar='';
       const parent=node.parentElement,css=getComputedStyle(parent),r=parent.getBoundingClientRect();
       const border=parseFloat(css.borderLeftWidth)||0;
-      return JSON.parse(JSON.stringify({version:1,layer:'titlebars',args:call?.args||[{title:'bboxy450-term',crumb:'swarm / Vesper Greywind',sidebarOpen:true}],host:bounds(node),ancestor_clip:css.overflow==='hidden'?{rect:{x:r.x-origin.x+border,y:r.y-origin.y+border,w:r.width-2*border,h:r.height-2*border},radii:radii(css).map(v=>Math.max(0,v-border))}:null,parts:parts(node,'bar')},(k,v)=>typeof v==='function'?{$callback:true}:v instanceof Node?undefined:v));
+      return JSON.parse(JSON.stringify({version:1,layer:'titlebars',args:call?.args||[{title:'bboxy450-singularity',crumb:'swarm / Vesper Greywind',sidebarOpen:true}],host:bounds(node),ancestor_clip:css.overflow==='hidden'?{rect:{x:r.x-origin.x+border,y:r.y-origin.y+border,w:r.width-2*border,h:r.height-2*border},radii:radii(css).map(v=>Math.max(0,v-border))}:null,parts:parts(node,'bar')},(k,v)=>typeof v==='function'?{$callback:true}:v instanceof Node?undefined:v));
     }
     const paneItems=(source=calls.filter(c=>c.name==='pane'&&c.node?.isConnected&&root.contains(c.node)))=>source.map(c=>{
         c.node.dataset.bboxyPane='';

@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 Boxy (bboxy450) and contributors.
-# SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+# SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 # License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 # Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -18,10 +18,10 @@ a = p.parse_args()
 root = Path(__file__).resolve().parents[1]
 source = root / 'crates/bboxy450-harness-wake-up/src/launch.rs'
 original = source.read_bytes()
-guard = b'format!("{}\\n\\n{}", startup_prompt(context)?, context.skill)'
-assert original.count(guard) == 2
-# The first is bboxy450-harness; leave the independent Codex path intact.
-workflow_broken = original.replace(guard, b'startup_prompt(context)?', 1)
+# Target only the native launch argument, leaving the shared builder and Codex intact.
+guard = b'instructions(context)?,'
+assert original.count(guard) == 1
+workflow_broken = original.replace(guard, b'startup_prompt(context)?,')
 marker = b'// Managed native launcher intent; vendor flags stay in their own CLI.'
 at = original.index(marker)
 flag = b'args.push("--yolo".into());'

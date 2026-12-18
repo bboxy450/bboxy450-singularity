@@ -198,7 +198,7 @@ def previous_stream(path):
 
 
 def epics():
-    issues = json.loads(subprocess.run(["gh", "issue", "list", "-R", "bboxy450/bboxy450-term", "--state", "all",
+    issues = json.loads(subprocess.run(["gh", "issue", "list", "-R", "bboxy450/bboxy450-singularity", "--state", "all",
                                         "--limit", "100", "--json", "number,title,state"], capture_output=True,
                                        text=True, check=True).stdout)
     by = {i["number"]: i for i in issues}

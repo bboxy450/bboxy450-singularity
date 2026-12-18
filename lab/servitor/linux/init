@@ -1,0 +1,17 @@
+#!/bin/busybox sh
+# Copyright 2026 Boxy (bboxy450) and contributors.
+# SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
+# Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
+# PID 1 of the Linux servitor witness: bring up the virtio network card, then become the
+# servitor process body. When the servitor is stopped, PID 1 ends and the VM powers off.
+/bin/busybox --install -s /bin
+mkdir -p /proc /sys /dev && mount -t proc proc /proc && mount -t sysfs sys /sys && mount -t devtmpfs dev /dev
+for m in failover net_failover virtio_net; do insmod /m/$m.ko; done
+ip link set lo up && ip link set eth0 up && ip addr add 10.0.2.15/24 dev eth0 && ip route add default via 10.0.2.2
+echo "servitor-linux: up, kernel $(uname -r), $(nproc) cpus"
+# The lab's fixed host loop, the one the UEFI and native bodies run: its world digests
+# must equal theirs line for line.
+/hostloop jit /cart.wasm | sed 's/^/servitor-linux: /'
+# The same requests home answered, answered here: equal digests mean equal frames and worlds.
+echo "servitor-linux: stage digest $(/servitor --stage < /steps.bin | sha256sum | cut -d' ' -f1)"
+exec /servitor --listen 0.0.0.0:7000

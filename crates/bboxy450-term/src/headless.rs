@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -38,6 +38,8 @@ struct Wake {
 struct PendingCapture {
     ask: live::CaptureAsk,
     after: u64,
+    #[cfg(all(feature = "browser", target_os = "macos"))]
+    wait_for_browser: Option<Instant>,
 }
 impl bbt_rt::Waker for Wake {
     fn wake(&self) {
@@ -266,6 +268,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                         }
                     }
                     UiEvent::Wake => capacity_wait = false,
+                    UiEvent::ArtifactFrame => dirty = true,
                     UiEvent::CommandsReady(ready) => app.commands_ready(ready),
                     UiEvent::BackendInfo {
                         generation: value,
@@ -295,6 +298,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
                     UiEvent::BackendLost(reason) => {
                         backend = false;
                         app.backend_lost = true;
+                        #[cfg(all(feature = "browser", target_os = "macos"))]
+                        app.browser_detach();
                         app.overlay_backend_lost();
                         app.inbox_disconnected();
                         logger.write(format!("backend lost: {reason}"));
@@ -304,6 +309,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
                             captures.push_back(PendingCapture {
                                 ask,
                                 after: submitted + 1,
+                                #[cfg(all(feature = "browser", target_os = "macos"))]
+                                wait_for_browser: None,
                             });
                             dirty = true;
                         } else {
@@ -362,6 +369,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
                                     seat: None,
                                 },
                                 after: submitted + 1,
+                                #[cfg(all(feature = "browser", target_os = "macos"))]
+                                wait_for_browser: Some(Instant::now() + Duration::from_secs(8)),
                             });
                             dirty = true;
                         }
@@ -451,7 +460,15 @@ pub fn run(args: &[String]) -> Result<(), String> {
                 if submitted == rendered && rendered > 0 {
                     while captures
                         .front()
-                        .is_some_and(|queued| queued.after <= rendered)
+                        .is_some_and(|queued| {
+                            #[cfg(all(feature = "browser", target_os = "macos"))]
+                            if queued.wait_for_browser.is_some_and(|at| Instant::now() < at)
+                                && !app.browser_capture_ready()
+                            {
+                                return false;
+                            }
+                            queued.after <= rendered
+                        })
                     {
                         let ask = captures.pop_front().expect("capture front checked").ask;
                         let crop = match ask.seat {
@@ -534,7 +551,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                         gpu.install_document_images(&pane.snapshot.images)?;
                     }
                     let layouts = app.solve_ui(size)?;
-                    gpu.install_document_images(&app.canvas_rasters())?;
+                    gpu.install_document_images(&app.pane_rasters())?;
                     app.focus_layout_ready();
                     let (next, changed) = crate::pane_controls(
                         &model,
@@ -578,6 +595,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                         if let Some(page) = &app.local_page_layout {
                             base.extend(page.paint());
                         }
+                        app.embeds.begin();
                         let (document_paints, document_observation) = app.document_paint(submitted);
                         let mut foreground = app.scene.foreground_with_document(
                             size,
@@ -588,7 +606,15 @@ pub fn run(args: &[String]) -> Result<(), String> {
                             rims,
                         );
                         foreground.splice(0..0, app.rich_paints());
-                        foreground.splice(0..0, app.canvas_paints());
+                        app.embeds.finish();
+                        let cartridge_frames = app.cartridge_frames();
+                        foreground.splice(0..0, app.canvas_paints().into_iter().chain(app.artifact_paints()));
+                        #[cfg(all(feature = "browser", target_os = "macos"))]
+                        let browser_frames = {
+                            let (toolbar, frames) = app.browser_present(1.);
+                            foreground.splice(0..0, toolbar);
+                            frames
+                        };
                         foreground.splice(0..0, app.paint_terminal_selection());
                         foreground.splice(
                             0..0,
@@ -604,7 +630,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                             .pane_bounds
                             .iter()
                             .filter(|(id, _)| {
-                                !app.rich_face(*id) && !model.canvas_sources.contains_key(id)
+                                !app.rich_face(*id) && !model.canvas_sources.contains_key(id) && !model.browser_panes.contains_key(id) && !model.artifact_panes.contains_key(id)
                             })
                             .copied()
                             .collect();
@@ -613,6 +639,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
                             crate::gpu::Panes {
                                 model: &model,
                                 bounds: &terminal_bounds,
+                                cartridges: &cartridge_frames,
+                                #[cfg(all(feature = "browser", target_os = "macos"))]
+                                browser: &browser_frames,
                                 focused: app.scene.focused(),
                                 overlay: foreground,
                                 retained: None,
@@ -758,6 +787,10 @@ pub fn run(args: &[String]) -> Result<(), String> {
             } else {
                 None
             };
+            #[cfg(all(feature = "browser", target_os = "macos"))]
+            let deadline = deadline.into_iter().chain(captures.front().and_then(|capture| {
+                capture.wait_for_browser.filter(|at| *at > Instant::now())
+            })).min();
             if let Some(deadline) = deadline {
                 std::thread::park_timeout(deadline.saturating_duration_since(Instant::now()));
             } else {

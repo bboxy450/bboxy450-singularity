@@ -7,13 +7,14 @@ implementation can be replayed against the spec. Den does not compile a program 
 perform the described effects.
 Every other knowledge-base record (task, epic, report, decision, ...) is a header record
 in the same language: typed fields and a Markdown body. See "Header records".
-Origin: bboxy450-term, https://github.com/bboxy450/bboxy450-term.
-Credit reuse accurately: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md.
+Origin: bboxy450-singularity, https://github.com/bboxy450/bboxy450-singularity.
+Credit reuse accurately: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md.
 
 ```
 bboxy450-den check [--json] [--root DIR] PATH...
 bboxy450-den lean --out DIR [--expect-fail] PATH...
 bboxy450-den replay SPEC TRACE...
+bboxy450-den evidence [--check] [--root DIR] [--today YYYY-MM-DD] [--hash LOCATOR]... [PATH...]
 ```
 
 `check` is the commit gate and never runs another tool. `lean` and `replay` are below.
@@ -347,6 +348,28 @@ a behavior the spec allows. A trace is the body of a scenario: one
 `Event(args) ~> outcome [emits ...]` per line, optionally `expect EXPR`. The first step
 the spec decides differently is reported at its line in the trace (X801), and the exit
 status is 1. The library form is `replay(spec, trace) -> Report`.
+
+## Evidence: facts tied to the source they came from
+
+A header record names the source behind its facts, one `evidence` line each, and may
+say when it was checked and when it stops being current:
+
+```text
+evidence "crates/bbt-mux/src/phone_door.rs#L392-L407@3fa1c09be2d4"
+verified date"2026-12-17"
+stale_after date"2027-06-01"
+```
+
+The locator is a repository path, an optional `#L<first>-L<last>` range and `@` twelve
+hex digits of the SHA-256 of those lines. `bboxy450-den evidence --hash LOCATOR` prints
+the line to paste. `bboxy450-den evidence PATH...` rehashes every line with no model and
+puts each in exactly one state: `supported` (unchanged), `stale` (changed, moved or
+removed), `invented` (a path Git never had) or `unverified` (no hash). It prints only
+the records that need a look: drifted evidence, a malformed line, a passed
+`stale_after`, or a `verified` stamp stronger than its evidence (it needs at least one
+line and every line supported). The last line is `{"metric": supported rate, ...}`, a
+locked `loop.run` scorer; `--check` exits 1 when anything needs a look. The library
+form is `evidence::audit(record, root, existed) -> Audit`.
 
 ## Bounds
 

@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -28,7 +28,7 @@ async fn start(root: &Path) -> Session {
     // Keep this process fixture off the user's Keychain. A per-child wrapper
     // leaves the environment of parallel Rust tests untouched.
     let executable = root.join("test-app");
-    let binary = env!("CARGO_BIN_EXE_bboxy450-term").replace('\'', "'\\''");
+    let binary = env!("CARGO_BIN_EXE_bboxy450-singularity").replace('\'', "'\\''");
     let custody = root.join("fixture-custody");
     let custody = custody.to_string_lossy().replace('\'', "'\\''");
     let home = root.join("home");

@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -16,7 +16,7 @@ fn probe(mode: &str, extra: &[&str]) {
     command
         .args(["-I", "-B"])
         .arg(concat!(env!("CARGO_MANIFEST_DIR"), "/tests/idle_cpu.py"))
-        .arg(env!("CARGO_BIN_EXE_bboxy450-term"))
+        .arg(env!("CARGO_BIN_EXE_bboxy450-singularity"))
         .args([
             "--mode",
             mode,

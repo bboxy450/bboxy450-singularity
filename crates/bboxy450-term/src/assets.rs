@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -48,13 +48,19 @@ pub fn images() -> Result<Assets, String> {
         rgba,
     });
     let mut assets = Assets::with_svgs(images, BAKED_ICONS);
-    // A kept canvas uses the suite's existing document mark.
+    // Stored canvases and artifacts use the suite's document mark.
     let (_, book) = assets
         .svgs
         .iter()
         .find(|(name, _)| name == "book")
         .ok_or("missing document mark")?;
-    assets.svgs.push(("canvas".into(), book.clone()));
+    assets.svgs.extend([("canvas".into(), book.clone()), ("artifact".into(), book.clone())]);
+    #[cfg(all(feature = "browser", target_os = "macos"))]
+    {
+        let (_, open) = assets.svgs.iter().find(|(name, _)| name == "open")
+            .ok_or("missing open mark")?;
+        assets.svgs.push(("browser".into(), open.clone()));
+    }
     // The linked harness keeps its native icon bytes without replacing term's
     // same-named marks. rich_pane namespaces only the embedded Frame references.
     let rich = bboxy450_harness::frontends::gui::assets::icons();

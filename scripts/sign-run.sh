@@ -17,7 +17,7 @@ case "$suffix" in
 esac
 identifier=com.bboxy450.$stem
 case "$stem" in
-    bboxy450-term) identifier=com.bboxy450.term ;;
+    bboxy450-singularity|bboxy450-term) identifier=com.bboxy450.term ;;
 esac
 designated="identifier \"$identifier\" and anchor apple generic and certificate leaf[subject.OU] = \"UQB3368A84\""
 

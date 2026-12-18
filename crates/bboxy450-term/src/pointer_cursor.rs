@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -35,6 +35,9 @@ impl App {
         }
         if self.app_overlays.open() {
             return self.app_overlays.cursor(at);
+        }
+        if !self.ui_selection.dragging && self.over_artifact_control(at) {
+            return Cursor::Pointer;
         }
         // A modal owns the whole window, including its otherwise inert backdrop.
         // Never advertise a control underneath it as clickable.
@@ -237,6 +240,8 @@ impl App {
     }
 
     pub(super) fn pointer_left(&mut self) {
+        #[cfg(all(feature = "browser", target_os = "macos"))]
+        self.browser_move(self.pointer, true);
         if self.titlebar.hit(self.pointer) == Some(crate::desktop_window::Hit::Usage) {
             self.request_redraw();
         }

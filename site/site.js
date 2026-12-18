@@ -1,46 +1,51 @@
 // Public site layer over the showcase: a Download action in the title bar and a launcher-style panel for it.
-// On a phone the full-window mock does not fit, so the panel stands alone.
+// Credit reuse per https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 (function () {
-  const VERSION = '0.1.0';
-  const ZIP = 'bboxy450-term-' + VERSION + '-macos-arm64.zip';
-  const REL = 'https://github.com/bboxy450/bboxy450-term-releases/releases/download/v' + VERSION + '/';
+  const VERSION = '0.3.8';
+  const ZIP = 'bboxy450-singularity-' + VERSION + '-macos-arm64.zip';
+  const REL = 'https://github.com/bboxy450/releases/releases/download/singularity-v' + VERSION + '/';
   const el = Lab.el;
 
   function copyRow(label, cmd) {
     const note = el('span', { class: 'note' }, 'copy');
     const row = el('button', { class: 'opt', type: 'button', onclick: () => {
       const done = () => { note.textContent = 'copied'; setTimeout(() => { note.textContent = 'copy'; }, 1600); };
-      if (navigator.clipboard) navigator.clipboard.writeText(cmd).then(done, () => {}); else done();
+      const failed = () => { note.textContent = 'select to copy'; };
+      if (navigator.clipboard) navigator.clipboard.writeText(cmd).then(done, failed); else failed();
     } }, el('span', { class: 'what' }, el('b', {}, label), el('code', {}, cmd)), note);
     return row;
   }
 
-  function panel(standalone) {
+  function panel() {
     const close = el('button', { class: 'x', type: 'button', title: 'close (esc)', onclick: hide }, C.kbd('esc'));
-    return el('div', { class: 'dl' + (standalone ? ' standalone' : ''), role: 'dialog', 'aria-label': 'Download bboxy450-term' },
-      el('div', { class: 'head' }, C.logo(40), el('div', {}, el('b', {}, 'bboxy450-term ' + VERSION), el('small', {}, 'A GPU terminal for running agent swarms. macOS on Apple silicon.')), standalone ? null : close),
+    return el('div', { class: 'dl', role: 'dialog', 'aria-label': 'Download Singularity' },
+      el('div', { class: 'head' }, C.logo(40), el('div', {}, el('b', {}, 'Singularity'), el('small', {}, 'macOS · Apple silicon')), close),
       el('a', { class: 'opt sel', href: REL + ZIP }, el('span', { class: 'what' }, el('b', {}, 'Download for macOS'), el('code', {}, ZIP)), C.kbd('↵')),
-      copyRow('Homebrew', 'brew tap bboxy450/tap && brew trust --tap bboxy450/tap && brew install --cask bboxy450-term'),
-      copyRow('Cargo', 'cargo install bboxy450-term'),
-      el('p', { class: 'sig' }, 'Not notarized yet: before the first launch run ', el('code', {}, 'xattr -dr com.apple.quarantine /Applications/bboxy450-term.app'), ' once. Signed with GPG key 844ECC0587DE7AB0. ',
+      copyRow('Homebrew', 'brew tap bboxy450/tap && brew trust --tap bboxy450/tap && brew install --cask bboxy450/tap/singularity'),
+      el('p', { class: 'sig' }, 'Signed with an Apple Development certificate and GPG key 844ECC0587DE7AB0. Not notarized. ',
         el('a', { href: REL + ZIP + '.asc' }, 'Signature'), ' · ',
         el('a', { href: REL + ZIP + '.sha256' }, 'SHA-256'), ' · ',
-        el('a', { href: 'https://crates.io/crates/bboxy450-term' }, 'crates.io'), ' · ',
-        el('a', { href: 'https://github.com/bboxy450/bboxy450-term-releases' }, 'Releases')));
+        el('a', { href: 'https://github.com/bboxy450/releases' }, 'Releases')));
   }
 
   const scrim = el('div', { class: 'dl-scrim', hidden: '', onclick: e => { if (e.target === scrim) hide(); } });
   document.body.append(scrim);
-  function show() { scrim.innerHTML = ''; scrim.append(panel(false)); scrim.hidden = false; scrim.querySelector('.opt.sel').focus(); }
+  function show() { scrim.innerHTML = ''; scrim.append(panel()); scrim.hidden = false; scrim.querySelector('.opt.sel').focus(); }
   function hide() { scrim.hidden = true; if (location.hash === '#download') history.replaceState(null, '', location.pathname + location.search); }
   addEventListener('keydown', e => { if (!scrim.hidden && e.key === 'Escape') { e.stopPropagation(); hide(); } }, true);
 
   const bar = document.querySelector('.titlebar.app-bar');
-  if (bar) bar.querySelector('.spacer').after(el('button', { class: 'dl-btn', type: 'button', onclick: show }, 'Download'));
+  const app = document.getElementById('app');
+  const pause = el('button', { type: 'button', class: 'playback' });
+  function setPaused(value) {
+    REAL.pause(value);
+    pause.title = value ? 'Resume replay' : 'Pause replay';
+    pause.setAttribute('aria-label', pause.title);
+  }
+  setPaused(matchMedia('(prefers-reduced-motion: reduce)').matches);
+  pause.onclick = () => setPaused(!app.classList.contains('paused'));
+  bar.querySelector('.spacer').after(pause,
+    el('a', { class: 'source', href: 'https://github.com/bboxy450/bboxy450-singularity#install' }, 'GitHub'),
+    el('button', { class: 'dl-btn', type: 'button', onclick: show }, 'Download'));
   if (location.hash === '#download') show();
-
-  // phones: no mock, just the panel
-  const phone = matchMedia('(max-width: 760px)');
-  const solo = el('div', { class: 'dl-solo' }, panel(true));
-  document.body.append(solo);
 })();

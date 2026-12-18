@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -83,7 +83,40 @@ impl<'a> BboxySource<'a> {
         Ok(bytes)
     }
     pub(crate) fn open_resource(root: &Path, relative: &Path) -> d::Result<(File, PathBuf, u64)> {
-        use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+        use std::os::unix::fs::MetadataExt;
+        let dir = Self::resource_directory(root)?;
+        let (current, size) = Self::open_resource_at(dir, relative)?;
+        let metadata = current.metadata().map_err(command_io)?;
+        let canonical = root
+            .join(relative)
+            .canonicalize()
+            .map_err(|e| error("resource_unavailable", e.to_string()))?;
+        if !canonical.starts_with(root) {
+            return Err(error(
+                "resource_outside_data_dir",
+                "resource realpath is outside the root",
+            ));
+        }
+        let path_metadata = canonical.metadata().map_err(command_io)?;
+        if metadata.dev() != path_metadata.dev() || metadata.ino() != path_metadata.ino() {
+            return Err(error(
+                "resource_changed",
+                "resource path changed during admission",
+            ));
+        }
+        Ok((current, canonical, size))
+    }
+    pub(crate) fn resource_directory(root: &Path) -> d::Result<File> {
+        use std::os::unix::fs::OpenOptionsExt;
+        std::fs::OpenOptions::new()
+            .read(true)
+            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
+            .open(root)
+            .map_err(command_io)
+    }
+
+    /// Walk from the granted descriptor even if its original path is replaced.
+    pub(crate) fn open_resource_at(mut current: File, relative: &Path) -> d::Result<(File, u64)> {
         if relative.as_os_str().is_empty()
             || relative
                 .components()
@@ -94,11 +127,6 @@ impl<'a> BboxySource<'a> {
                 "resource path must stay inside the root",
             ));
         }
-        let mut current = std::fs::OpenOptions::new()
-            .read(true)
-            .custom_flags(libc::O_DIRECTORY | libc::O_NOFOLLOW | libc::O_CLOEXEC)
-            .open(root)
-            .map_err(command_io)?;
         let parts: Vec<_> = relative.components().collect();
         for (index, part) in parts.iter().enumerate() {
             use std::os::unix::ffi::OsStrExt;
@@ -135,24 +163,7 @@ impl<'a> BboxySource<'a> {
         if metadata.len() > d::MAX_RESOURCE_BYTES {
             return Err(error("resource_too_large", "resource exceeds 64 MiB"));
         }
-        let canonical = root
-            .join(relative)
-            .canonicalize()
-            .map_err(|e| error("resource_unavailable", e.to_string()))?;
-        if !canonical.starts_with(root) {
-            return Err(error(
-                "resource_outside_data_dir",
-                "resource realpath is outside the root",
-            ));
-        }
-        let path_metadata = canonical.metadata().map_err(command_io)?;
-        if metadata.dev() != path_metadata.dev() || metadata.ino() != path_metadata.ino() {
-            return Err(error(
-                "resource_changed",
-                "resource path changed during admission",
-            ));
-        }
-        Ok((current, canonical, metadata.len()))
+        Ok((current, metadata.len()))
     }
     pub(crate) fn validate_resource(root: &Path, link: &d::ResourceLink) -> d::Result<()> {
         if link.uri.len() > 16 * 1024 {

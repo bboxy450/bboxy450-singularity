@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -55,6 +55,86 @@ bbt_yarn::protocol! {
 #[cfg(test)]
 mod checks {
     use super::ProtocolLanguage as p;
+
+    use bbt_yarn::protocol::{Decision, TraceMismatch, check_trace};
+
+    #[test]
+    fn observe_swap_dispatches_independently_of_the_reducer() {
+        use bbt_yarn::protocol::Set;
+        use p::Effect::Snapshot;
+
+        // A two-slot adapter writes snapshots to its sink before swapping.
+        let mut slots = (false, true);
+        let records: [(_, _, p::Decision<()>); 2] = [(); 2].map(|()| {
+            let (a, b) = slots;
+            let sink = vec![
+                Snapshot(a, b, Some(p::Mode::B), Set::empty().with(p::Mode::A)),
+                Snapshot(b, a, None, Set::empty()),
+            ];
+            slots = (b, a);
+            (
+                p::Event::Swap,
+                slots,
+                Decision::Accepted {
+                    next: (),
+                    effects: sink,
+                },
+            )
+        });
+        let replay = |rows| {
+            check_trace(
+                p::State::default(),
+                p::step,
+                |s| (s.left(), s.right()),
+                rows,
+            )
+        };
+        assert_eq!(replay(records.clone()), Ok(p::State::default()));
+
+        let mut stale = records.clone();
+        stale[1].1 = stale[0].1;
+        assert_eq!(replay(stale), Err(TraceMismatch::PostState(1)));
+
+        let p::Decision::Accepted { effects, .. } = records[1].2.clone();
+        let [a, b] = effects[..] else {
+            panic!("expected two dispatches")
+        };
+        for effects in [vec![b, a], vec![a], vec![a, b, a]] {
+            let mut broken = records.clone();
+            broken[1].2 = Decision::Accepted { next: (), effects };
+            assert_eq!(replay(broken), Err(TraceMismatch::Decision(1)));
+        }
+    }
+
+    #[test]
+    fn nonacceptance_checks_reason_and_retained_state() {
+        use Decision::{Ignored, Rejected};
+        let step = |_: &u8, reject| -> Decision<u8, (), u8, u8> {
+            if reject {
+                Rejected { reason: 1 }
+            } else {
+                Ignored { reason: 2 }
+            }
+        };
+        let replay = |rows| check_trace(7, step, |s| *s, rows);
+        let first = (true, 7, Rejected { reason: 1 });
+        assert_eq!(
+            replay([first.clone(), (false, 7, Ignored { reason: 2 })]),
+            Ok(7)
+        );
+        assert_eq!(
+            replay([first.clone(), (false, 8, Ignored { reason: 2 })]),
+            Err(TraceMismatch::PostState(1))
+        );
+        assert_eq!(
+            replay([first.clone(), (true, 7, Rejected { reason: 2 })]),
+            Err(TraceMismatch::Decision(1))
+        );
+        assert_eq!(
+            replay([(true, 7, Ignored { reason: 1 }), first]),
+            Err(TraceMismatch::Decision(0))
+        );
+    }
 
     #[test]
     fn initialization_simultaneous_updates_and_effects_read_the_pre_state() {

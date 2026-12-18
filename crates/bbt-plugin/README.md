@@ -2,7 +2,7 @@
 
 Portable provider manifests, data-source contracts, trust records and named refusals. The host owns execution, authority and storage; this crate owns no process or user interface.
 
-Project-owned contributions use the [Respectful Slop License 1.0-Draft](LICENSE); upstream terms and prior grants remain intact. See [ATTRIBUTION.md](ATTRIBUTION.md) and [NOTICE](NOTICE).
+Project-owned contributions use the [bboxy450 Software License 1.0-Draft](LICENSE); upstream terms and prior grants remain intact. See [ATTRIBUTION.md](ATTRIBUTION.md) and [NOTICE](NOTICE).
 
 ## Dependency name
 
@@ -14,7 +14,7 @@ bbt-plugin = { package = "bboxy450-plugin", version = "0.1.0" }
 
 ## Respectful slopping
 
-Project-owned contributions use [Respectful Slop License 1.0-Draft](LICENSE).
+Project-owned contributions use [bboxy450 Software License 1.0-Draft](LICENSE).
 Retained upstream material keeps its original terms; earlier grants are not
 withdrawn. [ATTRIBUTION.md](ATTRIBUTION.md) identifies the scope, source and reuse
 examples; [NOTICE](NOTICE) preserves factual upstream notices.

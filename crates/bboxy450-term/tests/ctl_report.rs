@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -12,7 +12,7 @@ fn report_hints_work_offline_without_reading_an_endpoint_or_environment() {
     let endpoint = private.path().join("endpoint.json");
     std::fs::write(&endpoint, "not an endpoint").unwrap();
     for human in [false, true] {
-        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_bboxy450-term"));
+        let mut command = std::process::Command::new(env!("CARGO_BIN_EXE_bboxy450-singularity"));
         command
             .env_clear()
             .env("HOME", private.path())
@@ -44,7 +44,7 @@ fn report_hints_work_offline_without_reading_an_endpoint_or_environment() {
             assert_eq!(reply["verb"], "report");
             &reply["data"]
         };
-        assert_eq!(data["repository"], "bboxy450/bboxy450-term");
+        assert_eq!(data["repository"], "bboxy450/bboxy450-singularity");
         assert!(data["hint"].as_str().is_some_and(|hint| !hint.is_empty()));
     }
     assert_eq!(

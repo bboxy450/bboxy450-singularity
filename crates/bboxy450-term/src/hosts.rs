@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -93,9 +93,12 @@ pub fn launcher_items(hosts: &[GuiHost]) -> Vec<Item> {
     let rows = |cloud: bool| {
         hosts
             .iter()
+            // A machine from Settings is launched from its own launcher row
+            // (its harness choices); only supervisor hosts are listed here.
             .filter(|host| {
                 matches!(host.location, Where::Cloud { .. }) == cloud
                     && !matches!(host.location, Where::Local)
+                    && host.provider != "settings"
             })
             .map(|host| {
                 let state = link(&host.state);
@@ -252,6 +255,7 @@ pub fn sidebar_cards(hosts: &[GuiHost]) -> Vec<SwarmCard> {
             tabs: vec![],
             body: true,
             new_seat: false,
+            new_seat_key: true,
             extra: hosts.iter().map(|host| row(host)).collect(),
             shadows: vec![],
         });

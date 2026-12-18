@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -22,7 +22,7 @@ use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::{
     path::PathBuf,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, RwLock},
 };
 use tokio::{runtime::Handle, sync::Semaphore};
 
@@ -54,7 +54,7 @@ pub(crate) struct Inner {
     plugins: Registry,
     handle: Handle,
     config: ProviderConfig,
-    selected: Mutex<Selected>,
+    selected: RwLock<Selected>,
     retired: Mutex<Vec<tokio::task::JoinHandle<()>>>,
     controls: Arc<Semaphore>,
     /// Every enabled plugin's live connection for this root, selected or not.
@@ -320,7 +320,7 @@ impl Host {
             plugins,
             handle,
             config,
-            selected: Mutex::new(Selected { binding, external }),
+            selected: RwLock::new(Selected { binding, external }),
             retired: Mutex::new(Vec::new()),
             controls: Arc::new(Semaphore::new(8)),
             plugin_host,
@@ -364,7 +364,7 @@ impl Host {
     pub(crate) fn external(&self) -> bool {
         self.0
             .selected
-            .lock()
+            .read()
             .map_or(true, |s| s.binding.provider != BUNDLED)
     }
     pub(crate) fn root_id(&self) -> &str {
@@ -374,12 +374,15 @@ impl Host {
     pub(crate) fn root_path(&self) -> &std::path::Path {
         &self.0.root
     }
+    pub(crate) fn borrowed(&self) -> bool {
+        Arc::strong_count(&self.0) > 1
+    }
     pub(crate) fn close(&self) {
         self.0.plugin_host.close();
         let external = self
             .0
             .selected
-            .lock()
+            .read()
             .ok()
             .and_then(|s| s.external.clone().ok().flatten());
         let retired = self
@@ -405,7 +408,7 @@ impl Host {
         Ok(self
             .0
             .selected
-            .lock()
+            .read()
             .map_err(|_| invalid("knowledge state unavailable"))?
             .binding
             .revision)
@@ -416,7 +419,7 @@ impl Host {
         Ok(self
             .0
             .selected
-            .try_lock()
+            .try_read()
             .map_err(|_| invalid("knowledge selection snapshot unavailable"))?
             .binding
             .revision)
@@ -427,8 +430,13 @@ impl Host {
         let selected = self
             .0
             .selected
-            .try_lock()
-            .map_err(|_| invalid("C1 provider selection unavailable"))?;
+            .try_read()
+            .map_err(|error| match error {
+                std::sync::TryLockError::WouldBlock => {
+                    std::io::Error::from(std::io::ErrorKind::WouldBlock).into()
+                }
+                std::sync::TryLockError::Poisoned(_) => invalid("C1 provider selection unavailable"),
+            })?;
         let binding = &selected.binding;
         if binding.revision > bbt_proto::dream::MAX_SAFE
             || binding.provider.is_empty()
@@ -449,6 +457,11 @@ impl Host {
             binding.sha256.clone(),
         ))
     }
+    #[cfg(test)]
+    pub(crate) fn with_dream_metadata_read<T>(&self, check: impl FnOnce() -> T) -> T {
+        let _selection = self.0.selected.read().unwrap();
+        check()
+    }
     /// Own a real selection lock on a disposable test thread, never the operator.
     #[cfg(test)]
     pub(crate) fn test_dream_hold_selection(&self) -> Result<DreamSelectionHold> {
@@ -458,7 +471,7 @@ impl Host {
         let thread = std::thread::Builder::new()
             .name("c1-private-held-selection".into())
             .spawn(move || {
-                let Ok(_selection) = host.0.selected.lock() else {
+                let Ok(_selection) = host.0.selected.write() else {
                     return;
                 };
                 if entered.send(()).is_ok() {
@@ -480,7 +493,7 @@ impl Host {
     }
     /// Selected guidance identity without starting or querying a provider process.
     pub(crate) fn guidance_provider(&self) -> d::Result<(String, Option<String>)> {
-        let selected = self.0.selected.lock().map_err(|_| {
+        let selected = self.0.selected.read().map_err(|_| {
             d::CommandError::new("knowledge_unavailable", "knowledge state unavailable")
         })?;
         Ok((
@@ -565,7 +578,7 @@ impl Host {
     ) -> d::Result<T> {
         bbt_rt::assert_not_ui_thread();
         let (revision, external) = {
-            let selected = self.0.selected.lock().map_err(portable)?;
+            let selected = self.0.selected.read().map_err(portable)?;
             if expected.is_some_and(|revision| revision != selected.binding.revision) {
                 return Err(d::CommandError::new(
                     "root_changed",
@@ -620,7 +633,14 @@ impl Host {
                 })
                 .collect();
         self.current(revision)?;
-        Ok(serde_json::json!({"status":status,"plugins":plugins}))
+        Ok(serde_json::json!({
+            "status": status,
+            "plugins": plugins,
+            "index_freshness": {
+                "last_event_ms": index.last_event_ms(),
+                "last_rescan_ms": index.last_rescan_ms(),
+            },
+        }))
     }
     pub(crate) fn status(&self, index: &Index) -> Result<KnowledgeStatus> {
         let mut offered = vec![bundled()];
@@ -651,7 +671,7 @@ impl Host {
             let selected = self
                 .0
                 .selected
-                .lock()
+                .read()
                 .map_err(|_| invalid("knowledge state unavailable"))?;
             (selected.binding.clone(), selected.external.clone())
         };
@@ -769,7 +789,7 @@ impl Host {
             let selected = self
                 .0
                 .selected
-                .lock()
+                .read()
                 .map_err(|_| invalid("knowledge state unavailable"))?;
             if !force
                 && selected.binding.revision == revision
@@ -809,7 +829,7 @@ impl Host {
         let mut selected = self
             .0
             .selected
-            .lock()
+            .write()
             .map_err(|_| invalid("knowledge state unavailable"))?;
         if !force && selected.binding.revision != revision {
             return Err(invalid("root_changed: refresh before selecting"));

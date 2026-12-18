@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -86,6 +86,29 @@ impl Registry {
             .map(|bytes| Ok(serde_json::from_slice(&bytes?)?))
             .collect()
     }
+    pub(crate) fn has_open_swarm_seats(&self, swarm: Ulid) -> Result<bool> {
+        valid_swarm(swarm)?;
+        let db = self.store.connection()?;
+        let mut query = db.prepare_cached(OPEN_SWARM_SEATS)?;
+        Ok(query.exists([swarm.to_string()])?)
+    }
+    pub(crate) fn open_swarm_memberships(
+        &self,
+        swarms: impl Iterator<Item = Ulid>,
+    ) -> Result<Vec<(Ulid, bool, bool)>> {
+        let db = self.store.connection()?;
+        let mut query = db.prepare_cached(&format!(
+            "SELECT EXISTS({OPEN_SWARM_SEATS}), COALESCE(
+                (SELECT json_extract(CAST(value AS TEXT),'$.archived') FROM kv WHERE key=?2), 0)"
+        ))?;
+        swarms
+            .map(|swarm| {
+                Ok(query.query_row([swarm.to_string(), format!("swarm/{swarm}")], |row| {
+                    Ok((swarm, row.get(0)?, row.get(1)?))
+                })?)
+            })
+            .collect()
+    }
     /// Operator history remains admissible even when every member is closed.
     pub(crate) fn has_swarm_seats(&self, swarm: Ulid) -> Result<bool> {
         valid_swarm(swarm)?;
@@ -106,11 +129,87 @@ impl Registry {
             .transpose()
     }
     pub fn swarms(&self) -> Result<Vec<SwarmRecord>> {
+        Ok(self
+            .swarms_with_archived()?
+            .into_iter()
+            .filter(|record| !record.archived)
+            .collect())
+    }
+    /// Every swarm record. The window needs the archived ones to drop their rows.
+    pub fn swarms_with_archived(&self) -> Result<Vec<SwarmRecord>> {
         self.store
             .list("swarm/")?
             .into_iter()
-            .map(|(_, bytes)| serde_json::from_slice(&bytes).map_err(Into::into))
+            .map(|(_, bytes)| Ok(serde_json::from_slice(&bytes)?))
             .collect()
+    }
+    /// Preserve metadata (and therefore legacy-import custody), hiding only an empty swarm.
+    pub(crate) fn archive_empty_swarm(&self, id: Ulid) -> Result<SwarmRecord> {
+        valid_swarm(id)?;
+        let mut db = self.store.connection()?;
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        {
+            // A grace past its deadline cannot be undone (see `undo`). Its seat can stay
+            // ClosedGrace for good when no exit receipt ever arrives (the process died
+            // across a restart), and must not pin the swarm undeletable (2026-12-08).
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_or(u64::MAX, |d| d.as_millis() as u64);
+            let mut query = tx.prepare("SELECT value FROM kv WHERE key GLOB 'seat/*'")?;
+            for bytes in query.query_map([], |row| row.get::<_, Vec<u8>>(0))? {
+                let record: SeatRecord = serde_json::from_slice(&bytes?)?;
+                let undoable = record.lifecycle == Lifecycle::ClosedGrace
+                    && record.close.as_ref().is_none_or(|c| now < c.deadline_ms);
+                if record.swarm == id && (record.lifecycle == Lifecycle::Open || undoable) {
+                    return Err(invalid("swarm still has open or undoable seats"));
+                }
+            }
+        }
+        let key = format!("swarm/{id}");
+        let bytes: Option<Vec<u8>> = tx
+            .query_row("SELECT value FROM kv WHERE key=?1", [&key], |row| {
+                row.get(0)
+            })
+            .optional()?;
+        let mut record: SwarmRecord = bytes
+            .map(|bytes| serde_json::from_slice(&bytes))
+            .transpose()?
+            .unwrap_or_else(|| SwarmRecord::new(id));
+        if !record.archived {
+            record.archived = true;
+            record.revision = record
+                .revision
+                .checked_add(1)
+                .ok_or_else(|| invalid("swarm revision exhausted"))?;
+        }
+        tx.execute("INSERT INTO kv(key,value) VALUES(?1,?2) ON CONFLICT(key) DO UPDATE SET value=excluded.value", rusqlite::params![key,serde_json::to_vec(&record)?])?;
+        tx.commit()?;
+        self.routing.invalidate();
+        Ok(record)
+    }
+    /// A new live assignment reopens its swarm in the same transaction as the seat.
+    fn activate_swarm(tx: &rusqlite::Transaction<'_>, id: Ulid) -> Result<()> {
+        let key = format!("swarm/{id}");
+        let bytes: Option<Vec<u8>> = tx
+            .query_row("SELECT value FROM kv WHERE key=?1", [&key], |row| {
+                row.get(0)
+            })
+            .optional()?;
+        if let Some(bytes) = bytes {
+            let mut record: SwarmRecord = serde_json::from_slice(&bytes)?;
+            if record.archived {
+                record.archived = false;
+                record.revision = record
+                    .revision
+                    .checked_add(1)
+                    .ok_or_else(|| invalid("swarm revision exhausted"))?;
+                tx.execute(
+                    "UPDATE kv SET value=?2 WHERE key=?1",
+                    rusqlite::params![key, serde_json::to_vec(&record)?],
+                )?;
+            }
+        }
+        Ok(())
     }
     /// A no-op keeps its revision, but still records an explicit initial reset.
     fn change_swarm(
@@ -139,6 +238,7 @@ impl Registry {
             }
         };
         let previous = record.clone();
+        record.archived = false;
         change(&mut record);
         if record != previous {
             record.revision = record
@@ -190,11 +290,16 @@ impl Registry {
         if record.id == Ulid::nil() || record.swarm == Ulid::nil() || record.generation == 0 {
             return Err(invalid("invalid seat identity"));
         }
-        let db = self.store.connection()?;
-        db.execute(
+        let mut db = self.store.connection()?;
+        let tx = db.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if matches!(record.lifecycle, Lifecycle::Open | Lifecycle::ClosedGrace) {
+            Self::activate_swarm(&tx, record.swarm)?;
+        }
+        tx.execute(
             "INSERT INTO kv VALUES(?1,?2)",
             rusqlite::params![format!("seat/{}", record.id), serde_json::to_vec(record)?],
         )?;
+        tx.commit()?;
         self.routing.invalidate();
         Ok(())
     }
@@ -231,6 +336,9 @@ impl Registry {
             tx.query_row("SELECT value FROM kv WHERE key=?1", [&key], |r| r.get(0))?;
         let mut record: SeatRecord = serde_json::from_slice(&bytes)?;
         let result = f(&mut record)?;
+        if matches!(record.lifecycle, Lifecycle::Open | Lifecycle::ClosedGrace) {
+            Self::activate_swarm(&tx, record.swarm)?;
+        }
         tx.execute(
             "UPDATE kv SET value=?2 WHERE key=?1",
             rusqlite::params![key, serde_json::to_vec(&record)?],
@@ -255,9 +363,35 @@ impl Registry {
             Ok(policy)
         })
     }
+    /// A seat sets or clears its own focus; at most 200 characters, one line.
+    pub fn set_focus(
+        &self,
+        id: Ulid,
+        generation: u64,
+        focus: Option<String>,
+    ) -> Result<Option<String>> {
+        let focus = focus
+            .map(|goal| goal.split_whitespace().collect::<Vec<_>>().join(" "))
+            .filter(|goal| !goal.is_empty())
+            .map(|goal| goal.chars().take(200).collect::<String>());
+        self.update(id, |record| {
+            if record.generation != generation {
+                return Err(invalid("stale focus process generation"));
+            }
+            record.focus = focus.clone();
+            Ok(focus)
+        })
+    }
     /// Trusted operator path, distinct from a seat's own MCP mutation.
     /// Only a confirmed publication advances the public registry view.
     pub fn change_attention(&self, id: Ulid, edit: &bbt_proto::gui::AttentionEdit) -> Result<()> {
+        self.edit_attention(id, edit).map(drop)
+    }
+    pub(crate) fn edit_attention(
+        &self,
+        id: Ulid,
+        edit: &bbt_proto::gui::AttentionEdit,
+    ) -> Result<AttentionPolicy> {
         self.update(id, |record| {
             if record.generation != edit.generation {
                 return Err(invalid("stale attention process generation"));
@@ -286,8 +420,8 @@ impl Registry {
                     },
                 )?;
             }
-            record.attention = (!policy.rules.is_empty()).then_some(policy);
-            Ok(())
+            record.attention = (!policy.rules.is_empty()).then(|| policy.clone());
+            Ok(policy)
         })
     }
     pub fn close(
@@ -385,6 +519,44 @@ impl Registry {
 #[cfg(test)]
 mod mentions_tests {
     use super::*;
+
+    // keeps: a ClosedGrace seat whose undo window has passed never pins its swarm.
+    #[test]
+    fn an_expired_grace_seat_does_not_block_swarm_delete() {
+        let temp = tempfile::tempdir().unwrap();
+        let registry = Registry::new(SqliteStore::open(temp.path()).unwrap());
+        let swarm = Ulid::from(30);
+        let mut seat = SeatRecord::new(Ulid::from(31), swarm, "Ghost", "zsh");
+        let now = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_millis() as u64;
+        let grace = |deadline_ms| CloseRecord {
+            operation: Ulid::from(32),
+            revision: 1,
+            deadline_ms,
+            position: Position {
+                swarm,
+                tab: seat.id,
+                split_path: vec![],
+                ratios: vec![],
+                layout_revision: 1,
+            },
+        };
+        seat.lifecycle = Lifecycle::ClosedGrace;
+        seat.close = Some(grace(now + 60_000));
+        registry.insert(&seat).unwrap();
+        let refused = registry.archive_empty_swarm(swarm).unwrap_err();
+        assert!(refused.to_string().contains("undoable"), "{refused}");
+
+        registry
+            .update(seat.id, |r| {
+                r.close = Some(grace(now - 1));
+                Ok(())
+            })
+            .unwrap();
+        assert!(registry.archive_empty_swarm(swarm).unwrap().archived);
+    }
 
     // keeps: scoped mentions use a native index, ignore foreign corruption and see legacy writes.
     #[test]

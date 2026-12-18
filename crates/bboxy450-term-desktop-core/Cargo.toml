@@ -7,7 +7,7 @@ repository.workspace = true
 authors.workspace = true
 rust-version.workspace = true
 readme = "README.md"
-description = "Platform-free desktop action and lifecycle contracts for bboxy450-term"
+description = "Platform-free desktop action and lifecycle contracts for bboxy450-singularity"
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- bboxy450-term · https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md -->
+<!-- The servitor helper runs Cranelift machine code under the hardened runtime. wasmtime
+     maps code with mmap and mprotect, not MAP_JIT, so allow-jit alone is refused; this one
+     entitlement is necessary and sufficient (make test-servitor checks it). -->
+<plist version="1.0">
+<dict>
+    <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
+    <true/>
+</dict>
+</plist>

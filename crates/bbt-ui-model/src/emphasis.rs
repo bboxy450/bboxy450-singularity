@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -88,7 +88,7 @@ const WORDS: &[Word] = &[
         "Done",
         Tone::Success,
         "✓",
-        &["complete", "completed", "ok", "finished"],
+        &["complete", "completed", "ok", "finished", "implemented"],
     ),
     ("Passed", Tone::Success, "✓", &["pass"]),
     ("Observed", Tone::Success, "◉", &[]),
@@ -288,6 +288,7 @@ mod tests {
     fn words_synonyms_and_detail_read_as_one_pill() {
         assert_eq!(pill("Done").unwrap().tone, Tone::Success);
         assert_eq!(pill("completed").unwrap().text, "Done");
+        assert_eq!(pill("Implemented").unwrap().text, "Done");
         assert_eq!(pill("Passed 212/212").unwrap().text, "Passed 212/212");
         assert_eq!(pill("Failed: 3 tests").unwrap().text, "Failed: 3 tests");
         assert_eq!(pill("needs review").unwrap().text, "Review");

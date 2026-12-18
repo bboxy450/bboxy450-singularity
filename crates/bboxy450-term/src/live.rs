@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -436,7 +436,7 @@ fn publish(
     updates: &Latest<Arc<Model>>,
 ) -> Result<()> {
     let _measurement = bbt_rt::diagnostics::span(bbt_rt::diagnostics::Phase::ModelPublish);
-    let seats: Vec<_> = seats.values().cloned().collect();
+    let seats: Vec<_> = seats.values().cloned().chain(previous.browser_panes.values().map(browser_row)).collect();
     let records: Vec<_> = seats.iter().map(|seat| seat.record.clone()).collect();
     let mut next = model::build(&records, grids, previous);
     next.apply_seat_states(&seats);
@@ -457,6 +457,38 @@ fn publish(
     let _latest = bbt_rt::diagnostics::span(bbt_rt::diagnostics::Phase::LatestPublish);
     updates.publish(previous.clone());
     Ok(())
+}
+
+fn browser_row(pane: &bbt_proto::gui::BrowserPane) -> GuiSeat {
+    use bbt_proto::seat_state::{Placement, SeatState};
+    let mut record = bbt_proto::SeatRecord::new(pane.id, pane.swarm, "Browser", "browser");
+    record.generation = pane.generation;
+    record.automation = false;
+    let tab = bbt_ui_model::TabId::from_u128(pane.id.0);
+    record.launch_placement = Some(match pane.split {
+        Some(side) => Placement::Split {
+            tab, target: SeatId::from_u128(pane.seat.0), target_generation: pane.generation, side,
+        },
+        None => Placement::NewTab { tab },
+    });
+    GuiSeat {
+        record,
+        state: SeatState {
+            generation: pane.generation,
+            process: ProcessStatus::Retained,
+            activity: bbt_ui_model::Activity::Idle,
+            grade: bbt_ui_model::Grade::Reported,
+            title: "Browser".into(),
+            detail: None,
+            stale: false,
+            turn_open: false,
+            observed_ms: 0,
+            subagents: vec![],
+        },
+        rich_socket: None,
+        attention: None,
+        notification_episode: None,
+    }
 }
 
 fn queue_action(outgoing: &mut VecDeque<GuiAction>, action: GuiAction) {
@@ -582,7 +614,8 @@ impl SwarmMutations {
     fn key(action: &GuiAction) -> Option<(Ulid, Ulid)> {
         match action {
             GuiAction::SwarmRename { id, swarm, .. }
-            | GuiAction::SwarmWorkdir { id, swarm, .. } => Some((*id, *swarm)),
+            | GuiAction::SwarmWorkdir { id, swarm, .. }
+            | GuiAction::SwarmArchive { id, swarm } => Some((*id, *swarm)),
             _ => None,
         }
     }
@@ -640,7 +673,7 @@ impl ActionReplies {
     }
     fn sent(&mut self, action: &GuiAction) {
         // Journal completions are operation-correlated by WindowWrites, outside this FIFO.
-        if matches!(action, GuiAction::WindowSave { .. }) {
+        if matches!(action, GuiAction::WindowSave { .. } | GuiAction::BrowserWindow { .. }) {
             return;
         }
         debug_assert!(!self.full());
@@ -648,7 +681,8 @@ impl ActionReplies {
             GuiAction::SwarmList { id } => ActionReply::Swarms(*id),
             GuiAction::SwarmGet { id, .. }
             | GuiAction::SwarmRename { id, .. }
-            | GuiAction::SwarmWorkdir { id, .. } => ActionReply::Swarm(*id),
+            | GuiAction::SwarmWorkdir { id, .. }
+            | GuiAction::SwarmArchive { id, .. } => ActionReply::Swarm(*id),
             GuiAction::Questions { .. } => ActionReply::Questions,
             GuiAction::Answer { op_id, .. } => ActionReply::Answer(*op_id),
             GuiAction::ListSeats => ActionReply::Seats,
@@ -1126,6 +1160,28 @@ async fn run(
     .await
 }
 
+type ArtifactCompletion = (
+    bbt_proto::SeatId,
+    bboxy450_term::artifact_pane::Source,
+    u64,
+    std::result::Result<bboxy450_term::artifact_pane::Picture, String>,
+);
+
+fn schedule_artifact_read(
+    model: &mut Arc<Model>,
+    jobs: &mut tokio::task::JoinSet<ArtifactCompletion>,
+    id: bbt_proto::SeatId,
+) {
+    let Some(port) = model.artifact_images.clone() else { return };
+    let Some(pane) = Arc::make_mut(model).artifact_panes.get_mut(&id) else { return };
+    let Some(ticket) = pane.view.begin() else { return };
+    let source = pane.source.clone();
+    jobs.spawn_blocking(move || {
+        let result = bboxy450_term::artifact_pane::prepare(&port, &source);
+        (id, source, ticket, result)
+    });
+}
+
 fn schedule_canvas_read(
     model: &Model,
     reads: &mut bboxy450_term::canvas_host::Reads,
@@ -1189,10 +1245,8 @@ async fn run_with_control(
         session.supervisor.id().unwrap_or(0),
         session.logic.id().unwrap_or(0)
     ));
-    let mut seats: BTreeMap<_, _> = session
-        .list()
-        .await?
-        .into_iter()
+    let (seats, browser_panes) = session.list_with_browser_panes().await?;
+    let mut seats: BTreeMap<_, _> = seats.into_iter()
         .map(|seat| (seat.record.id, seat))
         .collect();
     let mut identity = session.endpoint.identity.clone();
@@ -1232,6 +1286,7 @@ async fn run_with_control(
     let mut grids = Grids::new();
     let mut initial = Model {
         launch_directory: cwd.to_string_lossy().into_owned(),
+        browser_panes: browser_panes.into_iter().map(|pane| (SeatId::from_u128(pane.id.0), pane)).collect(),
         ..Model::default()
     };
     if seats.is_empty() {
@@ -1285,6 +1340,7 @@ async fn run_with_control(
     let mut action_replies = ActionReplies::default();
     let mut swarm_mutations = SwarmMutations::default();
     let mut seat_drops: BTreeMap<SeatId, Option<SeatId>> = BTreeMap::new();
+    let mut artifact_jobs = tokio::task::JoinSet::<ArtifactCompletion>::new();
     let mut canvas_reads = bboxy450_term::canvas_host::Reads::default();
     let mut canvas_jobs: tokio::task::JoinSet<bboxy450_term::canvas_host::Completion> =
         tokio::task::JoinSet::new();
@@ -1474,6 +1530,23 @@ async fn run_with_control(
                         }
                     }
                 },
+                artifact=artifact_jobs.join_next(), if !artifact_jobs.is_empty()=> {
+                    if let Some(Ok((id, source, ticket, result)))=artifact {
+                        let swarm=bbt_ui_model::SwarmId::from_u128(source.scope.swarm.0);
+                        let current_scope=model.swarm_scope(swarm);
+                        if let Some(pane)=Arc::make_mut(&mut model).artifact_panes.get_mut(&id)
+                            && pane.source==source {
+                            if current_scope==Ok(source.scope) {
+                                pane.view.complete(ticket,result);
+                                schedule_artifact_read(&mut model,&mut artifact_jobs,id);
+                            } else {
+                                pane.view = Default::default();
+                                pane.view.error=Some("Artifact workspace changed".into());
+                            }
+                            updates.publish(model.clone());
+                        }
+                    }
+                },
                 canvas=canvas_jobs.join_next(), if !canvas_jobs.is_empty()=> {
                     if let Some(Ok((swarm,root,generation,stamp,result)))=canvas
                         && canvas_reads.current(swarm,&root,generation)
@@ -1606,6 +1679,22 @@ async fn run_with_control(
                             publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?;
                         }
                     },
+                    UiMsg::OpenArtifact {pane,source,placement}=> {
+                        let swarm=bbt_ui_model::SwarmId::from_u128(source.scope.swarm.0);
+                        if model.swarm_scope(swarm)==Ok(source.scope) {
+                            match Arc::make_mut(&mut model).open_artifact(*pane,source.clone(),*placement) {
+                                Ok(())=>{
+                                    schedule_artifact_read(&mut model,&mut artifact_jobs,*pane);
+                                    publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?;
+                                },
+                                Err(reason)=>logger.write(format!("artifact pane refused: {reason:?}")),
+                            }
+                        }
+                    },
+                    UiMsg::CloseArtifact {pane}=> {
+                        Arc::make_mut(&mut model).close_artifact(*pane);
+                        publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?;
+                    },
                     UiMsg::CloseCanvas {pane}=> {
                         // Archive with a grace, like a seat close: the record moves to
                         // closed/ at once and the pane waits in the closed strip for an undo.
@@ -1643,6 +1732,7 @@ async fn run_with_control(
                             schedule_canvas_read(&model,&mut canvas_reads,&mut canvas_jobs,swarm,root);
                         }
                     },
+                    UiMsg::BrowserWindow(request)=>queue_action(&mut outgoing,GuiAction::BrowserWindow { id:Ulid::new(), request:request.clone() }),
                     UiMsg::Canvas {source,beside}=> {
                         Arc::make_mut(&mut model).open_canvas(source.clone(),*beside);
                         publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?;
@@ -1686,6 +1776,10 @@ async fn run_with_control(
                     },
                     UiMsg::SwarmRename{id,swarm,name}=> {
                         if !swarm_mutations.push(GuiAction::SwarmRename{id:*id,swarm:Ulid(swarm.0.0),name:name.clone()},&mut outgoing) {capture(OperatorAsk::SwarmMetadata{op:*id,result:Err("swarm metadata queue full".into())});}
+                        else {Arc::make_mut(&mut model).swarm_metadata_pending.insert(*swarm);updates.publish(model.clone());}
+                    },
+                    UiMsg::SwarmArchive {swarm}=> {
+                        if !swarm_mutations.push(GuiAction::SwarmArchive{id:Ulid::new(),swarm:Ulid(swarm.0.0)},&mut outgoing) {logger.write("swarm delete queue full; try again");}
                         else {Arc::make_mut(&mut model).swarm_metadata_pending.insert(*swarm);updates.publish(model.clone());}
                     },
                     UiMsg::SwarmWorkdir {swarm,path}=> {
@@ -1814,9 +1908,21 @@ async fn run_with_control(
                                 Ok(action)=>ack=action,
                                 Err(error)=> {logger.write(format!("event rejected (no ACK): {error}"));return Ok(());}
                             }
-                            if matches!(&payload, GuiEventPayload::Activity {summary} if summary.action=="image_revision") {
+                            if let GuiEventPayload::Activity {summary} = &payload
+                                && summary.action == "image_revision" {
                                 let current=Arc::make_mut(&mut model);
                                 current.artifact_epoch=current.artifact_epoch.wrapping_add(1);
+                                if let Some(artifact)=summary.id {
+                                    let affected: Vec<_> = current.artifact_panes.iter_mut()
+                                        .filter(|(_, pane)| pane.source.artifact==artifact && pane.source.revision.is_none())
+                                        .map(|(id,pane)| {
+                                            pane.view.changed(&pane.source,artifact);
+                                            *id
+                                        }).collect();
+                                    for id in affected {
+                                        schedule_artifact_read(&mut model,&mut artifact_jobs,id);
+                                    }
+                                }
                                 updates.publish(model.clone());
                                 let open: std::collections::BTreeSet<_> = model.canvas_sources.values()
                                     .map(|source| (source.swarm, bboxy450_term::canvas_host::normalize_root(&source.root)))
@@ -1979,6 +2085,20 @@ async fn run_with_control(
                             if moved && let Some(Some(before))=seat_drops.remove(&id) && Arc::make_mut(&mut model).ui.window.sidebar.move_seat(id,before) {
                                 publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?;
                             }
+                            }
+                        }
+                        GuiReply::BrowserPanes(panes)=> {
+                            let next = panes.into_iter().map(|pane|(SeatId::from_u128(pane.id.0),pane)).collect();
+                            if model.browser_panes != next {
+                                Arc::make_mut(&mut model).browser_panes = next;
+                                if model.metadata_initialized {
+                                    publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?;
+                                }
+                            }
+                        }
+                        GuiReply::BrowserWindow {op,error}=>{
+                            if let Some(reason)=error {
+                                logger.write(format!("browser pane {op}: {reason}"));
                             }
                         }
                          GuiReply::Spawned {op,seat}=> {
@@ -3403,7 +3523,7 @@ mod tests {
     use std::{os::unix::fs::PermissionsExt, time::Duration};
 
     /// The app binary Cargo built for this test's profile:
-    /// `<target dir>/<profile>/bboxy450-term`. This unit test runs from
+    /// `<target dir>/<profile>/bboxy450-singularity`. This unit test runs from
     /// `<build dir>/<profile>/deps`. The build dir is the target dir unless
     /// `CARGO_BUILD_BUILD_DIR` moves it (as `make land` does); the target dir
     /// is Cargo's `CARGO_TARGET_DIR` or `CARGO_BUILD_TARGET_DIR`, else the
@@ -3412,7 +3532,7 @@ mod tests {
     fn app_binary() -> PathBuf {
         let exe = std::env::current_exe().unwrap();
         let profile = exe.parent().and_then(Path::parent).unwrap();
-        let sibling = profile.join("bboxy450-term");
+        let sibling = profile.join("bboxy450-singularity");
         let Some(build) = std::env::var_os("CARGO_BUILD_BUILD_DIR").map(PathBuf::from) else {
             return sibling;
         };
@@ -3437,7 +3557,7 @@ mod tests {
         .into_iter()
         .find_map(|name| std::env::var_os(name).filter(|v| !v.is_empty()))
         .map_or_else(|| workspace.join("target"), |dir| absolute(dir.into()));
-        target.join(relative).join("bboxy450-term")
+        target.join(relative).join("bboxy450-singularity")
     }
 
     // keeps: spec c1-live-seats §2a

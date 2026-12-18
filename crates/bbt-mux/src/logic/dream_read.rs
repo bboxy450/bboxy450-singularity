@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -26,39 +26,22 @@ impl Worker {
                 return;
             }
         };
-        let journal = if call.tool == "dream_feedback" {
-            // spawn initialized the canonical own-seat object store. This
-            // lazy handle does no IO on the logic owner; SQL runs below on the
-            // existing isolated request owner and uses the existing journal.
+        // The lazy existing own-seat handle performs IO only on the isolated
+        // request owner, including offer publication and feedback.
+        let journal = matches!(call.tool.as_str(), "dream_read" | "dream_feedback").then(|| {
             let path = self
                 .config
                 .run_dir
                 .join(format!("seat-{id}"))
                 .join("object.sqlite");
-            let journal = self
-                .control_journals
-                .entry(id)
-                .or_insert_with(|| {
-                    crate::mcp::journal::Journal::new(crate::store::sqlite::SqliteStore { path })
-                })
-                .clone();
-            Some(self.root_journal(&journal, &authority.port))
-        } else {
-            None
-        };
-        let original = call.clone();
-        let final_authority = authority.clone();
+            let journal = self.control_journals.entry(id).or_insert_with(|| {
+                crate::mcp::journal::Journal::new(crate::store::sqlite::SqliteStore { path })
+            });
+            journal.clone()
+        });
+        let journal = journal.map(|journal| self.root_journal(&journal, &authority.port));
         self.dream_runtime
-            .read(&self.handle, authority, call, move |result| {
-                let result = match journal {
-                    Some(journal) => crate::registry::dream_read::journal_feedback(
-                        &journal,
-                        &final_authority,
-                        &original,
-                        result,
-                    ),
-                    None => result,
-                };
+            .read(&self.handle, authority, call, journal, move |result| {
                 let _ = reply.send(Ok(result));
             });
     }

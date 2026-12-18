@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 Boxy (bboxy450) and contributors.
-# SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+# SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 # License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 # Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -37,7 +37,7 @@ commands = []
 for name, command in [
     ('producer', ['python3', '-I', str(PRODUCER / 'scripts/verify-harness-onboarding.py')]),
     ('shared-menu-semantics', ['cargo', 'nextest', 'run', '--offline', '--locked', '--jobs', '2', '--target-dir', str(TARGET), '-p', 'bboxy450-term-desktop-core', '--lib']),
-    ('strict-consumer', ['cargo', 'clippy', '--offline', '--locked', '--jobs', '2', '--target-dir', str(TARGET), '-p', 'bboxy450-term', '--lib', '--bin', 'bboxy450-term', '--no-deps', '--', '-D', 'warnings']),
+    ('strict-consumer', ['cargo', 'clippy', '--offline', '--locked', '--jobs', '2', '--target-dir', str(TARGET), '-p', 'bboxy450-term', '--lib', '--bin', 'bboxy450-singularity', '--no-deps', '--', '-D', 'warnings']),
     ('parent-license-copies-and-source-notices', ['make', 'check-licenses']),
 ]:
     log = OUT / (name + '.log')

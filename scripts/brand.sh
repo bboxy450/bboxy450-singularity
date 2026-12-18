@@ -19,17 +19,24 @@ for line in open(".bboxy/specs/licensing.md"):
     if len(cols) < 2: continue
     for crate in re.findall(r"`([^`]+)`", cols[0]):
         rows[crate] = cols[1]
+# Stable public entry points of the desktop app, bundled WASM host and kit.
+commands = {"bboxy450-term": "bboxy450-singularity",
+            "bboxy450-wasm": "bboxy450-servitor",
+            "bboxy450-servitor-kit": "servitor"}
 bad = 0
 for p in json.load(sys.stdin)["packages"]:
     n = p["name"]
     if n in {"bboxy450-mux", "bboxy450-proto"}:
         print(n + ": app-specific package needs bboxy450-term-* (decision 362)"); bad += 1
+    expected = commands.get(n, n)
+    if n in commands and not any("bin" in t["kind"] and t["name"] == expected for t in p["targets"]):
+        print(n + ": missing command " + expected); bad += 1
     for target in p["targets"]:
         # A feature-gated test executable is never installed by the default build.
         fixture = (n == "bboxy450-harness" and target["name"] == "mcp-fixture"
                    and target.get("required-features") == ["test-fixtures"])
-        if "bin" in target["kind"] and target["name"] != n and not fixture:
-            print(n + ": installed binary " + target["name"] + " must match package (decision 362)"); bad += 1
+        if "bin" in target["kind"] and target["name"] != expected and not fixture:
+            print(n + ": installed binary " + target["name"] + " must be " + expected); bad += 1
     if n.startswith("bboxy450-"): continue
     pub = rows.get(n)
     if pub is None:

@@ -1,6 +1,16 @@
-# bboxy450-term: working instructions
+# bboxy450-singularity: working instructions
 
 Read `~/.agents/AGENTS.md` first. Codex is an Executor. A direct operator request is the brief; implement its scope in your own worktree.
+
+## Chaos magick intent for Singularity
+
+**I change the canvas while I draw on it. The line stays under my hand.**
+
+Design each interactive WASM artifact as a **servitor**, in the chaos magick sense. Give it a discoverable name, one job you can observe, and a lifetime you can end. Use the existing cartridge to do the work. A servitor can host another servitor. Games, CAD tools and the canvas renderer share that ability. A running tool can move between a tab, a split and a floating window with its state intact. Start with the canvas. Keep the editable document, compile its data for a renderer cartridge, and let a new renderer revision take over while the same Singularity process keeps running. Prove it by changing how an existing stroke looks while an embedded tool keeps its selection. Lanternkit’s running-game swap is the precedent.
+
+Keep the original standard of simplicity. The operator’s touchstones are Terry Davis, Smalltalk, Emacs and DOS. Give agents direct access through Python to every operation their grants allow. Group discoverable names by convention and reuse the same operations the UI calls. An agent can craft and launch a WASM artifact, end its Python session, then return from a new session and find the same running artifact by name.
+
+[Architecture decision and acceptance test](.bboxy/decisions/d1794292861628161-live-composable-wasm-artifacts.den)
 
 ## Our stand
 
@@ -43,8 +53,9 @@ This is one machine shared by many seats; every message wakes a model and costs 
 - **Executor:** no acknowledgements, plans, progress, status or "still working" messages.
   Send exactly one message when blocked (evidence and the exact decision needed) and
   one when done (`task_report` with the report locator). Silence means working.
-- **Solo:** owns one task end to end and lands it alone. It reports once, when landed or
-  blocked, and does not recruit seats.
+- **Solo:** owns one task end to end and lands it alone. It writes each request as a Den
+  task assigned to itself before working, keeps its focus on its live tasks (the host
+  holds them in its attention), reports once, when landed or blocked, and does not recruit seats.
 - **Oracle/Architect:** brief once, then wait for the report. Do not poll a working seat
   or ask for status; read the worktree and `git log` instead.
 - Run one build or test at a time per seat, and only the checks the diff can affect.
@@ -53,7 +64,7 @@ This is one machine shared by many seats; every message wakes a model and costs 
 
 Read [ATTRIBUTION.md](ATTRIBUTION.md) before copying, adapting, translating or
 deliberately borrowing a project-specific idea. Project-owned code uses the
-[Respectful Slop License 1.0-Draft](LICENSE), with upstream terms and prior
+[bboxy450 Software License 1.0-Draft](LICENSE), with upstream terms and prior
 grants preserved. Keep an accurate “Copied from”, “Adapted from” or “Translated
 from” comment beside reused protected material, naming its project, canonical
 URL and affected source. Known independent inspiration gets an “Inspired by”
@@ -78,7 +89,7 @@ split out of it, carries the `bboxy450-` prefix.
 | Reusable outside the terminal | `bboxy450-<name>`, no `term` | `bboxy450-render` |
 | Platform backend | `<base>-macos`, `-linux`, `-windows` | `bboxy450-keychain-windows` |
 | Test fixture | normal name plus `publish = false` | `bboxy450-term-plugin-fixture` |
-| GitHub repository | `bboxy450/bboxy450-<name>`; a suite crate stays in `bboxy450/bboxy450-term` until it is split out | `bboxy450/bboxy450-harness` |
+| GitHub repository | `bboxy450/bboxy450-<name>`; a suite crate stays in `bboxy450/bboxy450-singularity` until it is split out | `bboxy450/bboxy450-harness` |
 
 The `bbt-*`, `bboxybook` and `bboxy-firehose` directories are legacy: their
 packages already follow the rule. Do not rename them as a side effect, and do
@@ -103,10 +114,10 @@ authorized release brief.
 | `make smoke` | Private unsigned install, throwaway identity, headless smoke; no operator |
 | `make install` | Release app signed with the approved Apple Development identity, installed in `~/Applications` |
 | `make install-unsigned` | Ad-hoc-only debug app in `target/install-unsigned`, for tests; never replaces the trusted app by default |
-| `make release` | Identity-signed macOS ZIP, SHA256 and detached GPG signature |
+| `make release` | Developer ID signed, notarized and stapled macOS ZIP (scripts/notarize.sh), SHA256 and detached GPG signature. Every release is notarized |
 | `make package-crate CRATE=name` | Package/sign one crate without publishing |
 | `make publish-release` | Signed tag and GitHub app release; only on an authorized release brief |
-| `make land` = `make push` | **Lean land, always the default.** `scripts/land-fast.sh`: rebase, signed-commit check, clippy and the lib/bin tests of the crates the diff touches plus each changed integration-test file, `cargo check` of their dependents, push. `LAND_MODE=wide` also tests every dependent. Only when push is authorized. **Read [LAND.md](LAND.md) first** |
+| `make land` = `make push` | **Lean land, the default for code changes** (see “Smart landing”). `scripts/land-fast.sh`: rebase, signed-commit check, clippy and the lib/bin tests of the crates the diff touches plus each changed integration-test file, `cargo check` of their dependents, push. `LAND_MODE=wide` also tests every dependent. Only when push is authorized. **Read [LAND.md](LAND.md) first** |
 | KB records only (`.bboxy/` and nothing else) | **No `make land`, no CI.** The bboxy KB MCP is the gate: `knowledge_write` checks Den on write, and `knowledge_commit` checkpoints. Then `git add -f` the exact record paths, make a signed commit, `git pull --rebase`, `git push origin HEAD:main`. Push KB changes often |
 | `make land-full` | Full signed gate (`make test` + formal receipt) in a warm, queued gate slot; on a release, toolchain or explicit brief |
 | `make tools` | Install cargo-nextest and kache once per machine |
@@ -164,11 +175,13 @@ keep a landing to one pass.
 
 - Read the task, `.bboxy/vision.md`, relevant specs/decisions/interfaces and the source/Git state before editing. `.bboxy/tasks/README.md` is the historical task board; GitHub issues track current release findings.
 - One writing worktree per Executor. Do not edit the shared checkout, stage broadly, stash, reset, or change someone else's work. Stage exact paths. Every commit is signed with its author's exact approved key and identity from `.bboxy/invariants/signed-main.den`; Boxy and Maksim are approved.
-- Run the Make targets appropriate to the change. A KB-only change skips every Make target and pushes directly (table above). Before a code push, `make land` runs the lean gate on the exact rebased source; do not run a wider suite first; run the full `make test` only for a release, a toolchain or `Cargo.lock` change, or when the brief asks. A real process-boundary change also runs `make test-boundaries`; UI geometry/reference changes require the existing parity check.
+- **Smart landing.** Work smart, not hard; builds are heavy. Not code, urgent or a small code change: skip `make land`, run only the checks the change needs, then a signed commit and `git push origin HEAD:main`.
+- Run the Make targets appropriate to the change. A KB-only change skips every Make target and pushes directly (table above). Otherwise, before a code push, `make land` runs the lean gate on the exact rebased source; do not run a wider suite first; run the full `make test` only for a release, a toolchain or `Cargo.lock` change, or when the brief asks. A real process-boundary change also runs `make test-boundaries`; UI geometry/reference changes require the existing parity check.
 - Use the push gate to inspect and reuse source-bound verification already completed. Run only a missing or stale required check once; do not run the entire suite separately and repeat it for the push. Report the actual coverage and any operator-authorized exception accurately.
 - **CPU is shared and scarce** (operator, 2026-11-01: several swarms and many workers on one machine). While iterating, run only the targeted tests for the crates you touch. When a full `make test` is required, run it once, on the final committed source. Before starting it, count active runs with `pgrep -f ci-local.sh`, and start only when three or fewer are running. Recheck every few minutes. This is a cap, not a queue: nobody waits on a single holder. Verifiers reuse the author's exact-HEAD CI log instead of rerunning the suite.
 - Write the full report with `knowledge_write` at `reports/YYYY-MM-DD-slug.md`, then call `task_report` with a one-paragraph summary and the `report` locator. Reports and run evidence are machine-local KB records (`.bboxy/.gitignore`): indexed here, never committed. Corrections create a new report with `supersedes:`.
 - Report commands and actual exits, paths/lines and mechanisms, what was skipped, the commit and worktree status. An agent report or dashboard label is not proof.
+- Every code commit names where it came from: a `Task: tasks/<record>` trailer, or `Asked: operator <date>` for a direct request. `make land` refuses a code commit with neither. A report's `verify_result.command` is the task's own `verify`; `task_report` refuses another.
 - Keep raw logs, run evidence and fixture accounts outside Git; a fixture a test reads lives in its crate. Markdown under `.bboxy` is a numbered record and must follow its frontmatter format.
 - Preserve live work: window close/Cmd-Q detach; Cmd-Option-Q and `ctl app stop` explicitly stop backend owners. Cmd-Shift-Q belongs to macOS logout. Supervisor/PTYS remain independent of ordinary UI restart.
 
@@ -176,7 +189,7 @@ keep a landing to one pass.
 
 Operator, 2026-11-02: "yes land it just merge it, auto merge, work autonomously, dont ask me for permissions". The same rule holds in bboxy450-harness.
 
-Never ask for permission. Verified work is landed (`make land`), merged and deployed by the agent that did it, then reported. Verification still decides: signed commits, the gates above, unattended tests. A red gate is fixed or reported, never bypassed. Ask only for what is physical or irreversible, say why, and keep everything else moving.
+Never ask for permission. Verified work is landed (`make land`, or “Smart landing”), merged and deployed by the agent that did it, then reported. Verification still decides: signed commits, the gates above, unattended tests. A red gate is fixed or reported, never bypassed. Ask only for what is physical or irreversible, say why, and keep everything else moving.
 
 ## Unattended operation
 
@@ -186,9 +199,11 @@ Drive this app through its flags, `ctl`, sockets and captures. Never inject OS k
 
 ## Coordination
 
+**Spawn on the bboxy harness** (operator, 2026-11-27). Every seat an agent spawns is a `bboxy450-harness` seat: an Executor on the `codex` profile (`seat_spawn approved_profile bboxy450-harness, harness_profile codex`), a Claude role on the `claude` profile. A bare harness only when the operator names it. An Executor holds a Codex goal for its task until the verify command passes.
+
 **Track work in the built-in bboxy task system** (`.bboxy/tasks/`, through the bboxy MCP `knowledge_*`/`task_*` tools or `ctl task`), never in GitKB tasks, even when a seat's swarm selects a GitKB knowledge provider. Create tasks only through `knowledge_write`, `task_delegate` or `ctl task create`, never as hand-written Markdown: the tools set a native status (`open`…`done`) and an owner, which `task_*` lifecycle requires. A task left without an owner is closed by the operator (`ctl task reconcile`); a legacy status goes through `task_import`. Use GitHub for handoffs. **GitKB, ATC and ICQ are retired as workflow tools; never invoke `git-kb` for this repository's tasks or notes.** Only the GitKB plugin and its tests call it. `scripts/land.sh` runs the signed landing gates and records its receipt locally, without messaging. Use it when the brief requires it; use the Make targets above for build/test/install work. Do not recruit, assign, merge or publish outside that brief.
 
-**Close out landed work at once** (operator, 2026-11-02), entirely through MCP, following the hints each step returns:
+**Close out landed work at once** (operator, 2026-11-02). One call does it: `swarm.banish(task_path)` in `python_execute` runs the four steps below and names what blocks any of them. `swarm.audit()` lists what is left open against the four invariants in `.bboxy/invariants/` (live owner, honest label, an end, a trace upward). The steps, through MCP:
 - `task_accept` once the work is reported and verified. It refuses report commits that are not on `origin/main`.
 - `task_close` (accepted → done). Its hints lead to the next two steps.
 - `seat_close` the assignee's seat if it holds no other live task.
@@ -196,7 +211,7 @@ Drive this app through its flags, `ctl`, sockets and captures. Never inject OS k
 
 `workspace_audit` with no arguments also lists unmanaged worktrees (no record). Remove those by hand only after `git cherry origin/main HEAD` shows nothing unlanded and `lsof` shows no users. Keep a seat or worktree only while it still has assigned work. Finished seats and stale worktrees are clutter and use disk.
 
-**Skills live in the KB** at `.bboxy/skills/<name>/SKILL.md` (`skill` document type, Oracle-written through `knowledge_write`), and `.agents/skills` links to them so every harness sees the same repository-crafted skills. Find them with MCP `skill_search` and read them with `skill_read`.
+**Skills live in the KB** at `.bboxy/skills/<name>/SKILL.md` (`skill` document type, Oracle-written through `knowledge_write`) Seats reach them only through MCP and their launch, so role selection holds for every harness. Find them with MCP `skill_search` and read them with `skill_read`. A skill names its seats with frontmatter `roles: [executor, oracle]` (role name or class); without it every seat sees it. A launch copies the selected skills into a Claude seat's plugin and lists them for other harnesses.
 
 The Oracle verifies landed code and logs; the Architect owns interface/spec consistency; Creativity owns the reference lab. Design gaps are written into the relevant spec/interface, not answered only in a message. Operator instructions outrank defaults.
 

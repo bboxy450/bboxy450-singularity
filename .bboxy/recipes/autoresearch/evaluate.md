@@ -33,7 +33,7 @@ Canonical source: [signed source recipe](https://github.com/bboxy450/bboxy450-te
 This KB projection preserves the procedure and converts recipe/governance links for KB navigation. The source artifact is committed; native KB checkpoint state is separate.
 
 <!-- Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
-SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md -->
 # Evaluate retained experiment evidence
 

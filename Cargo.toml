@@ -3,9 +3,14 @@ resolver = "3"
 members = [
   "crates/bboxy450-canvas",
   "crates/bboxy450-svg",
+  "crates/bboxy450-wasm",
+  "crates/bboxy450-servitor",
+  "crates/bboxy450-servitor-kit",
   "crates/bboxy450-code",
   "crates/bboxy450-kitty-graphics",
+  "crates/bboxy450-cef",
   "crates/bboxy450-usage",
+  "crates/bboxy450-audio",
   "crates/bboxy450-seat-keys",
   "crates/bboxy450-term-remote",
   "crates/bboxy450-term-desktop-core",
@@ -15,6 +20,7 @@ members = [
   "crates/bboxy450-keychain-windows",
   "crates/bboxy450-keychain-file",
   "crates/bboxy450-keychain",
+  "crates/bboxy450-wallet",
   "crates/bboxy450-desktop-notifications-macos",
   "crates/bboxy450-desktop-notifications-windows",
   "crates/bboxy450-desktop-notifications-linux",
@@ -47,7 +53,7 @@ members = [
 [workspace.package]
 version = "0.2.0"
 edition = "2024"
-repository = "https://github.com/bboxy450/bboxy450-term"
+repository = "https://github.com/bboxy450/bboxy450-singularity"
 authors = ["Boxy <bboxy450@gmail.com>"]
 rust-version = "1.100"
 
@@ -70,6 +76,11 @@ bboxy450-render = { path = "crates/bbt-render" }
 bboxy450-term-desktop-core = { path = "crates/bboxy450-term-desktop-core" }
 bboxy450-term-desktop = { path = "crates/bboxy450-term-desktop" }
 bboxy450-term-desktop-macos = { path = "crates/bboxy450-term-desktop-macos" }
+
+# The harness linker removes macOS debug maps. Keep Cargo from attempting a
+# separate strip whose success depends on the compiler wrapper's environment.
+[profile.release.package.bboxy450-harness]
+strip = "none"
 
 # Private Dream C1 performance fixtures retain every assertion and overflow check.
 # Decision: d93377961364684-dream-c1-optimized-private-fixture.

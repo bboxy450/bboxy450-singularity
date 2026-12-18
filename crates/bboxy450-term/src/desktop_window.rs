@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -17,6 +17,7 @@ pub(super) enum Hit {
     Fullscreen,
     Sidebar,
     Theme,
+    Update,
     Usage,
     Background,
 }
@@ -63,6 +64,7 @@ impl Titlebar {
             (Hit::Fullscreen, "bar/win/i2"),
             (Hit::Sidebar, "bar/tbtn"),
             (Hit::Theme, "bar/tbtn1"),
+            (Hit::Update, "bar/update"),
             (Hit::Usage, "bar/usage"),
         ]
         .into_iter()
@@ -122,7 +124,7 @@ impl Titlebar {
                 Hit::Minimize => Intent::Window(Action::Minimize),
                 Hit::Fullscreen => Intent::Window(Action::ToggleFullscreen),
                 Hit::Sidebar => Intent::Sidebar,
-                Hit::Theme => Intent::Theme,
+                Hit::Theme | Hit::Update => Intent::Theme,
                 Hit::Usage => Intent::Usage,
                 Hit::Background => unreachable!(),
             });
@@ -182,6 +184,11 @@ impl crate::App {
         if self.titlebar.hit(at) == Some(Hit::Theme) {
             self.titlebar.click = None;
             self.cycle_theme();
+            return true;
+        }
+        if self.titlebar.hit(at) == Some(Hit::Update) {
+            self.titlebar.click = None;
+            self.update_clicked();
             return true;
         }
         if matches!(self.titlebar.hit(at), None | Some(Hit::Sidebar)) {

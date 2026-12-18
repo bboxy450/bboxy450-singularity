@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -7,6 +7,7 @@
 //! Disposable native face. IO, Markdown and HarnessView projection stay on workers.
 //! UI drain allocation: 0.3ms aggregate. UI projection/composition: 0.6ms aggregate.
 //! Transcript/cache allocation: 32MiB per view, not a measured heap bound.
+mod voice;
 use bboxy450_harness::frontends::gui::{
     bridge::Bridge,
     rich::ImagePreparation,
@@ -31,6 +32,7 @@ pub enum Input {
     Edit(ui::text_edit::Command),
     Attach(bboxy450_harness::frontends::gui::attachments::Intake),
     Enter,
+    FeedDocument(String),
     Tab,
     Cancel,
     Click([f32; 2]),
@@ -113,7 +115,7 @@ impl Request {
     fn remote_allowed(&self, current: Option<Identity>, ready: bool, retired: bool) -> bool {
         let remote = matches!(
             &self.input,
-            Input::Enter | Input::Click(_) | Input::Cancel | Input::Attach(_) | Input::Tab
+            Input::Enter | Input::FeedDocument(_) | Input::Click(_) | Input::Cancel | Input::Attach(_) | Input::Tab
         );
         !remote || (ready && !retired && self.identity.is_some() && self.identity == current)
     }
@@ -296,11 +298,12 @@ impl Pane {
             view.invalidate();
             let mut rect=rect;
             let mut completed_inputs=0_u64;
+            let mut voice=voice::Voice::default();
             loop {
                 #[cfg(test)]
                 if control==DraftControl::DropAcceptedTail && worker_retired.load(Ordering::Acquire) {break;}
                 let mut batch=Vec::new();
-                let animation=view.anim.next_frame();
+                let animation=if voice.active(){Some(40.)}else{view.anim.next_frame()};
                 tokio::select!{biased;cmd=input.recv()=>{let Some(cmd)=cmd else{break;};batch.push(cmd);},_=notify.notified()=>{},_=worker_appearance_wake.notified()=>{},changed=image_bindings.changed()=>{if changed.is_err(){break;}},_=async { match animation { Some(ms)=>tokio::time::sleep(Duration::from_secs_f32((ms/1000.).max(1./60.))).await,None=>std::future::pending::<()>().await }}=>{}}
                 while batch.len()<64 {match input.try_recv(){Ok(cmd)=>batch.push(cmd),Err(_)=>break}}
                 let binding=image_bindings.borrow_and_update().clone();
@@ -320,6 +323,7 @@ impl Pane {
                     view.set_theme(theme); bridge.set_appearance(theme, view.theme_revision());
                     bridge.drain(Duration::from_micros(300));
                     view.update_inputs(&bridge);
+                    voice.update(&mut view,bridge.state.transcript.session.map(|session|Identity{session,epoch:bridge.state.transcript.epoch,generation}));
                     for request in batch {
                         let request:Request=request;
                         completed_inputs+=1;
@@ -339,10 +343,29 @@ impl Pane {
                         },
                         Input::Tab=>{view.run_completion(&bridge);},
                         Input::Enter=>{if !view.approval_key(ui::modules::approval::Key::Enter,&bridge)&&!view.run_completion(&bridge){send_draft(&mut view,&bridge);}},
+                        Input::FeedDocument(text) => {
+                            use bboxy450_harness::protocol::{InputBlock, Op, TurnMode};
+                            let op = Op::UserTurn {
+                                blocks: vec![InputBlock::Text { text }],
+                                mode: TurnMode::Queue,
+                            };
+                            view.notice = match bridge.send(op) {
+                                Ok(_) => {
+                                    view.follow_latest();
+                                    None
+                                }
+                                Err(error) => Some(format!(
+                                    "Document not submitted: {}",
+                                    bboxy450_harness::frontends::gui::bridge::refusal_text(&error)
+                                )),
+                            };
+                            view.invalidate();
+                        },
                         Input::Cancel=>{view.cancel_prompt(&bridge);},
                         // Adapted from bboxy450-harness gui/window.rs pointer routing.
                         // https://github.com/bboxy450/bboxy450-harness/blob/main/ATTRIBUTION.md
                         Input::Click(at)=>{
+                            if same && voice.click(&mut view,at,current){continue;}
                             if let Some((_,action))=view.frame.actions.iter().find(|(r,_)|hit(*r,at)).cloned(){
                                 if matches!(action,Action::Stop|Action::StopAt(_)){
                                     if matches!(action,Action::StopAt(epoch) if epoch!=bridge.state.transcript.epoch){view.notice=Some("Session replaced".into());view.invalidate();}else{let _=bridge.send(bboxy450_harness::protocol::Op::Interrupt{turn:None});}
@@ -361,7 +384,7 @@ impl Pane {
                     bridge.set_width(rect.w);
                     let at=Instant::now();
                     let (paints,error,send_rect)=match view.render(&bridge.state,[rect.w,rect.h]) {
-                        Ok(frame)=>(Arc::new(paints(frame,rect)),bridge.state.error.clone(),frame.layout.as_ref().and_then(|l|bboxy450_harness::frontends::gui::view::find(l,"composer/send")).map(|n|n.rect)),Err(error)=>(Arc::default(),Some(error),None)
+                        Ok(frame)=>(Arc::new(voice.paint(frame,rect)),bridge.state.error.clone(),frame.layout.as_ref().and_then(|l|bboxy450_harness::frontends::gui::view::find(l,"composer/send")).map(|n|n.rect)),Err(error)=>(Arc::default(),Some(error),None)
                     };
                     view.request_visible_rows(&bridge);
                     let text_runs=Arc::new(selection_runs(&view.frame,rect));
@@ -374,9 +397,9 @@ impl Pane {
                     let snapshot=Snapshot{theme,appearance_revision,artifact_stamp,text_runs,controls,links:view.frame.links.clone(),image_intake:bridge.image_intake_available(),images,attachment_count:view.attachment_count(),pending_attachment_count:view.pending_attachment_count(),generation,completed_inputs,notice:view.notice.clone(),retained_items:bridge.state.transcript.items.len(),order_len:bridge.state.transcript.order.len(),duplicate_durable:bridge.state.transcript.duplicate_durable,send_rect,ime_caret,focused:view.focused,composer_len:view.composer.view.text.len(),scroll:[view.frame.scroll,view.frame.max_scroll],approval_choices,paints,ready:bridge.state.ready,revision:bridge.state.revision,rect:Some(rect),projection:at.elapsed(),cursor:bridge.state.transcript.session.map(|session|(session,bridge.state.transcript.epoch,bridge.state.transcript.cursor)),error};
                     out.publish(snapshot);
                     published.store(completed_inputs, Ordering::Release);
-                    (bridge,view,rect,out,completed_inputs)
+                    (bridge,view,rect,out,completed_inputs,voice)
                 }).await;
-                let (b,v,r,o,c)=prepared;bridge=b;view=v;rect=r;out=o;completed_inputs=c;
+                let (b,v,r,o,c,d)=prepared;voice=d;bridge=b;view=v;rect=r;out=o;completed_inputs=c;
             }
             let retained=bridge.retained();
             let _ = save_draft.send(Parked{view,retained,image_root:worker_image_root,image_preparation,artifacts:images,started});

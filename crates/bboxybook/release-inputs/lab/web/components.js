@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -76,10 +76,17 @@
 
   const ICON_SVG = {
     // simple monochrome marks; currentColor so they tint with context
-    claude: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 3v18M3 12h18M5.6 5.6l12.8 12.8M18.4 5.6 5.6 18.4"/></svg>',
-    codex: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linejoin="round"><path d="M12 2.5 20.5 7.3v9.4L12 21.5 3.5 16.7V7.3z"/><path d="M12 8v8M8.5 10l3.5 2 3.5-2"/></svg>',
+    // Provider marks copied from Tachyon (MIT), Sources/Tachyon/Glyphs.swift:
+    // https://github.com/Gonzih/tachyon — Copyright (c) 2026 Maksim Soltan / Wild Honey on the Porch, LLC.
+    // Geometry, per Tachyon: Claude starburst via simple-icons (CC0), OpenAI knot via Wikimedia Commons,
+    // Grok comet via lobehub icons (MIT), Antigravity arch from Google's product SVG, Oh My Pi traced
+    // from its mark. Drawn in one colour to name a provider; the marks belong to their owners.
+    claude: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="m4.7144 15.9555 4.7174-2.6471.079-.2307-.079-.1275h-.2307l-.7893-.0486-2.6956-.0729-2.3375-.0971-2.2646-.1214-.5707-.1215-.5343-.7042.0546-.3522.4797-.3218.686.0608 1.5179.1032 2.2767.1578 1.6514.0972 2.4468.255h.3886l.0546-.1579-.1336-.0971-.1032-.0972L6.973 9.8356l-2.55-1.6879-1.3356-.9714-.7225-.4918-.3643-.4614-.1578-1.0078.6557-.7225.8803.0607.2246.0607.8925.686 1.9064 1.4754 2.4893 1.8336.3643.3035.1457-.1032.0182-.0728-.164-.2733-1.3539-2.4467-1.445-2.4893-.6435-1.032-.17-.6194c-.0607-.255-.1032-.4674-.1032-.7285L6.287.1335 6.6997 0l.9957.1336.419.3642.6192 1.4147 1.0018 2.2282 1.5543 3.0296.4553.8985.2429.8318.091.255h.1579v-.1457l.1275-1.706.2368-2.0947.2307-2.6957.0789-.7589.3764-.9107.7468-.4918.5828.2793.4797.686-.0668.4433-.2853 1.8517-.5586 2.9021-.3643 1.9429h.2125l.2429-.2429.9835-1.3053 1.6514-2.0643.7286-.8196.85-.9046.5464-.4311h1.0321l.759 1.1293-.34 1.1657-1.0625 1.3478-.8804 1.1414-1.2628 1.7-.7893 1.36.0729.1093.1882-.0183 2.8535-.607 1.5421-.2794 1.8396-.3157.8318.3886.091.3946-.3278.8075-1.967.4857-2.3072.4614-3.4364.8136-.0425.0304.0486.0607 1.5482.1457.6618.0364h1.621l3.0175.2247.7892.522.4736.6376-.079.4857-1.2142.6193-1.6393-.3886-3.825-.9107-1.3113-.3279h-.1822v.1093l1.0929 1.0686 2.0035 1.8092 2.5075 2.3314.1275.5768-.3218.4554-.34-.0486-2.2039-1.6575-.85-.7468-1.9246-1.621h-.1275v.17l.4432.6496 2.3436 3.5214.1214 1.0807-.17.3521-.6071.2125-.6679-.1214-1.3721-1.9246L14.38 17.959l-1.1414-1.9428-.1397.079-.674 7.2552-.3156.3703-.7286.2793-.6071-.4614-.3218-.7468.3218-1.4753.3886-1.9246.3157-1.53.2853-1.9004.17-.6314-.0121-.0425-.1397.0182-1.4328 1.9672-2.1796 2.9446-1.7243 1.8456-.4128.164-.7164-.3704.0667-.6618.4008-.5889 2.386-3.0357 1.4389-1.882.929-1.0868-.0062-.1579h-.0546l-6.3385 4.1164-1.1293.1457-.4857-.4554.0608-.7467.2307-.2429 1.9064-1.3114Z"/></svg>',
+    codex: '<svg viewBox="0 0 320 320" fill="currentColor"><path d="m297.06 130.97c7.26-21.79 4.76-45.66-6.85-65.48-17.46-30.4-52.56-46.04-86.84-38.68-15.25-17.18-37.16-26.95-60.13-26.81-35.04-.08-66.13 22.48-76.91 55.82-22.51 4.61-41.94 18.7-53.31 38.67-17.59 30.32-13.58 68.54 9.92 94.54-7.26 21.79-4.76 45.66 6.85 65.48 17.46 30.4 52.56 46.04 86.84 38.68 15.24 17.18 37.16 26.95 60.13 26.8 35.06.09 66.16-22.49 76.94-55.86 22.51-4.61 41.94-18.7 53.31-38.67 17.57-30.32 13.55-68.51-9.94-94.51zm-120.28 168.11c-14.03.02-27.62-4.89-38.39-13.88.49-.26 1.34-.73 1.89-1.07l63.72-36.8c3.26-1.85 5.26-5.32 5.24-9.07v-89.83l26.93 15.55c.29.14.48.42.52.74v74.39c-.04 33.08-26.83 59.9-59.91 59.97zm-128.84-55.03c-7.03-12.14-9.56-26.37-7.15-40.18.47.28 1.3.79 1.89 1.13l63.72 36.8c3.23 1.89 7.23 1.89 10.47 0l77.79-44.92v31.1c.02.32-.13.63-.38.83l-64.41 37.19c-28.69 16.52-65.33 6.7-81.92-21.95zm-16.77-139.09c7-12.16 18.05-21.46 31.21-26.29 0 .55-.03 1.52-.03 2.2v73.61c-.02 3.74 1.98 7.21 5.23 9.06l77.79 44.91-26.93 15.55c-.27.18-.61.21-.91.08l-64.42-37.22c-28.63-16.58-38.45-53.21-21.95-81.89zm221.26 51.49-77.79-44.92 26.93-15.54c.27-.18.61-.21.91-.08l64.42 37.19c28.68 16.57 38.51 53.26 21.94 81.94-7.01 12.14-18.05 21.44-31.2 26.28v-75.81c.03-3.74-1.96-7.2-5.2-9.06zm26.8-40.34c-.47-.29-1.3-.79-1.89-1.13l-63.72-36.8c-3.23-1.89-7.23-1.89-10.47 0l-77.79 44.92v-31.1c-.02-.32.13-.63.38-.83l64.41-37.16c28.69-16.55 65.37-6.7 81.91 22 6.99 12.12 9.52 26.31 7.15 40.1zm-168.51 55.43-26.94-15.55c-.29-.14-.48-.42-.52-.74v-74.39c.02-33.12 26.89-59.96 60.01-59.94 14.01 0 27.57 4.92 38.34 13.88-.49.26-1.33.73-1.89 1.07l-63.72 36.8c-3.26 1.85-5.26 5.31-5.24 9.06l-.04 89.79zm14.63-31.54 34.65-20.01 34.65 20v40.01l-34.65 20-34.65-20z"/></svg>',
+    grok: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M9.27 15.29l7.978-5.897c.391-.29.95-.177 1.137.272.98 2.369.542 5.215-1.41 7.169-1.951 1.954-4.667 2.382-7.149 1.406l-2.711 1.257c3.889 2.661 8.611 2.003 11.562-.953 2.341-2.344 3.066-5.539 2.388-8.42l.006.007c-.983-4.232.242-5.924 2.75-9.383.06-.082.12-.164.179-.248l-3.301 3.305v-.01L9.267 15.292M7.623 16.723c-2.792-2.67-2.31-6.801.071-9.184 1.761-1.763 4.647-2.483 7.166-1.425l2.705-1.25a7.808 7.808 0 00-1.829-1A8.975 8.975 0 005.984 5.83c-2.533 2.536-3.33 6.436-1.962 9.764 1.022 2.487-.653 4.246-2.34 6.022-.599.63-1.199 1.259-1.682 1.925l7.62-6.815"/></svg>',
+    antigravity: '<svg viewBox="0 0 113 113" fill="currentColor"><path d="M89.6992 93.695C94.3659 97.195 101.366 94.8617 94.9492 88.445C75.6992 69.7783 79.7825 18.445 55.8659 18.445C31.9492 18.445 36.0325 69.7783 16.7825 88.445C9.78251 95.445 17.3658 97.195 22.0325 93.695C40.1159 81.445 38.9492 59.8617 55.8659 59.8617C72.7825 59.8617 71.6159 81.445 89.6992 93.695Z"/></svg>',
     pi: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M4 7h16M8 7v11M16 7v11"/></svg>',
-    omp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"><circle cx="12" cy="12" r="8.5"/><circle cx="12" cy="12" r="2.5" fill="currentColor" stroke="none"/></svg>',
+    omp: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M5.2 5.8L18.6 5.8L18.6 9.1L15.2 9.1L15.2 21.2L11.9 21.2L11.9 9.1L9.3 9.1L9.3 17.3L6.7 17.3L6.7 9.1L5.2 9.1Z"/></svg>',
     zsh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 6l7 6-7 6M13 18h6"/></svg>',
     gear: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M19.3 9.8 21.9 10.3 21.9 13.7 19.3 14.2 18.7 15.5 20.2 17.8 17.8 20.2 15.5 18.7 14.2 19.3 13.7 21.9 10.3 21.9 9.8 19.3 8.5 18.7 6.2 20.2 3.8 17.8 5.3 15.5 4.7 14.2 2.1 13.7 2.1 10.3 4.7 9.8 5.3 8.5 3.8 6.2 6.2 3.8 8.5 5.3 9.8 4.7 10.3 2.1 13.7 2.1 14.2 4.7 15.5 5.3 17.8 3.8 20.2 6.2 18.7 8.5z"/><circle cx="12" cy="12" r="3"/></svg>',
     // sidebar-toggle fox: standard sidebar glyph, left column grows an ear tip (pick §8 shape 3). open = sidebar shown (column filled)
@@ -91,12 +98,15 @@
     archive: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M3 7h18v3H3zM5 10v9h14v-9M10 14h4"/></svg>',
     chevdown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M6.5 9.5 12 15l5.5-5.5"/></svg>',
     sun: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M2 12h2M20 12h2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>',
+    update: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v15M5.5 12.5 12 19l6.5-6.5"/></svg>',
+    relaunch: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5"/></svg>',
     moon: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a7 7 0 1 0 10.5 10.5z"/></svg>',
     muted: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4zM16 9l5 6M21 9l-5 6"/></svg>',
     unmuted: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11 5 6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"/></svg>',
     auto: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></svg>',
     cloud: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><path d="M7 18a4 4 0 0 1-.6-7.95A6 6 0 0 1 18 9a4.5 4.5 0 0 1-.5 9z"/></svg>',
     ssh: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" stroke-linecap="round"><rect x="3" y="4" width="18" height="6" rx="1.5"/><rect x="3" y="14" width="18" height="6" rx="1.5"/><path d="M7 7h.01M7 17h.01"/></svg>',
+    phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M11 18h2"/></svg>',
     key: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="8" cy="14" r="4"/><path d="M11 11 20 2M16 6l2 2M13 9l2 2"/></svg>',
     google: '<svg viewBox="0 0 24 24" fill="currentColor"><path d="M21.6 12.2c0-.7-.1-1.3-.2-1.9H12v3.7h5.4a4.6 4.6 0 0 1-2 3v2.5h3.2c1.9-1.7 3-4.3 3-7.3z"/><path d="M12 22c2.7 0 5-.9 6.6-2.4l-3.2-2.5c-.9.6-2 1-3.4 1-2.6 0-4.8-1.8-5.6-4.1H3.1v2.6A10 10 0 0 0 12 22z"/><path d="M6.4 14a6 6 0 0 1 0-3.9V7.5H3.1a10 10 0 0 0 0 9z"/><path d="M12 6c1.5 0 2.8.5 3.8 1.5l2.8-2.8A10 10 0 0 0 3.1 7.5l3.3 2.6C7.2 7.8 9.4 6 12 6z"/></svg>',
   };
@@ -851,7 +861,7 @@
     const keyRow = (k, i) => el('label', { class: 'fr-key' + (i === sel ? ' on' : '') + (k.note ? ' unsupported' : ''), onclick: () => { if (k.note) return; sel = i; panel.replaceWith(firstRun(st, { ...opts, selected: i })); } },
       el('span', { class: 'radio' }), el('div', { class: 'fr-k' }, el('b', {}, k.uid), el('code', { class: 'fr-fp' }, fp4(k.fp)), el('span', { class: 'fr-meta' }, k.algo + ' · created ' + k.created + ' · expires ' + k.expires + ' · ' + k.where), k.note ? el('span', { class: 'fr-note' }, k.note) : null));
     const btn = (t, cls, on) => el('button', { class: 'fr-btn ' + (cls || ''), onclick: on || null }, t);
-    if (st === 'keys found') panel.append(head('Who are you?', 'bboxy450-term uses the GPG key you already sign with. Pick it; nothing new is created.'), steps(0),
+    if (st === 'keys found') panel.append(head('Who are you?', 'bboxy450-singularity uses the GPG key you already sign with. Pick it; nothing new is created.'), steps(0),
       el('div', { class: 'fr-keys' }, ...keys.map(keyRow)),
       el('div', { class: 'fr-acts' }, el('span', { class: 'fr-hint' }, 'Pinning signs one bootstrap record through gpg-agent. If the key is locked, pinentry asks in its own window.'), btn('Pin this key', 'primary', () => opts.onPin && opts.onPin(keys[sel]))));
     if (st === 'signing') panel.append(head('Signing with your key', 'gpg-agent has the request. If pinentry is open, answer it there; this window never asks for your passphrase.'), steps(0),
@@ -859,7 +869,7 @@
     if (st === 'pinned') panel.append(head('You are Boxy', 'Pinned. This Mac now has its own device key, certified by your primary.'), steps(3),
       el('div', { class: 'fr-done' }, el('div', {}, el('span', { class: 'k' }, 'primary'), el('code', { class: 'fr-fp' }, fp4(keys[0].fp))), el('div', {}, el('span', { class: 'k' }, 'uid'), el('span', {}, keys[0].uid)), el('div', {}, el('span', { class: 'k' }, 'device'), el('span', {}, 'this Mac · certified leaf key · epoch 1'))),
       el('div', { class: 'fr-acts' }, el('span', { class: 'fr-hint' }, 'Google can be linked later for cloud; it is a link, never a sign-in.'), btn('Open the window', 'primary', () => opts.onDone && opts.onDone())));
-    if (st === 'no secret key') panel.append(head('No signing key found', 'There is no secret key in your GnuPG keyring. Make one with gpg, then come back; bboxy450-term will not create a root for you.'), steps(0),
+    if (st === 'no secret key') panel.append(head('No signing key found', 'There is no secret key in your GnuPG keyring. Make one with gpg, then come back; bboxy450-singularity will not create a root for you.'), steps(0),
       el('pre', { class: 'fr-cmd' }, "gpg --quick-generate-key 'Your Name <you@example.com>' ed25519 sign never"),
       el('div', { class: 'fr-acts' }, el('span', { class: 'fr-hint' }, 'Back it up the way you back up any GPG key. Recovery restores identity only.'), btn('Look again', 'primary')));
     if (st === 'primary unavailable') panel.append(head('Your primary is not on this Mac', 'The keyring has the public certificate for Boxy but not the secret key: it lives on another machine or a card.'), steps(0),
@@ -867,7 +877,7 @@
       el('div', { class: 'fr-acts' }, el('span', { class: 'fr-hint' }, 'This Mac makes a signed enrollment request; sign it wherever your primary lives.'), btn('Insert the card and look again', 'ghost'), btn('Make an enrollment request', 'primary', () => opts.onRequest && opts.onRequest())));
     if (st === 'enrollment awaiting signature') panel.append(head('Waiting for your primary', 'This Mac made its device key and an enrollment request. Sign the request where your primary lives; nothing here pretends it is signed.'), steps(1),
       el('div', { class: 'fr-done' }, el('div', {}, el('span', { class: 'k' }, 'request'), el('code', {}, '~/Library/Application Support/bboxy450-term/enroll-2026-10-21.req')), el('div', {}, el('span', { class: 'k' }, 'digest'), el('code', {}, 'sha256 4be1 77c0 9d2a 61f3')), el('div', {}, el('span', { class: 'k' }, 'for'), el('code', { class: 'fr-fp' }, fp4(keys[0].fp)))),
-      el('pre', { class: 'fr-cmd' }, 'bboxy450-term enroll sign enroll-2026-10-21.req   # where the primary is'),
+      el('pre', { class: 'fr-cmd' }, 'bboxy450-singularity enroll sign enroll-2026-10-21.req   # where the primary is'),
       el('div', { class: 'fr-acts' }, el('span', { class: 'fr-hint' }, 'Until it is signed this Mac runs local seats only; account messaging waits.'), btn('Continue with local seats', 'ghost', () => opts.onDone && opts.onDone()), btn('Import the signed request', 'primary')));
     return panel;
   }
@@ -1075,7 +1085,7 @@
     return pill;
   }
 
-  // New utility accordion: Copyright 2026 Boxy; LicenseRef-Respectful-Slop-1.0-Draft.
+  // New utility accordion: Copyright 2026 Boxy; LicenseRef-bboxy450-Software-License-1.0-Draft.
   // Same band/card/bumper as a swarm; state and content remain caller-owned.
   // Origin: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
   function utilityAccordion(title, opts) {
@@ -1107,7 +1117,7 @@
     st.rerender();
     // no footer: the big '+ new swarm' button under the blocks is the one way to create a swarm
     sb.append(
-      el('div', { class: 'sb-top' }, harnessIcon('sidebarfox'), el('span', {}, 'bboxy450-term'), el('span', { style: 'margin-left:auto' }, harnessIcon('gear'))),
+      el('div', { class: 'sb-top' }, harnessIcon('sidebarfox'), el('span', {}, 'bboxy450-singularity'), el('span', { style: 'margin-left:auto' }, harnessIcon('gear'))),
       scroll,
     );
     // the logic process is reconnecting: rows stay, dimmed and frozen, under a banner naming when the states were last true
@@ -1237,7 +1247,7 @@
     const toggle = el('span', { class: 'tbtn' + (opts.sidebarOpen !== false ? ' on' : ''), title: 'toggle sidebar (⌘S)', onclick: () => opts.onToggleSidebar && opts.onToggleSidebar() }, harnessIcon(opts.sidebarOpen !== false ? 'sidebarfoxopen' : 'sidebarfox'));
     const crumb = el('span', { class: 'crumb', id: opts.crumbId || null }, opts.crumb || '');
     const theme = opts.themeBtn || el('span', { class: 'tbtn theme', title: 'toggle light / dark', onclick: () => opts.onTheme && opts.onTheme() }, harnessIcon(opts.theme === 'light' ? 'moon' : 'sun'));
-    return el('div', { class: 'titlebar app-bar' + (opts.blurred ? ' blurred' : '') }, el('span', { class: 'win' }, el('i'), el('i'), el('i')), toggle, logo(18), el('span', { class: 'ttl' }, opts.title || 'bboxy450-term'), crumb, el('span', { class: 'spacer' }), theme);
+    return el('div', { class: 'titlebar app-bar' + (opts.blurred ? ' blurred' : '') }, el('span', { class: 'win' }, el('i'), el('i'), el('i')), toggle, logo(18), el('span', { class: 'ttl' }, opts.title || 'bboxy450-singularity'), crumb, el('span', { class: 'spacer' }), theme);
   }
   // Split view: a binary tree of seats, each split a flex row (v) or column (h) with the gutter as a divider between its halves.
   // opts.leaf(seat) draws a leaf (default: pane); opts.onDivider(div, node, box, A, B) attaches resize behaviour (the showcase's drag).
@@ -1602,7 +1612,7 @@
     const head = el('div', { class: 'head' }, el('span', { class: 'role identity-role', title: roleLabel }, roleLabel), el('span', { class: 'who', title: fullName, 'aria-label': fullName }, firstName(fullName)));
     // Role-first author identity stays separate from exceptional numeric priority.
     if ((m.priority || 0) >= 7) head.append(el('span', { class: 'prio p1', title: 'priority ' + m.priority + ' of 9' }, 'Priority ' + m.priority));
-    if (m.ch && opts.showCh !== false) head.append(el('span', { class: 'chchip', title: 'arrived by bboxy450://channels/bboxy450-term/' + m.ch + '/' }, '#' + m.ch));
+    if (m.ch && opts.showCh !== false) head.append(el('span', { class: 'chchip', title: 'arrived by bboxy450://channels/bboxy450-singularity/' + m.ch + '/' }, '#' + m.ch));
     if (m.kind && !['text', 'message', 'chunk'].includes(m.kind)) head.append(el('span', { class: 'kchip ' + m.kind, title: m.kind + ': allowed on the swarm stream' }, m.kind));
     if (m.group) head.append(el('span', { class: 'agchip grp', title: 'to subgroup ' + m.group.name + ': fanned out as DMs to ' + (m.group.n || '') + ' members, one thread' }, '⧉ ' + m.group.name + (m.group.n ? ' · ' + m.group.n : '')));
     // subagent addressing (messaging.md): to main or to a subagent; from a subagent, or relayed via main; held when the agent ended
@@ -1646,7 +1656,7 @@
     },
     // harnesses: built-ins carry command/tile/icon; custom ones run through the PTY adapter
     // launch defaults per machine (launch-defaults §layers): transport, one route per network, port, key, remote directory
-    machineDefaults: { rig: { via: 'ssh', routes: ['feral@rig.local', 'feral@rig.tail'], cwd: '~/src/bboxy450-term' }, alpha: { via: 'mosh', routes: ['feral@alpha.tail'], cwd: '~/work' } },
+    machineDefaults: { rig: { via: 'ssh', routes: ['feral@rig.local', 'feral@rig.tail'], cwd: '~/src/bboxy450-singularity' }, alpha: { via: 'mosh', routes: ['feral@alpha.tail'], cwd: '~/work' } },
     harness: {
       claude: { role: 'oracle', wake: 'socket', hooks: true, command: 'claude', tile: LT('claude'), icon: 'claude', stateFrom: 'osc7501' },
       codex: { role: 'executor', wake: 'hook', hooks: true, command: 'codex', defaults: { args: '--sandbox workspace-write' }, tile: LT('codex'), icon: 'codex', stateFrom: 'hooks' },
@@ -1678,7 +1688,7 @@
       offered: ['bboxy450-term-data_source-bboxy', 'bboxy450-term-data_source-stub'] },
     // messaging attention (messaging-attention §3, MA-8): per seat, (destination, class) → wake | inbox | digest. policy null means the
     // role default (an omitted policy on the seat record); deferred is the pending digest; muted is the operator's mute, not the policy
-    messaging: { seat: { name: 'Sable Embertail', role: 'executor' }, channels: ['#bboxy450-term', '#bboxy450-crates'], rules: [], deferred: { n: 7, at: '14:30' }, muted: false },
+    messaging: { seat: { name: 'Sable Embertail', role: 'executor' }, channels: ['#bboxy450-singularity', '#bboxy450-crates'], rules: [], deferred: { n: 7, at: '14:30' }, muted: false },
     appearance: { theme: 'auto', density: 'cozy', rim: TOKENS.glow.rim, glow: true, subtitle: false, opacity: TOKENS.window.opacity, blur: TOKENS.window.blur, blurRadius: TOKENS.window.blur_radius },
     shortcuts: [['New tab', '⌘T'], ['Split right', '⌘D'], ['Split down', '⌘⇧D'], ['Mute seat', '⌘M'], ['Undo close', '⌘Z'], ['Settings', '⌘,'], ['Focus next pane', 'Tab'], ['Focus previous pane', '⇧Tab']],
   };
@@ -1760,7 +1770,7 @@
             row('Access rule', 'the Keychain item’s ACL', chip(ACL[CU.acl] || CU.acl, CU.acl === 'designated' ? 'ok' : 'warn')),
             row('Signing', held ? 'held, fail closed; the terminal keeps running' : 'available', chip(held ? (CU.attempt === 'granted' ? 'signature pending' : 'held') : 'ready', held ? 'warn' : 'ok')),
             held ? el('div', { class: 'cu-hold', role: 'status' }, el('b', {}, 'Pending: ' + CU.hold.reason + '; signing held'),
-              el('div', {}, 'Clear it with Unlock here or ', el('code', {}, 'bboxy450-term ctl identity unlock'), ': one interactive Keychain access, macOS shows its own dialog, then the no-dialog default returns.'),
+              el('div', {}, 'Clear it with Unlock here or ', el('code', {}, 'bboxy450-singularity ctl identity unlock'), ': one interactive Keychain access, macOS shows its own dialog, then the no-dialog default returns.'),
               // a hold that remains after a known outcome keeps Unlock (one grant can return the local issuer while a separately
               // certified device key stays held, Kestrel #280/#315); each click is a new explicit act with at most one interactive attempt.
               // unknown offers only Check result: it reads the retained result for the same op and never reopens the dialog
@@ -1945,7 +1955,7 @@
             row('Provider', r.pending ? 'swapping to ' + r.pending.to + '…' : r.provider === KN.offered[0] ? 'bundled, in process' : 'a trusted plugin over stdio', r.pending ? (() => { const sel = select(KN.offered, r.provider); sel.classList.add('disabled'); sel.querySelector('select').disabled = true; return sel; })() : select(KN.offered, r.provider, x => { r.provider = x; emit('knowledge', r.name, x); draw(); }), r.provider !== KN.offered[0], () => { r.provider = KN.offered[0]; emit('knowledge', r.name, r.provider); draw(); }),
             el('div', { class: 'kn-ans' }, 'answering: ', el('b', {}, r.answering), r.digests ? el('span', {}, ' · ' + r.digests) : null),
             r.refused ? el('div', { class: 'pl-alert', role: 'status' }, '⚠ ', r.refused) : null)),
-          note('A second provider is offered only after it passes bboxy450-term plugin check and the contract’s conformance fixtures.')]));
+          note('A second provider is offered only after it passes bboxy450-singularity plugin check and the contract’s conformance fixtures.')]));
       }
       if (cur === 'Notifications' || needle) {
         // onChange('notifications', 'enabled' | 'only_when_not_frontmost', bool) and ('notifications', 'disabled_harnesses', [ids]) from

@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -10,6 +10,39 @@
 )]
 use std::{env, fs, path::PathBuf};
 fn main() {
+    if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos")
+        && env::var_os("CARGO_FEATURE_DESKTOP").is_some()
+    {
+        let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+        let obj = out.join("voice.o");
+        let arch = if env::var("CARGO_CFG_TARGET_ARCH").unwrap() == "aarch64" {
+            "arm64"
+        } else {
+            "x86_64"
+        };
+        assert!(
+            std::process::Command::new("clang")
+                .args(["-arch", arch, "-fobjc-arc", "-c", "src/voice.m", "-o"])
+                .arg(&obj)
+                .status()
+                .unwrap()
+                .success()
+        );
+        assert!(
+            std::process::Command::new("ar")
+                .arg("rcs")
+                .arg(out.join("libvoice.a"))
+                .arg(obj)
+                .status()
+                .unwrap()
+                .success()
+        );
+        println!("cargo:rerun-if-changed=src/voice.m");
+        println!("cargo:rustc-link-search=native={}", out.display());
+        println!("cargo:rustc-link-lib=static=voice");
+        println!("cargo:rustc-link-lib=framework=AVFoundation");
+        println!("cargo:rustc-link-lib=framework=Foundation");
+    }
     let manifest = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
     let workspace = manifest.join("../..");
     // Development consumes the canonical workspace inputs. Published crates

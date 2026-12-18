@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -121,8 +121,11 @@ struct FrameTime {
     clear: bool,
 }
 pub struct Panes<'a> {
+    pub cartridges: &'a [crate::app_cartridge::Placement],
     pub model: &'a Model,
     pub bounds: &'a [(SeatId, Rect)],
+    #[cfg(all(feature = "browser", target_os = "macos"))]
+    pub browser: &'a [crate::app_browser::Frame],
     /// Window-local focus, projected in the same frame as the pane chrome.
     pub focused: Option<SeatId>,
     /// Foreground painted over the cells, before the retained layer.
@@ -942,6 +945,7 @@ impl AttentionCache {
 }
 
 pub struct Gpu {
+    pub instance: wgpu::Instance,
     pub surface: wgpu::Surface<'static>,
     pub config: wgpu::SurfaceConfiguration,
     renderer: ChromeRenderer,
@@ -953,6 +957,7 @@ pub struct Gpu {
     target: wgpu::Texture,
     backdrop: wgpu::Texture,
     cells: CellTextures,
+    cartridges: CartridgeTextures,
     chrome: ChromeCache,
     overlay_layer: OverlayLayer,
     attention_enabled: bool,
@@ -963,6 +968,157 @@ pub struct Gpu {
     gpu_samples: Receiver<GpuSample>,
     native_probe: Option<native_probe::NativeProbe>,
     configured: bool,
+}
+
+#[derive(Default)]
+struct CartridgeTextures(BTreeMap<SeatId, CartridgeTexture>);
+
+struct CartridgeTexture {
+    renderer: bbt_mux::cartridge::render::Renderer,
+    texture: wgpu::Texture,
+    frame: Option<Arc<crate::app_cartridge::Frame>>,
+}
+
+impl CartridgeTexture {
+    fn new(context: &DeviceContext, size: [u32; 2]) -> Self {
+        Self {
+            renderer: bbt_mux::cartridge::render::Renderer::new(
+                context.device.clone(),
+                context.queue.clone(),
+                FORMAT.add_srgb_suffix(),
+            ),
+            texture: texture(&context.device, size),
+            frame: None,
+        }
+    }
+
+    fn render(
+        &mut self,
+        context: &DeviceContext,
+        [w, h]: [u32; 2],
+        scale: f32,
+        frame: &Arc<crate::app_cartridge::Frame>,
+        encoder: &mut wgpu::CommandEncoder,
+    ) {
+        if self.texture.width() != w || self.texture.height() != h {
+            self.texture = texture(&context.device, [w, h]);
+            self.frame = None;
+        }
+        if self
+            .frame
+            .as_ref()
+            .is_none_or(|prior| !Arc::ptr_eq(prior, frame))
+        {
+            let view = self.texture.create_view(&wgpu::TextureViewDescriptor {
+                format: Some(FORMAT.add_srgb_suffix()),
+                ..Default::default()
+            });
+            self.renderer
+                .encode(encoder, &view, [w, h], &frame.draws, scale);
+            self.frame = Some(frame.clone());
+        }
+    }
+}
+
+#[derive(Clone, Default)]
+pub(super) struct InlineTexture(std::sync::Arc<std::sync::Mutex<Option<CartridgeTexture>>>);
+impl InlineTexture {
+    pub fn picture(
+        &self,
+        frame: Arc<crate::app_cartridge::Frame>,
+    ) -> bbt_ui_model::draw::RetainedImage {
+        let cache = self.0.clone();
+        bbt_render::chrome::retained_picture(
+            frame.size,
+            move |chrome, target, encoder, placement| {
+                let scale = target.scale;
+                let bounds = placement.bounds;
+                let size = [bounds.w, bounds.h].map(|n| (n * scale).ceil().max(1.) as u32);
+                if size.iter().any(|n| *n > 4096)
+                    || u64::from(size[0]) * u64::from(size[1]) > 4_000_000
+                {
+                    return Err("cartridge exceeds the visible image budget".into());
+                }
+                let [x, y, width, height] = placement.region.pixels;
+                let offset = [
+                    x as f32 - (bounds.x * scale).floor(),
+                    y as f32 - (bounds.y * scale).floor(),
+                ];
+                let [sx, sy] = offset.map(|v| v.max(0.) as u32);
+                let mut guard = match cache.try_lock() {
+                    Ok(guard) => guard,
+                    Err(std::sync::TryLockError::Poisoned(err)) => err.into_inner(),
+                    Err(std::sync::TryLockError::WouldBlock) => return Ok(()),
+                };
+                chrome.paint_image_region(
+                    placement.region,
+                    placement.opacity,
+                    target,
+                    encoder,
+                    |chrome, layer, encoder| {
+                        let entry = guard
+                            .get_or_insert_with(|| CartridgeTexture::new(&chrome.context, size));
+                        entry.render(
+                            &chrome.context,
+                            size,
+                            bounds.w / frame.size[0] * scale,
+                            &frame,
+                            encoder,
+                        );
+                        let extent = wgpu::Extent3d {
+                            width: width.min(size[0].saturating_sub(sx)),
+                            height: height.min(size[1].saturating_sub(sy)),
+                            depth_or_array_layers: 1,
+                        };
+                        if extent.width > 0 && extent.height > 0 {
+                            encoder.copy_texture_to_texture(
+                                wgpu::TexelCopyTextureInfo {
+                                    origin: wgpu::Origin3d { x: sx, y: sy, z: 0 },
+                                    ..entry.texture.as_image_copy()
+                                },
+                                layer.view.texture().as_image_copy(),
+                                extent,
+                            );
+                        }
+                        Ok(())
+                    },
+                )
+            },
+        )
+    }
+}
+
+impl CartridgeTextures {
+    fn draw(
+        &mut self,
+        context: &DeviceContext,
+        target: &wgpu::Texture,
+        panes: &[crate::app_cartridge::Placement],
+        scale: f32,
+        encoder: &mut wgpu::CommandEncoder,
+    ) {
+        self.0.retain(|id, _| panes.iter().any(|(pane, _, _)| pane == id));
+        for (id, rect, frame) in panes {
+            let (area, raster_scale) = crate::app_cartridge::fit(*rect, frame.size);
+            let x = (area.x * scale).round() as u32;
+            let y = (area.y * scale).round() as u32;
+            let w = ((area.w * scale).floor() as u32).min(target.width().saturating_sub(x));
+            let h = ((area.h * scale).floor() as u32).min(target.height().saturating_sub(y));
+            if w == 0 || h == 0 {
+                continue;
+            }
+            let entry = self.0.entry(*id).or_insert_with(|| CartridgeTexture::new(context, [w, h]));
+            entry.render(context, [w, h], raster_scale * scale, frame, encoder);
+            encoder.copy_texture_to_texture(
+                entry.texture.as_image_copy(),
+                wgpu::TexelCopyTextureInfo {
+                    origin: wgpu::Origin3d { x, y, z: 0 },
+                    ..target.as_image_copy()
+                },
+                wgpu::Extent3d { width: w, height: h, depth_or_array_layers: 1 },
+            );
+        }
+    }
 }
 
 fn texture(device: &wgpu::Device, size: [u32; 2]) -> wgpu::Texture {
@@ -1031,6 +1187,23 @@ fn target(view: &wgpu::TextureView, scale: f32) -> ChromeTarget<'_> {
 }
 
 impl Gpu {
+    pub(super) fn draw_floating(
+        &mut self,
+        draw: &DrawList,
+        target: ChromeTarget<'_>,
+        surface: wgpu::SurfaceTexture,
+    ) -> Result<(), String> {
+        self.renderer.begin_frame();
+        let mut encoder = self.renderer.context.device.create_command_encoder(&Default::default());
+        let result = self.renderer.draw(draw, target, &mut encoder);
+        self.renderer.flush();
+        result.map_err(|error| error.to_string())?;
+        let queue = &self.renderer.context.queue;
+        queue.submit([encoder.finish()]);
+        queue.present(surface);
+        Ok(())
+    }
+
     pub fn install_document_images(
         &mut self,
         images: &[std::sync::Arc<bbt_render::chrome::icons::Image>],
@@ -1109,6 +1282,7 @@ impl Gpu {
             .map_err(|e| e.to_string())?;
             let (gpu_sender, gpu_samples) = mpsc::sync_channel(crate::budget::SAMPLES);
             Ok(Self {
+                instance,
                 surface,
                 config,
                 renderer,
@@ -1118,6 +1292,7 @@ impl Gpu {
                 target,
                 backdrop,
                 cells: CellTextures::default(),
+                cartridges: CartridgeTextures::default(),
                 chrome: ChromeCache::default(),
                 overlay_layer: OverlayLayer::default(),
                 attention_enabled: false,
@@ -1399,6 +1574,7 @@ impl Gpu {
                 &mut encoder,
             )?;
             draw_pane_pictures(&mut self.renderer, &self.target, &panes, scale, &mut encoder)?;
+            self.cartridges.draw(&self.renderer.context, &self.target, panes.cartridges, scale, &mut encoder);
             split.cells = at.elapsed();
             let at = Instant::now();
             let mut after = panes.overlay_after;
@@ -1849,12 +2025,11 @@ fn draw_pane_pictures(
     scale: f32,
     encoder: &mut wgpu::CommandEncoder,
 ) -> Result<(), String> {
-    let Some([cell_w, cell_h]) = panes.model.terminal_cell_pixels else {
-        return Ok(());
-    };
-    let (cell_w, cell_h) = (cell_w as f32, cell_h as f32);
+    let cell_pixels = panes.model.terminal_cell_pixels;
     let mut quads = Vec::new();
     for (id, rect) in panes.bounds {
+        let Some([cell_w, cell_h]) = cell_pixels else { break };
+        let (cell_w, cell_h) = (cell_w as f32, cell_h as f32);
         let Some(screen) = panes.model.screens.get(id) else {
             continue;
         };
@@ -1906,6 +2081,19 @@ fn draw_pane_pictures(
                 ],
             });
         }
+    }
+    #[cfg(all(feature = "browser", target_os = "macos"))]
+    for frame in panes.browser {
+        let key = format!("browser/{}", frame.pane);
+        if !renderer.pictures().has_import(&key, frame.revision) {
+            let Some(view) = frame.surface.texture(&renderer.context.device) else { continue };
+            renderer.pictures().import(key.clone(), frame.revision, view);
+        }
+        let rect = [
+            (frame.rect.x * scale).round(), (frame.rect.y * scale).round(),
+            (frame.rect.w * scale).round(), (frame.rect.h * scale).round(),
+        ];
+        quads.push(bbt_render::chrome::images::Quad {key, rect, clip: rect, uv: [0.,0.,1.,1.]});
     }
     let view = destination.create_view(&Default::default());
     let size = destination.size();
@@ -2028,6 +2216,7 @@ pub(crate) struct VerificationFrame {
     target: wgpu::Texture,
     backdrop: wgpu::Texture,
     cells: CellTextures,
+    cartridges: CartridgeTextures,
     chrome: ChromeCache,
     overlay_layer: OverlayLayer,
 }
@@ -2057,6 +2246,7 @@ impl VerificationFrame {
                 target,
                 backdrop,
                 cells: CellTextures::default(),
+                cartridges: CartridgeTextures::default(),
                 chrome: ChromeCache::default(),
                 overlay_layer: OverlayLayer::default(),
             })
@@ -2101,6 +2291,9 @@ impl VerificationFrame {
             Panes {
                 model,
                 bounds,
+                cartridges: &[],
+                #[cfg(all(feature = "browser", target_os = "macos"))]
+                browser: &[],
                 focused: model.ui.window.stage.focused,
                 overlay: vec![],
                 retained: None,
@@ -2152,6 +2345,7 @@ impl VerificationFrame {
         self.cells
             .draw(&mut self.renderer, &self.target, &panes, 1., &mut encoder)?;
         draw_pane_pictures(&mut self.renderer, &self.target, &panes, 1., &mut encoder)?;
+        self.cartridges.draw(&self.renderer.context, &self.target, panes.cartridges, 1., &mut encoder);
         draw_overlay_or_live(
             &mut self.renderer,
             &self.materials,
@@ -3208,8 +3402,11 @@ mod clear_fold_tests {
                         renderer,
                         target,
                         &Panes {
+                    cartridges: &[],
                             model: &model,
                             bounds: &[(id, Rect::new(x, 0., 32., 24.))],
+                            #[cfg(all(feature = "browser", target_os = "macos"))]
+                            browser: &[],
                             focused,
                             overlay: vec![],
                             retained: None,

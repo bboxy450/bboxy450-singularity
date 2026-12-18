@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -119,7 +119,11 @@ impl DataSource for Stub {
                         .is_some_and(|actual| {
                             actual.trim_start_matches("seat:") == wanted.trim_start_matches("seat:")
                         })
-                })
+                }) && request
+                    .filter
+                    .status
+                    .as_ref()
+                    .is_none_or(|wanted| record.frontmatter["status"] == wanted.as_str())
             })
             .map(|r| r.reference.clone())
             .collect();
@@ -219,6 +223,35 @@ fn alternative_provider_drives_graph_and_briefs_without_an_index_or_policy_upgra
     assert!(
         next["edges"].as_array().unwrap().is_empty(),
         "legacy MCP view edges stay inside selected nodes"
+    );
+}
+
+// Attention, the python reminder and the phone read a seat's live tasks from the task
+// records' assignee: a claimed or open task is in, a done one or another seat's is out,
+// and the registry's legacy `tasks` list adds nothing.
+#[test]
+fn live_tasks_come_from_the_assignee_and_leave_when_done() {
+    let own = Ulid(900);
+    let mut source = Stub::new(own, Ulid(901));
+    let mut seat = SeatRecord::new(own, Ulid(500), "fixture", "zsh");
+    seat.tasks = vec![Ulid(2), Ulid(3)];
+    let mut add = |id: u128, status: &str| {
+        let mut record = source.records[&Ulid(1).to_string()].clone();
+        record.reference.id = Ulid(id).to_string();
+        record.reference.path = format!("tasks/{id}.md");
+        record.frontmatter["status"] = json!(status);
+        record.frontmatter["title"] = json!(format!("{status} {id}"));
+        source.records.insert(record.reference.id.clone(), record);
+    };
+    add(5, "claimed");
+    add(6, "done");
+    let live = views::live_tasks(&source, &seat).unwrap();
+    assert_eq!(
+        live,
+        json!([
+            {"path":"tasks/5.md","title":"claimed 5","status":"claimed"},
+            {"path":"tasks/1.md","title":"from provider 1","status":"open"}
+        ])
     );
 }
 

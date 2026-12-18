@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -39,11 +39,41 @@ impl crate::App {
     }
 }
 
+impl crate::App {
+    /// Every wallet's balance for the usage popover, read every two minutes off the UI thread.
+    /// Nothing is polled until a wallet directory exists.
+    pub(super) fn start_wallets(&mut self) {
+        let Some(dir) = run_dir().map(|dir| dir.join(bboxy450_wallet::DIR)) else {
+            return;
+        };
+        let proxy = self.proxy.clone();
+        bbt_rt::handle().spawn(async move {
+            loop {
+                let read = dir.clone();
+                let lines = tokio::task::spawn_blocking(move || {
+                    if !read.is_dir() {
+                        return Vec::new();
+                    }
+                    bboxy450_wallet::Wallets::open(&read)
+                        .and_then(|wallets| wallets.summary())
+                        .unwrap_or_default()
+                })
+                .await
+                .unwrap_or_default();
+                if proxy.send_event(crate::UiEvent::Wallets(lines)).is_err() {
+                    return;
+                }
+                tokio::time::sleep(std::time::Duration::from_secs(120)).await;
+            }
+        });
+    }
+}
+
 /// File name of the usage snapshot in the run directory.
 pub const USAGE_SNAPSHOT: &str = "usage.json";
 
 /// The run directory logic also uses: --run-dir, else the supervisor socket's.
-fn run_dir() -> Option<std::path::PathBuf> {
+pub(crate) fn run_dir() -> Option<std::path::PathBuf> {
     let args: Vec<String> = std::env::args().collect();
     if let Some(pair) = args.windows(2).find(|pair| pair[0] == "--run-dir") {
         return Some(pair[1].clone().into());
@@ -97,7 +127,9 @@ impl Snapshot {
         }
         self.value["sampled_at"] = json!(bboxy450_usage::now() as i64);
         if let Err(error) = self.write() {
-            eprintln!("usage snapshot: {error}");
+            use std::io::Write as _;
+            // The snapshot and redirected stderr can be on the same full disk.
+            let _ = writeln!(std::io::stderr().lock(), "usage snapshot: {error}");
         }
     }
     #[allow(clippy::disallowed_methods)] // A small atomic file write on the poller's runtime thread.
@@ -155,6 +187,69 @@ mod tests {
     }
 
     use bboxy450_usage::{Reading, machine::Machine, poller::Update};
+
+    #[test]
+    fn snapshot_failure_with_unwritable_stderr_keeps_the_reading() {
+        // Run the witness in a child because the file-size limit and stderr are process-wide.
+        use std::os::unix::process::CommandExt as _;
+        use std::process::{Command, Stdio};
+
+        const CHILD: &str = "BBOXY_USAGE_SNAPSHOT_FAILURE_CHILD";
+        if std::env::var_os(CHILD).is_some() {
+            let dir = tempfile::tempdir().unwrap();
+            let mut snapshot = super::Snapshot {
+                path: dir.path().join(super::USAGE_SNAPSHOT),
+                value: serde_json::json!({}),
+            };
+            snapshot.record(&Update::Machine(Machine {
+                cpu: None,
+                memory: None,
+                disk: Some(100),
+                reason: None,
+            }));
+            assert_eq!(snapshot.value["machine"]["disk"], 100);
+            assert!(!snapshot.path.exists());
+            return;
+        }
+
+        let log = tempfile::tempfile().unwrap();
+        let mut child = Command::new(std::env::current_exe().unwrap());
+        child
+            .args([
+                "--exact",
+                "usage_strip::tests::snapshot_failure_with_unwritable_stderr_keeps_the_reading",
+                "--nocapture",
+            ])
+            .env(CHILD, "1")
+            .stderr(Stdio::from(log))
+            .stdout(Stdio::piped());
+        // SAFETY: These async-signal-safe calls only change the forked child's settings.
+        unsafe {
+            child.pre_exec(|| {
+                let limit = libc::rlimit {
+                    rlim_cur: 0,
+                    rlim_max: 0,
+                };
+                if libc::signal(libc::SIGXFSZ, libc::SIG_IGN) == libc::SIG_ERR
+                    || libc::setrlimit(libc::RLIMIT_FSIZE, &limit) != 0
+                {
+                    return Err(std::io::Error::last_os_error());
+                }
+                Ok(())
+            });
+        }
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the test worker waits for its own child with isolated stderr and file-size limit"
+        )]
+        let result = child.output().unwrap();
+        let stdout = String::from_utf8_lossy(&result.stdout);
+        assert!(
+            result.status.success() && stdout.contains("1 passed"),
+            "{stdout}"
+        );
+    }
+
     #[test]
     fn machine_and_provider_events_update_only_the_last_view() {
         let mut scene = crate::scene::Scene::live();
@@ -192,6 +287,9 @@ mod tests {
             reading: None,
         });
         assert_eq!(scene.usage.providers.len(), 0);
+        scene.apply_wallets(vec![("ops".into(), "0.042 ETH · 12.5 USDC".into())]);
+        let label = scene.usage.accessible_label();
+        assert!(label.contains("ops 0.042 ETH · 12.5 USDC"), "{label}");
         let mut prepared = crate::scene::Scene::live();
         let _ = prepared.layout([1600., 900.], false).unwrap();
         prepared.inherit_usage(&mut scene);
@@ -199,6 +297,7 @@ mod tests {
         assert!(prepared.usage.accessible_label().contains("CPU 42%"));
         let installed = prepared.layout([1600., 900.], false).unwrap();
         assert!(format!("{installed:?}").contains("CPU 42%"));
+        assert_eq!(prepared.usage.wallets.len(), 1, "wallets survive");
     }
 
     #[test]

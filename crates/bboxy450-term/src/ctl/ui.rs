@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -266,12 +266,33 @@ pub(super) fn parse(words: &[&str], cx: &super::ParseCx) -> Result<Option<Comman
             "graph" => bbt_proto::gui::UiTarget::Graph,
             "settings" => bbt_proto::gui::UiTarget::Settings,
             "launcher" => bbt_proto::gui::UiTarget::Launcher,
+            "browser" => bbt_proto::gui::UiTarget::Browser("about:blank".into()),
             _ => {
                 return Err(format!(
-                    "{USAGE_PREFIX}ui open graph|settings|launcher|docs <path>"
+                    "{USAGE_PREFIX}ui open graph|settings|launcher|docs <path>|browser [url]|artifact <id[:revision]> [tab|right|down]"
                 ));
             }
         })),
+        ["ui", "open", "browser", url] => {
+            let request = bbt_proto::gui::UiRequest::Open(bbt_proto::gui::UiTarget::Browser(url.into()));
+            request.validate().map_err(|e| format!("{USAGE_PREFIX}{e}"))?;
+            Command::Ui(request)
+        }
+        ["ui", "open", "artifact", address, ref placement @ ..] => {
+            use bbt_proto::gui::{SpawnPlace, UiRequest, UiTarget};
+            let address = address.strip_prefix("artifact:").unwrap_or(address);
+            let (id, revision) = bboxy450_canvas::artifact_address(address)
+                .ok_or_else(|| format!("{USAGE_PREFIX}ui open artifact <id[:revision]> [tab|right|down]"))?;
+            let place = match placement {
+                [] | ["tab"] => SpawnPlace::Tab,
+                ["right"] => SpawnPlace::Right,
+                ["down"] => SpawnPlace::Down,
+                _ => return Err(format!("{USAGE_PREFIX}artifact placement must be tab, right, or down")),
+            };
+            let request = UiRequest::Open(UiTarget::Artifact { id, revision, place });
+            request.validate().map_err(|e| format!("{USAGE_PREFIX}{e}"))?;
+            Command::Ui(request)
+        }
         ["ui", "open", "docs", path] => {
             let request =
                 bbt_proto::gui::UiRequest::Open(bbt_proto::gui::UiTarget::Docs(path.into()));

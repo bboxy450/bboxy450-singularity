@@ -1,6 +1,6 @@
 # bboxy450-term-plugin-sdk
 
-Build bboxy450-term plugins in Rust. A plugin is one executable that prints its
+Build bboxy450-singularity plugins in Rust. A plugin is one executable that prints its
 shape with `--shape` (or with no arguments and a closed stdin) and otherwise
 serves newline-delimited JSON-RPC MCP on stdio. The SDK owns that runtime; a
 plugin implements one contract trait (or [`Plugin`] itself) and calls [`run`].
@@ -162,7 +162,7 @@ plugin and its pin, and they grant no authority.
   the host does; `testkit::shape(binary)` reads the descriptor.
 - `Manifest::validate()` runs the host's own descriptor validator.
 - The host conformance checker (`bbt_mux::plugins::check(binary)`, also
-  `bboxy450-term plugin check <binary>`) runs every contract method with
+  `bboxy450-singularity plugin check <binary>`) runs every contract method with
   additive-field probes in a disposable fixture account. Each example here
   passes it in `bboxy450-term-mux`'s `tests/plugin_sdk_examples.rs`.
 - Host-side behaviour (trust, hooks, host API, setup) is tested with the
@@ -228,12 +228,12 @@ A plugin that is an example has no `CARGO_BIN_EXE_*`; build it with
 
 ## Using the result in the app
 
-`bboxy450-term ctl plugin trust <path>` copies and pins the binary,
+`bboxy450-singularity ctl plugin trust <path>` copies and pins the binary,
 `ctl plugin check <candidate>` runs conformance, `ctl plugin setup
 <candidate>` runs its login, `ctl plugin enable <candidate>` activates it
 (Settings › Plugins does the same).
 
-Project-owned contributions use the [Respectful Slop License 1.0-Draft](LICENSE);
+Project-owned contributions use the [bboxy450 Software License 1.0-Draft](LICENSE);
 see [ATTRIBUTION.md](ATTRIBUTION.md) and [NOTICE](NOTICE).
 
 Transport parameters are declared with `Manifest::transport_field(name, label, default)`.
@@ -242,7 +242,7 @@ existing declarations. Other kinds refuse with `invalid_transport_fields`.
 The trusted shape supplies defaults and field names; unknown or missing fields
 are refused before `wrap`. Return literal argv, never a shell-expanded field.
 Settings > Machines lists discovered transports, and enabled transports appear
-as `plugin:<provider>` Via choices. Built-in ssh/mosh/et remain available.
+as `plugin:<provider>` Via choices. The built-in machines are ssh hosts and Fly.io apps.
 
 Knowledge-provider guidance is published through the existing `Manifest` skills.
 The host's `knowledge_orient` inlines the selected provider's pinned skill text

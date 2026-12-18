@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # Copyright 2026 Boxy (bboxy450) and contributors.
-# SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+# SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 # Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 # License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 # Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -45,7 +45,7 @@ run('producer', ['python3', '-I', str(PRODUCER / 'scripts/verify-harness-attachm
 cargo = ['--offline', '--locked', '--jobs', '2', '--target-dir', str(TARGET)]
 run('native-worker', ['cargo', 'nextest', 'run', *cargo, '-p', 'bboxy450-term', '--test', 'it', '-E', 'binary(it)&test(/^harness_attachments::/)'])
 run('private-native-clipboard', ['cargo', 'nextest', 'run', *cargo, '-p', 'bboxy450-term-desktop-macos', '--lib', '-E', 'test(clipboard_private_pasteboard_snapshots_png_tiff_text_without_general_clipboard)'])
-run('strict-consumer', ['cargo', 'clippy', *cargo, '-p', 'bboxy450-term', '--lib', '--bin', 'bboxy450-term', '--test', 'it', '--no-deps', '--', '-D', 'warnings'])
+run('strict-consumer', ['cargo', 'clippy', *cargo, '-p', 'bboxy450-term', '--lib', '--bin', 'bboxy450-singularity', '--test', 'it', '--no-deps', '--', '-D', 'warnings'])
 assert source_hashes() == initial, 'source changed while focused verification ran'
 producer = json.loads((OUT / 'producer.json').read_text())
 report = dict(verify=dict(command='make verify-harness-attachments', exit_code=0), producer_head=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=PRODUCER, text=True).strip(), consumer_head=subprocess.check_output(['git', 'rev-parse', 'HEAD'], cwd=ROOT, text=True).strip(), source_hashes=initial, commands=commands, producer=producer, operator_input=False, skipped=['full test/parity/formal/runtime corpus', 'paid provider', 'desktop input', 'backend restart', 'pin update', 'push', 'install'])

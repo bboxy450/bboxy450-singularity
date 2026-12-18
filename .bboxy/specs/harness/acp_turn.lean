@@ -41,4 +41,12 @@ theorem ACPTURN_003_proved : ACPTURN_003_statement := by
   | initial => simp [ACPTURN_003, initial]
   | step _ taken held => cases taken <;> simp_all [ACPTURN_003] <;> grind
 
+/-- Inductive on its own: input sent to a running turn whose agent cannot steer
+interrupts it, and a refusal that finds input parked in a running turn does too. -/
+theorem ACPTURN_004_proved : ACPTURN_004_statement := by
+  intro σ reachable
+  induction reachable with
+  | initial => simp [ACPTURN_004, initial]
+  | step _ taken held => cases taken <;> simp_all [ACPTURN_004] <;> grind
+
 end DenAcpTurn

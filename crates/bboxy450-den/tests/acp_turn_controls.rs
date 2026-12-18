@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -81,8 +81,8 @@ fn a_late_update_that_reopens_opens_a_second_card() {
 fn input_parked_before_negotiation_stays_parked_without_the_reroute() {
     refuted(
         "no-reroute",
-        "case negotiate if !steering && turn == Turn.Running && input == Input.Parked => { steering = true; input = Input.Delivered }",
-        "case negotiate if !steering && turn == Turn.Running && input == Input.Parked => { steering = true }",
+        "case negotiate if !steering && !unsteerable && turn == Turn.Running && input == Input.Parked => { steering = true; input = Input.Delivered }",
+        "case negotiate if !steering && !unsteerable && turn == Turn.Running && input == Input.Parked => { steering = true }",
         "X601",
         "ACPTURN_003",
     );

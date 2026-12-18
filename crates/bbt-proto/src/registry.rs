@@ -1,5 +1,5 @@
 // Copyright 2026 Boxy (bboxy450) and contributors.
-// SPDX-License-Identifier: LicenseRef-Respectful-Slop-1.0-Draft
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
 // Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
@@ -17,6 +17,9 @@ use crate::messaging::{MessageClass, WakeMode};
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SwarmRecord {
     pub id: Ulid,
+    // absent when false: records written before the field re-encode byte for byte (#320)
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub archived: bool,
     pub name: Option<String>,
     pub workdir: Option<String>,
     pub revision: u64,
@@ -25,6 +28,7 @@ impl SwarmRecord {
     pub fn new(id: Ulid) -> Self {
         Self {
             id,
+            archived: false,
             name: None,
             workdir: None,
             revision: 0,
@@ -116,6 +120,10 @@ pub struct SeatRecord {
     pub automation: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attention: Option<AttentionPolicy>,
+    /// The seat's current goal, set by the seat (Python `focus.set`). Every wake
+    /// carries it with the seat's attention, so a resumed turn knows what it was doing.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub focus: Option<String>,
     /// Durable initial placement for seats launched while no window is attached.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub launch_placement: Option<crate::seat_state::Placement>,
@@ -154,6 +162,7 @@ impl SeatRecord {
             close: None,
             tasks: Vec::new(),
             attention: None,
+            focus: None,
             launch_placement: None,
         }
     }
