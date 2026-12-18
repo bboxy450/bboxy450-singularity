@@ -34,6 +34,8 @@
 //! phone → {"blob":{"kind":"image"|"file","len":N,"name":…}} + N raw bytes
 //!                                                         mac → {"blob":{"path":…}}
 //! phone → {"transcribe":{"path":…}}                      mac → {"transcribed":{"text":…}}
+//! phone → {"image":{"path":…}}                            mac → {"image":{"len":N}} + N raw bytes
+//!                                                     or mac → {"image":{"error":…}}
 //! phone → {"artifact":{"swarm":…,"id":…,"revision":N?,"known":N?,"root":…?}} on its own connection
 //!                                                         mac → {"artifact":{id,revision,root,digest,len}} + len raw WASM bytes (zero when unchanged)
 //! phone → {"catalog":{}}                                  mac → {"catalog":{harnesses,folders,rename_swarm,profiles,default_profile}}
@@ -163,6 +165,11 @@ enum Request {
         name: String,
     },
     Transcribe {
+        path: String,
+    },
+    /// An image a seat named by path on this Mac (`file:///…`, `/…`, `~/…`), so
+    /// the phone draws what the desktop draws.
+    Image {
         path: String,
     },
     Catalog {},
@@ -996,6 +1003,57 @@ fn tilde(path: &Path) -> String {
 }
 
 /// Shared local whisper.cpp backend. The caller owns the recording.
+/// The most of one chat image the phone fetches, as the desktop reads it.
+const MAX_CHAT_IMAGE: u64 = 16 * 1024 * 1024;
+
+/// The bytes of an image a seat named by path: a bounded regular image file,
+/// never a credential or repository-internal path.
+fn chat_image(target: &str) -> Result<Vec<u8>, String> {
+    let path = if let Some(url) = target.strip_prefix("file://") {
+        let url = url.strip_prefix("localhost").unwrap_or(url);
+        PathBuf::from(url.replace("%20", " "))
+    } else if let Some(rest) = target.strip_prefix("~/") {
+        PathBuf::from(std::env::var_os("HOME").ok_or("no home")?).join(rest)
+    } else {
+        PathBuf::from(target)
+    };
+    if !path.is_absolute() {
+        return Err("an image path must be absolute".into());
+    }
+    let image = path.extension().and_then(|e| e.to_str()).is_some_and(|e| {
+        ["png", "jpg", "jpeg", "gif", "webp"].contains(&e.to_ascii_lowercase().as_str())
+    });
+    let private = path.components().any(|c| {
+        c.as_os_str().to_str().is_none_or(|name| {
+            [".git", ".env", ".ssh", ".aws", ".gnupg", ".kube"]
+                .iter()
+                .any(|p| name.eq_ignore_ascii_case(p))
+        })
+    });
+    if !image || private {
+        return Err("only image files outside credential paths are shown".into());
+    }
+    use std::io::Read;
+    use std::os::unix::fs::OpenOptionsExt;
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+        .open(&path)
+        .map_err(|_| "image unavailable")?;
+    let meta = file.metadata().map_err(|_| "image unavailable")?;
+    if !meta.is_file() || meta.len() > MAX_CHAT_IMAGE {
+        return Err("image must be a regular file of at most 16 MiB".into());
+    }
+    let mut bytes = Vec::new();
+    file.take(MAX_CHAT_IMAGE + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|_| "image unreadable")?;
+    if bytes.len() as u64 > MAX_CHAT_IMAGE {
+        return Err("image grew past its bound".into());
+    }
+    Ok(bytes)
+}
+
 pub fn transcribe_recording(run_dir: &Path, recording: &Path) -> Result<String, String> {
     let models = whisper_models(run_dir);
     use bboxy450_audio::Transcriber;
@@ -1589,6 +1647,16 @@ async fn serve(
                         let reply = transcribe(run_dir, &path).await;
                         send(&mut write, &json!({"transcribed": reply})).await?;
                     }
+                    Ok(Request::Image { path }) => {
+                        match tokio::task::spawn_blocking(move || chat_image(&path)).await {
+                            Ok(Ok(bytes)) => {
+                                send(&mut write, &json!({"image":{"len":bytes.len()}})).await?;
+                                write.write_all(&bytes).await?;
+                            }
+                            Ok(Err(error)) => send(&mut write, &json!({"image":{"error":error}})).await?,
+                            Err(_) => send(&mut write, &json!({"image":{"error":"image read failed"}})).await?,
+                        }
+                    }
                     Ok(Request::Catalog {}) => {
                         send(&mut write, &catalog(&client, origin.clone()).await).await?;
                     }
@@ -2080,6 +2148,28 @@ mod tests {
         assert!(matches!(
             serde_json::from_str(r#"{"transcribe":{"path":"/x"}}"#).unwrap(),
             Request::Transcribe { .. }
+        ));
+    }
+
+    #[test]
+    fn the_phone_reads_a_chat_image_by_path_and_nothing_else() {
+        let dir = tempfile::tempdir().unwrap();
+        let shot = dir.path().join("zen 390.png");
+        std::fs::write(&shot, b"\x89PNG\r\n\x1a\nfake").unwrap();
+        let url = format!("file://{}", shot.display().to_string().replace(' ', "%20"));
+        assert_eq!(chat_image(&url).unwrap(), b"\x89PNG\r\n\x1a\nfake");
+        assert_eq!(chat_image(shot.to_str().unwrap()).unwrap().len(), 12);
+        let notes = dir.path().join("notes.txt");
+        std::fs::write(&notes, b"secret").unwrap();
+        assert!(chat_image(notes.to_str().unwrap()).is_err(), "not an image");
+        let ssh = dir.path().join(".ssh");
+        std::fs::create_dir(&ssh).unwrap();
+        std::fs::write(ssh.join("key.png"), b"x").unwrap();
+        assert!(chat_image(ssh.join("key.png").to_str().unwrap()).is_err());
+        assert!(chat_image("relative/shot.png").is_err());
+        assert!(matches!(
+            serde_json::from_str(r#"{"image":{"path":"/tmp/x.png"}}"#).unwrap(),
+            Request::Image { .. }
         ));
     }
 

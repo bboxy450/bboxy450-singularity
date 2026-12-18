@@ -27,6 +27,8 @@ pub struct Regions {
     pub panel: Rect,
     pub body: Rect,
     pub mic: Option<Rect>,
+    /// The attach button left of the microphone, where a host provides one.
+    pub clip: Option<Rect>,
     pub body_offset: f32,
     pub body_max_scroll: f32,
     pub caret: Option<Rect>,
@@ -102,6 +104,10 @@ impl Regions {
             body_max_scroll,
             panel: rect("composer")?,
             mic: find(layout, "composer/mic").map(|n| {
+                let send = find(layout,"composer/send").map_or(n.rect, |s| s.rect);
+                Rect::new(n.rect.x,send.y+(send.h-44.)*0.5,44.,44.)
+            }),
+            clip: find(layout, "composer/clip").map(|n| {
                 let send = find(layout,"composer/send").map_or(n.rect, |s| s.rect);
                 Rect::new(n.rect.x,send.y+(send.h-44.)*0.5,44.,44.)
             }),

@@ -30,6 +30,27 @@ const MICROPHONE: &[bbt_ui_model::draw::PathCommand] = &[
     Move([8.5, 21.]),
     Line([15.5, 21.]),
 ];
+/// A paperclip in a 24-unit box: attach a photo or a file of any type.
+const PAPERCLIP: &[bbt_ui_model::draw::PathCommand] = &[
+    Move([16., 7.5]),
+    Line([16., 16.5]),
+    Cubic([[16., 18.71], [14.21, 20.5], [12., 20.5]]),
+    Cubic([[9.79, 20.5], [8., 18.71], [8., 16.5]]),
+    Line([8., 6.]),
+    Cubic([[8., 4.62], [9.12, 3.5], [10.5, 3.5]]),
+    Cubic([[11.88, 3.5], [13., 4.62], [13., 6.]]),
+    Line([13., 16.]),
+    Cubic([[13., 16.69], [12.44, 17.25], [11.75, 17.25]]),
+    Cubic([[11.06, 17.25], [10.5, 16.69], [10.5, 16.]]),
+    Line([10.5, 8.]),
+];
+
+/// The composer's attach button: a paperclip the size and colour of the idle microphone.
+pub fn paint_clip(draw: &mut DrawList, slot: Rect) {
+    let x = slot.x + slot.w / 2.;
+    let y = slot.y + slot.h / 2.;
+    bar_icon(draw, [x - 9., y - 9.], PAPERCLIP, Color::hex("#7789FA"));
+}
 
 /// Stroke a 24-unit icon into an 18-point box whose top-left is `at`.
 fn bar_icon(
