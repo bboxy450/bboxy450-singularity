@@ -10109,3 +10109,84 @@ fn acceptance_requires_origin_main_commit_and_audit_finds_unmanaged_worktrees() 
     assert_eq!(f.call(f.own.id, Ulid::new(), "workspace_audit", json!({}))["isError"], true);
     git(&["worktree", "remove", side.to_str().unwrap()]);
 }
+
+// Every wake carries its receiver's focus and attention. A Claude seat sets its
+// focus through MCP, a peer messages it, and the frame its native socket receives
+// carries the message and then one JSON line with the reminder (operator, 2026-12-17).
+#[test]
+fn every_message_wake_carries_the_receivers_focus_and_attention() {
+    use bbt_mux::adapters::Endpoint;
+    let f = Fixture::new();
+    let path = std::env::temp_dir().join(format!("wake-reminder-{}.sock", Ulid::new()));
+    let claude = f.spawn_fixture("claude", "while IFS= read -r line; do :; done");
+    let (server, mut frames) = f.runtime.block_on(async {
+        let listener = tokio::net::UnixListener::bind(&path).unwrap();
+        let (tx, rx) = tokio::sync::mpsc::unbounded_channel();
+        let task = tokio::spawn(async move {
+            loop {
+                let (stream, _) = listener.accept().await.unwrap();
+                let mut reader = tokio::io::BufReader::new(stream);
+                if let Ok(Ok(Some(bytes))) = tokio::time::timeout(
+                    Duration::from_secs(60),
+                    bbt_mux::seat_socket::read_line(&mut reader),
+                )
+                .await
+                {
+                    let _ = tx.send(serde_json::from_slice::<Value>(&bytes).unwrap());
+                }
+            }
+        });
+        (task, rx)
+    });
+    f.runtime
+        .block_on(f.client().bind_delivery_endpoint(
+            claude.id,
+            1,
+            Endpoint::Claude { path: path.clone() },
+        ))
+        .unwrap();
+    let set = data(f.mutate(
+        claude.id,
+        Ulid::new(),
+        "attention_set",
+        json!({"focus":"ship the wake fix"}),
+    ));
+    assert_eq!(set["focus"], "ship the wake fix");
+    let seen = data(f.call(claude.id, Ulid::new(), "attention_get", json!({})));
+    assert_eq!(seen["focus"], "ship the wake fix");
+    assert_eq!(seen["reminder"]["focus"], "ship the wake fix");
+    assert!(seen["reminder"]["attention"]["tasks"].is_array(), "{seen}");
+    data(f.mutate(
+        f.own.id,
+        Ulid::new(),
+        "message_send",
+        json!({"destination":format!("seats/{}/inbox", claude.id),"text":"WAKE-FIXTURE body"}),
+    ));
+    let frame = f.runtime.block_on(async {
+        tokio::time::timeout(Duration::from_secs(60), frames.recv())
+            .await
+            .expect("a wake frame")
+            .unwrap()
+    });
+    let text = frame["message"]["content"].as_str().unwrap_or_default().to_owned();
+    assert!(text.contains("WAKE-FIXTURE body"), "{frame}");
+    let (message, last) = text.rsplit_once('\n').unwrap();
+    assert!(
+        message.contains("WAKE-FIXTURE body"),
+        "the reminder follows the message: {text}"
+    );
+    let line: Value = serde_json::from_str(last).unwrap();
+    assert_eq!(line["reminder"]["focus"], "ship the wake fix", "{text}");
+    assert_eq!(line["reminder"]["attention"]["muted"], false, "{text}");
+    // Clearing the focus clears it everywhere it is read.
+    data(f.mutate(
+        claude.id,
+        Ulid::new(),
+        "attention_set",
+        json!({"focus":null}),
+    ));
+    let seen = data(f.call(claude.id, Ulid::new(), "attention_get", json!({})));
+    assert!(seen["focus"].is_null() && seen["reminder"]["focus"].is_null(), "{seen}");
+    server.abort();
+    let _ = std::fs::remove_file(&path);
+}

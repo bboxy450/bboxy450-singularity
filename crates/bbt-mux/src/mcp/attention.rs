@@ -20,8 +20,16 @@ pub(crate) enum Request {
 #[derive(serde::Deserialize)]
 #[serde(untagged)]
 pub(crate) enum Change {
+    Focus(Focus),
     Override(AttentionRule),
     Reset(Reset),
+}
+
+/// `{"focus": "goal"}` sets the seat's focus; `{"focus": null}` clears it.
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+pub(crate) struct Focus {
+    pub focus: Option<String>,
 }
 
 #[derive(serde::Deserialize)]
@@ -47,20 +55,21 @@ pub(crate) fn catalogue() -> Vec<Value> {
     [
         (
             "attention_get",
-            "Read your receiver-owned wake overrides, role defaults and durable automatic wake circuit state. Self-authored messages never wake you; a tripped circuit retains peer messages in your inbox until a fresh direct operator conversation resets it.",
+            "Read your focus, live tasks, receiver-owned wake overrides, role defaults and durable automatic wake circuit state. Every wake carries your focus and attention. Self-authored messages never wake you; a tripped circuit retains peer messages in your inbox until a fresh direct operator conversation resets it.",
             json!({}),
             json!([]),
             true,
         ),
         (
             "attention_set",
-            "Set one destination and class to wake, inbox or digest for your own seat only. Use default to remove that override. Operator conversation always wakes. Peer delegation and own-thread replies override receiver policy, subject to the automatic wake circuit breaker. Self-authored messages stay in the inbox. Policy edits cannot reset the breaker. This never mutes traffic or changes channel grants.",
+            "Set your focus ({focus: goal}, or null to clear), or set one destination and class to wake, inbox or digest for your own seat only. Use default to remove that override. Operator conversation always wakes. Peer delegation and own-thread replies override receiver policy, subject to the automatic wake circuit breaker. Self-authored messages stay in the inbox. Policy edits cannot reset the breaker. This never mutes traffic or changes channel grants.",
             json!({
+                "focus":{"type":["string","null"],"maxLength":200},
                 "destination":{"type":"string","minLength":1,"maxLength":230},
                 "class":{"enum":["conversation","event"]},
                 "mode":{"enum":["wake","inbox","digest","default"]}
             }),
-            json!(["destination","class","mode"]),
+            json!([]),
             false,
         ),
     ]
@@ -92,14 +101,41 @@ pub(crate) fn view(record: &SeatRecord, tasks: Value) -> Result<Value, String> {
         attention::validate(policy).map_err(|e| e.to_string())?;
     }
     Ok(json!({
-        "seat_id":record.id,"role":record.role,
+        "seat_id":record.id,"role":record.role,"focus":record.focus,
         "policy":record.attention.clone().unwrap_or_default(),
         "defaults":attention::defaults(&record.role),
         "always_wake":["operator_conversation","delegated_task","own_thread_reply"],
         // A task brief or amendment always wakes its assignee, so no rule repeats it.
-        "tasks":tasks,
-        "muted":record.muted
+        "tasks":tasks.clone(),
+        "muted":record.muted,
+        "reminder":reminder(record, &tasks),
     }))
+}
+
+/// What every wake carries: the seat's focus and a short attention summary.
+/// Term wakes append it to their text; the harness copies it into its own wakes
+/// from `attention_get`, so the shape has one home.
+pub(crate) fn reminder(record: &SeatRecord, tasks: &Value) -> Value {
+    let titles: Vec<Value> = tasks
+        .as_array()
+        .into_iter()
+        .flatten()
+        .filter_map(|t| {
+            t.get("title")
+                .or_else(|| t.get("path"))
+                .and_then(Value::as_str)
+        })
+        .take(5)
+        .map(|t| json!(t.chars().take(120).collect::<String>()))
+        .collect();
+    json!({
+        "focus": record.focus,
+        "attention": {
+            "tasks": titles,
+            "rules": record.attention.as_ref().map_or(0, |p| p.rules.len()),
+            "muted": record.muted,
+        },
+    })
 }
 
 #[cfg(test)]

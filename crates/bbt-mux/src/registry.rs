@@ -363,6 +363,25 @@ impl Registry {
             Ok(policy)
         })
     }
+    /// A seat sets or clears its own focus; at most 200 characters, one line.
+    pub fn set_focus(
+        &self,
+        id: Ulid,
+        generation: u64,
+        focus: Option<String>,
+    ) -> Result<Option<String>> {
+        let focus = focus
+            .map(|goal| goal.split_whitespace().collect::<Vec<_>>().join(" "))
+            .filter(|goal| !goal.is_empty())
+            .map(|goal| goal.chars().take(200).collect::<String>());
+        self.update(id, |record| {
+            if record.generation != generation {
+                return Err(invalid("stale focus process generation"));
+            }
+            record.focus = focus.clone();
+            Ok(focus)
+        })
+    }
     /// Trusted operator path, distinct from a seat's own MCP mutation.
     /// Only a confirmed publication advances the public registry view.
     pub fn change_attention(&self, id: Ulid, edit: &bbt_proto::gui::AttentionEdit) -> Result<()> {

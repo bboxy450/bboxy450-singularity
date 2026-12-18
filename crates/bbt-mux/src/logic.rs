@@ -4393,7 +4393,20 @@ impl Worker {
         match tool::prepare(call) {
             Ok(tool::Request::Get) => journal.checked(actor, call, read()),
             Ok(tool::Request::Set(change)) => journal.effect(actor, call, || {
+                if let tool::Change::Focus(tool::Focus { focus }) = change {
+                    let focus =
+                        self.registry
+                            .set_focus(actor.seat_id, actor.process_generation, focus);
+                    return match focus {
+                        Ok(focus) => mcp::success(
+                            call.op_id,
+                            serde_json::json!({"seat_id":actor.seat_id,"focus":focus}),
+                        ),
+                        Err(error) => mcp::error(call.op_id, "rejected", &error.to_string()),
+                    };
+                }
                 let result = match change {
+                    tool::Change::Focus(_) => unreachable!("handled above"),
                     tool::Change::Override(rule) => self.registry.set_attention(
                         actor.seat_id, actor.process_generation, rule,
                     ),
@@ -10568,17 +10581,25 @@ impl Worker {
             if self.deliveries.len() >= 32 {
                 break;
             }
-            let Some(view) = self
+            if !self
                 .views
                 .get(&seat)
-                .filter(|v| v.adapter.status.source != "exit")
-            else {
+                .is_some_and(|v| v.adapter.status.source != "exit")
+            {
                 continue;
-            };
+            }
             let Some(work) = self.messaging.prepare(swarm, seat, now_ms())? else {
                 continue;
             };
+            // Every wake carries the seat's focus and attention, as one JSON line
+            // after the message; faces fold it like a tool call.
             let mut text = work.text();
+            if let Ok(record) = self.registry.get(seat) {
+                let tasks = self.live_tasks(&record);
+                let reminder = crate::mcp::attention::reminder(&record, &tasks);
+                text = format!("{text}\n{}", serde_json::json!({ "reminder": reminder }));
+            }
+            let view = &self.views[&seat];
             let relayed = if let Some(agent) = &work.agent {
                 if !view.adapter.status.subagents.iter().any(|a| &a.id == agent) {
                     self.messaging.finish(swarm,&work,&WakeOutcome{evidence:Evidence::RecipientStored,native_id:None,note:"held: target subagent ended or is not currently reported; never redirect".into(),cause:Some(WakeCause::TargetSubagentUnavailable)},now_ms(),false)?;
