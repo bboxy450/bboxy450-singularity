@@ -1,0 +1,40 @@
+module decisions.`d1794292861628249-voice-conversation-parked`
+
+decision D1794292861628249VoiceConversationParked {
+  title "Voice conversation is parked; dictation stays as it is"
+  body """
+    Decided by the operator on 2026-12-16, after the research in [[specs/voice]].
+
+    ## Choice
+
+    Do not build a streaming voice conversation now. Dictation into the composer, as it works today, is enough. The spec stays as a parked record of the research and a design sketch.
+
+    Operator: "since we did research and we don't see really easy low hanging fruit the way it works right now is great for our purposes but let's not implement this ... maybe new models maybe new tech will come out and then we're going to work at this".
+
+    ## Alternatives considered
+
+    - Build it on the headless node with a cross-platform speech runtime: a new dependency, model downloads, an audio pipe between client and node, echo cancellation on every client and a formally modelled session, for a conversation that still waits seconds to minutes on the agent.
+    - Build it on Apple's on-device speech only: cheap on a Mac, but it cannot serve a Linux node, which the operator requires.
+    - Use a cloud realtime voice service: a per-minute bill and a second brain that is not the seat's agent.
+
+    ## Why
+
+    No option was cheap for what it gave. The slow part of a spoken exchange is the agent, not the speech.
+
+    ## Look again when
+
+    The triggers are listed once, in [[specs/voice]] under "Look again when": a single maintained runtime for ears and mouth on a CPU-only Linux server, an open full-duplex model that uses tools, much faster agents, the headless node landing, or dictation no longer being enough.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"m44NyCjqLvk2qF+OdHWEUC46D+kBbcDAf2E1GInKE2k=\",\"signer\":\"seat:01MA039H1PV2HKKFKBA5PGQCE5\"}"
+    created = json"\"2026-12-16T19:27:40.654Z\""
+    created_by = json"\"seat:01MA039H1PV2HKKFKBA5PGQCE5\""
+    id = json"\"01MA05675H4JYYK86T9HA1AVZF\""
+    number = json"1794292861628249"
+    updated = json"\"2026-12-16T19:27:40.654Z\""
+    updated_by = json"\"seat:01MA039H1PV2HKKFKBA5PGQCE5\""
+    provenance = json"{\"digest\":\"sha256:40c83267474bbb5ed133211f747905989560dbb3457e02c3e2e479e27721567f\",\"frontmatter_digest\":\"sha256:1e79ba4c118e6fa96e294b47f646abedfdf9b404455f459925850b36b2c06c41\",\"signer\":\"seat:01MA039H1PV2HKKFKBA5PGQCE5\",\"sig\":\"mEDd2R/D5lGIepkP0VpLrSq3pofrwKdNdactIoACuIG9BiqcIEH9W5TyjJwLKOygnKNCQCcAEtmi+/+rrjXvBw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5689\",\"event\":{\"id\":\"01MA0567Q1SQXYH5BR3QFQZBXD\",\"sequence\":5689,\"hash\":\"3d8323e284828c7e31e702306c48f0a63196862641a4f04766fd157a05ca1acf\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

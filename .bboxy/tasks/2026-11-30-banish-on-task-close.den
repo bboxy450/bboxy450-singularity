@@ -1,0 +1,40 @@
+module tasks.`2026-11-30-banish-on-task-close`
+
+task BanishOnTaskClose {
+  title "A worker seat and its workspace end with their task: close-out runs when the task closes, and the seat shows its task's outcome"
+  verify $ cargo nextest run -p bboxy450-term-mux -E 'test(task_close_banishes)'
+  paths "crates/bbt-mux/**", "crates/bboxy450-term/**", "crates/bbt-proto/**", "crates/bboxy450-harness/**", "verification/**"
+  brief """
+    # Banish on task close
+
+    ROLE: EXECUTOR. End each code commit with: Task: tasks/2026-11-30-banish-on-task-close.den
+
+    ## What exists (2026-11-30)
+    swarm.banish(task_path) in the python_execute prelude (crates/bboxy450-harness src/python_execute/worker.py, class Swarm) runs task_accept, task_close, seat_close and workspace_release in one call and names the blocker of each step. A seat spawned into a task's workspace is named for the task (crates/bbt-mux/src/mcp/seats.rs task_seat_name). seat_get reports process: running or exited. Invariant: invariants/everything-that-starts-has-an-end.den.
+
+    ## Outcome
+    - task_close and task_reconcile on a task whose assignee is a worker-class seat holding no other live task close that seat and release the task's workspaces as part of the same journaled operation's effects; each step's result is in the reply. A refusal (processes holding the checkout, ignored files) is reported with the exact process or path, and the task still closes.
+    - The seat header and seat_get show the bound task's title and verify command (the seat's will), read from the task record, never copied.
+    - A worker seat with no task for longer than a stated limit is listed by swarm.audit (already) and marked in the sidebar.
+
+    ## Proof
+    Tests named task_close_banishes_*: seat closed and workspace released on close; seat with a second task kept; held workspace reported, task closed; reconcile path. Update the task and seat lifecycle models with a broken control that leaves the seat open.
+
+    Land with make land. Report with reports/2026-11-30-banish-on-task-close.den.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"14\",\"public_key\":\"DkaudWNxbp/QZA7MF93YsQE9EH2rp6T5Kc8zmBZfqmo=\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\"}"
+    created = json"\"2026-11-30T19:08:23.629Z\""
+    created_by = json"\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\""
+    delegated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    id = json"\"01M8PXQC3S0JX358FEF0T5JRW4\""
+    number = json"1794292861628114"
+    reconciliation = json"[{\"by\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"disposition\":\"cancelled\",\"evidence\":[\"Operator request in this thread: close all the tasks\"],\"fresh_accepted\":false,\"kind\":\"historical\",\"op_id\":\"01M9Q6QWRSFPSQJ1N63RQ6R6Y5\",\"previous_status\":\"open\",\"reason\":\"The operator requested closure of all tasks in this swarm. This open record had no current assignee or accepted verification.\"}]"
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-13T08:01:38.511Z\""
+    updated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    provenance = json"{\"digest\":\"sha256:ef8a9fcba77dea6baa6fcc5ed1b29e41d827af36b09a12ff55efc876c67b2e1e\",\"frontmatter_digest\":\"sha256:86cb5483efa4850679f041fcc89cb13e5207f48b7de56eb9470ecd19aa36350d\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"zuteDsCnDhv4bJjhgDVBFKLqbXkFmwDyIqVdig+seCP1UIhspTlOLddaHGu9j7EZNwIfL5SOSEnUMEKSJse1Cg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5406\",\"event\":{\"id\":\"01M9Q6QXAJHYMJ54VMK8C5DGE3\",\"sequence\":5406,\"hash\":\"f18b729245413507ff934b820e64c729559d995d3a67933b69fe42164017c3af\"}}"
+  }
+}

@@ -1,0 +1,107 @@
+module specs.`servitor-bodies`
+
+spec ServitorBodies {
+  title "Servitor bodies: Cranelift machine code on Linux, on bare UEFI and in the macOS helper"
+  intent "One cartridge runs as native machine code on every body a servitor can have, and each body is proven to compute the same world."
+  body """
+    # Servitor bodies
+
+    Operator, 2026-12-12: "make cranelift run without OS", then "we should have 2 pathways working - cranelift on linux and cranelift on bare metal, on linux obviously more stable, on UEFI is just cooler and we control more - implement both and document both", and, for the signed macOS app, the dedicated helper. Builds on [[proposals/bootable-wasm-servitors]] and [[tasks/2026-12-11-bootable-wasm-servitors]]. The firmware and Linux pathways are [[tasks/2026-12-12-cranelift-servitor-bodies]] (Vesper Greywind). The macOS helper, its lifecycle model, integration, landing and install are Nyx Copperwing's, under Nyx's own record.
+
+    ## Purpose
+
+    A servitor is a WASM cartridge with one named job. A **body** is a place that runs it. Cranelift is wasmtime's compiler: it turns the cartridge into native machine code. Pulley is wasmtime's interpreter: slower, but it needs no executable memory. This spec says which engine each body uses, how each body gets executable code, and how that is checked.
+
+    ## Bodies
+
+    | Body | Engine | How code becomes executable |
+    |---|---|---|
+    | Linux process | Cranelift, compiled on the body | `bboxy450-servitor`, one static aarch64 musl binary; the kernel maps the code (mmap, mprotect) |
+    | UEFI image, no OS | Cranelift, precompiled at home for `aarch64-unknown-uefi` | the loader admits the code pages (below), then flushes the data and instruction caches, through `wasmtime::CustomCodeMemory` |
+    | macOS helper process | Cranelift, compiled in the helper | `bboxy450-servitor --stage` under the hardened runtime, signed with `packaging/macos/servitor.entitlements` |
+    | macOS app process | Pulley | none needed: the app keeps the hardened runtime with no executable-memory entitlement. Also the fallback when the helper fails |
+    | iOS | Pulley | none allowed |
+    | UEFI image, no OS | Pulley bytecode | none needed; kept beside the Cranelift body in the same image |
+
+    Linux is the stable pathway: an ordinary process on a kernel everyone runs. UEFI is the one we control completely: no kernel, no libc; two TLS slots, a clock, a page check and a cache flush are the whole platform layer.
+
+    ```mermaid
+    flowchart LR
+      C["cartridge .wasm"] --> L["Linux: bboxy450-servitor (Cranelift JIT)"]
+      C --> P["home: precompile for aarch64-unknown-uefi"]
+      P --> U["UEFI image: admit pages, flush caches, run"]
+      C --> H["macOS helper: bboxy450-servitor --stage, hardened runtime + one entitlement"]
+      C --> A["macOS app process / iOS: Pulley"]
+      L --> W["same world, digest for digest"]
+      U --> W
+      H --> W
+      A --> W
+    ```
+
+    ## Observable behavior
+
+    1. **Same world everywhere.** For a given cartridge, boot message and fixed clock, every body's state bytes have the same digest at every checked frame. The fixed input is one loop, `lab/servitor/host.rs`, run by the UEFI bodies, the native bodies and the Linux body alike.
+    2. **Traps are explicit on bare metal.** UEFI code is compiled with explicit bounds and trap checks (`signals_based_traps(false)`, no guard pages), so the body needs no signal handler and no virtual memory.
+    3. **The compiler stays home for UEFI.** The image holds precompiled code and no compiler. The precompiler's configuration and the body's are the same function (`lab/servitor/host.rs` `config(target)`); wasmtime refuses a mismatch at load.
+    4. **UEFI code pages.** The loader queries firmware before publishing code. It accepts executable pages and asks firmware to clear execute protection only on protected pages. Lookup, open, query or permission failures stop publication. Only the QEMU edk2 lab image opts into its known executable loader mapping when the protocol is absent.
+    5. **The macOS helper needs exactly one entitlement.** `com.apple.security.cs.allow-unsigned-executable-memory`. wasmtime 51 maps code with mmap and mprotect, not `MAP_JIT`, so `allow-jit` alone is refused by the hardened runtime. Measured 2026-12-12: no entitlement fails, `allow-jit` alone fails, this one alone passes.
+    6. **The app process keeps no executable-memory entitlement.** A signed helper proves native execution before its greeting. Startup and each frame exchange have a ten-second deadline. Closing a pane interrupts outstanding I/O and reaps the child off the UI thread. If a helper is missing or fails, Pulley resumes the last accepted cartridge. Each acknowledged frame includes its exported world up to 4 MiB. Larger or unexported worlds restart at init. A rejected swap keeps the old cartridge and its advancing world.
+
+    ## Interfaces
+
+    | Interface | Shape |
+    |---|---|
+    | Process body | `bboxy450-servitor` over stdio, or `--listen ADDR` over TCP; the servitor protocol in `crates/bboxy450-wasm/src/servitor.rs` |
+    | Remote check | `SERVITOR_REMOTE=host:port` runs home's process-body test against a listening body; `SERVITOR_BIN=path` runs it against another build of the binary |
+    | UEFI precompile | `servitor-precompile compile in.wasm out.cwasm [TARGET]`; default `pulley64`, native `aarch64-unknown-uefi` |
+    | Fixed host loop | `servitor-precompile jit in.wasm`: 600 frames at a fixed clock, a world digest every 120 |
+    | Pane helper | `bboxy450-servitor --stage`: one frame's draw list for each request on stdin; ends when stdin closes (`crates/bboxy450-wasm/src/stage.rs`) |
+    | Stage script | `bboxy450-servitor --stage-script CART [FRAMES]`: the requests that play a cartridge at a fixed clock; two bodies given it must answer with the same bytes |
+
+    ## Failure cases
+
+    - A cartridge precompiled with another configuration or for another target: the body refuses to load it.
+    - UEFI code pages that firmware will not make executable, or cannot describe: the load is refused; the Pulley body in the same image still runs.
+    - The helper is missing, may not run machine code, stops answering, or exits: the pane plays in the app process on Pulley and says so in its log.
+    - The Linux witness cannot download a pinned package or its checksum differs: the gate fails before building.
+    - A VM that never comes up: the gate fails at its time limit and kills QEMU however the script ends.
+
+    ## Invariants
+
+    - Every body's world equals the native Cranelift body's world on every checkpoint of the fixed host loop. Check: `make test-servitor`, exit 0.
+    - The code-page policy admits and refuses as in behavior 4 for every answer firmware can give. Check: the image's boot self-test, required by `make test-servitor`.
+    - `ServitorWorld` checks single-writer ownership. `ServitorStage` checks shutdown, progress and recovery from the last acknowledged frame. Both contracts and their controls live in `verification/contracts.toml`.
+
+    ## Measured, 2026-12-12 (LanternDelve 2, 600 frames, Apple silicon, QEMU with HVF)
+
+    | Body | Average frame | Worst frame |
+    |---|---|---|
+    | UEFI, Cranelift | 1.9 ms | 28 ms |
+    | UEFI, Pulley | 34.8 ms | 754 ms |
+    | macOS native, Cranelift | 1.8 ms | 26 ms |
+    | macOS native, Pulley | 35.1 ms | 769 ms |
+
+    UEFI image: 3.3 MB holding the cartridge twice (940 KB as Pulley bytecode, 1.8 MB as aarch64 code). Linux body: one 13.3 MB static binary, listening within 2 s of the VM starting. Horde and LanternMarch 2 also match on the UEFI and native bodies.
+
+    ## Acceptance
+
+    - `make test-servitor` exits 0, unattended: process body, hardened-runtime macOS helper with its no-entitlement control, Linux VM (fixed host loop, stage script, and replica over TCP), and the UEFI image as Cranelift code and Pulley bytecode against both native bodies, with the code-page self-test.
+    - The signed app bundle carries the helper signed with the one entitlement, and a pane's cartridge runs in it; with the helper removed the pane still plays, on Pulley.
+
+    ## Not covered
+
+    x86_64 UEFI and x86_64 Linux; real hardware or a cloud VM; firmware that really enforces execute-protect (QEMU's edk2 has no memory attribute protocol, so that branch is checked only by the self-test with played answers); the UEFI body on the network (step 3 of the parent task).
+    """
+
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"13\",\"public_key\":\"RSls81ENG3DjH3y4ziW9HUMuVrnWkKBm99bpR62sQQs=\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\"}"
+    created = json"\"2026-12-12T16:28:17.055Z\""
+    created_by = json"\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\""
+    id = json"\"01M9NHAVY7GZ96EZKCZG1B7NGD\""
+    number = json"1794292861628175"
+    updated = json"\"2026-12-12T17:09:33.759Z\""
+    updated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    provenance = json"{\"digest\":\"sha256:03b3b5c17ea869ab0e929944c9c7f96e04cced7e04b7d547d2be38d8724830a9\",\"frontmatter_digest\":\"sha256:bc7660885e38370de03ebca10fd3445e947ce4d17277c72368d3a54f551a007c\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"kLOlrvF4DConL9ejtreK96XwbgthSR2zPnLr6PiT/irCZtmolRYZ88O/2wrs2mWHmV8XUKWX82trAEH/ameDBQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5298\",\"event\":{\"id\":\"01M9NKPF24CYS0XGPH65TR9WDM\",\"sequence\":5298,\"hash\":\"ec487d48fc152dcc73817193706add1010686bdff72afa4d8e879c75116b9106\"}}"
+  }
+}

@@ -1,0 +1,65 @@
+module tasks.`2026-12-17-harness-tool-limit`
+
+task HarnessToolLimit {
+  title "No MCP tool silently missing from a harness seat"
+  verify $ cargo nextest run -j2 --features embedded --lib -E 'test(tool_limit) | test(defer)'
+  brief """
+    # Harness tool_search: every MCP tool reachable, few loaded
+
+    **Outcome:** the harness gives the model one meta-tool, `tool_search`, inspired by Anthropic's tool search (https://platform.claude.com/docs/en/agents-and-tools/tool-use/tool-search-tool). A few core tools load up front (python_execute, orient, tool_search); every other MCP tool is found by searching name, description and argument names. No tool is silently cut by the 128 cap.
+
+    **Design**
+    - One search implementation in the harness (provider-neutral), over every connected MCP server's tools.
+    - Anthropic wire: all tools sent, non-core with `defer_loading: true`; `tool_search` is a client tool whose result carries `tool_reference` blocks (documented custom tool search), so the cached prefix never changes.
+    - OpenAI-compatible wire: discovered tools join the next request's tool list (cap 128 kept, core first).
+    - The 128 "tool limit" warning goes; nothing is dropped by sort order.
+
+    **Acceptance**
+    - A native seat with >128 MCP tools finds and calls `task_report`, `workspace_release`, `wallet_list` via `tool_search`.
+    - Anthropic request: core tools plain, the rest `defer_loading: true`; tool_search result is `tool_reference` blocks.
+    - OpenAI-compatible request stays <=128 tools and gains found tools on the next turn.
+    - Unattended tests with a fake provider asserting request tools and the search result.
+
+    Source: operator 2026-12-17 (screenshot "mcp bboxy: tool limit 128"; "get inspired by anthropic tool_search and integrate that into our harness, basically meta search for a tool"). The warning is ours: harness src/mcp.rs:426.
+
+    Asked: operator 2026-12-17
+
+
+    ## Report from seat:01MA38ERATEFYGZMAP3SDN63H8
+
+    tool_search in the harness: every MCP tool registered, requests carry core + found tools (max 128); harness 2953cf2, term pin 2c79162.
+
+    ```json
+    {
+      "op_id": "01MA4YCVCZ6DNJ7EKKPVD7HX6E",
+      "commit": "2c791626467762c8faa04a4c4a5ccfe79f58d27b",
+      "report": "[[reports/2026-12-18-harness-tool-search.den]]",
+      "verify_result": {
+        "command": "cargo nextest run -j2 --features embedded --lib -E 'test(tool_limit) | test(defer)'",
+        "exit_code": 0,
+        "evidence": []
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"3\",\"public_key\":\"36FYhR8idCewJ6LMwdb+5Kqtqe6Fz0sQQDR3F3AIVyY=\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\"}"
+    closed = json"{\"by\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"op_id\":\"01MA4YCY6E8WD0PK3B2P2RT8H2\"}"
+    created = json"\"2026-12-18T03:33:15.729Z\""
+    created_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    delegated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    id = json"\"01MA3KC2H3VB743Y477V2Q0AK3\""
+    number = json"1794292861628334"
+    report = json"{\"commit\":\"2c791626467762c8faa04a4c4a5ccfe79f58d27b\",\"op_id\":\"01MA4YCVCZ6DNJ7EKKPVD7HX6E\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-18-harness-tool-search.den]]\",\"reported_by\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"summary\":\"tool_search in the harness: every MCP tool registered, requests carry core + found tools (max 128); harness 2953cf2, term pin 2c79162.\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-18T16:05:13.281Z\""
+    updated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    verify_result = json"{\"command\":\"cargo nextest run -j2 --features embedded --lib -E 'test(tool_limit) | test(defer)'\",\"evidence\":[],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:9840dc067e1e7b466e486adb6239ebe14d7377781b3d13a0498a1e483bc2da71\",\"frontmatter_digest\":\"sha256:948a0c0948f48b0e9c19edcf2174702a3403051840ed039c57c47542582bbde1\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"sig\":\"ja+vonk6PFLLRcMMPSNMFTBaATN8jN7pPQxAJq1+7V7FNd7w3SEwjpkXIe4C0xLI/WW5pOboGUEcCnnXLjjmBg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6357\",\"event\":{\"id\":\"01MA4YCZ1T53W7NFQ6GVB5836H\",\"sequence\":6357,\"hash\":\"b36c88243682a92a08a5a0bb63a46376b73a4982d224c14d509a4b86497ec437\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

@@ -1,0 +1,31 @@
+module tasks.`2026-12-17-wp-193022-t1`
+
+task Wp193022T1 {
+  title "WP 193022 T1 delegated to A"
+  verify $ true
+  brief """
+    # WP 193022 T1 delegated to A
+
+    **Outcome:** wake probe fixture.
+
+    Asked: operator 2026-12-17
+    """
+
+  managed {
+    assignee = json"\"seat:01MA3K5GHEA64E5AK8WK2Q1Q3Z\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"2\",\"public_key\":\"NWb/Rr8rpYVMa74446WebW2Ote8sIRSWbc/9gbZDb9g=\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\"}"
+    created = json"\"2026-12-18T03:30:22.781Z\""
+    created_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    delegated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    id = json"\"01MA3K6SJ6ZX6K0F148ZZQ0RTA\""
+    number = json"1794292861628331"
+    reconciliation = json"[{\"by\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"disposition\":\"cancelled\",\"evidence\":[\"seat_close applied for wake-probe-a/b 2026-12-17\",\"matrix_before stored in python store\"],\"fresh_accepted\":false,\"kind\":\"historical\",\"op_id\":\"01MA3QP152X25JQXEMRBWVGQ4A\",\"previous_status\":\"claimed\",\"reason\":\"Wake-probe fixture task; its probe seat is closed.\"}]"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-18T04:48:36.846Z\""
+    updated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    provenance = json"{\"digest\":\"sha256:aeeccfb307f85c9c7cc9ec79519d91bdf9c2d0dc534650ad5d3caddd42f08564\",\"frontmatter_digest\":\"sha256:c8f8ec1b6f6555802433b310cdda19161a3521d84057c234b4493b74aafb58eb\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"sig\":\"3mhjHZeakiUZ6zr1PIGGZdHX3abq/7cSg1XYEMdSK+IWh98KhFj7E6pDw0W+PItk4RJGpriwlVwTDGB6KZNtAA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6263\",\"event\":{\"id\":\"01MA3QP23ETFCHRPRV1EM81D53\",\"sequence\":6263,\"hash\":\"99689ae44098a081486c5440248c594dcc2dc1d7fd3dd87989a5dff75da9b49d\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

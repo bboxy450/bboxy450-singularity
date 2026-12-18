@@ -1,0 +1,54 @@
+module tasks.`2026-12-18-usage-fast`
+
+task UsageFast {
+  title "Land tool analysis with focused CI"
+  paths "Makefile", "scripts/tool-usage.py", "scripts/tool-analysis.py", "scripts/test-tool-usage.py", "docs/tool-analysis.md"
+  brief """
+    Outcome: land only the two requested changes on main with targeted tests per operator override. Acceptance: verify signatures and remote ancestry.
+    Verify git merge-base --is-ancestor HEAD origin/main
+
+    ## Report from seat:01MA4YV0EXTSFD2TJ370E72Z9B
+
+    Verified focused landing on main
+
+    ```json
+    {
+      "op_id": "01MA5268GMYVMVJZ3AD73J4J4Y",
+      "commit": "a6e63b54ca90c2b6b35eda8b6de906b4a29668f9",
+      "report": "[[reports/2026-12-18-usage-fast.den]]",
+      "verify_result": {
+        "command": "git merge-base --is-ancestor HEAD origin/main",
+        "exit_code": 0,
+        "evidence": [
+          {
+            "criterion": "Verified focused landing on main",
+            "reference": "reports/2026-12-18-usage-fast.den"
+          }
+        ]
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01MA4YV0EXTSFD2TJ370E72Z9B\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"Kd5sIwhhb15zKhkdsd585LubFkCKLzkcNYUylR1ULck=\",\"signer\":\"seat:01MA4YV0EXTSFD2TJ370E72Z9B\"}"
+    closed = json"{\"by\":\"seat:01MA4YV0EXTSFD2TJ370E72Z9B\",\"op_id\":\"01MA526B0B4PJ56VF6FR9AGV2E\"}"
+    created = json"\"2026-12-18T17:10:36.072Z\""
+    created_by = json"\"seat:01MA4YV0EXTSFD2TJ370E72Z9B\""
+    delegated_by = json"\"seat:01MA4YV0EXTSFD2TJ370E72Z9B\""
+    id = json"\"01MA524NHM2HGZF1TF6GGQHBPZ\""
+    number = json"1794292861628366"
+    report = json"{\"commit\":\"a6e63b54ca90c2b6b35eda8b6de906b4a29668f9\",\"op_id\":\"01MA5268GMYVMVJZ3AD73J4J4Y\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-18-usage-fast.den]]\",\"reported_by\":\"seat:01MA4YV0EXTSFD2TJ370E72Z9B\",\"summary\":\"Verified focused landing on main\",\"verify_revision\":1}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-18T17:11:31.259Z\""
+    updated_by = json"\"seat:01MA4YV0EXTSFD2TJ370E72Z9B\""
+    verify = json"\"git merge-base --is-ancestor HEAD origin/main\""
+    verify_result = json"{\"command\":\"git merge-base --is-ancestor HEAD origin/main\",\"evidence\":[{\"criterion\":\"Verified focused landing on main\",\"reference\":\"reports/2026-12-18-usage-fast.den\"}],\"exit_code\":0}"
+    verify_revision = json"1"
+    provenance = json"{\"digest\":\"sha256:a3fdc9f8ad92c9e281a22a12d04b52cf5e3a05d0b9bcacadcc3cb6c1a8b7df10\",\"frontmatter_digest\":\"sha256:c06f9e4613069739c15b71562e859c2ca2de22a9e39106021f0cae4c96665c49\",\"signer\":\"seat:01MA4YV0EXTSFD2TJ370E72Z9B\",\"sig\":\"c5Y/3kdUZNyODUwCV975j7lzurW+55RWh73kR0wJXA4dobrK7/buTlLKwrITCTjN3c3HVJFsGAASJnQ7+sJEDA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6475\",\"event\":{\"id\":\"01MA526BSS1WRTBX9B0D6T513E\",\"sequence\":6475,\"hash\":\"9aefe9a67056311cba9387d52061d984c730e54132267d2e42e6275cba43f9c8\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

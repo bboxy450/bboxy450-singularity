@@ -1,0 +1,55 @@
+module tasks.`2026-12-17-remote-python-execute`
+
+task RemotePythonExecute {
+  title "python_execute on a remote machine (servitor take-over over ssh)"
+  verify $ cargo nextest run -j2 --features embedded --lib -E 'test(python_execute::)'
+  brief """
+    # python_execute on a remote machine
+
+    **Outcome:** `python_execute` takes one optional argument, `host`. With it, the same run (records, results, wakes, nested MCP calls, cancel) executes on that machine over SSH, Ansible-style: we pipe the worker in and get the results back. Connections reuse one persistent SSH master per host.
+
+    **Acceptance**
+    - A run with `host` executes remotely (its `hostname` and pid are the remote's) and returns the same record shape.
+    - Nested `tools.*` calls from the remote run reach this harness's MCP servers.
+    - Cancel kills the remote process.
+    - Tests run unattended against `ssh localhost`.
+
+
+    ## Report from seat:01MA38ERATEFYGZMAP3SDN63H8
+
+    python_execute gains optional host: the same program runs on another machine over ssh (ControlMaster, reverse-forwarded socket, worker piped over stdin). Harness 33747af, term 3f9392592; 55/55 python_execute tests incl. a private-sshd end-to-end test.
+
+    ```json
+    {
+      "op_id": "01MA3GA7NVDK65NTNF1BMRBD04",
+      "commit": "3f93925926521dbb8926177bcc3f5b6725f0b586",
+      "report": "[[reports/2026-12-17-remote-python-execute]]",
+      "verify_result": {
+        "command": "cargo nextest run -j2 --features embedded --lib -E 'test(python_execute::)'",
+        "exit_code": 0,
+        "evidence": []
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"8z9D+5TmCdtWc0mDXUqQCbqPLFsTkSvVq5ih072VKHo=\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\"}"
+    closed = json"{\"by\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"op_id\":\"01MA3GAAQWKPGBPFG1ZZ5MF0B4\"}"
+    created = json"\"2026-12-18T02:17:34.410Z\""
+    created_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    delegated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    id = json"\"01MA3F1FQ8YNZ75M8NF6EC27XP\""
+    number = json"1794292861628323"
+    report = json"{\"commit\":\"3f93925926521dbb8926177bcc3f5b6725f0b586\",\"op_id\":\"01MA3GA7NVDK65NTNF1BMRBD04\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-17-remote-python-execute]]\",\"reported_by\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"summary\":\"python_execute gains optional host: the same program runs on another machine over ssh (ControlMaster, reverse-forwarded socket, worker piped over stdin). Harness 33747af, term 3f9392592; 55/55 python_execute tests incl. a private-sshd end-to-end test.\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-18T02:39:53.291Z\""
+    updated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    verify_result = json"{\"command\":\"cargo nextest run -j2 --features embedded --lib -E 'test(python_execute::)'\",\"evidence\":[],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:166565741914316dd4a7290fb1994e4ed5251af6f113dfe28a3c53122dbaea50\",\"frontmatter_digest\":\"sha256:09684b69eababbf50a93f1e3aba6784dae1b193a027b3b34d7ded6243d728c11\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"sig\":\"/oUSjNcw3cb2krxjv2h/vSG3dlDS+EuQqDPjFEhIA9llL7mRB+3ZQtOopGnmCmHK6flfxU+CVKmGfgyhGp6fCw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6180\",\"event\":{\"id\":\"01MA3GABHNCJ3B473H3RDZ1EFJ\",\"sequence\":6180,\"hash\":\"5cbf6a106dd3721d2f392b19e27f7f53d9029fde6847f64f1c7020f471435f70\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

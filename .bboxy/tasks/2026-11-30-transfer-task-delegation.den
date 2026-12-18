@@ -1,0 +1,38 @@
+module tasks.`2026-11-30-transfer-task-delegation`
+
+task TransferTaskDelegation {
+  title "Let a delegating Oracle hand a task's delegation to another Oracle in the swarm"
+  verify $ cargo nextest run -p bboxy450-term-mux -E 'test(task_delegation_transfer)'
+  paths "crates/bbt-mux/**", "crates/bbt-proto/**", "verification/**"
+  brief """
+    # Transfer delegation
+
+    ROLE: EXECUTOR. Create a goal (Codex create_goal) from the outcome and hold it until the verify command exits 0 and the change is on origin/main.
+
+    ## Evidence
+    2026-11-29: the sudo seat had delegated two tasks, then reassigned them to the Term Oracle (task_reassign changes the assignee only). The Term Oracle could not amend the briefs (knowledge_write: task_field_protected) nor start executors in the tasks' workspaces (seat_spawn: "only the delegating Oracle can launch an amended task's checkout"). Custody moves only when the delegator's seat is closed or purged. The sudo seat had to edit delegated_by in the two record files by hand.
+
+    ## Outcome
+    task_reassign to an Oracle-class seat in the same swarm, by the current delegator or by sudo, moves delegated_by as well as the assignee, in one journaled operation, and wakes the new delegator. A Worker-class target keeps today's meaning. The signed record stays valid; no hand edit.
+
+    ## Proof
+    Tests named task_delegation_transfer_*: transfer by the delegator, by sudo, refused for another swarm or a closed seat; the new delegator amends and spawns into the workspace; the old one no longer can. Update the task ownership model and its broken control.
+
+    Land with make land. Report with reports/2026-11-30-transfer-task-delegation.den.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"14\",\"public_key\":\"DkaudWNxbp/QZA7MF93YsQE9EH2rp6T5Kc8zmBZfqmo=\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\"}"
+    created = json"\"2026-11-30T17:55:12.951Z\""
+    created_by = json"\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\""
+    delegated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    id = json"\"01M8PSHCTG5DHSMBSP0C370VHZ\""
+    number = json"1794292861628107"
+    reconciliation = json"[{\"by\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"disposition\":\"cancelled\",\"evidence\":[\"Operator request in this thread: close all the tasks\"],\"fresh_accepted\":false,\"kind\":\"historical\",\"op_id\":\"01M9Q6QZE8B0H39D0WXYCB0SJB\",\"previous_status\":\"open\",\"reason\":\"The operator requested closure of all tasks in this swarm. This open record had no current assignee or accepted verification.\"}]"
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-13T08:01:41.212Z\""
+    updated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    provenance = json"{\"digest\":\"sha256:1716233d715886b94c484ff7d9c171b171c92f74fbf9740d77803fb7dea9a558\",\"frontmatter_digest\":\"sha256:9f3cc3ed6f06959c81eba5a7867cede6618c063cca0223fca4f6bed1da563cee\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"cTzCmZ+NumnYHqU3IEIPnobuCYlxTD5khA1o8FoFAmmTREJwmZpY3J26ft2aZjT8fw0MQjrkl3m4m/XR6Iz8Aw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5410\",\"event\":{\"id\":\"01M9Q6QZYP76MN9QN39H4F6XAC\",\"sequence\":5410,\"hash\":\"078ccd01da1e23679edf9a089d4d811d2b4ef7a608283703bc92623e54ee83b5\"}}"
+  }
+}

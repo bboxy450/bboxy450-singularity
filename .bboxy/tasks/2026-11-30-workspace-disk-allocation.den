@@ -1,0 +1,31 @@
+module tasks.`2026-11-30-workspace-disk-allocation`
+
+task WorkspaceDiskAllocation {
+  title "workspace_prepare and seat_spawn into a workspace refuse under the disk allocation"
+  verify $ cargo nextest run -p bboxy450-term-mux -E 'test(workspace_disk_allocation)'
+  paths "crates/bbt-mux/**", "crates/bboxy450-term/**"
+  brief """
+    # Disk allocation at the workspace door
+
+    ROLE: EXECUTOR. End each code commit with: Task: tasks/2026-11-30-workspace-disk-allocation.den
+
+    make land and the full gate slot already refuse under their disk allocation (scripts/landing.py disk_budget, 10 and 30 GiB). The backend does not: workspace_prepare and seat_spawn with a workspace start work on a full disk. Add the allocation to LogicConfig (default 30 GiB in the app, 0 in test fixtures unless a test sets it), check it with statvfs on the checkout root in both tools, and refuse with both numbers. Proof: tests named workspace_disk_allocation_* with an injected reading, including the control with the allocation at 0.
+
+    Land with make land. Report with reports/2026-11-30-workspace-disk-allocation.den.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"14\",\"public_key\":\"DkaudWNxbp/QZA7MF93YsQE9EH2rp6T5Kc8zmBZfqmo=\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\"}"
+    created = json"\"2026-11-30T19:08:26.665Z\""
+    created_by = json"\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\""
+    delegated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    id = json"\"01M8PXQFSG0MFNE1M26M7SQ7G2\""
+    number = json"1794292861628116"
+    reconciliation = json"[{\"by\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"disposition\":\"cancelled\",\"evidence\":[\"Operator request in this thread: close all the tasks\"],\"fresh_accepted\":false,\"kind\":\"historical\",\"op_id\":\"01M9Q6QSZ33V6QCBE8DHPNEX3D\",\"previous_status\":\"open\",\"reason\":\"The operator requested closure of all tasks in this swarm. This open record had no current assignee or accepted verification.\"}]"
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-13T08:01:35.665Z\""
+    updated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    provenance = json"{\"digest\":\"sha256:c07a3d33ce7631d1110778ac80c2058a70806babfd37e2a9d1b61fb799b2f5c4\",\"frontmatter_digest\":\"sha256:c9c1d8a1cb31eefd49d10d8b4b4ea244ebdee8fbdb8a05ac4c2c70e60f0a72b4\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"kXZIvtG/MKjTjpJ+UNNpMxGCaYF168M8XOD/7b88Peo/i6xmRN7vNsqYKox4xITLrAi88IsMshHeWOH2j+W9Bg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5402\",\"event\":{\"id\":\"01M9Q6QTH6J71QHWF8569EAMFK\",\"sequence\":5402,\"hash\":\"c593bae726cd8dcc61f4acc765d9eee99d551795eeb081a44bd100150904bd55\"}}"
+  }
+}

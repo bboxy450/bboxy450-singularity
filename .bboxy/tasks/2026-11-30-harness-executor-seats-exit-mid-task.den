@@ -1,0 +1,42 @@
+module tasks.`2026-11-30-harness-executor-seats-exit-mid-task`
+
+task HarnessExecutorSeatsExitMidTask {
+  title "bboxy harness executor seats exit with status 0 in the middle of a task and nothing restarts or reports them"
+  verify $ make -C crates/bboxy450-harness test-gui
+  paths "crates/bboxy450-harness/**", "crates/bbt-mux/**", "crates/bboxy450-term/**", "verification/**"
+  brief """
+    # Executor seats exit 0 mid-task
+
+    ROLE: EXECUTOR. This blocks using bboxy450-harness on the codex profile as the default executor (operator, 2026-11-27). Create a goal (Codex create_goal) from the outcome and hold it until the verify command exits 0 and the change is on the harness and term origin/main.
+
+    ## Evidence
+    - run/app.log line 84535: "seat 01M8ME1AT06WFH33BHSDS9CVM9 activity=Idle process=Exited { status: 0 }" directly after "activity=Active process=Running { pid: 61114 }"; line 83774 the same for seat 01M8MDZ69Q82E70BECFETARY4C. Both were bboxy450-harness seats on the codex profile with a claimed task; one had just sent a Blocked message and was waiting for its Oracle, the other was waiting on make land. Around 2026-11-29 14:01.
+    - The same happened to seats 01M8FRHS57AES4PNPB4H8M9SWT and 01M8GK10BFFGQSXMV5QEQW2QPQ on 2026-11-28, and the 2026-11-24 handoff records two more.
+    - Afterwards: seat_get says idle, "exit 0"; a peer message is stored and never wakes anything; seat_input_text answers "not ready: harness socket unavailable; no PTY fallback"; seat_close times out. The task stays claimed, so the swarm waits forever.
+
+    ## Outcome
+    - Find why the harness seat process exits 0 while it holds a claimed task (agent exit, end of turn, socket close, a window action, an idle rule) and stop it, or make the exit an explicit, named state.
+    - A managed seat whose process is gone is never shown as idle: seat_get, the sidebar and the task show exited with the status; the delegating Oracle is woken once.
+    - A peer message, a completion wake or seat_input_text to an exited managed seat restarts it on its last session (resume) inside its workspace, or is refused with a named error that says how to restart.
+
+    ## Proof
+    A process test: a fixture agent that exits 0 mid-turn with a claimed task; the seat is reported exited, the Oracle is woken, the next message resumes the session. Model: seat process lifecycle with a broken control that maps exited to idle.
+
+    Land harness, bump, land term. Report with reports/2026-11-30-harness-executor-seats-exit-mid-task.den.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"14\",\"public_key\":\"DkaudWNxbp/QZA7MF93YsQE9EH2rp6T5Kc8zmBZfqmo=\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\"}"
+    created = json"\"2026-11-30T17:56:13.302Z\""
+    created_by = json"\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\""
+    delegated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    id = json"\"01M8PSK7Z8MFX7VZNH73GXH85R\""
+    number = json"1794292861628108"
+    reconciliation = json"[{\"by\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"disposition\":\"cancelled\",\"evidence\":[\"Operator request in this thread: close all the tasks\"],\"fresh_accepted\":false,\"kind\":\"historical\",\"op_id\":\"01M9Q6QY3R166JTEXQN9RQQ1TQ\",\"previous_status\":\"open\",\"reason\":\"The operator requested closure of all tasks in this swarm. This open record had no current assignee or accepted verification.\"}]"
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-13T08:01:39.989Z\""
+    updated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    provenance = json"{\"digest\":\"sha256:7c6c72691f506e1a3f14df9f25d98bdca18f2dd35c570b8a5a1db96dba7043f5\",\"frontmatter_digest\":\"sha256:ad43a7d5e2b187169ce96f5f6da079e1abab6e92ff11b35b5be2d68eb2584ce8\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"WOpDKHQmIBRVkgE1AE87u7QBz5iQqPjdEk3K/BB20Jd6XzOovcz6MVzd17OCvmxVu3JqqFRvojxzxOYfPjzlCA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5408\",\"event\":{\"id\":\"01M9Q6QYRDV0A79XRGTAQ0K8A6\",\"sequence\":5408,\"hash\":\"8a77719098860feeb98fadb47f734144198ffd9c6cda9840159ed2db867938be\"}}"
+  }
+}

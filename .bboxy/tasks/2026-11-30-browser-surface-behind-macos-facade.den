@@ -1,0 +1,35 @@
+module tasks.`2026-11-30-browser-surface-behind-macos-facade`
+
+task BrowserSurfaceBehindMacosFacade {
+  title "Move the browser pane's IOSurface import behind a macOS facade and drop the dated cross-OS exception"
+  verify $ sh scripts/cross-os.sh
+  paths "crates/**", "scripts/cross-os.sh", "Cargo.toml", "Cargo.lock", "verification/**"
+  brief """
+    # Browser surface behind a macOS facade
+
+    ROLE: EXECUTOR. End each code commit with: Task: tasks/2026-11-30-browser-surface-behind-macos-facade.den
+
+    ## Evidence
+    The full gate on ce614d032 failed two invariants, cross-os-facade and no-chokepoints, on one cause: bboxy450-term depends directly on objc2-core-foundation and objc2-io-surface (feature browser, crates/bboxy450-term/src/browser_surface.rs) to import Chromium's IOSurface frames into the Metal renderer. scripts/cross-os.sh now lists both as a dated exception (2026-11-30).
+
+    ## Outcome
+    The IOSurface-to-texture import lives in a per-OS crate (a -macos crate beside bboxy450-render, or the existing macOS backend if one fits) behind an OS-agnostic call the app uses. bboxy450-term no longer depends on objc2-core-foundation or objc2-io-surface, and both entries leave ALLOW in scripts/cross-os.sh. make test-browser still passes: the pane capture changes after a native click.
+
+    Land with make land. Report with reports/2026-11-30-browser-surface-behind-macos-facade.den.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"14\",\"public_key\":\"DkaudWNxbp/QZA7MF93YsQE9EH2rp6T5Kc8zmBZfqmo=\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\"}"
+    created = json"\"2026-12-01T04:01:43.103Z\""
+    created_by = json"\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\""
+    delegated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    id = json"\"01M8QW7WX8QDRKNNC3RR4X05JF\""
+    number = json"1794292861628125"
+    reconciliation = json"[{\"by\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"disposition\":\"cancelled\",\"evidence\":[\"Operator request in this thread: close all the tasks\"],\"fresh_accepted\":false,\"kind\":\"historical\",\"op_id\":\"01M9Q6QRDYSB8KBEWYYXNXHV7A\",\"previous_status\":\"open\",\"reason\":\"The operator requested closure of all tasks in this swarm. This open record had no current assignee or accepted verification.\"}]"
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-13T08:01:34.247Z\""
+    updated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    provenance = json"{\"digest\":\"sha256:15650e0e5b27158b942da960fbb298f245fbcf85cd1f8918e5f2061be4450ff8\",\"frontmatter_digest\":\"sha256:aaa8dc614ca1bb4bf050c94ee0ec2182286a576556dffab051234a0ee6975ac1\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"DjlQVb8NFFH+gzEAbJwp0lKPlhRxvXYkxyiwXHCUIPaYBjrisSFgK3YdezVFLq+YP9nl5Iay+x8KeUVFpkyrBg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5400\",\"event\":{\"id\":\"01M9Q6QS583W6PPXT3RQ880T1Z\",\"sequence\":5400,\"hash\":\"011e7697e94e81a7c9d57145ca423fbb11b7936fcffb404c6438e650e478234a\"}}"
+  }
+}

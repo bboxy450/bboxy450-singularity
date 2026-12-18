@@ -1,0 +1,48 @@
+module tasks.`2026-12-17-langchain-openwiki-lessons-for-kb`
+
+task LangchainOpenwikiLessonsForKb {
+  title "What the bboxy KB can learn from LangChain's openwiki"
+  verify $ test -f .bboxy/reports/2026-12-17-langchain-openwiki-lessons-for-kb.den
+  brief """
+    Operator, 2026-12-17: "side thinking direction, look at langchain openwiki, see what we can learn from them for kb in bboxy".
+
+    Outcome: a short report that says what openwiki is, how it works, and which of its ideas the bboxy KB should take, skip or already has. Research only; no code.
+
+    ## Report from seat:01MA2RFJNS4AWJ17XAJ2CSWQ32
+
+    OpenWiki's claim ledger (facts tied to versioned source evidence, model-free drift check, sparse reconciliation, four-state scoring) is worth taking for the KB; the generated wiki itself is not.
+
+    ```json
+    {
+      "op_id": "01MA309HEXD369K3WJY4054FS1",
+      "commit": null,
+      "report": "[[reports/2026-12-17-langchain-openwiki-lessons-for-kb]]",
+      "verify_result": {
+        "command": "test -f .bboxy/reports/2026-12-17-langchain-openwiki-lessons-for-kb.den",
+        "exit_code": 0,
+        "evidence": []
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"4TGUnP9SPODAgLxhzQgd73OM3/sgNhGYoVcU2OxBdww=\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\"}"
+    closed = json"{\"by\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"op_id\":\"01MA309MFZ5TVC4DTSJANZ83C3\"}"
+    created = json"\"2026-12-17T21:58:58.209Z\""
+    created_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    delegated_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    id = json"\"01MA307Z3QM4YXBSDKG8VMN87N\""
+    number = json"1794292861628292"
+    report = json"{\"commit\":null,\"op_id\":\"01MA309HEXD369K3WJY4054FS1\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-17-langchain-openwiki-lessons-for-kb]]\",\"reported_by\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"summary\":\"OpenWiki's claim ledger (facts tied to versioned source evidence, model-free drift check, sparse reconciliation, four-state scoring) is worth taking for the KB; the generated wiki itself is not.\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-17T21:59:53.233Z\""
+    updated_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    verify_result = json"{\"command\":\"test -f .bboxy/reports/2026-12-17-langchain-openwiki-lessons-for-kb.den\",\"evidence\":[],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:a63597590842089dd48f5d3dc747ee119d4ba7e89751ed8a91955d13c30ada06\",\"frontmatter_digest\":\"sha256:3c0f219c4c948c12114edc793fd642decae307c6f3d60e2ce7650f310baf65fd\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"sig\":\"2CmLBBEAFRSboZGHVBdPsT2RWisZNCp8nagN0XAFcfxeYbVtl4zyqPGNhbHhqQeedcTyg3GJZBybGXQBNgmqBQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5963\",\"event\":{\"id\":\"01MA309N7R28E2AASQX1PC93SB\",\"sequence\":5963,\"hash\":\"84a36f3af9cb238df3b3cb1f00be54fd82b769d3493a3c203fbc108bebf6efd1\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

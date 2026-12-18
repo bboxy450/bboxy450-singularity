@@ -1,0 +1,51 @@
+module tasks.`2026-12-17-wp-193022-t2`
+
+task Wp193022T2 {
+  title "WP 193022 T2 self"
+  verify $ true
+  brief """
+    # WP 193022 T2 self
+
+    **Outcome:** wake probe fixture.
+
+    Asked: operator 2026-12-17
+
+
+    ## Report from seat:01MA3K5GHEA64E5AK8WK2Q1Q3Z
+
+    x
+
+    ```json
+    {
+      "op_id": "01MA3K93QQRX6VMBC59WQPQ0JP",
+      "commit": null,
+      "report": null,
+      "verify_result": {
+        "command": "true",
+        "exit_code": 0,
+        "evidence": []
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01MA3K5GHEA64E5AK8WK2Q1Q3Z\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"Uf/+ynJcvSkPI3P7LoLsvEjnpBgAVSMDoI0E8hDMKAs=\",\"signer\":\"seat:01MA3K5GHEA64E5AK8WK2Q1Q3Z\"}"
+    closed = json"{\"by\":\"seat:01MA3K5GHEA64E5AK8WK2Q1Q3Z\",\"op_id\":\"01MA3K958V8R24BVAPEP95VB4B\"}"
+    created = json"\"2026-12-18T03:31:32.839Z\""
+    created_by = json"\"seat:01MA3K5GHEA64E5AK8WK2Q1Q3Z\""
+    delegated_by = json"\"seat:01MA3K5GHEA64E5AK8WK2Q1Q3Z\""
+    id = json"\"01MA3K8Y1RBDANQ7YMQ7DZ8152\""
+    number = json"1794292861628332"
+    report = json"{\"commit\":null,\"op_id\":\"01MA3K93QQRX6VMBC59WQPQ0JP\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"reported_by\":\"seat:01MA3K5GHEA64E5AK8WK2Q1Q3Z\",\"summary\":\"x\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-18T03:31:40.596Z\""
+    updated_by = json"\"seat:01MA3K5GHEA64E5AK8WK2Q1Q3Z\""
+    verify_result = json"{\"command\":\"true\",\"evidence\":[],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:46a6ddb3b3fb06739edb03b3b141534fc7f00a07152ffe2bcd22c10789bed42b\",\"frontmatter_digest\":\"sha256:049ad9b10d5181b54e342e758dd20d30c91633eacdde7f172c76e2e17b871780\",\"signer\":\"seat:01MA3K5GHEA64E5AK8WK2Q1Q3Z\",\"sig\":\"LG5Bw0uknt2VxX/6uqRTZPOuMPd5xJ3t1Lx+3E/lZqnK/o5NogpBp3XG3P3Ejbq7UYJjsRDCj2uVIu7wvBXPAw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6237\",\"event\":{\"id\":\"01MA3K961748A1BSK6RQETCSSB\",\"sequence\":6237,\"hash\":\"72e86cbc895ce7adc94643d0cd428c2443b4d076447fc1edf8c71a64c6e8bd6f\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

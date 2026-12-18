@@ -89,9 +89,9 @@ interface PluginHost {
     | Consumer | The logic host resolves built-in skills and the skills of every enabled, checked plugin once for both fixed `skill_list`/`skill_read` tools and legacy `resources/list`/`resources/read`. |
     | Scope and lifetime | An external read retains its captured root. Every list/read rechecks each plugin's live enable state, conformance pin, trust and trusted binary digest; origin is the candidate id and the pin its SHA-256, independent of root provider selection. A disabled or re-pinned plugin's URI is refused; focus never retargets it. |
     | Content and authority | The trusted binary contains the skill bytes. Returned content keeps its origin; it is instructional data and grants no role, signing, custody or execution permission. External instructions are never automatically injected at harness launch. |
-    | Failure | Missing legacy skill metadata produces no external skills. Malformed metadata is refused. A plugin whose current authority fails is omitted and named in the `provider_error` array (`{origin, plugin_sha256, code, message}`; `null` when none failed) while host guides and other plugins remain available; a stale external URI is refused. Neither path substitutes another plugin or the current focus. |
+    | Failure | Missing legacy skill metadata produces no external skills. Malformed metadata is refused. A plugin whose current authority fails is omitted and named in the `provider_error` array (`{origin, plugin_sha256, code, message}`; `null` when none failed) while host guides and other plugins remain available; the URI of a disabled, untrusted or failed-pin plugin is refused. Neither path substitutes another plugin or the current focus. |
     | Verification | Bounded descriptors; equal tool/resource catalogs and bytes; enabled-and-checked admission; selection-independent identity; per-plugin errors; root isolation; stale generation/disable/trust/digest fences; unchanged authority. |
-    | Next interface revision | Native Beta `server/discover` plus `skills/list`/`skills/get`, complete file manifests and supporting files require an explicit revision. Preserve origin and canonical bytes across that mapping; do not advertise this support before it exists. |
+    | Skills extension | Since 2026-12-18 the bridge declares `io.modelcontextprotocol/skills` with `directoryRead: true` and serves `skills/list`, `skills/get` and `resources/directory/read` from the same admitted listing ([SEP-2640](https://modelcontextprotocol.io/seps/2640); [[plugins]] §3a). URIs are `skill://<origin>/<name>/SKILL.md`. Identity is server plus URI; the per-file `sha256` digest and size in the manifest bind content. Knowledge-base skills carry supporting files; a plugin skill stays one `SKILL.md`. `server/discover` and base protocol `2026-07-28` remain a later revision. |
 
     The KB plugin in PR #76 is the first concrete producer. Its builder derives embedded instructions and resource content from the same source. Generic tool forwarding and standalone bundled stdio export are separate work.
 
@@ -267,11 +267,15 @@ interface PluginHost {
     """
 
   managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"XCUMNIV0RwiseVK8p7JPqE6LNiGyU1amunCkOo/mqkg=\",\"signer\":\"seat:01MA521XHXW7NG2V0HFYPRZP00\"}"
     created = json"\"2026-10-26T16:18:20Z\""
+    created_by = json"\"seat:01MA521XHXW7NG2V0HFYPRZP00\""
     id = json"\"01M5WG2WS221JWTJ6EQ04S78N0\""
     links = json"[{\"rel\":\"index\",\"to\":\"[[interfaces]]\"}]"
     number = json"350"
-    updated = json"\"2026-10-30T00:00:00Z\""
+    updated = json"\"2026-12-18T17:19:07.186Z\""
+    updated_by = json"\"seat:01MA521XHXW7NG2V0HFYPRZP00\""
+    provenance = json"{\"digest\":\"sha256:aec18507485ca74e0c6e1a42c9603291820d389693499dfe136167015f5409b4\",\"frontmatter_digest\":\"sha256:0450e6fa5e741d2b0e36f0b76f255aa9250bd816314ec0de6c30a68685baa09e\",\"signer\":\"seat:01MA521XHXW7NG2V0HFYPRZP00\",\"sig\":\"RNrQaSMNXsC7HrO9xxBOJEUf5uQBRYk79tAuluF0P3pzFKD0Vf8CqOkwzmIS+phjEbnGXUuZ8BRg6zSY/3ypCA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6485\",\"event\":{\"id\":\"01MA52M90WTZ5JHTTA1HH1JEJA\",\"sequence\":6485,\"hash\":\"ffb8e759c3a527c4a039febe657f9951c5459c0e1d0cdb756ca65a527dd6cf28\"}}"
     body_tail = json"\"\\n\""
   }
 }

@@ -1,0 +1,65 @@
+module tasks.`2026-12-03-machines-ssh-and-cloud`
+
+task MachinesSshAndCloud {
+  title "Settings Machines holds ssh hosts and cloud machines in one list, and a machine seat launches from either with no extra setup"
+  verify $ cargo nextest run -p bboxy450-term-mux -p bboxy450-term-ui-model -E 'test(machine)'
+  paths "crates/bbt-mux/**", "crates/bbt-ui/**", "crates/bbt-ui-model/**", "crates/bbt-proto/**", "crates/bboxy450-term/**", "crates/bboxybook/**", "verification/**"
+  brief """
+    # Settings Machines holds ssh hosts and cloud machines in one list, and a machine seat launches from either with no extra setup
+
+    ROLE: solo, owner Vesper Greywind. End each code commit with: Task: tasks/2026-12-03-machines-ssh-and-cloud.den
+    Asked by the operator 2026-12-03: remote sessions over ssh and on cloud machines, only through bboxy450-harness, working out of the box.
+
+    ## What exists
+    Settings [machines.<id>] with via ssh|mosh|et|plugin (bbt-ui settings/machines.rs); logic.rs launch turns an ssh machine into bboxy450-term-remote attach --via ssh and refuses anything but bboxy450-harness; mosh and et are offered but can never carry a seat.
+
+    ## Outcome
+    - via is ssh or fly (a Fly.io app; the carrier is fly ssh console -q -a APP -C). mosh and et leave the machine choices: only bboxy450-harness runs remotely.
+    - remote_agent builds the carrier for both kinds; a fly machine shows only the fields it uses.
+    - A machine seat records where it runs (Location Ssh or Cloud) so seat lists and the sidebar show it.
+
+    ## Proof
+    Tests named machine_*: carrier argv for ssh and fly, validation, settings round trip, non-harness refused.
+
+    Land with make land. Report with reports/2026-12-03-machines-ssh-and-cloud.den.
+
+    ## Report from seat:01M8ZQN5Q56F1M8GV4VJE4DTWK
+
+    Machines are ssh hosts and Fly apps in Settings and in mux; mosh and et removed. Landed, verify exit 0.
+
+    ```json
+    {
+      "op_id": "01M9027BSP4XFP71FTHPM3KY29",
+      "commit": "30c9682cf7b3e629be61f6625988c058559a83e3",
+      "report": "[[reports/2026-12-04-machines-ssh-and-cloud.den]]",
+      "verify_result": {
+        "command": "cargo nextest run -p bboxy450-term-mux -p bboxy450-ui-core -p bboxy450-ui -E 'test(machine) | test(transport)'",
+        "exit_code": 0,
+        "evidence": []
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"MwykaPRLkmf4XHdfEKnRv5PrB5myF9f5kX9+zdYMqKQ=\",\"signer\":\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\"}"
+    closed = json"{\"by\":\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\",\"op_id\":\"01M9027E01FA09KXZNVRQ7F81N\"}"
+    created = json"\"2026-12-04T05:21:40.020Z\""
+    created_by = json"\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\""
+    delegated_by = json"\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\""
+    id = json"\"01M8ZR0FW84J9T8KJ1WQ80V2V4\""
+    number = json"1794292861628133"
+    report = json"{\"commit\":\"30c9682cf7b3e629be61f6625988c058559a83e3\",\"op_id\":\"01M9027BSP4XFP71FTHPM3KY29\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-04-machines-ssh-and-cloud.den]]\",\"reported_by\":\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\",\"summary\":\"Machines are ssh hosts and Fly apps in Settings and in mux; mosh and et removed. Landed, verify exit 0.\",\"verify_revision\":1}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M649102FBS60QWNPZS5VAGF9\""
+    updated = json"\"2026-12-04T08:20:13.019Z\""
+    updated_by = json"\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\""
+    verify = json"\"cargo nextest run -p bboxy450-term-mux -p bboxy450-ui-core -p bboxy450-ui -E 'test(machine) | test(transport)'\""
+    verify_result = json"{\"command\":\"cargo nextest run -p bboxy450-term-mux -p bboxy450-ui-core -p bboxy450-ui -E 'test(machine) | test(transport)'\",\"evidence\":[],\"exit_code\":0}"
+    verify_revision = json"1"
+    provenance = json"{\"digest\":\"sha256:e48ed42b849dc2670a257c9740b5c567b5d4519c4da3e4e64c72874aeaf46653\",\"frontmatter_digest\":\"sha256:f14aaec2db97fdf66d6dd8d18baa3d0e468a6dbfbd037883121f517bcc6ff0f6\",\"signer\":\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\",\"sig\":\"zyDJ7kqijIRvqzetskXYqxG0ahwXzMTI7RqBmm1ogd3jMMXFCV4ppHAz5FS+t7puKP2awrHfERFcvNqagy1mAg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/2857\",\"event\":{\"id\":\"01M9027EPXMRKTVHMSR29ZH2AN\",\"sequence\":2857,\"hash\":\"1d2f05dafcbff5e02c8aeeb81d040606df89606e5de43777c8fc981820d91809\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

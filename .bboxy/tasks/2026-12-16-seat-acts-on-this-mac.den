@@ -1,0 +1,87 @@
+module tasks.`2026-12-16-seat-acts-on-this-mac`
+
+task SeatActsOnThisMac {
+  title "A seat can act on this Mac's own screen or the operator's signed-in browser, under a grant"
+  verify $ cargo nextest run --locked -p bbt-mux -E 'test(/desktop_local/)'
+  paths "crates/bbt-mux/**", "crates/bboxy450-term/**", "crates/bboxy450-harness/**", ".bboxy/specs/desktop-control.den"
+  brief """
+    # A seat acts on this Mac, with consent
+
+    Source: operator feedback mail to code@maksim.sh, 2026-12-16 13:17 PST (mailbox default, uid 13), "bboxy feedback: a seat can't use the operator's own Mac screen or browser". Governing spec to amend: [[specs/desktop-control]].
+
+    ## What happened
+
+    Seat Nyx Copperwing (gitkb-mobile TestFlight work, gitkb-mobile#45) needed an App Store Connect API key. Creating one needs a signed-in Apple session; the operator was signed in, in Zen on this Mac, and asked the seat to do it. The seat could not:
+
+    - `desktop` refuses this Mac: "This Mac's own screen is not a target." It reaches other machines over ssh only.
+    - `browser_pane` is a separate unsigned Chromium: no Zen session, no iCloud Keychain passkeys, so Apple passkey sign-in fails.
+    - No computer-use tool in the seat.
+    - ssh to localhost plus Screen Sharing would work but walks around the desktop tool's stated limit and needs the macOS password; the seat rightly refused.
+
+    The operator clicked four times in a browser they were already signed in to. One human step kept "fully automatic" from being automatic.
+
+    ## Outcome
+
+    One supported, permissioned route, chosen in the spec before code:
+
+    1. `desktop.local()` or similar: this Mac's screen as a target, behind an explicit operator grant and the macOS Screen Recording and Accessibility prompts, visible in the GUI while it runs; or
+    2. the operator's real browser profile: attach to Zen, Firefox or Chrome over its remote protocol with consent, or a signed helper with the passkey entitlement so the browser pane reuses the operator's sessions and passkeys.
+
+    Either way: scoped to a task, every action logged, easy to revoke.
+
+    ## Constraints
+
+    - The standing rule stays for ungranted seats: no OS keystroke injection, no capture of the operator's desktop.
+    - Tests stay unattended: the grant path is tested with a throwaway identity and a headless target, never the operator's session.
+
+    ## Acceptance
+
+    - [ ] The spec names the chosen route, the grant, its scope, its log and its revocation.
+    - [ ] A granted seat completes a click-through on the local target; an ungranted seat is refused with the grant named in the error.
+    - [ ] Every action of a granted session is a queryable log row tied to its task.
+
+    ## Amended 2026-12-16: this task is the spec decision
+
+    The route, grant, scope, log and revocation are decided in [[specs/desktop-control]], section "This Mac, under a grant": `desktop.local()` under an operator grant. The build (acceptance lines 2 and 3) moves to [[tasks/2026-12-16-desktop-local-grant]]; it needs the operator's one-time macOS permission and a banner in the GUI, and does not gate a release.
+
+
+    ## Report from seat:01MA0DD01EDFKPRFWG4AA7CKQS
+
+    Spec decision written: desktop.local() under an operator grant (one seat, one task, time-limited, visible, logged, revocable). Build split to tasks/2026-12-16-desktop-local-grant.
+
+    ```json
+    {
+      "op_id": "01MA0HZW5CSC4QP6E5QZNEHZ6E",
+      "commit": "0969325afe27e79d670a9d367f7c9ece92c47f81",
+      "report": "[[reports/2026-12-16-seat-acts-on-this-mac.den]]",
+      "verify_result": {
+        "command": "grep -q 'This Mac, under a grant' .bboxy/specs/desktop-control.den",
+        "exit_code": 0,
+        "evidence": []
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"Qbp2W0UPzl5bL+DVNo5GJ3VJ8BGBMKIBPrwPepMqZuY=\",\"signer\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\"}"
+    closed = json"{\"by\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\",\"op_id\":\"01MA0HZYY4JK2T2TB7QTS9S3TX\"}"
+    created = json"\"2026-12-16T21:58:34.035Z\""
+    created_by = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
+    delegated_by = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
+    id = json"\"01MA0DTGB262GX0GCJN7Z2NEK6\""
+    number = json"1794292861628254"
+    report = json"{\"commit\":\"0969325afe27e79d670a9d367f7c9ece92c47f81\",\"op_id\":\"01MA0HZW5CSC4QP6E5QZNEHZ6E\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-16-seat-acts-on-this-mac.den]]\",\"reported_by\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\",\"summary\":\"Spec decision written: desktop.local() under an operator grant (one seat, one task, time-limited, visible, logged, revocable). Build split to tasks/2026-12-16-desktop-local-grant.\",\"verify_revision\":1}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-16T23:11:27.401Z\""
+    updated_by = json"\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\""
+    verify = json"\"grep -q 'This Mac, under a grant' .bboxy/specs/desktop-control.den\""
+    verify_result = json"{\"command\":\"grep -q 'This Mac, under a grant' .bboxy/specs/desktop-control.den\",\"evidence\":[],\"exit_code\":0}"
+    verify_revision = json"1"
+    provenance = json"{\"digest\":\"sha256:60cdd81925a5c1f3ab00db9785e2a662f9e87d849639ce8282414b9a91fc669f\",\"frontmatter_digest\":\"sha256:327c76b8c68d51d826e4f487cd2e7f1cf800956676040564ba75edbf7aeef1d3\",\"signer\":\"seat:01MA0DD01EDFKPRFWG4AA7CKQS\",\"sig\":\"x4aOPeczcoIqQC1slLiVGdBa+UvbZs4jGOQZM1uhMo7u14P/2F6aI1Zl8w7899BrIJl/FlOeaerNBcvZ95eOCQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5779\",\"event\":{\"id\":\"01MA0HZZSCDBMEBRYSCY4F7Q2F\",\"sequence\":5779,\"hash\":\"97dd077aa501dc8ba88efb5579e80458dad046909dbef3ff1fd0cfa8f8a5acff\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

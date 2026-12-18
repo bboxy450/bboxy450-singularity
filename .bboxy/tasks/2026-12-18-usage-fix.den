@@ -1,0 +1,54 @@
+module tasks.`2026-12-18-usage-fix`
+
+task UsageFix {
+  title "Restore make tool-usage"
+  paths "scripts/tool-usage.py", "scripts/test-tool-usage.py", "Makefile", "ATTRIBUTION.md"
+  brief """
+    Outcome: handle mixed JSON safely. Acceptance: count genuine calls and check real logs and fixtures.
+    Verify make tool-usage
+
+    ## Report from seat:01MA4YV0EXTSFD2TJ370E72Z9B
+
+    Restored make tool-usage
+
+    ```json
+    {
+      "op_id": "01MA525ZR57E14A1R858M0NY2M",
+      "commit": "d17bc08fa8072c292fb77633b735918c6846b369",
+      "report": "[[reports/2026-12-18-usage-fix.den]]",
+      "verify_result": {
+        "command": "make tool-usage",
+        "exit_code": 0,
+        "evidence": [
+          {
+            "criterion": "Restored make tool-usage",
+            "reference": "reports/2026-12-18-usage-fix.den"
+          }
+        ]
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01MA4YV0EXTSFD2TJ370E72Z9B\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"Kd5sIwhhb15zKhkdsd585LubFkCKLzkcNYUylR1ULck=\",\"signer\":\"seat:01MA4YV0EXTSFD2TJ370E72Z9B\"}"
+    closed = json"{\"by\":\"seat:01MA4YV0EXTSFD2TJ370E72Z9B\",\"op_id\":\"01MA5262F1F102G08DVREQKZZC\"}"
+    created = json"\"2026-12-18T16:19:09.923Z\""
+    created_by = json"\"seat:01MA4YV0EXTSFD2TJ370E72Z9B\""
+    delegated_by = json"\"seat:01MA4YV0EXTSFD2TJ370E72Z9B\""
+    id = json"\"01MA4Z6E10J487RSCM0RZ8A8HN\""
+    number = json"1794292861628360"
+    report = json"{\"commit\":\"d17bc08fa8072c292fb77633b735918c6846b369\",\"op_id\":\"01MA525ZR57E14A1R858M0NY2M\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-18-usage-fix.den]]\",\"reported_by\":\"seat:01MA4YV0EXTSFD2TJ370E72Z9B\",\"summary\":\"Restored make tool-usage\",\"verify_revision\":1}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-18T17:11:22.560Z\""
+    updated_by = json"\"seat:01MA4YV0EXTSFD2TJ370E72Z9B\""
+    verify = json"\"make tool-usage\""
+    verify_result = json"{\"command\":\"make tool-usage\",\"evidence\":[{\"criterion\":\"Restored make tool-usage\",\"reference\":\"reports/2026-12-18-usage-fix.den\"}],\"exit_code\":0}"
+    verify_revision = json"1"
+    provenance = json"{\"digest\":\"sha256:459577bba2f70d3fbd0f939501ac8b233626c047b474e389fdbf06c6b5d2b3cd\",\"frontmatter_digest\":\"sha256:bc34f6cdcaf0ed59062f17789c28e59e4438c3ffeccc8f6a74dbceab4efe85a0\",\"signer\":\"seat:01MA4YV0EXTSFD2TJ370E72Z9B\",\"sig\":\"PtXFnHhU8FdVtU6CNjltcKJGSH31+P77SQnVTW6Ad3l4dMBXZVRZKLc8217NcRHWJYeXM7PGJiqJ/LImjw7yAg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6459\",\"event\":{\"id\":\"01MA5263A09KQ9VRTF55MB5XGC\",\"sequence\":6459,\"hash\":\"5b19943b95276c297373c44053aecd60b024034f2f1f7703194d6d532d3467e1\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

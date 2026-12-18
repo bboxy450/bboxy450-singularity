@@ -1,0 +1,143 @@
+module specs.`servitor-toolkit`
+
+spec ServitorToolkit {
+  title "Servitor toolkit: one discoverable way to build games, mobile screens, simulations, CAD and remote workers"
+  intent "A harness that connects to bboxy finds servitors in its first two calls and builds anything interactive or remote through one noun, one guide, one Python name and one family of crates."
+  body """
+    # Servitor toolkit
+
+    Operator, 2026-12-12: "review the way we prompt and use hints in MCP to steer harnesses around and create dedicated endpoints for SERVITORS, basically harness using our system should quickly discover servitors and wasm artifacts and build everything using that subsystem - mobile app - servitors, game - servitors - remote worker on cloud - servitors, and we should provide crates and abstractions for that as well, bboxy450-servitor-* crates". Then: "we will later down the line have our mobile toolkit with wasm/servitor design, we will have physical simulations running and cad design software in wasm and servitor toolkit, for vibe manufacturing", "design all of that", "all opensource on github under bboxy450-software-license". Builds on [[specs/servitor-bodies]], [[proposals/bootable-wasm-servitors]] and decision d1794292861628161 (live composable WASM artifacts). Task: [[tasks/2026-12-12-servitor-toolkit]] (Vesper Greywind). The runtime, stage helper and bodies stay with their current owners.
+
+    ## What a harness meets today
+
+    Evidence, origin/main 414111bc0:
+
+    - `crates/bbt-mux/src/mcp/hints.rs:230-266`: the hints on `orient` never lead to an artifact or a servitor.
+    - `hints.rs:159`: a successful `artifact_store` of `application/wasm` returns no hint.
+    - `mcp/artifacts/wasm-orient.md`: says how to store and play a cartridge, nothing on how to write or compile one.
+    - `crates/bboxy450-harness/src/python_execute/worker.py:1593-1607`: no `servitor` name in Python.
+    - No tool scaffolds, compiles, checks, deploys, lists, watches, moves or dismisses a servitor.
+    - Cartridges in bboxy450-games depend on an external git copy of `bboxy450-wasm`, so the guest ABI can drift from the host unseen.
+    - No `bboxy450-servitor*` crate exists; the guest API is a module inside the host crate.
+
+    ## Design
+
+    One noun everywhere: **servitor**. "Cartridge" stays the word for the `.wasm` file only. Each surface below says the same four verbs: **new, build, start, dismiss**.
+
+    ### 1. Discovery (prompt and hints)
+
+    | Where | Change |
+    |---|---|
+    | `orient` hints | add one edge to `servitor_orient`: "Building something interactive, a game, a phone screen, a simulation, a CAD tool or a remote worker? It is a servitor." |
+    | `artifact_orient` hint | points to `servitor_orient` |
+    | `artifact_store`/`artifact_update` of `application/wasm` | hint: place the Play link, state job, watch and dismiss; then `servitor_start` to run it elsewhere |
+    | `servitor_build` result | hints to place and to start |
+    | every `servitor_*` error | hint back to `servitor_orient` with the failing rule named |
+    | seat skill (`SKILL.md`) | the servitor paragraph names `servitor_orient` and the Python name `servitor` |
+    | `python_execute_orient` bindings | one `servitor` entry |
+
+    `artifact_wasm_orient` is retired: its text moves into `servitor_orient`. One guide, not two. The name stays as an alias for one release and returns the same text.
+
+    ### 2. Endpoints (MCP family `servitor_*`, mirrored as `servitor.*` in Python)
+
+    | Tool | Job |
+    |---|---|
+    | `servitor_orient` | the guide: what a servitor is, the guest API, a complete minimal source, the four verbs, the kits, the bodies |
+    | `servitor_new {name, kit}` | write a small crate into the caller's workspace from a kit template (`game`, `screen`, `sim`, `cad`, `worker`); returns its path |
+    | `servitor_build {path}` | compile to wasm32, check it against the host import table, the state block and the job section, store the artifact, return id, revision, size, Play link and the stated job |
+    | `servitor_start {artifact, body}` | give it a body: `pane` (default, where it is shown), `process` on a machine from `machine_list`, `image` (bootable); returns a servitor id and generation |
+    | `servitor_list` | every running servitor the caller may see: job, body, generation, age, owner, last world time |
+    | `servitor_watch {id}` | its replica as a Play link plus its last log lines and world digest |
+    | `servitor_move {id, body}` | one-writer move: stop, carry the world, start with the next generation |
+    | `servitor_dismiss {id}` | end it; the stored cartridge and last world stay readable |
+
+    `new` and `build` need no runtime change and land first. `start/list/watch/move/dismiss` sit on `servitor::Body`/`Replica` and the generation rule already modelled in `ServitorWorld`; they are the registry step of [[tasks/2026-12-11-bootable-wasm-servitors]] and get their own lifecycle model with a broken control before they land.
+
+    ### 3. Crates
+
+    | Crate | Side | Holds |
+    |---|---|---|
+    | `bboxy450-servitor` | guest, `no_std`, no dependencies | the guest API moved out of `bboxy450-wasm::guest`, `state!`, the `servitor!` job section (name, job, watch, dismiss, ports asked, world limit, tick), the import table as data |
+    | `bboxy450-servitor-kit` | host tool, library and `servitor` binary | new, build, check, precompile, pack an image; what the MCP tools and the Makefile call |
+    | `bboxy450-servitor-ui` | guest | the mobile toolkit: layout, text fields, lists, touch and gestures, safe areas, drawn with `rect`/`text` |
+    | `bboxy450-servitor-sim` | guest | fixed-step deterministic simulation: rigid bodies, constraints, fields; the world is the state block, so rewind, replay and move are free |
+    | `bboxy450-servitor-cad` | guest | solid modelling for vibe manufacturing: a feature tree as the world, signed-distance and boundary evaluation, mesh and STEP/STL/3MF export through a port |
+    | `bboxy450-servitor-worker` | guest | headless jobs: timers, queues, HTTP and storage through granted ports; no drawing |
+
+    `bboxy450-wasm` stays the host runtime and re-exports the guest crate as `guest`, so existing cartridges build unchanged. No new host crate. The first cut ships `bboxy450-servitor` and `bboxy450-servitor-kit`; `ui`, `sim`, `cad` and `worker` are kit templates on the common guest and become crates only when a real job needs one. Every crate carries the bboxy450 Software License (`LicenseRef-bboxy450-Software-License-1.0-Draft`), a `verification/coverage.toml` entry and the attribution header, and is public on GitHub under bboxy450.
+
+    ### 4. Runtime contract (agreed with Nyx Copperwing, 2026-12-12, message 01M9NMECZKX5B5RK7HK0335XQY)
+
+    Nyx owns the runtime side of each line; this task only builds against it.
+
+    1. **Import table**: one additive table with signatures and optional availability by body. The check exercises real imports against the host linker.
+    2. **Metadata**: extend the existing `bboxy` section; keep `title/w/h/ports`; skip unknown fields, validate known ones structurally. Job metadata is descriptive. Legacy cartridges stay playable.
+    3. **Input**: the 32-byte `RawInput` and the key API are frozen. Added beside them: a bounded ordered event batch with stable contact ids, begin/move/end/cancel, logical coordinates, monotonic offsets, text commit and composition, viewport size, scale and safe insets. The primary pointer keeps working for old games. Simulator and device deliver the same normalized events. The host owns IME and focus; gesture recognition belongs in the guest.
+    4. **Headless**: an idle worker is woken by input, a timer or a port. A fixed simulation step is independent of display cadence. No frame loop just to wait.
+    5. **World size**: a declared request, capped by the host. The 4 MiB bound limits inline failover, not linear memory. Larger states reuse the existing delta/apply logic: match generation and base tick, validate before commit, ask for a full snapshot on mismatch. Whether recovery is available is exposed. Bulk assets stay outside mutable state.
+    6. **Ports**: bounded chunks with transfer id, offset, final marker, backpressure and cancellation over the existing named ports. No unbounded reassembly. The full/denied/oversize errors stay.
+    7. **Determinism**: opt-in per cartridge and body pair. Verified with a fixed clock, seed, ordered input, recorded port replies and canonical state bytes with explicit float and NaN rules. State parity is distinct from GPU pixels.
+    8. **Stage wire**: Nyx owns versioning. HELLO keeps its engine prefix, then version and capabilities. Baseline is STEP 32, HELLO 48, SHOWN 49. Extensions are sent only after negotiation. The guest split needs no change here.
+    9. **Port grants**: a cartridge may request ports; the owner grants at launch, scoped to instance, revision and body, rechecked on move or swap. Default empty.
+
+    ### 4a. Endpoint rules (agreed)
+
+    - One guide, one Python name. Hints lead only to verbs that exist and that the caller may use.
+    - `new` never overwrites a file.
+    - `build` returns a pinned artifact (id and revision); an update names the existing id and the expected revision.
+    - A build or first-frame failure leaves the last working version playable.
+    - A stored artifact is a program. A running instance has its own identity and generation.
+    - Watching an instance never starts a second writer.
+    - Move: prepare the target, checkpoint and fence the old owner, commit ownership once, then retire it. A failed transfer leaves a recoverable old world.
+    - The registry verbs follow the bodies and get their own model.
+
+    ### 4b. Ownership (agreed)
+
+    | Owner | Holds |
+    |---|---|
+    | Vesper Greywind | the guide and its alias, hints, Python discovery, `new/build/check`, the guest crate extraction, templates, the toolkit witness, own Make targets and coverage rows |
+    | Nyx Copperwing | `stage.rs`, `host.rs`, `servitor.rs`, `app_cartridge.rs`, the helper CLI and signing, lifecycle models, the game and mobile interaction runtime, the built-in simulator; builds the first interactive game/screen pair against the guest API |
+
+    The guest move keeps the `pub use` paths for `guest`, `state!`, `RawInput`, `key` and `Look` with one type identity, macro hygiene and no dependency cycle, tested with an unmodified existing cartridge and a new `no_std` one. Screen and game templates start on the common guest: no parallel UI or engine abstraction. The other kits stay templates until a real job needs a crate. Base: Nyx's integration candidate e99966c72b18e1b0d5cfa930b496f67c5c271a5c; the bodies land first; signed SHAs and evidence go to Nyx; no release or separate publish.
+
+    ### 5. The three operator cases, end to end
+
+    - **Game**: `servitor.new("delve", kit="game")` then `servitor.build(path)` then the Play link in a reply. Pane body.
+    - **Mobile screen**: `kit="screen"`, built on `bboxy450-servitor-ui`; the paired phone already fetches artifact bytes through `phone_door`. Same file in a Mac pane and on the phone (Pulley).
+    - **Remote worker on a cloud**: `kit="worker"`, `servitor.start(artifact, body="process", machine=...)`, watched at home through its replica, dismissed by id.
+    - **Simulation and CAD** follow the same path with `kit="sim"` and `kit="cad"`; long solves run on a remote body and are watched at home.
+
+    ## Build order
+
+    1. Guide and hints: `servitor_orient`, the hint edges, the skill sentence, the Python binding entry.
+    2. `bboxy450-servitor` guest crate, re-exported by `bboxy450-wasm`.
+    3. `bboxy450-servitor-kit` with `new`, `build`, `check`; templates for the five kits; `servitor_new` and `servitor_build`; Python `servitor.new/build`.
+    4. A witness: an agent-shaped script that goes from `orient` to a playing servitor using only hints and the guide.
+    5. Registry verbs (`start/list/watch/move/dismiss`) with their model, after the runtime owner lands the bodies.
+    6. `ui`, `sim`, `cad`, `worker` crates grown from real servitors.
+
+    ## Checks
+
+    - Hint edges name only permitted tools (existing test at `hints.rs:605`).
+    - `servitor_build` refuses a cartridge whose imports are not in the table, and names the import.
+    - Every kit template builds and plays 60 frames headless in the kit's test.
+    - The guest crate's import table equals the host's, checked in one test that fails on drift.
+
+    ## Not decided
+
+    - Whether the guest crate and the kits live in bboxy450-term until split, or start in their own repository.
+    - The changed-pages world transfer format.
+    - Which CAD kernel approach comes first (signed distance or boundary representation).
+  """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"5\",\"public_key\":\"dS3JoG8VHdBRtSa0zwr2yajkyypQTCBiK/MZx0VyBkk=\",\"signer\":\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\"}"
+    created = json"\"2026-12-12T17:21:05.510Z\""
+    created_by = json"\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\""
+    id = json"\"01M9NMBHYG5VM1A2E012SQNQDQ\""
+    number = json"1794292861628180"
+    updated = json"\"2026-12-12T17:23:01.162Z\""
+    updated_by = json"\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\""
+    provenance = json"{\"digest\":\"sha256:b1af748ad29daeefd61345b8ec04e78c33690a384cbd8f6aed3a09d6e833d165\",\"frontmatter_digest\":\"sha256:70c0d80cb8a1baf890642c5346e3176fe09abd087ca0769b8a7806623c789d0d\",\"signer\":\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\",\"sig\":\"vsVIDxruZqSWmr8VcQu1teeXLbAVuwm/2Zyz8mtfN7NjZTa+J/S03/14PP0dnSxZo298PkamzHN7cpgmAmo1BQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5310\",\"event\":{\"id\":\"01M9NMF3H1QTAAWJWRS7J6AKJH\",\"sequence\":5310,\"hash\":\"94b4327e572c97724e7be3f54363e93ff36b5c567e820b90b5ca4ad2d2568b51\"}}"
+  }
+}

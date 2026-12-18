@@ -1,0 +1,184 @@
+module specs.`sudo-remote-door`
+
+spec SudoRemoteDoor {
+  title "Sudo remote door: talk to every swarm by voice through an assistant you already have (Grok in the car first), over five MCP tools"
+  intent "A voice assistant the operator already has (Grok in a Tesla, the Grok phone app) connects to one small HTTPS MCP endpoint on the operator's machine and can say what every swarm is doing, read out what needs the operator, answer it, and pass the operator's words to a swarm, with no new app and no authority beyond a revocable client grant."
+  status Draft
+  body """
+    # Sudo remote door
+
+    Operator, 2026-12-16: "sudo MCP - when im driving tesla i want to be able to control all my swarms in bboxy singularity from grok". This spec builds on the landed sudo role (`crates/bbt-mux/src/mcp/sudo.rs:43-48`), [[mobile]] (questions and answers), [[seat-keys]] (client grants) and [[mcp-control-plane]] (one control service, seat-bound stdio bridge).
+
+    **Done means:** parked or driving, the operator says "Grok, what are my swarms doing?" and hears one short answer covering every swarm; says "tell the term swarm to land it" and the swarm's Oracle receives that as an operator message marked as sent from the car; a seat's open question is read out and answered once. Turning the door off in Settings makes the next call fail.
+
+    ## 1. Evidence: how people do this today
+
+    Fetched 2026-12-16. First-party sources are marked; the rest are project READMEs and vendor guides.
+
+    | Fact | Source |
+    |---|---|
+    | Grok takes custom connectors: a remote MCP server URL added at grok.com/connectors. The server must be on the public internet; localhost and private ranges are rejected | first-party, https://docs.grok.com/grok/connectors |
+    | Streamable HTTP works through any tunnel; SSE breaks on Cloudflare quick tunnels. Official tunnel examples are ngrok and cloudflared | first-party, https://docs.grok.com/grok/connectors/custom-mcp-tunneling |
+    | Connectors in the car need vehicle software 2026.26 or later and a signed-in Grok account; they are set up on a phone or computer, not the touchscreen. Grok in the car needs an AMD processor and Premium Connectivity or Wi-Fi | first-party, https://www.tesla.com/support/grok |
+    | A bearer header on a custom connector reaches a fleet server from "Grok in a Tesla Model Y" | third-party, https://github.com/dexpetkovic/herdr-mcp |
+    | xAI's servers, not the car, open the MCP connection. The API has no per-call approval (`require_approval` unsupported); the only guard is `allowed_tools` | first-party, https://docs.grok.com/docs/guides/tools/remote-mcp-tools |
+    | The prevailing shape is a walkie-talkie: five or so tools (list agents, read one, send words to an orchestrator), loopback bind, a tunnel in front, a bearer token | herdr-mcp; walkie, https://glama.ai/mcp/servers/Tug/walkie |
+    | Dangerous actions are gated outside the assistant: walkie pops its own tap-to-approve; herdr-mcp says to answer permission prompts at the computer | same |
+    | Hosted car connectors use OAuth instead of a pasted token | https://teslemetry.com/docs/mcp/grok |
+
+    What we take from it: few tools, speakable results, loopback plus tunnel, and the approval gate lives on our side because Grok has none.
+
+    ## 2. The shape
+
+    ```mermaid
+    flowchart LR
+      You["You, driving"] -->|voice| Car["Grok in the Tesla"]
+      Car -->|your Grok account| XAI["xAI servers"]
+      XAI -->|"HTTPS + token"| Tunnel["Tunnel: stable public URL"]
+      Tunnel -->|loopback only| Door["Remote door: 5 tools"]
+      Door -->|"operator paths, same as sudo"| Mux["bboxy mux logic"]
+      Mux --> S1["Swarm A: Oracle + seats"]
+      Mux --> S2["Swarm B: Oracle + seats"]
+      Mux --> S3["Swarm C: Oracle + seats"]
+    ```
+
+    - **The door** is `bboxy450-singularity ctl remote serve` (`crates/bboxy450-term/src/ctl/remote.rs`): one foreground process speaking MCP over HTTP on `127.0.0.1`, off unless it is running. Each call opens an ordinary operator `ctl` connection issued under the grant's name ([[d269-ctl-door-and-issuer]]), so the mux did not change and the door holds no authority of its own. Seats and sudo are refused the verb.
+    - **We build no voice.** Operator, 2026-12-16: "let's not focus on implementing voice ourselves ... piggyback" and "Grok is basically an external layer on top of singularity". Any assistant that speaks MCP and has a voice mode is a client: Grok first, then ChatGPT voice and Claude. Each gets its own `--name` and token.
+    - **The tunnel** is a transport plugin ([[d364-launch-defaults]]). Recommended first: Tailscale Funnel, since [[nodes]] and [[mobile]] already assume a tailnet. A Cloudflare named tunnel is the alternative.
+    - **Grok is a walkie-talkie, not a sudo seat.** It never gets `sudo_as`, spawn or close. Each swarm's Oracle keeps doing the work; the car only hears and speaks.
+
+    ## 3. The five tools
+
+    **The assistant is told what it is connected to.** Operator, 2026-12-16: "grok when it connects to our system should be informed about all the pieces of singularity and what it can do". The MCP `initialize` reply carries one description (`ABOUT` in `remote.rs`): what Singularity is, its pieces (swarms, seats, roles with the oracle as supervisor, tasks, the knowledge base, messages, questions and approvals, worktrees, Python, panes, servitors), what each tool does, and that everything else is reached by asking an oracle through `tell`. The `orient` tool returns the same text, for a client that ignores `initialize` instructions. It is for the model, so it is not held to the spoken length.
+
+    Results of the other four are plain sentences of at most 600 characters, with names instead of ids, so they can be spoken. Each ends with what to say next when more exists.
+
+    | Tool | Scope | Says | Built from |
+    |---|---|---|---|
+    | `orient()` | `view` | The description above | a constant |
+    | `status(swarm?)` | `view` | "What swarms do we have?" Every swarm in one line: seats working, waiting, failed, idle. With a name: that swarm's seats and what each is working on | `SwarmList`, `ListSeats` |
+    | `inbox()` | `view` | What needs the operator, oldest first, numbered 1 to 5: open questions and approvals, then new operator-inbox messages (each spoken once) | `Questions` ([[mobile]] §3), operator `List` |
+    | `answer(number, reply)` | `answer` | Applies the reply to that item; reports `applied` or who already answered | `Answer` ([[mobile]] §3) |
+    | `tell(to, words, wait?)` | `tell` | One conversation turn: delivers the words to the swarm's supervising Oracle or a named seat, asks for a one or two sentence spoken reply, waits up to 40 seconds and says it. A later reply is in `inbox` | operator `Send`, operator `List` |
+
+    Switching swarms is the assistant passing another name as `to`; the door keeps no current swarm.
+
+    Not on this door: spawn, close, interrupt, typing into a seat, `sudo_as`, wallets, mail, KB writes, `ctl`. The grant lacks the scope, so the refusal is enforced and not merely hidden.
+
+    ```mermaid
+    sequenceDiagram
+      participant You
+      participant Grok as Grok in the car
+      participant Door as Remote door
+      participant Oracle as Swarm Oracle
+      You->>Grok: what needs me?
+      Grok->>Door: inbox()
+      Door-->>Grok: 1. term Oracle asks: land the SVG fix now?
+      Grok-->>You: reads item 1 aloud
+      You->>Grok: answer one, yes land it
+      Grok->>Door: answer(1, yes land it)
+      Door->>Oracle: Answer, marked answered from the car
+      Door-->>Grok: applied
+      You->>Grok: tell harness swarm to pause builds
+      Grok->>Door: tell(harness, pause builds)
+      Door->>Oracle: operator message, door Remote
+      Door-->>Grok: delivered to the harness Oracle
+    ```
+
+    ## 4. Authority
+
+    - **One door process per assistant**, started with `--name grok-car` and `--scopes view,answer,tell` (any subset). `tell` is the one new scope: narrower than `control`, which would also allow spawn, close and typing. As built, the scopes are the process's flags; they become a [[seat-keys]] client grant when that lands.
+    - **Credential as built:** a 64-hex token made on first start in `remote.token` beside the app's endpoint file, mode 0600, never printed. The assistant sends it as `Authorization: Bearer`, or as the path `/mcp/<token>` when its connector form takes only a URL. **Phase 3:** OAuth 2.1 with PKCE, consent shown in the desktop app.
+    - **Our approval gate, since Grok has none.** `tell` only delivers words. A seat that is about to do something irreversible already asks the operator a question; that question appears in `inbox` and is answered deliberately. Nothing irreversible happens from one misheard sentence.
+    - **Kill switch:** stop the process; deleting `remote.token` and restarting rotates the credential.
+    - **Audit:** one JSON line per tool call on the process's stdout (grant, tool, outcome). A told message starts with `(from grok-car, by voice ...)`.
+
+    ## 5. Failure cases
+
+    | Case | Behavior |
+    |---|---|
+    | Missing or wrong token | HTTP 401, no tool list |
+    | Mac asleep, app stopped or tunnel down | Grok reports the connector unreachable. The door never queues calls |
+    | Grok retries a call on a weak signal | `answer` is idempotent per item (first answer wins, [[mobile]] §4). An identical `tell` to the same target within 30 seconds is delivered once and reported as already delivered |
+    | Phone, desktop and car answer the same item | First wins; the others hear who answered |
+    | Item numbers shift between `inbox` and `answer` | Numbers are bound to the last `inbox` reply of that grant; a stale number is refused with the current list |
+    | Name matches two swarms or seats | Refused with the candidates to say |
+    | Seat text tries to instruct Grok (prompt injection) | Results carry seat text as quoted data and are length-bounded; the worst reachable action is `tell` or `answer`, never spawn, close or spend |
+    | More than 30 calls a minute | 429 with a spoken retry hint |
+
+    ## 6. Invariants
+
+    - No call through the door performs an action its grant's scopes do not name. Check: door scope table test plus a broken control that drops the scope check.
+    - An item is answered at most once, whoever races. The guard is the harness's existing first-answer-wins ([[mobile]] §4); the door adds no second path. Check: `a_lost_race_reports_who_answered`. No TLA+ model of the door exists yet.
+    - The door binds loopback only: the address is a constant in `serve`, with no flag.
+
+    ## 7. Limits to know before building
+
+    - **Text leaves the machine.** Everything a tool returns passes through xAI. Results therefore carry names, states, questions and task titles, never source, diffs, secrets or file contents.
+    - **Pull only.** Grok cannot be woken by us. Being told that a seat needs you while driving is the phone push of [[mobile]] §5, not this door.
+    - **Unverified: in-car voice calling a custom connector.** Tesla states connectors work in the car; one third-party README reports it working. Phase 0 proves it on the operator's car before anything else is built.
+    - **Unverified: auth fields on grok.com.** The official pages say only "complete any required authentication". Bearer header and OAuth are both reported by third parties.
+
+    ## 8. Phases
+
+    ```mermaid
+    flowchart LR
+      P0["P0 spike: hello tool through the tunnel, spoken in the car"] --> P1["P1 read: status and inbox"]
+      P1 --> P2["P2 act: answer and tell, grant, kill switch, audit"]
+      P2 --> P3["P3 OAuth consent, second assistant"]
+    ```
+
+    | Phase | Delivers | Proof |
+    |---|---|---|
+    | P0 | A throwaway one-tool MCP server behind the tunnel, added as a Grok connector | Operator hears the tool's reply in the car. The only physical step in this spec |
+    | P1 | Built: door listener, bearer token, `status` and `inbox` | Unit tests over a fake backend and the real HTTP parser |
+    | P2 | Built: `answer`, conversational `tell`, scopes, rate limit. Not built: the TLA+ model, a live-app witness | Same tests |
+    | P3 | OAuth 2.1 with PKCE; the same door serves the Grok phone app and any other MCP assistant | OAuth flow test with a scripted client |
+
+    ## Acceptance criteria
+
+    - [ ] P0 result recorded: car model, software version, what was said, what was heard.
+    - [x] A `view` grant gets `status` and `inbox`, and is refused `answer` and `tell` (`a_view_grant_cannot_answer_or_tell_and_replies_stay_short`).
+    - [x] `tell` reaches the swarm's Oracle once, marked with the grant name, and speaks the reply (`tell_reaches_the_oracle_once_and_names_candidates`, `tell_speaks_the_reply_and_inbox_does_not_repeat_it`).
+    - [x] A lost answer race reports who answered (`a_lost_race_reports_who_answered`).
+    - [x] A wrong token is 401 with no tool list (`http_admits_only_the_token_and_speaks_mcp`).
+    - [x] Every tool result is at most 600 characters.
+    - [ ] A live witness against a running app: questions, answer and operator messages through a real `ctl` connection.
+    - [ ] A TLA+ model of the door's retry and answer-once behaviour with a broken control.
+
+    ## Provenance
+
+    How this came to exist, so it can be traced from either end.
+
+    | Step | Evidence |
+    |---|---|
+    | Ask | Operator, 2026-12-16, to seat `01M9ZXZB9FDAS2PPT97PCKVEQT` (Marrow Finch 2, solo): "sudo MCP - when im driving tesla i want to be able to control all my swarms in bboxy singularity from grok", then "do recommended decisions implement this and land this on main" |
+    | Research | §1 above, fetched 2026-12-16; sources named per row |
+    | Direction | Operator, same day: piggyback on existing voice assistants; "Grok is basically an external layer on top of singularity"; talk to a swarm's supervisor, switch swarms, wait for replies |
+    | Code | https://github.com/bboxy450/bboxy450-singularity/commit/e315670b2 : `crates/bboxy450-term/src/ctl/remote.rs`, wired in `crates/bboxy450-term/src/ctl.rs`. Signed, ends `Asked: operator 2026-12-16` |
+    | This record | https://github.com/bboxy450/bboxy450-singularity/commit/590dd92e0 with fixtures `crates/bbt-mermaid/tests/fixtures/bboxy/sudo-remote-door-{1,2,3}.mmd` |
+    | Checks | `cargo nextest run --locked -p bboxy450-term --lib -E 'test(/ctl::/)'` exit 0, 62 passed; `cargo nextest run --locked -p bboxy450-mermaid` exit 0, 29 passed; `make test-licenses` exit 0. No `make land`, by the operator's instruction |
+    | Task and report | [[tasks/2026-12-16-sudo-remote-door]], [[reports/2026-12-16-sudo-remote-door]] |
+
+    ## Decisions
+
+    Operator, 2026-12-16: "do recommended decisions".
+
+    | Decision | Taken |
+    |---|---|
+    | Tunnel | Tailscale Funnel first; a Cloudflare named tunnel if a branded hostname matters. The operator runs the tunnel; the door does not |
+    | May the car answer approvals, or only questions? | Both; irreversible steps stay behind a seat's own question |
+    | Should `tell` reach any seat, or only Oracles? | Any named seat; a swarm name reaches its Oracle |
+  """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"QpQc5YMKLXPNjSTub6dza8Y0Y2ckSxeW2f1nUMcqIJE=\",\"signer\":\"seat:01M9ZXZB9FDAS2PPT97PCKVEQT\"}"
+    created = json"\"2026-12-16T17:25:43.811Z\""
+    created_by = json"\"seat:01M9ZXZB9FDAS2PPT97PCKVEQT\""
+    id = json"\"01M9ZY6XVDK1TWN5FBB3QAH4QM\""
+    number = json"1794292861628236"
+    updated = json"\"2026-12-16T19:01:36.050Z\""
+    updated_by = json"\"seat:01M9ZXZB9FDAS2PPT97PCKVEQT\""
+    provenance = json"{\"digest\":\"sha256:36def204b39bceed86a6693e92347bd3b5db96a6b09142d0493060fd01357498\",\"frontmatter_digest\":\"sha256:1c478854eaf52edb6af9f0ff19410850ffe36ec3dd226013a598cf464d1c08c4\",\"signer\":\"seat:01M9ZXZB9FDAS2PPT97PCKVEQT\",\"sig\":\"TRpJXEmeqKtOqgi+lwv+AR/yElsNQk8zo7u7YgtclaHK4dKOy1evWPTTcFSKlcirmt8vDfEdVKxcGei+zNm6Cg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5680\",\"event\":{\"id\":\"01MA03PFTD3N2BN9MDGAEPZMVW\",\"sequence\":5680,\"hash\":\"72874cff3f4231a0a995265a635031ed30af318fda907184b49ad923bf2f790f\"}}"
+  }
+}

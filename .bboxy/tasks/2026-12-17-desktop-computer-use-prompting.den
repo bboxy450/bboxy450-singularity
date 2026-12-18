@@ -1,0 +1,48 @@
+module tasks.`2026-12-17-desktop-computer-use-prompting`
+
+task DesktopComputerUsePrompting {
+  title "Seats know how to do computer use with desktop.* from the Python guidance"
+  verify $ git merge-base --is-ancestor HEAD origin/main
+  brief """
+    Operator, 2026-12-17: "improve prompting of desktop feature in python, so agents know how to computer use using desktop functionality". Follows [[tasks/2026-12-17-desktop-control-state-vs-codex]].
+
+    Solo owner Vesper Greywind. Rewrite the `desktop` guidance a seat reads (python_execute_orient bindings, the seat skill line) into a working recipe: which target to pick, the look-act-check loop, what works today and what does not (one-app clicks, [[bugs/desktop-local-app-clicks-do-not-land]]), cost of `pixel`, and the rules for the operator's own screen. Prompt-only: lands without CI.
+
+    ## Report from seat:01MA2RFJNS4AWJ17XAJ2CSWQ32
+
+    python_execute_orient desktop bindings, the Desktop docstrings and the seat skill now teach computer use as look, act, check, with what works per mode and the rules for the operator's screen. Harness dc67e0d, term 7f5892a29, both on main.
+
+    ```json
+    {
+      "op_id": "01MA2S318S4R4WY4QPKPWFD566",
+      "commit": "7f5892a29ee0bdcf5557dfdff5272e8678a0a00c",
+      "report": "[[reports/2026-12-17-desktop-computer-use-prompting.den]]",
+      "verify_result": {
+        "command": "git merge-base --is-ancestor HEAD origin/main",
+        "exit_code": 0,
+        "evidence": []
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"4TGUnP9SPODAgLxhzQgd73OM3/sgNhGYoVcU2OxBdww=\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\"}"
+    closed = json"{\"by\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"op_id\":\"01MA2S33SR9TEFX2B9AEVRPZV9\"}"
+    created = json"\"2026-12-17T19:50:14.816Z\""
+    created_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    delegated_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    id = json"\"01MA2RW8HNSFN3M8XTCVC33M71\""
+    number = json"1794292861628278"
+    report = json"{\"commit\":\"7f5892a29ee0bdcf5557dfdff5272e8678a0a00c\",\"op_id\":\"01MA2S318S4R4WY4QPKPWFD566\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-17-desktop-computer-use-prompting.den]]\",\"reported_by\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"summary\":\"python_execute_orient desktop bindings, the Desktop docstrings and the seat skill now teach computer use as look, act, check, with what works per mode and the rules for the operator's screen. Harness dc67e0d, term 7f5892a29, both on main.\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-17T19:53:59.512Z\""
+    updated_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    verify_result = json"{\"command\":\"git merge-base --is-ancestor HEAD origin/main\",\"evidence\":[],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:ace3c5dcad1aa5d9cf72817a4cdb3c89fbd0f942bf7b596da4f535fb7b2881c3\",\"frontmatter_digest\":\"sha256:64db81b5f7413bef0dc61b462c2d23e2aaf5a53930310f1e909c60cb609b17db\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"sig\":\"1zGvRHSlf2giP0TBUoOMMV6VrTSt0UEY3gkRKVzA1kCBQbmoCv+yD6yJdZtvMBdghZk48DelzOvI7RU10c+CAA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5897\",\"event\":{\"id\":\"01MA2S34JCRTQVHQHSPMY9DXZF\",\"sequence\":5897,\"hash\":\"10b18b75934a7c5523a8483adeabf971e2fbaeb2ec672db2d91dc7a5864c7fda\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

@@ -1,0 +1,51 @@
+module tasks.`2026-12-17-release-0-3-7`
+
+task Release037 {
+  title "Release Singularity 0.3.7"
+  verify $ gh release view singularity-v0.3.7 --repo bboxy450/releases --json tagName -q .tagName | grep -q singularity-v0.3.7
+  brief """
+    Operator, 2026-12-17: "fire up one more release pass".
+
+    0.3.7 carries what landed after v0.3.6: Anthropic profile schema flattening (no more HTTP 400), codex tool rows on one quiet line, attention lists live tasks from the task index, wakes carry focus and attention, injected turns fold their fields under a tappable chevron.
+
+    Steps as 0.3.6: version bump commit, `make release`, signed tag v0.3.7, GitHub release singularity-v0.3.7 in bboxy450/releases, cask bump in bboxy450/homebrew-tap, site VERSION and deploy. Tests: only what the diff needs; no full suite (as 0.3.6).
+
+
+    ## Report from seat:01MA38ERATEFYGZMAP3SDN63H8
+
+    Singularity 0.3.7 published: notarized ZIP + SHA256 + GPG .asc on bboxy450/releases, signed tag v0.3.7, cask bumped, site live at 0.3.7.
+
+    ```json
+    {
+      "op_id": "01MA3G039SHX6RQ49Z53TMRF93",
+      "commit": "bdbaeef25dd56d10e57de43c57baa37c889fc8c6",
+      "report": "[[reports/2026-12-17-release-0-3-7]]",
+      "verify_result": {
+        "command": "gh release view singularity-v0.3.7 --repo bboxy450/releases --json tagName -q .tagName | grep -q singularity-v0.3.7",
+        "exit_code": 0,
+        "evidence": []
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"8z9D+5TmCdtWc0mDXUqQCbqPLFsTkSvVq5ih072VKHo=\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\"}"
+    closed = json"{\"by\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"op_id\":\"01MA3G06EBCEKGYPSTP9DPEBFR\"}"
+    created = json"\"2026-12-18T01:04:00.502Z\""
+    created_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    delegated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    id = json"\"01MA3ATS8ARMZCCFP6AFB8AW4J\""
+    number = json"1794292861628319"
+    report = json"{\"commit\":\"bdbaeef25dd56d10e57de43c57baa37c889fc8c6\",\"op_id\":\"01MA3G039SHX6RQ49Z53TMRF93\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-17-release-0-3-7]]\",\"reported_by\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"summary\":\"Singularity 0.3.7 published: notarized ZIP + SHA256 + GPG .asc on bboxy450/releases, signed tag v0.3.7, cask bumped, site live at 0.3.7.\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-18T02:34:21.203Z\""
+    updated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    verify_result = json"{\"command\":\"gh release view singularity-v0.3.7 --repo bboxy450/releases --json tagName -q .tagName | grep -q singularity-v0.3.7\",\"evidence\":[],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:0865859d5e7a33e1fb9cd2d1ca1bfcc9756c1677191b9f774adca5f60243e1c1\",\"frontmatter_digest\":\"sha256:7ae97095ff3ee47372e540a58e253babfa41bbb7f25cd2f4dabd9dff6a4d96b2\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"sig\":\"b/2bJMkjBXRAGbtZX4ONVD+TD50ueTKV0imeoxB5L6tSGjLSXsVBTEOd1xpgfbR2HxwZcE8GF1LM9VJbs456BQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6172\",\"event\":{\"id\":\"01MA3G077W3DFEW99JHT8FPWE3\",\"sequence\":6172,\"hash\":\"2e46fb229f72f95fffff95b6906df10eb4de3075d52c889be6da1b83d65539da\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

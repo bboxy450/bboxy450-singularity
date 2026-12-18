@@ -1,0 +1,50 @@
+module tasks.`2026-12-17-release-0-3-5`
+
+task Release035 {
+  title "Singularity 0.3.5 is released: signed, notarized, on the releases repo, in the cask and on the site"
+  verify $ gh release view singularity-v0.3.5 --repo bboxy450/releases --json tagName -q .tagName | grep -q singularity-v0.3.5
+  brief """
+    Operator, 2026-12-17: "lets cut a release". Solo owner Vesper Greywind.
+
+    0.3.5 carries what landed after v0.3.4: smaller transcript status discs (harness d8de2fd), desktop computer-use guidance, the feedback address singularity@bboxy450.lol in orient and the skill, the "How to think" section of the default seat prompt, the Grimoire text.
+
+    Steps, as 0.3.4 was cut: version bump commit, `make release` (build, notarize, ZIP, SHA-256, GPG), signed tag v0.3.5, GitHub release singularity-v0.3.5 in bboxy450/releases, cask bump in bboxy450/homebrew-tap, site VERSION and deploy. Tests: only what the diff needs, on the operator's word the same day; no full suite.
+
+    ## Report from seat:01MA2RFJNS4AWJ17XAJ2CSWQ32
+
+    Singularity 0.3.5 released: signed, notarized, on GitHub releases, cask and site bumped; full suite not run on the operator's word.
+
+    ```json
+    {
+      "op_id": "01MA300KHR3ZQ4M0VTAY7R9WQH",
+      "commit": "ce80ee53afc6481508fa2d1387dc4eedbeaf9097",
+      "report": "[[reports/2026-12-17-release-0-3-5]]",
+      "verify_result": {
+        "command": "gh release view singularity-v0.3.5 --repo bboxy450/releases --json tagName -q .tagName | grep -q singularity-v0.3.5",
+        "exit_code": 0,
+        "evidence": []
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"4TGUnP9SPODAgLxhzQgd73OM3/sgNhGYoVcU2OxBdww=\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\"}"
+    closed = json"{\"by\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"op_id\":\"01MA300PBP748D4WDHK51P2AM9\"}"
+    created = json"\"2026-12-17T20:56:06.591Z\""
+    created_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    delegated_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    id = json"\"01MA2WMVY4M50VEXCN81RTHX0C\""
+    number = json"1794292861628286"
+    report = json"{\"commit\":\"ce80ee53afc6481508fa2d1387dc4eedbeaf9097\",\"op_id\":\"01MA300KHR3ZQ4M0VTAY7R9WQH\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-17-release-0-3-5]]\",\"reported_by\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"summary\":\"Singularity 0.3.5 released: signed, notarized, on GitHub releases, cask and site bumped; full suite not run on the operator's word.\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-17T21:55:00.274Z\""
+    updated_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    verify_result = json"{\"command\":\"gh release view singularity-v0.3.5 --repo bboxy450/releases --json tagName -q .tagName | grep -q singularity-v0.3.5\",\"evidence\":[],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:f87f5ddbb0e44b10067a8eda18f8a54b6ca69e664688d62b3e8464012b000d5d\",\"frontmatter_digest\":\"sha256:2bf757eba785f55cc4a9777620538db66e1ebf76ada18e11938577ec01633593\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"sig\":\"9Dz2o3DU3x8oeF0oGkBimllZF9mkrzmDjqLjmzvhGLs6dgPvF/QPBhEFpkd9MGbo7KCepN5jVFxJNmVA8SofCg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5951\",\"event\":{\"id\":\"01MA300Q4XBQA0PQKYN4CA84GE\",\"sequence\":5951,\"hash\":\"c9a460d89b8b6c28f8b5257386f8f12b7887977cf93e345898258e2eb93744ce\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

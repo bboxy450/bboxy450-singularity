@@ -1,0 +1,52 @@
+module epics.`backlog`
+
+epic Backlog {
+  title "Backlog: what we want to build when inference and resources are spare"
+  intent "One place that holds every wanted-but-not-now item, each with a one-line outcome and a link to its spec or task, so nothing is lost and nothing here is mistaken for work in progress."
+  body """
+    # Backlog
+
+    Operator, 2026-12-14: "we need one huge epic backlog where we store things we want to implement when we have more inference and resources to spare".
+
+    ## Rules
+
+    - One row per item: the outcome in a line, its size, and a link to its spec or task when one exists.
+    - An item here is not started and has no owner. Starting one means delegating its task (or writing it first), then moving the row to Started with the date.
+    - Add freely; an idea without a spec is still a row. Remove a row only when it is done, superseded or decided against, and say which.
+    - This is the only backlog. Another list of wanted work links here instead of repeating it.
+
+    ## Wanted
+
+    | Item | Outcome | Size | Record |
+    |---|---|---|---|
+    | Desktop control | Any harness drives the graphical desktop of a remote machine or VM through `desktop.*` in `python_execute`; VNC first, accessibility tree second | Large, six phases | [[specs/desktop-control]], [[tasks/2026-12-14-desktop-control-vnc]] |
+    | A capture timeout must not end the logic worker | One seat's late capture reply fails that seat only; today the worker exits and the logic process is killed two seconds later (crash of 2026-12-14 16:32, `crates/bbt-supervisor/src/client.rs:341`) | Small | none yet |
+    | Cheaper SQLite connections | A pooled connection costs about 11 descriptors (database, WAL, shm and a fence on each ancestor folder); 64 pooled is about 700. Commit 458293de2 raised the limit instead | Medium | none yet |
+    | Owners register evicted document images again | A document image dropped from a full atlas draws blank until registered again; commit 458293de2 only stopped the crash | Small | none yet |
+    | Dictation setup in the UI | Download progress for the model and a one-click "Set up dictation" (feedback from Mishelle Weaver, 2026-12-14) | Small | none yet |
+    | One-action phone pairing | Pairing a phone is one action, as Mishelle asked | Medium | none yet |
+    | Passkeys in browser windows | Know whether Chromium-style browser windows show the passkey prompt in both window styles; the probe compiles but has not been run | Small | none yet |
+
+    ## Started
+
+    None.
+
+    ## Done or dropped
+
+    None.
+  """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"3\",\"public_key\":\"Y9QhAn4nWrFp2PMUVeW8LRNzSnH1NPUdXpQO5xClKdk=\",\"signer\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\"}"
+    created = json"\"2026-12-15T02:17:52.871Z\""
+    created_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
+    delegated_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
+    id = json"\"01M9VQVWNSP31ENGS0TENV5CQ7\""
+    number = json"1794292861628204"
+    status = json"\"open\""
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-15T02:17:52.871Z\""
+    updated_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
+    provenance = json"{\"digest\":\"sha256:c951454f64b0636a6accdedbd20dc1ec8e4a474e4c6e818df0a5a67c07bab0fb\",\"frontmatter_digest\":\"sha256:0d79105003402f1af2099cd195682e08f27e7a6a2bcdbd5c58b561594e6008ac\",\"signer\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\",\"sig\":\"UGulBUR8NllZKDH+Q1lR5tn9/TG5tce8b+A6dyUAAmfjkRCMNqFbnqlCGYU69f9osvhE0fVTqVl8JGVcStUHAA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5454\",\"event\":{\"id\":\"01M9VQVX2PPHN85ACVQR3H46KJ\",\"sequence\":5454,\"hash\":\"838cc16ebc9edc86ae8d21906e273f523f3056c1f051152b7150832cafd168a2\"}}"
+  }
+}

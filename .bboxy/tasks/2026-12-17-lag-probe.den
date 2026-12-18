@@ -1,0 +1,51 @@
+module tasks.`2026-12-17-lag-probe`
+
+task LagProbe {
+  title "lag probe"
+  verify $ true
+  brief """
+    # lag probe
+
+    **Outcome:** probe attention lag. Throwaway.
+
+    Asked: operator 2026-12-17
+
+
+    ## Report from seat:01MA38ERATEFYGZMAP3SDN63H8
+
+    probe
+
+    ```json
+    {
+      "op_id": "01MA3JYXCM956QFKSRXX1CYAH8",
+      "commit": null,
+      "report": null,
+      "verify_result": {
+        "command": "true",
+        "exit_code": 0,
+        "evidence": []
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"2\",\"public_key\":\"NWb/Rr8rpYVMa74446WebW2Ote8sIRSWbc/9gbZDb9g=\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\"}"
+    closed = json"{\"by\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"op_id\":\"01MA3JYZ0EA7KH9JKC3DN6M7D3\"}"
+    created = json"\"2026-12-18T03:26:02.746Z\""
+    created_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    delegated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    id = json"\"01MA3JYVTMY5Z7EDJY710MHC7V\""
+    number = json"1794292861628330"
+    report = json"{\"commit\":null,\"op_id\":\"01MA3JYXCM956QFKSRXX1CYAH8\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"reported_by\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"summary\":\"probe\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-18T03:26:06.498Z\""
+    updated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    verify_result = json"{\"command\":\"true\",\"evidence\":[],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:82d7ec29411d09e43dc4211ab6bbbdebe255e886e30933b028715c3d6683183e\",\"frontmatter_digest\":\"sha256:300618eaba3cbb529a037b11a19678f0f594fd22796946b9119d1b055cf42e6f\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"sig\":\"nQAFOm5WLg/4B2iszU38VyU5NRwmjsDWf198b0MxkRzcJpr00xiU9QJlvhXLf7SiE+7oFS6NiD29DioWvYUOCQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6221\",\"event\":{\"id\":\"01MA3JYZRKJF9XYWSM86FAK1FB\",\"sequence\":6221,\"hash\":\"4cf03209704aca351d917001459c623231a001e1eda38427274b9a8e3a638a8d\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

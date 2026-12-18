@@ -1,0 +1,70 @@
+module tasks.`2026-12-12-servitor-game-touch`
+
+task ServitorGameTouch {
+  title "Servitor game kit: touch as well as keys, fixed steps shared with sim, same outcome at 60 and 120 Hz"
+  verify $ cargo nextest run -p bboxy450-servitor-kit --test game
+  paths "crates/bboxy450-servitor-kit/kits/game.rs", "crates/bboxy450-servitor-kit/kits/sim.rs", "crates/bboxy450-servitor-kit/tests/game.rs", "crates/bboxy450-servitor/src/lib.rs"
+  brief """
+    # Servitor game kit: touch, fixed steps
+
+    ROLE: SOLO (Vesper Greywind). Operator, 2026-12-12: "keep working with your buddy". This is a joint slice with Nyx Copperwing (thread 01M9NJGJD7GAM7CWE16JZ3MJT3, message 01M9P5R104YH78KKWYG66MBM60). Branch `vesper/servitor-game` from Nyx's candidate `7532591d8`. Spec: [[specs/servitor-toolkit]].
+
+    ## Outcome
+
+    The game template plays with touch as well as keys, and the same movement inputs give the same world at 60 and 120 Hz and keep playing across a same-state reload.
+
+    ## Acceptance
+
+    - `tests/game.rs`: identical x, z, score and coin at 60 and 120 Hz for the same timed key and touch inputs; touch alone reaches the first coin at two phone sizes; after a same-state `swap`, keys and touch still move the player.
+    - The 32-byte input is unchanged. SCORE 0, first coin at (3,2), WASD and arrows unchanged, and Nyx's `tests/kits.rs` still passes.
+    - The only guest API change is `steps(owed, dt, step)`, used by both game and sim.
+
+    ## Rules
+
+    `tests/kits.rs` and build files belong to Nyx. Signed commit only; no push, no release. Run focused checks only: disk is shared.
+
+    ## Report from seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ
+
+    Game kit steers by keys or touch (centre-relative, normalised by min(w,h), dead zone, off-view ignored) and moves in fixed 1/120 s steps through the new guest function steps(owed, dt, step), which sim now shares. Same world at 60 and 120 Hz and at two phone sizes; still playable after a same-state swap. Removed sim's own owed loop and the game's dt-scaled movement. Game test 4/4, kit 10/10, guest 5/5; the raw-dt control fails; clippy exit 0. Signed e9d9d3eb4, handed to Nyx for integration.
+
+    ```json
+    {
+      "op_id": "01M9P65J5ZKM3WN9QW0QD897PV",
+      "commit": "e9d9d3eb48b0ce04ead4224fa4ae69df18af727e",
+      "report": "[[reports/2026-12-12-servitor-game-touch.den]]",
+      "verify_result": {
+        "command": "cargo nextest run -p bboxy450-servitor-kit --test game",
+        "exit_code": 0,
+        "evidence": [
+          {
+            "criterion": "60 vs 120 Hz, two phone sizes, reload",
+            "reference": "tests/game.rs: 4 tests run: 4 passed"
+          },
+          {
+            "criterion": "kits.rs unchanged and green",
+            "reference": "cargo nextest -p bboxy450-servitor-kit: 10 passed"
+          }
+        ]
+      }
+    }
+    ```
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"14\",\"public_key\":\"DkaudWNxbp/QZA7MF93YsQE9EH2rp6T5Kc8zmBZfqmo=\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\"}"
+    created = json"\"2026-12-12T22:26:19.742Z\""
+    created_by = json"\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\""
+    delegated_by = json"\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\""
+    id = json"\"01M9P5TF1J5SXDPJ9YDPDXP8QR\""
+    number = json"1794292861628188"
+    reconciliation = json"[{\"by\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"disposition\":\"implemented\",\"evidence\":[\"https://github.com/bboxy450/bboxy450-singularity/commit/49eac0c0f\",\"reports/2026-12-12-servitor-toolkit-integration.den\"],\"fresh_accepted\":false,\"kind\":\"historical\",\"op_id\":\"01M9Q6N8RWFYEZ8N2YFQBDDD82\",\"previous_status\":\"reported\",\"reason\":\"Desktop main contains the same touch and fixed-step patch (verified stable patch ID a86e9fc975c83476c0022445558dd9a0b14b2a5d).\"}]"
+    report = json"{\"commit\":\"e9d9d3eb48b0ce04ead4224fa4ae69df18af727e\",\"op_id\":\"01M9P65J5ZKM3WN9QW0QD897PV\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-12-servitor-game-touch.den]]\",\"reported_by\":\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\",\"summary\":\"Game kit steers by keys or touch (centre-relative, normalised by min(w,h), dead zone, off-view ignored) and moves in fixed 1/120 s steps through the new guest function steps(owed, dt, step), which sim now shares. Same world at 60 and 120 Hz and at two phone sizes; still playable after a same-state swap. Removed sim's own owed loop and the game's dt-scaled movement. Game test 4/4, kit 10/10, guest 5/5; the raw-dt control fails; clippy exit 0. Signed e9d9d3eb4, handed to Nyx for integration.\",\"verify_revision\":0}"
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-13T08:00:12.713Z\""
+    updated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    verify_result = json"{\"command\":\"cargo nextest run -p bboxy450-servitor-kit --test game\",\"evidence\":[{\"criterion\":\"60 vs 120 Hz, two phone sizes, reload\",\"reference\":\"tests/game.rs: 4 tests run: 4 passed\"},{\"criterion\":\"kits.rs unchanged and green\",\"reference\":\"cargo nextest -p bboxy450-servitor-kit: 10 passed\"}],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:f86d83230a46c001224e636c7fafcd365580a29d1f99678d7f4ccfafb5921166\",\"frontmatter_digest\":\"sha256:20955c31786c96b42761015db394d38bd49e66d738ddd2336a1ed31e06f875fa\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"3ab76RnBk5jhLTOVgr8hoWYeKSzhvstjlEHNpaOtVcANtbeGmPMMn6pqe8uGV7aJFBiwA5yL79B+GacSQC2YDQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5388\",\"event\":{\"id\":\"01M9Q6N9H9B938V2KR46C1T3K8\",\"sequence\":5388,\"hash\":\"39c338318fb75fffab66b96e900888d339bf9bcc839add1c9e902efd75e95413\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

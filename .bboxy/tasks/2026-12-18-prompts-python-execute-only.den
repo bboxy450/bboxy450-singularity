@@ -1,0 +1,55 @@
+module tasks.`2026-12-18-prompts-python-execute-only`
+
+task PromptsPythonExecuteOnly {
+  title "Default prompts: never bash or shell, python_execute for all execution"
+  verify $ true
+  brief """
+    # Default prompts: never bash or shell, python_execute for all execution
+
+    Asked: operator 2026-12-18: "adjust default prompts and get it quickly in - tell harnesses never use bash or shell, use python_execute for all your execution needs".
+
+    ## Outcome
+    Every default seat prompt the terminal/harness hands a model says: never use Bash or a shell tool; use `python_execute` for all execution.
+
+    ## Acceptance
+    - the default prompt text(s) carry the rule once; landed on main quickly (prompt-only change, minimal CI)
+
+
+    ## Report from seat:01MA38ERATEFYGZMAP3SDN63H8
+
+    Seat skill and first-call hint say: never Bash or a shell tool, python_execute for all execution. Landed on main, prompt-only, no CI.
+
+    ```json
+    {
+      "op_id": "01MA4WCXQ03TFEHJ3HEHFH5E6N",
+      "commit": "7026ac7b93df9239b617a304a60f6f388f4dd62d",
+      "report": "[[reports/2026-12-18-prompts-python-execute-only.den]]",
+      "verify_result": {
+        "command": "true",
+        "exit_code": 0,
+        "evidence": []
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"3\",\"public_key\":\"36FYhR8idCewJ6LMwdb+5Kqtqe6Fz0sQQDR3F3AIVyY=\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\"}"
+    closed = json"{\"by\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"op_id\":\"01MA4WCZSR38XA70YTQHF0QWJ1\"}"
+    created = json"\"2026-12-18T15:28:58.491Z\""
+    created_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    delegated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    id = json"\"01MA4WAJRCTXBV64Q74H6HB1W6\""
+    number = json"1794292861628347"
+    report = json"{\"commit\":\"7026ac7b93df9239b617a304a60f6f388f4dd62d\",\"op_id\":\"01MA4WCXQ03TFEHJ3HEHFH5E6N\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-18-prompts-python-execute-only.den]]\",\"reported_by\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"summary\":\"Seat skill and first-call hint say: never Bash or a shell tool, python_execute for all execution. Landed on main, prompt-only, no CI.\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-18T15:30:17.734Z\""
+    updated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    verify_result = json"{\"command\":\"true\",\"evidence\":[],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:457e887e3146ac870dc509c991734eb1de91c2513000dd542c19d1f4442dbf1f\",\"frontmatter_digest\":\"sha256:533d7063fe568c97ff1632cf9a49e18e5dd30f6fb47c5bfa6ef6c6b1a5660cdc\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"sig\":\"ogT7KaIvh4nT4zZKWSmaS99Nt6w7Q1OabufZb/+x0cCzPKCvOQJ3Xbt1VYL1e8+EW4IL64dei8xHAj4hHwsxBA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6333\",\"event\":{\"id\":\"01MA4WD0KVFTKK9FE3WJX7T4MV\",\"sequence\":6333,\"hash\":\"a573705b35a07be9182b55305b4e4a11c5aa068e8cc451ef0d798e57d21031f0\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

@@ -1,0 +1,64 @@
+module tasks.`2026-12-03-remote-attach-installs-itself`
+
+task RemoteAttachInstallsItself {
+  title "A machine with nothing installed runs a harness seat on first attach: the link installs its own Linux or macOS payload and redials"
+  verify $ cargo nextest run -p bboxy450-term-remote
+  paths "crates/bboxy450-term-remote/**", "Makefile", "scripts/**", "packaging/**", "verification/**"
+  brief """
+    # A machine with nothing installed runs a harness seat on first attach: the link installs its own Linux or macOS payload and redials
+
+    ROLE: solo, owner Vesper Greywind. End each code commit with: Task: tasks/2026-12-03-remote-attach-installs-itself.den
+    Asked by the operator 2026-12-03: remote sessions over ssh and on cloud machines, only through bboxy450-harness, working out of the box.
+
+    ## What exists
+    bboxy450-term-remote attach/serve/daemon/install (interfaces/remote-supervisor-link). install refuses when uname differs; a carrier that fork/execs its command (fly ssh console -C, observed 2026-12-03) cannot run the shell line; a host with no binary fails with a bare ssh error.
+
+    ## Outcome
+    - Every carrier line is wrapped as sh -c, so ssh and exec-style carriers behave the same.
+    - attach that sees no banner installs once and redials: the payload for the remote uname comes from this build when uname matches, else from payloads beside the executable (remote/<OS>-<arch>/), else it refuses naming the missing payload.
+    - make build-remote-linux builds static x86_64 and aarch64 Linux bboxy450-term-remote and headless bboxy450-harness in a container; the app bundle carries them.
+    - serve refuses a different build so an upgraded app reinstalls instead of talking to a stale binary.
+
+    ## Proof
+    Tests: sh -c wrap through an exec-style carrier; no banner then install then handshake in a private HOME; mismatched uname picks the payload directory; missing payload is a named refusal. Model unchanged (delivery and resume are untouched); say so in the report.
+
+    Land with make land. Report with reports/2026-12-03-remote-attach-installs-itself.den.
+
+    ## Report from seat:01M8ZQN5Q56F1M8GV4VJE4DTWK
+
+    A machine with nothing installed hosts a seat on first attach: self-install with Linux payloads, sh -c carriers, a Fly carrier that creates or wakes the machine, the seat profile carried to the remote harness. Landed, verify exit 0.
+
+    ```json
+    {
+      "op_id": "01M90278RYN4K37V46Q00WHFH5",
+      "commit": "7c626b4163510b5bc9403b4f81aab551e629e02f",
+      "report": "[[reports/2026-12-04-remote-attach-installs-itself.den]]",
+      "verify_result": {
+        "command": "cargo nextest run -p bboxy450-term-remote",
+        "exit_code": 0,
+        "evidence": []
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"MwykaPRLkmf4XHdfEKnRv5PrB5myF9f5kX9+zdYMqKQ=\",\"signer\":\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\"}"
+    closed = json"{\"by\":\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\",\"op_id\":\"01M9027ATAHVPMNE71NBJTQXSP\"}"
+    created = json"\"2026-12-04T05:21:38.820Z\""
+    created_by = json"\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\""
+    delegated_by = json"\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\""
+    id = json"\"01M8ZR0F1E314QX0A2V5YX18HQ\""
+    number = json"1794292861628132"
+    report = json"{\"commit\":\"7c626b4163510b5bc9403b4f81aab551e629e02f\",\"op_id\":\"01M90278RYN4K37V46Q00WHFH5\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-04-remote-attach-installs-itself.den]]\",\"reported_by\":\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\",\"summary\":\"A machine with nothing installed hosts a seat on first attach: self-install with Linux payloads, sh -c carriers, a Fly carrier that creates or wakes the machine, the seat profile carried to the remote harness. Landed, verify exit 0.\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M649102FBS60QWNPZS5VAGF9\""
+    updated = json"\"2026-12-04T08:20:09.923Z\""
+    updated_by = json"\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\""
+    verify_result = json"{\"command\":\"cargo nextest run -p bboxy450-term-remote\",\"evidence\":[],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:ab7d58ff1d3ffb05d8cc9e6d02b386cd1babc01c36d5c69cd70509dbe111a13c\",\"frontmatter_digest\":\"sha256:1bd521a78d9a8e111a96d269dbd5749b6832738220cf4781cb085e1331d2e3d2\",\"signer\":\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\",\"sig\":\"7/eHrkQZNnWCs0jpwv8UTBYO4tZd1aG5Y8KR+ABuJwr+UNduNqKzhZo5eJ/JXuuVzy+q/W7dHpCggIlX1bYlCA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/2851\",\"event\":{\"id\":\"01M9027BNQYW3RQZJFYG86CY52\",\"sequence\":2851,\"hash\":\"0ee6b427d3fa233c8bd59e9e93bea463a35633515344421859e92f675d0ad567\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

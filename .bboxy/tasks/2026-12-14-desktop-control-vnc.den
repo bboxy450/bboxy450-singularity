@@ -1,0 +1,49 @@
+module tasks.`2026-12-14-desktop-control-vnc`
+
+task DesktopControlVnc {
+  title "Desktop control phase 1: desktop.* in python_execute drives a remote Linux desktop over VNC inside ssh"
+  verify $ make test-desktop
+  paths "crates/**", "Makefile", "scripts/**", "verification/**", "Cargo.toml", "Cargo.lock", "ATTRIBUTION.md", "AGENTS.md"
+  brief """
+    # Desktop control, phase 2: a real Linux witness
+
+    ROLE: EXECUTOR. Backlog item under [[epics/backlog]]: do not start until the operator or an Oracle delegates it.
+
+    Governing spec: [[specs/desktop-control]]. Phase 1 is landed: `desktop` is in the Python SDK (`crates/bboxy450-harness/src/python_execute/worker.py`, classes `Desktop` and `_Screen`; harness commit `7b542312dc27029a475b58e873c27e169e914287`), tested against a scripted ssh and a VNC server inside the test. This task proves it on a real machine. The plan before 2026-12-15 (a Rust crate, MCP tools and a mux session owner) is withdrawn; do not build those.
+
+    ## Outcome
+
+    `make test-desktop` passes unattended: `desktop.up` starts a real Xvfb and x11vnc on a Linux target over ssh, a click and typed text change a fixture app, the app's own log confirms both, and `desktop.down` leaves no process behind.
+
+    ## Build this, in order
+
+    1. A throwaway Linux container with sshd, Xvfb, x11vnc and a small fixture GUI app that logs each click and each text change to a file. A private ssh key made by the test; no operator key, no prompt.
+    2. `make test-desktop`: through `python_execute`, run `desktop.up`, `d.start` the fixture, `d.shot`, `d.tap`, `d.type`, `d.wait`, `d.pixel`, then read the fixture's log over ssh and compare. Then `desktop.down` and check that no Xvfb or x11vnc is left.
+    3. Controls: a target without Xvfb gives `desktop_missing_tool`; killing sshd mid-session gives `desktop_lost`; a second `up` finds the first desktop.
+    4. Fix whatever the real server shows wrong in `Desktop.UP`, `Desktop.DOWN` or the RFB client, with the harness test updated to match. Measure one 1280x800 `d.shot` over ssh and record the time in the spec's open question on frame cost.
+    5. When the container runtime is absent the target says so and exits non-zero; it never passes by skipping.
+
+    ## Rules
+
+    - No input is ever sent to the host's own desktop, in the product or in a test.
+    - Later phases of the spec are separate tasks, created when they start.
+
+    ## Latitude
+
+    The container image, the fixture toolkit and where the Make target lives (harness or Singularity) are yours. The Python call names and the error codes in the spec are not.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"3\",\"public_key\":\"Y9QhAn4nWrFp2PMUVeW8LRNzSnH1NPUdXpQO5xClKdk=\",\"signer\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\"}"
+    created = json"\"2026-12-15T02:17:43.094Z\""
+    created_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
+    delegated_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
+    id = json"\"01M9VQVK4F4NNXZTPQJMNZ0KT1\""
+    number = json"1794292861628203"
+    status = Open
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-15T16:35:01.139Z\""
+    updated_by = json"\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\""
+    provenance = json"{\"digest\":\"sha256:d81737f109ed3383745645a02c4ad65386a6ec76a7118c51edde969405a12d4b\",\"frontmatter_digest\":\"sha256:5267962a0fdd23b99eb514eb70e92244019cbe68419a4d2ec39e310548031363\",\"signer\":\"seat:01M9TSFVY2WG96MR2P6BYCD3PZ\",\"sig\":\"QRusad2Shy0nA8+QPrgko8+3QfRryy8kfchu/3aT2/CNgEzeYtwo+ZpNqqjLWbYdwPYG2pQI4RSWjL9qVIerCQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5465\",\"event\":{\"id\":\"01M9X8XC03FZQDR211T3EW9EQC\",\"sequence\":5465,\"hash\":\"b09a7dc709d7726fc1132961e5842774b0f17825190288cb512cd321256b501f\"}}"
+  }
+}

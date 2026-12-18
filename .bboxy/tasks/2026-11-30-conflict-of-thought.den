@@ -1,0 +1,60 @@
+module tasks.`2026-11-30-conflict-of-thought`
+
+task ConflictOfThought {
+  title "Select conflict-of-thought as a swarm reasoning mode"
+  verify $ git diff --check HEAD^ HEAD && test -s .bboxy/skills/conflict-of-thought/SKILL.md
+  paths ".bboxy/skills/conflict-of-thought/", "AGENTS.md"
+  brief """
+    Find Gonzih/money-brain and the bboxs Thelema work. Trace sources, reuse the existing selectable prompt mechanism, and implement an opt-in challenge mode that turns independent judgments and doubt into evidence-based confidence. Verify selection and return to collaboration. Use an isolated worktree. Land the signed scoped change on main, skipping full CI per operator. Amend exact paths/check if discovery locates a better existing primitive.
+    Operator refinement: ship the skill as a terminal built-in for every harness in every swarm. The Oracle steers existing seats on explicit mode selection. Build on the latest pinned harness banish/audit and trace invariants. Keep full CI skipped and exercise the actual MCP skill APIs.
+
+    ## Report from seat:01M8HPFS66181PPH74SZG1MG7Z
+
+    Conflict of thought landed on main in signed 8eb1e7709. Four MCP integration tests passed. The terminal now bundles the Oracle’s on-demand swarm prompt, replacing the project-only draft and its AGENTS entry. Full CI skipped as requested.
+
+    ```json
+    {
+      "op_id": "01M8Q7S3NH1H728ZABPECR4H3M",
+      "commit": "8eb1e7709100b81d43b8dba5768efa035c3b7a6d",
+      "report": "[[reports/2026-11-30-conflict-of-thought.den]]",
+      "verify_result": {
+        "command": "cargo nextest run -p bboxy450-term-mux --test it -E 'test(builtin_conflict_of_thought) | test(mcp_skills_and_resources_share) | test(admitted_root_swap_serves) | test(knowledge_orientation_loads_builtin)' --no-tests=fail",
+        "exit_code": 0,
+        "evidence": [
+          {
+            "criterion": "Built-in discovery, on-demand loading, bridge reads and provider changes",
+            "reference": "nextest 4d904542-2355-49e8-a3f3-442c2dd38cc2: 4 passed"
+          },
+          {
+            "criterion": "Landed on latest main",
+            "reference": "8eb1e7709100b81d43b8dba5768efa035c3b7a6d"
+          }
+        ]
+      }
+    }
+    ```
+    """
+
+  managed {
+    allowed_paths = json"[\"crates/bbt-mux/src/adapters/skills/conflict-of-thought/SKILL.md\",\"crates/bbt-mux/src/adapters/skills/bboxy450/SKILL.md\",\"crates/bbt-mux/src/mcp/skills.rs\",\"crates/bbt-mux/tests/mcp.rs\",\".bboxy/skills/conflict-of-thought/\",\"AGENTS.md\",\"crates/bbt-mux/tests/knowledge_provider.rs\"]"
+    assignee = json"\"seat:01M8HPFS66181PPH74SZG1MG7Z\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"Ngi2E+Q57AA2iljHz/KY/5mZ3ZtAcvJKFKzazwbkDsw=\",\"signer\":\"seat:01M8HPFS66181PPH74SZG1MG7Z\"}"
+    closed = json"{\"by\":\"seat:01M8HPFS66181PPH74SZG1MG7Z\",\"op_id\":\"01M8Q7SKG4G2APVDP5Q9BDFQNF\"}"
+    created = json"\"2026-11-30T21:52:03.398Z\""
+    created_by = json"\"seat:01M8HPFS66181PPH74SZG1MG7Z\""
+    delegated_by = json"\"seat:01M8HPFS66181PPH74SZG1MG7Z\""
+    id = json"\"01M8Q732D1GVMWG834CY14V9FZ\""
+    number = json"1794292861628121"
+    report = json"{\"commit\":\"8eb1e7709100b81d43b8dba5768efa035c3b7a6d\",\"op_id\":\"01M8Q7S3NH1H728ZABPECR4H3M\",\"report\":\"[[reports/2026-11-30-conflict-of-thought.den]]\",\"reported_by\":\"seat:01M8HPFS66181PPH74SZG1MG7Z\",\"summary\":\"Conflict of thought landed on main in signed 8eb1e7709. Four MCP integration tests passed. The terminal now bundles the Oracle’s on-demand swarm prompt, replacing the project-only draft and its AGENTS entry. Full CI skipped as requested.\",\"verify_revision\":2}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M649102FBS60QWNPZS5VAGF9\""
+    updated = json"\"2026-11-30T22:04:21.644Z\""
+    updated_by = json"\"seat:01M8HPFS66181PPH74SZG1MG7Z\""
+    verify = json"\"cargo nextest run -p bboxy450-term-mux --test it -E 'test(builtin_conflict_of_thought) | test(mcp_skills_and_resources_share) | test(admitted_root_swap_serves) | test(knowledge_orientation_loads_builtin)' --no-tests=fail\""
+    verify_result = json"{\"command\":\"cargo nextest run -p bboxy450-term-mux --test it -E 'test(builtin_conflict_of_thought) | test(mcp_skills_and_resources_share) | test(admitted_root_swap_serves) | test(knowledge_orientation_loads_builtin)' --no-tests=fail\",\"evidence\":[{\"criterion\":\"Built-in discovery, on-demand loading, bridge reads and provider changes\",\"reference\":\"nextest 4d904542-2355-49e8-a3f3-442c2dd38cc2: 4 passed\"},{\"criterion\":\"Landed on latest main\",\"reference\":\"8eb1e7709100b81d43b8dba5768efa035c3b7a6d\"}],\"exit_code\":0}"
+    verify_revision = json"2"
+    provenance = json"{\"digest\":\"sha256:631da0a577ad71a33da8a5adb7e6cb93cf660b97faa8c5feeb7121f08e6c884f\",\"frontmatter_digest\":\"sha256:6168188eb7feb7b754729632f1630dd7e9f66f71927e99b53f948ee71f618382\",\"signer\":\"seat:01M8HPFS66181PPH74SZG1MG7Z\",\"sig\":\"/vLdT8gfO7NB4V2+qKg8PiL4toUAqTOrh/ROA/5/8NvbFlSZzOTDjMUCXUBZKOFKO+BMmAx8t1GT5J3d399XCw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/2752\",\"event\":{\"id\":\"01M8Q7SMBR0NTC3ZFG2K8CFB6Y\",\"sequence\":2752,\"hash\":\"4b1d0c22e1702e57ab4ef00b54d2071771bb88e9fee9445283ac295b476e255b\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

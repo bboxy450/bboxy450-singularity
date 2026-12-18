@@ -1,0 +1,105 @@
+module proposals.`cloud-build-servitors`
+
+proposal CloudBuildServitors {
+  title "Cloud build servitors: compile on rented bodies, sign at home"
+  body """
+    # Cloud build servitors: compile on rented bodies, sign at home
+
+    **Date:** 2026-12-17. **Asked by:** the operator ("with servitor design how can we offload compilation of mobile and build releases to external cloud? do research and propose cost effective architecture"). **Status:** proposal, not decided. Builds on [[proposals/bootable-wasm-servitors]], [[specs/servitor-bodies]] and [[decisions/d1794292861628138-remote-seats-ssh-and-fly-over-the-link]].
+
+    ## What a build costs here today
+
+    This machine is one Apple M4, 10 cores, 24 GB, shared by every swarm.
+
+    | Build | Measured | Source |
+    |---|---|---|
+    | `make release` 0.3.4, compile | 12 min 13 s + 8 min 38 s, all cores | `/tmp/lumen-release-034.log` |
+    | Notarize and staple | about 160 s, almost no CPU | same log |
+    | `make land` on a one-line change | 682 s wall, 1126 s CPU, +1.8 GB disk | land-cost line, 2026-12-17 |
+    | iOS builds (`bboxy450-term-mobile`, `simorgh-ios-app`) | not recorded | unmeasured |
+
+    The cost is not money, it is the machine: a release takes every core for 20 minutes while seats are working.
+
+    ## Prices found (2026-12, verify before buying)
+
+    | Body | Price | Fit |
+    |---|---|---|
+    | GitHub-hosted macOS runner, public repository | free for standard runners; every repository involved is public | Best: zero cost, no machine to keep |
+    | GitHub-hosted macOS runner, private repository | $0.062 a minute (3 or 4 cores) | About $2.50 to $4 a release |
+    | Xcode Cloud | 25 compute hours a month inside the Apple Developer Program; 100 h for $49.99 | iOS archive and TestFlight; Apple holds the signing |
+    | Scaleway Mac mini M4 | about EUR 0.22 an hour, EUR 149 a month; third parties report a 24 hour minimum | A second always-warm Mac as an ssh machine |
+    | AWS EC2 mac-m4 | $1.2 to $2 an hour reported, 24 hour minimum per host | Poor: $30 to $47 for one build day |
+    | Third-party macOS runners (Depot, WarpBuild, Blacksmith) | about $0.08 a minute on M4 | Only if GitHub's own are too slow |
+    | Own second Mac mini M4 | one purchase, about four months of the Scaleway rent | Cheapest at steady volume; works today as an ssh machine |
+    | Linux for `build-remote-linux` and the musl servitor body | free on public runners; cents an hour on Fly | Already how remote seats run |
+
+    ## Design
+
+    One new servitor, **build**, from the `worker` kit: no picture, jobs in on one port, results out on another.
+
+    | Part | Rule |
+    |---|---|
+    | Job | `{repository, commit, target, profile}` where target is `macos-app`, `ios-archive`, `linux-payload` or `tests:<filter>`. The commit is a signed commit already on the remote: the body clones it, home never uploads a working tree |
+    | Body | Whatever is cheapest for that target: a GitHub Actions run started with `workflow_dispatch` (free while public), an Xcode Cloud workflow for iOS, or `bboxy450-servitor` on an ssh machine (Scaleway or an owned Mac). The servitor chooses; the caller names only the target |
+    | Result | `{artifact sha256, size, log tail, seconds, body}` plus the unsigned bundle as a content-addressed artifact fetched over https |
+    | Signing stays home | The body returns an **unsigned** app. Developer ID signing, notarization, the GPG signature and the tag happen here, where the keys are: 160 s and no cores. No certificate, Apple password or GPG key ever leaves this Mac. iOS is the exception: Xcode Cloud signs with Apple-held keys, which is custody we already accept for TestFlight |
+    | Cache | kache already speaks S3. Point it at one Cloudflare R2 bucket (S3 API, no egress fee) so a cold rented body starts warm and this machine reuses what the cloud compiled |
+    | Check | Home verifies the returned sha256, runs `codesign --verify` and the smoke test on the bundle before signing. A body is never trusted, only checked |
+    | Watch | The servitor's results port and the run URL; `sql` rows for each job |
+    | Dismiss | Stop the servitor. A rented machine it started is stopped with it; a GitHub run is cancelled |
+
+    ```mermaid
+    flowchart LR
+      S[seat: build.job target=macos-app commit=abc] --> B[build servitor]
+      B -->|public repo| G[GitHub macOS runner: free]
+      B -->|iOS| X[Xcode Cloud: 25 h a month included]
+      B -->|fallback or private| M[ssh Mac: Scaleway or owned]
+      G --> U[unsigned bundle + sha256]
+      M --> U
+      U --> H[home: verify, sign, notarize, tag, publish]
+      X --> T[TestFlight]
+      R[(R2: kache remote)] --- G
+      R --- M
+      R --- H
+    ```
+
+    ## Recommendation
+
+    1. Release and test compilation go to GitHub's free macOS runners through the existing `.github/workflows/ci.yml`, started by the build servitor, returning an unsigned bundle. Cost: nothing while the repositories stay public.
+    2. iOS archives go to Xcode Cloud inside the 25 included hours.
+    3. Add the R2 kache remote first: it is the one change that helps every body, including this machine, and costs cents.
+    4. Rent or buy a second Mac only if measurement shows the free runners are too slow or the queue too long. At steady use, owning beats renting within four months.
+
+    Expected cost per release: $0 compute plus R2 storage under $1 a month. Expected local load per release: the 160 s notarization instead of 20 minutes on every core.
+
+    ## Open questions
+
+    - A 3 or 4 core hosted runner is slower than this M4. A cold release build there is unmeasured; with the R2 cache it may not matter.
+    - GitHub free minutes for public repositories apply to standard runners only, and the published per-minute figures disagreed between sources ($0.062 against $0.048).
+    - Scaleway's 24 hour minimum and the AWS mac-m4 hourly rate come from third parties, not the providers' own pages.
+    - Whether kache's S3 remote works against R2 without change is untested.
+    - A hosted runner sees the source. That is fine while it is public; a private repository changes the choice to an owned or rented Mac.
+    - An unsigned bundle built elsewhere must be byte-checked before it is signed here; whether the build is reproducible enough to compare against a local build is unmeasured.
+
+    ## Sources
+
+    - https://docs.github.com/en/billing/reference/actions-runner-pricing
+    - https://scaleway.com/en/pricing/apple-silicon
+    - https://aws.amazon.com/ec2/dedicated-hosts/pricing
+    - https://developer.apple.com/xcode-cloud/get-started
+    - https://runnersbench.com/
+    - https://craci.com/compare/github-actions-runner-providers
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"4TGUnP9SPODAgLxhzQgd73OM3/sgNhGYoVcU2OxBdww=\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\"}"
+    created = json"\"2026-12-17T20:58:22.359Z\""
+    created_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    id = json"\"01MA2WS0HBBCCWW6D5P0BJ8T27\""
+    number = json"1794292861628288"
+    updated = json"\"2026-12-17T20:58:22.359Z\""
+    updated_by = json"\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\""
+    provenance = json"{\"digest\":\"sha256:c99257a352d024bd691354ebfd2c1197cbdee55c1a95c6117f9083babd5b1d0d\",\"frontmatter_digest\":\"sha256:d6cd032b9503a060f1c78210f064d301d9a31d0da7f001a6af192caa3016ae83\",\"signer\":\"seat:01MA2RFJNS4AWJ17XAJ2CSWQ32\",\"sig\":\"LqEzr+JwA9ZTNEAiIxrdQTZPcRFM9eVPIqmyaRe5kP0aaNkNm8yHpED9OgdAjpg9VZ3lnv6Hwiwu5564x7vSBA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5931\",\"event\":{\"id\":\"01MA2WS0VV7393HV1E7BKN2KE7\",\"sequence\":5931,\"hash\":\"950586f6bbbb02c9eee816351df3d10ffab7b154e37f8fe4066e7ab440247d31\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

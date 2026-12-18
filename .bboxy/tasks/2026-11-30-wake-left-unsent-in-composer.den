@@ -1,0 +1,44 @@
+module tasks.`2026-11-30-wake-left-unsent-in-composer`
+
+task WakeLeftUnsentInComposer {
+  title "A peer message was pasted into a Claude seat's composer and never submitted; the seat then refused all input for 21 hours"
+  verify $ make test-boundaries
+  paths "crates/bbt-mux/**", "crates/bboxy450-term/**", "crates/bboxy450-harness-wake-up/**", "verification/**"
+  brief """
+    # Wake delivered as text, never as a turn
+
+    ROLE: EXECUTOR. Create a goal (Codex create_goal) from the outcome and hold it until the verify command exits 0 and the change is on origin/main.
+
+    ## Evidence (swarm term, 2026-11-29 12:40 to 2026-11-30 09:55)
+    - Term Oracle, seat 01M89ZRSC32VXKQKRMXZ87PFCT, harness claude (bare, not bboxy450-harness), adapter idle. screen_read showed, after its last reply ("done 11:55 AM"), a prompt line holding the whole peer message 01M8MG4542N6H2FHPWNWYNZCCN from executor 01M8ME1AT06WFH33BHSDS9CVM9 ("Another Claude session sent a message: ... [[Blocked]] Unblock Reclaim 10 GB ..."), unsent. The executor waited on it; the swarm landed nothing for 21 hours.
+    - seat_input_text to that seat with submit true: "not_submitted: not ready: no positive readiness".
+    - seat_close of two idle bboxy450-harness executor seats in the same swarm: "unavailable: timeout: UI frame incomplete; target=None, pending=0, effects=[Lifecycle(...)=Ok(false)]", twice, a day apart.
+    - message_receipts would have shown stored and delivered; nothing showed "not submitted".
+
+    ## Outcome
+    - A wake that pastes into a composer is confirmed as a started turn, or it is retried through the readiness guard, or the message is marked undelivered where the sender and the swarm's Oracle can see it (message_receipts, seat_get, the sidebar). Stored is never shown as received.
+    - Text left in a composer by a failed wake does not make the seat permanently unready: the guard recognises its own pending paste and can submit or clear it.
+    - seat_close of an idle seat does not depend on the window drawing a frame; say what "UI frame incomplete" was waiting for and remove that dependency for a seat with no viewport activity.
+    - Model the wake as a small state machine (stored, pasted, submitted, turn started, failed) with a broken control that treats pasted as submitted.
+
+    ## Proof
+    A process test with a fixture agent whose composer swallows Enter once: the wake is retried or reported; a second message is not appended to the first; seat_input_text works afterwards; seat_close works with the window detached. Unattended.
+
+    Land with make land. Report with reports/2026-11-30-wake-left-unsent-in-composer.den.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"14\",\"public_key\":\"DkaudWNxbp/QZA7MF93YsQE9EH2rp6T5Kc8zmBZfqmo=\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\"}"
+    created = json"\"2026-11-30T17:55:11.567Z\""
+    created_by = json"\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\""
+    delegated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    id = json"\"01M8PSHAXSC0MRK0N3JT7ZBZNC\""
+    number = json"1794292861628106"
+    reconciliation = json"[{\"by\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"disposition\":\"cancelled\",\"evidence\":[\"Operator request in this thread: close all the tasks\"],\"fresh_accepted\":false,\"kind\":\"historical\",\"op_id\":\"01M9Q6R0Q14AQ8D8TTRXXY8XB8\",\"previous_status\":\"open\",\"reason\":\"The operator requested closure of all tasks in this swarm. This open record had no current assignee or accepted verification.\"}]"
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-13T08:01:42.533Z\""
+    updated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    provenance = json"{\"digest\":\"sha256:c625ad2e84dd91fc452bb4df6f0a77ab6e3304f735141ec9e8b96c3275bc7e1d\",\"frontmatter_digest\":\"sha256:b00b7fe29c436879095461d0fd530559f1e4abc12fe8cc4bea4fc8d29eb3a353\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"CAZbPguQWhGumkq2iG39hfwNDBQrZihaKo8ya1XQFALCmK32p5hcSi84oS5R3IH/ylCeZXTFPkd3OlBOLGDVAg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5412\",\"event\":{\"id\":\"01M9Q6R18J7X56V41GETAFJRM6\",\"sequence\":5412,\"hash\":\"285e4d46d3c4d828f7f793e0695138983f8a63491be50d1808f350d4da238740\"}}"
+  }
+}

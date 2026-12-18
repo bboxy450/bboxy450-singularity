@@ -1,0 +1,63 @@
+module tasks.`2026-12-17-smoke-0-3-7-codex-shell`
+
+task Smoke037CodexShell {
+  title "Smoke 0.3.7: codex runs one multi-line shell command"
+  verify $ true
+  brief """
+    # Smoke 0.3.7: codex runs one multi-line shell command
+
+    **Outcome:** run exactly this, as one shell call, in /tmp/smoke037:
+
+    ```
+    set -o pipefail
+    echo one; echo two | tr a-z A-Z
+    ```
+
+    Then task_report with verify `true` exit 0. No other work, no files.
+
+    Asked: operator 2026-12-17 (smoke test of tool rows)
+
+
+    ## Report from seat:01MA3J5K2RF0Z7AFGEVKWM14F4
+
+    Ran the exact two-line command once in /tmp/smoke037. Output was one then TWO on separate lines, exit 0. true exited 0. No files changed.
+
+    ```json
+    {
+      "op_id": "01MA3J8SCS4PJ9A7DKAY0ARQYE",
+      "commit": null,
+      "report": null,
+      "verify_result": {
+        "command": "true",
+        "exit_code": 0,
+        "evidence": [
+          {
+            "criterion": "One multiline shell call",
+            "reference": "exec_command 0d5c00 — exit 0, stdout one\\nTWO\\n"
+          }
+        ]
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01MA3J5K2RF0Z7AFGEVKWM14F4\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"2\",\"public_key\":\"NWb/Rr8rpYVMa74446WebW2Ote8sIRSWbc/9gbZDb9g=\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\"}"
+    closed = json"{\"by\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"op_id\":\"01MA3JAC351HFV8ARHSK3HG0B1\"}"
+    created = json"\"2026-12-18T03:13:29.195Z\""
+    created_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    delegated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    id = json"\"01MA3J7VTDBX0T5835GFKE6Y4X\""
+    number = json"1794292861628327"
+    report = json"{\"commit\":null,\"op_id\":\"01MA3J8SCS4PJ9A7DKAY0ARQYE\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"reported_by\":\"seat:01MA3J5K2RF0Z7AFGEVKWM14F4\",\"summary\":\"Ran the exact two-line command once in /tmp/smoke037. Output was one then TWO on separate lines, exit 0. true exited 0. No files changed.\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-18T03:14:51.855Z\""
+    updated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    verify_result = json"{\"command\":\"true\",\"evidence\":[{\"criterion\":\"One multiline shell call\",\"reference\":\"exec_command 0d5c00 — exit 0, stdout one\\\\nTWO\\\\n\"}],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:51d86870e55f7583e52c6ca4a59e893ac760e2ba16be88a2a34dc34ea5702115\",\"frontmatter_digest\":\"sha256:c3df64c416cfda2c564a5768031c31d45ffe1c0761a17a35ad829216235bf515\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"sig\":\"jJ71XZ0RJKdSZBTrH7iwE+f9mTf+xFIe09hz4H8Hxg7VImcFKnhq/Echqg9UI4d0kwzUvRw8ZqhBbP0Bw1ppDA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6197\",\"event\":{\"id\":\"01MA3JACY20BZBXT6JGC9HT465\",\"sequence\":6197,\"hash\":\"9dfe26aa063cf44251b3552111b5578cf94fb4895c9ce3cb8ba73d2b791fd0c9\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

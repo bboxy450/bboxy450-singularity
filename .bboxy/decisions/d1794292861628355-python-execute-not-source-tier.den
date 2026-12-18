@@ -1,0 +1,30 @@
+module decisions.`d1794292861628355-python-execute-not-source-tier`
+
+decision D1794292861628355PythonExecuteNotSourceTier {
+  title "python_execute and servitor Python are not the source tier"
+  body """
+    # python_execute and servitor Python are not the source tier
+
+    **Decision (operator 2026-12-18):** the Python that seats write in `python_execute`, and the Python servitors grow into, is the seat's own control language. It is not the "source tier" of [[decisions/d1794292861627507-rust-lean-tla-first-tools]], which means Python, TypeScript and Go projects being rebuilt into Rust. That decision's "no test runners, linters, type checkers or dependency tools" and "language servers: none, ever" keep applying to ported projects only.
+
+    **What this allows:** libraries that make python_execute scripts correct at run time, shipped in the app's pinned runtime (`crates/bboxy450-svg/requirements.lock`). The first is pydantic v2: optional, imported by a script that wants its inputs, stored state or results to have a shape.
+
+    **Alternatives:** Pyright over python_execute source (rejected: programs are strings with no source file, and it is a checker tool the old decision bars); nothing (rejected: heavier servitor scripts need correctness at their boundaries).
+
+    **Gently:** nothing is required. Step 1 is availability plus one orient example. `store` validating models, servitor State/Result shapes and typed tool calls come only if seats reach for step 1.
+
+    Asked: operator 2026-12-18 ("introduce it gently ... nothing too intense"; "ok, lets add pydantic").
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"3\",\"public_key\":\"36FYhR8idCewJ6LMwdb+5Kqtqe6Fz0sQQDR3F3AIVyY=\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\"}"
+    created = json"\"2026-12-18T16:11:56.025Z\""
+    created_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    id = json"\"01MA4YS7VKVEJ3895TTB3PZN1D\""
+    number = json"1794292861628355"
+    updated = json"\"2026-12-18T16:11:56.025Z\""
+    updated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    provenance = json"{\"digest\":\"sha256:c71a11bea09f647b692232d1f167b6c675634e7635814e12c40f469942e524bc\",\"frontmatter_digest\":\"sha256:8d501fd03f1d58c958c89841cdba598817a0139f06c2e60948ae1b68b65b2d0d\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"sig\":\"WycCLrQ/QmqBKhMhHmYVvexLJR2sgFEZ/K44K/hXgqVkquPAmPlIuKSRf/h9fxI3RywK2zr2RfMVLHPR88irBw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6379\",\"event\":{\"id\":\"01MA4YS8M89NK1KNWKMQSPHGYD\",\"sequence\":6379,\"hash\":\"d97ad6a878cc1ccb1cd6c23af42fb4445dba6f05722cb21fa19eb38c4cf77ee4\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

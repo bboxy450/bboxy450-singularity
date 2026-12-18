@@ -1,0 +1,42 @@
+module tasks.`2026-11-30-acp-oversize-line-ends-session`
+
+task AcpOversizeLineEndsSession {
+  title "Harness: an ACP message over 8 MiB (a generated image) ends the agent session; accept it and keep the image as an attachment"
+  verify $ make -C crates/bboxy450-harness test-gui
+  paths "crates/bboxy450-harness/**", "crates/bbt-mux/**", "crates/bboxy450-term/**"
+  brief """
+    # A generated image kills the Codex session
+
+    ROLE: EXECUTOR. Operator report with screenshot, 2026-11-30: Codex in a bboxy harness seat ran its image generation; the card showed "(the agent did not report a result)", then the turn ended "Interrupted · agent.protocol · ACP agent sent a line over 8388608 bytes; stderr: [SYSTEM_ERROR] Error handling Codex session notification: Error: write EPIPE", and the next turn started a fresh agent "with a handoff of 1 earlier turn(s)".
+    Create a goal (Codex create_goal) from the outcome and hold it until the verify command exits 0 and the change is on the harness and term origin/main.
+
+    ## Cause
+    crates/bboxy450-harness src/backend/acp_agent.rs:49 MAX_LINE is 8 MiB; read_lines (acp_agent.rs:3688) sends Wire::Bad for a longer line and acp_agent.rs:1968 treats it as agent_gone. A base64 image in one session/update line is larger than that. The agent then dies writing to the closed pipe (EPIPE).
+
+    ## Outcome
+    - A line up to a stated larger bound (choose it from the 128 MiB attachment bound in src/frontends/gui/attachments.rs:269 and say why) is read without ending the agent.
+    - Image content in an ACP tool result or message is taken out of the line as it is decoded: the bytes become an attachment or artifact with a digest, and the transcript record, the IR (additive only) and the GUI carry the reference, never megabytes of base64. The card shows the image.
+    - A line over the new bound is skipped to its newline with one error notice naming its size and kind; the session and the agent survive. If the skipped line was the reply to a pending request, that request fails with a clear error instead of hanging.
+    - The same bound and behaviour for the other 8 MiB readers that can meet an image (src/mcp/relay.rs:112, src/frontends/gui/bridge.rs:1659): fix or state why each is unaffected.
+
+    ## Proof
+    A fixture ACP agent that emits a 12 MiB image update, then a normal reply, then a line over the bound, then another normal reply: the image is stored and shown, the session ends the turn normally, no agent restart. Memory stays bounded while reading. Unattended.
+
+    Land harness (its make land), then make bump-harness and make land in term. Report with reports/2026-11-30-acp-oversize-line-ends-session.den.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"14\",\"public_key\":\"DkaudWNxbp/QZA7MF93YsQE9EH2rp6T5Kc8zmBZfqmo=\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\"}"
+    created = json"\"2026-11-30T17:55:08.647Z\""
+    created_by = json"\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\""
+    delegated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    id = json"\"01M8PSH900PNK27FM3ACFGNSAM\""
+    number = json"1794292861628105"
+    reconciliation = json"[{\"by\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"disposition\":\"cancelled\",\"evidence\":[\"Operator request in this thread: close all the tasks\"],\"fresh_accepted\":false,\"kind\":\"historical\",\"op_id\":\"01M9Q6R1YAH1DHYT6MQRYW0RH9\",\"previous_status\":\"open\",\"reason\":\"The operator requested closure of all tasks in this swarm. This open record had no current assignee or accepted verification.\"}]"
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-13T08:01:43.834Z\""
+    updated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    provenance = json"{\"digest\":\"sha256:a8b516dfd743ecb2271b674e6031cff469af5c1cacb44a805365b4f7790a99c9\",\"frontmatter_digest\":\"sha256:8cb87d0bb882ceb121a8c9e6dbe28b324fab9a003a7af40206f302f7e72bbbb3\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"RbYjA9W6bojJF929SI8EUGN1jkWWNyCOpXo1Yy5Q5Nh0iNRH9fNyTMjFsDI9bvDSzcPl2tflgtDKnr0+bLzrCA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5414\",\"event\":{\"id\":\"01M9Q6R2H2Z973CYT602GB6PAY\",\"sequence\":5414,\"hash\":\"ca2906b2f84fb1ebbea605c487726e5eb3d8594f05054f65751aaaad71e94013\"}}"
+  }
+}

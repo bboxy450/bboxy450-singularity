@@ -1,0 +1,67 @@
+module tasks.`2026-12-03-verify-python-sql-and-remote-mail`
+
+task VerifyPythonSqlAndRemoteMail {
+  title "Verify restarted Python SQL and the Cloudflare mailbox"
+  verify $ make test-python-execute
+  paths "src/python_execute/worker.py", "src/python_execute/tests.rs", "src/python_execute/server.rs", "crates/bboxy450-harness"
+  brief """
+    Verify the restarted seat’s SQL functions against the SQL landing ([harness 8316153](https://github.com/bboxy450/bboxy450-harness/commit/8316153e21abbdbb4281594f837dc01706f4c231), [term 59c9c98c6](https://github.com/bboxy450/bboxy450-term/commit/59c9c98c6aabf030f52131b9fec7cada452f0ed4)) and [[specs/python-execution-sql.den]]. Repair read-only attachments, catalogue names and concurrent index opening in an isolated harness worktree. Verify with the existing Python execution test target and the formal cold-start contract. Exercise live session, bus, message and document reads and use disposable databases for mutations and negative controls. Run the mailbox repository’s recorded acceptance checks and verify its installed CLI and deployed Worker through their existing interfaces.
+
+    Final operator scope, 2026-12-04. Close once the verified fixes and SQL spec are on their respective main branches. Stop the terminal landing gate and use a direct signed push. Leave the existing app and running sessions in place. Production mailbox validation stays outside closeout because the CLI has no paired mailbox.
+
+    ## Report from seat:01M8ZQTHTP6EY8EJW79JPPG2F6
+
+    The verified harness SQL fix, terminal pin and SQL spec are on main. The mailbox local acceptance and deploy-bundle checks passed. The operator stopped terminal CI, installation and restart; production mailbox send and receive remain unverified.
+
+    ```json
+    {
+      "op_id": "01M905ZY95TXSMHVED3GEGKF9W",
+      "commit": "d86a21a5da54bf0154af61dcf72e8182cfecf211",
+      "report": "[[reports/2026-12-04-python-sql-and-remote-mail.den]]",
+      "verify_result": {
+        "command": "make test-python-execute",
+        "exit_code": 0,
+        "evidence": [
+          {
+            "criterion": "Python SQL process verification",
+            "reference": "/Users/feral/mydev/bboxy-checkouts/vesper-sql-mail-20261203/make-test-python-execute.log"
+          },
+          {
+            "criterion": "Harness source and formal evidence landed",
+            "reference": "https://github.com/bboxy450/bboxy450-harness/commit/0174cc6f4513b9643eb8c6899e2484b7355b5afb"
+          },
+          {
+            "criterion": "Terminal pin and build tuple landed",
+            "reference": "https://github.com/bboxy450/bboxy450-term/commit/d46347ba100db552210c0cab057c2b5ac905dc8b"
+          },
+          {
+            "criterion": "SQL specification landed",
+            "reference": "https://github.com/bboxy450/bboxy450-term/commit/d86a21a5da54bf0154af61dcf72e8182cfecf211"
+          }
+        ]
+      }
+    }
+    ```
+    """
+
+  managed {
+    allowed_paths = json"[\"src/python_execute/worker.py\",\"src/python_execute/tests.rs\",\"src/python_execute/mod.rs\",\"tests/formal/python_execution.rs\",\"tests/formal/models.rs\",\"verification/contracts.toml\",\"verification/corpus.toml\",\"verification/coverage.toml\",\"verification/README.md\",\"crates/bboxy450-harness\",\"crates/bbt-mux/src/logic/dream-c1-worker-build.txt\",\".bboxy/specs/python-execution-sql.den\"]"
+    assignee = json"\"seat:01M8ZQTHTP6EY8EJW79JPPG2F6\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"2\",\"public_key\":\"bF+6JU2OBWkuDCxVxU5fIMk2dCJa+uKozlmc1AgsHKk=\",\"signer\":\"seat:01M8ZQTHTP6EY8EJW79JPPG2F6\"}"
+    closed = json"{\"by\":\"seat:01M8ZQTHTP6EY8EJW79JPPG2F6\",\"op_id\":\"01M90600DGV4SRT6A76JEK29K2\"}"
+    created = json"\"2026-12-04T05:21:27.919Z\""
+    created_by = json"\"seat:01M8ZQTHTP6EY8EJW79JPPG2F6\""
+    delegated_by = json"\"seat:01M8ZQTHTP6EY8EJW79JPPG2F6\""
+    id = json"\"01M8ZR04HWRCN2ZQE2W559FVQQ\""
+    number = json"1794292861628131"
+    report = json"{\"commit\":\"d86a21a5da54bf0154af61dcf72e8182cfecf211\",\"op_id\":\"01M905ZY95TXSMHVED3GEGKF9W\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-04-python-sql-and-remote-mail.den]]\",\"reported_by\":\"seat:01M8ZQTHTP6EY8EJW79JPPG2F6\",\"summary\":\"The verified harness SQL fix, terminal pin and SQL spec are on main. The mailbox local acceptance and deploy-bundle checks passed. The operator stopped terminal CI, installation and restart; production mailbox send and receive remain unverified.\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-04T09:26:04.163Z\""
+    updated_by = json"\"seat:01M8ZQTHTP6EY8EJW79JPPG2F6\""
+    verify_result = json"{\"command\":\"make test-python-execute\",\"evidence\":[{\"criterion\":\"Python SQL process verification\",\"reference\":\"/Users/feral/mydev/bboxy-checkouts/vesper-sql-mail-20261203/make-test-python-execute.log\"},{\"criterion\":\"Harness source and formal evidence landed\",\"reference\":\"https://github.com/bboxy450/bboxy450-harness/commit/0174cc6f4513b9643eb8c6899e2484b7355b5afb\"},{\"criterion\":\"Terminal pin and build tuple landed\",\"reference\":\"https://github.com/bboxy450/bboxy450-term/commit/d46347ba100db552210c0cab057c2b5ac905dc8b\"},{\"criterion\":\"SQL specification landed\",\"reference\":\"https://github.com/bboxy450/bboxy450-term/commit/d86a21a5da54bf0154af61dcf72e8182cfecf211\"}],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:edb745392350f6ed1c177fda322e5e92cbb07e60f250e0c3fd597dee9e011a07\",\"frontmatter_digest\":\"sha256:65aca3d70d151e768a4d81b35a5a56015b27782da218f846a182e8692a35c292\",\"signer\":\"seat:01M8ZQTHTP6EY8EJW79JPPG2F6\",\"sig\":\"s32sg1CjlUlWr/QQFLuHPnE7e2BeVhF8ukim+6KOGY+NCVNwAcDq15+6CTsVHi3e8bwUJyqrabbDmXF60H+eBQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/2879\",\"event\":{\"id\":\"01M9060186CY7HC553C4FJ85BY\",\"sequence\":2879,\"hash\":\"16a82bf97f65fe5efa0448b7b23ac44df96375be29d2103a9d7bee062f267f40\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

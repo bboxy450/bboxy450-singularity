@@ -1,0 +1,108 @@
+module proposals.`bootable-wasm-servitors`
+
+proposal BootableWasmServitors {
+  title "Bootable WASM servitors: stream the world, not the picture"
+  body """
+    # Bootable WASM servitors: stream the world, not the picture
+
+    **Date:** 2026-12-11. **Asked by:** the operator ("bootable wasm servitors is the way to go ... run them on AWS or GKE, whatever we have access to, and stream output back"). **Status:** proposal, not yet decided. Builds on [[decisions/d1794292861628161-live-composable-wasm-artifacts]] and [[decisions/d1794292861628138-remote-seats-ssh-and-fly-over-the-link]].
+
+    ## What LanternDelve 2 already proves
+
+    Measured on `lanternkit/docs/carts/lanterndelve2.wasm` (sha256 `7ba14a51fa4d65a6a75050934ea2b3f6d48434021ef1c33660ab3271f168468d`), 40 s of bot gameplay at 60 Hz under Node, scripts in `/tmp/vesper-servitor/`.
+
+    | Fact | Value |
+    |---|---|
+    | The whole game | one file, 526,465 bytes; no assets, no filesystem, no clock, no network |
+    | What it needs from a machine | 11 imports, all in module `bboxy` (draw calls, `log`, `input`, `key`, `recv`) |
+    | What a machine calls | `init()`, `frame(dt)`, `state()`, `state_size()` |
+    | Its world | 202,552 bytes, pointer-free |
+    | Draw list per frame | 871 KB (about 8,500 boxes and 23,600 rectangles) |
+    | Draw list, deflated | 197 KB a frame; XOR against the previous frame then deflated: 180 KB, 87 Mbit/s |
+    | World, XOR against the previous frame then deflated | 4.0 KB a frame (largest 16 KB), 1.9 Mbit/s |
+    | Replica | a second instance given only the first one's state bytes and clock, calling `frame(0)`: the same number of draws on 1200 of 1200 frames, 0.11 % of bytes differ |
+
+    Two conclusions. The operating system a servitor needs is the import table, about fourteen functions. And the picture is 45 times more expensive to send than the world it is drawn from.
+
+    ## Design
+
+    1. **One host loop, three bodies.** A host loads a cartridge, calls `frame`, hands it input, moves port messages and holds its state bytes (`bboxy450_wasm::Cart`). Bodies: the app pane (exists), a process (`bboxy450-servitor`, one static binary: an ssh host, a Fly machine, a GKE pod), and a bootable image whose whole software is that loop.
+    2. **Stream the world.** The machine sends state-byte deltas with the tick and clock. The viewer holds the same artifact (content-addressed, sent once) and runs it as a replica: put the state, call `frame(0)` with the viewer's own pointer, draw with the existing renderer. The contract a replica needs is the one hot swap already needs and each game already tests: the picture follows from the state bytes. A cartridge with no `state` export streams its draw list instead. No video codec, no GPU on the machine.
+    3. **Input goes up, ports go home.** The viewer sends the 32-byte input record and held keys. Every granted port is relayed over the link and served at home exactly as for a local pane (`bbt-mux/src/cartridge_tools.rs`). The machine holds no credential and no grant; taking it over yields the cartridge and its world.
+    4. **A world has one writer.** Each load carries a generation. Home admits world and port traffic only from the current generation, so a partitioned old host can compute but can change nothing.
+    5. **Move is copy.** Take the world, load the same artifact with it on another host, raise the generation, stop the source. State is wasm linear memory, so it moves between Cranelift on a Mac, Pulley on a phone and Pulley on a bare machine.
+    6. **It keeps ticking unwatched.** A viewer grants frame credit; with none, the host still steps the cartridge and sends nothing. Credit also makes a slow link drop to the latest world instead of queueing.
+    7. **Bootable body: a UEFI application first.** Firmware is the BIOS: memory, timer and the network card come from boot services, so the first image is one `BOOTX64.EFI` (or `BOOTAA64.EFI`) on a FAT partition with no driver of ours. Cartridges arrive precompiled to Pulley bytecode from home, so the image carries no compiler. Own drivers (virtio-net, ENA), more than one core and a JIT come only when a measurement asks.
+    8. **One frame protocol, two carriers.** `u32 length, u8 kind, body`: `load`, `swap`, `input`, `port`, `watch`, `world`, `picture`, `log`, `stop`. On ssh and Fly it rides the existing link as a relayed byte channel, the way `mcp_open/mcp_data/mcp_close` already relay MCP ([[interfaces/remote-supervisor-link]]). A bootable image speaks it over TCP inside a Noise session, its key pinned at home like `supervisor.id`.
+    9. **Python names.** `servitor.start(artifact, name=, machine=)`, `list`, `find`, `watch`, `swap`, `world`, `move`, `dismiss`. A remote servitor in a pane, a Markdown reply or a floating window is the same placement as a local one: only the worker behind `app_cartridge.rs::play` differs.
+
+    ## Where each body runs
+
+    | Target | Body | Why |
+    |---|---|---|
+    | GKE, Fly, any ssh host | process | Kubernetes and Fly run containers, not images |
+    | QEMU, a spare PC, GCE custom image | UEFI application | virtio network card served by firmware |
+    | EC2 | process on a minimal AMI, for now | Nitro exposes ENA and NVMe only; whether its firmware serves the network to a UEFI application is unverified |
+
+    ## Build order, each with an unattended witness
+
+    1. Process body, protocol and replica viewer. Witness: LanternDelve 2 runs in a child process, the pane shows it, keys move the hero, the viewer is killed and reattached, the world moves local to process to local with the kill count continuing.
+    2. UEFI body in QEMU on this Mac: `horde.wasm` under Pulley logging to serial, then the same witness with QEMU as the machine. Free and headless.
+    3. One real machine. Costs money, so it waits for the operator's choice of target.
+    4. Drivers, cores and JIT, each against a measured limit of step 2.
+
+    Formal: a `ServitorWorld` model (generation, owning host, tick, credit) with the single-writer invariant and a broken control that removes the generation check, per [[d365-mandatory-formal-verification]].
+
+    ## Alternatives
+
+    | Alternative | Why not |
+    |---|---|
+    | Stream the draw list | 87 Mbit/s for LanternDelve 2; kept only for cartridges with no world |
+    | Render on the machine and stream video | needs a GPU and a codec on every machine and hides the data |
+    | A Linux kernel with the host as PID 1 | works everywhere today, and is the layer the operator asked to drop; it remains the fallback where firmware networking fails |
+    | Bake the cartridge into the image | one image per servitor; a generic image takes any servitor over the link and still hot-swaps |
+
+    ## Spike result (2026-12-11): `make test-servitor`
+
+    The UEFI runtime question is answered with the first runtime tried. The spike lives in `lab/servitor/`; [[tasks/2026-12-11-bootable-wasm-servitors]] tracks the work.
+
+    | Fact | Value |
+    |---|---|
+    | Runtime | wasmtime 51.0.1, `default-features = false`, features `runtime` and `pulley`, target `aarch64-unknown-uefi` |
+    | Platform layer we wrote | two TLS slots (`wasmtime_tls_get/set`) and a counter-register clock; uefi 0.42 supplies allocator, console and panic |
+    | Image | one `BOOTAA64.EFI`, 1,539,584 bytes, of which 939,968 are LanternDelve 2 as Pulley bytecode |
+    | Load and init | 0.4 ms to load the module, 51 ms to `init`, after firmware boot |
+    | LanternDelve 2, 600 frames | UEFI Pulley 33.7 ms a frame; macOS Pulley 34.0 ms; Cranelift 1.7 ms (V8 7.2 ms) |
+    | LanternMarch 2 and Horde | 80 µs and 137 µs a frame under UEFI Pulley |
+    | Determinism | state digest and draw hash identical across UEFI Pulley, macOS Pulley and Cranelift at frames 120 to 600, for all three cartridges |
+    | Broken control | a boot seed changed in the UEFI body alone fails the gate (exit 2, "worlds differ") |
+
+    Consequences:
+
+    - **Replica viewing works across engines.** A Pulley servitor on bare hardware and a Cranelift replica at home compute the same world bit for bit.
+    - **Pulley costs 19 times for LanternDelve 2**, about 30 frames a second on one core. Light cartridges run at 60 Hz with wide margin. A heavy cartridge at 60 Hz needs Cranelift in the image (UEFI memory is executable by default) or a 30 Hz world tick; a measurement on a cloud CPU decides.
+    - The process body (step 1) starts from `lab/servitor/host.rs` as the shared loop.
+
+    ## What a servitor is for (operator, 2026-12-11)
+
+    "servitors help us utilize external resources or embed interactive elements into the chat and documents, thats all we need". Two uses and no others. A headless servitor and a watched one are the same thing without and with a viewer. The cloud follows from it: the harness and Singularity on remote machines become servitor bodies, and ports between servitors make one graph. That epic starts when the process body and replica are on main.
+
+    ## Unverified
+
+    - The cause of the 0.11 % replica difference under Node; `frame(0)` is a convention here, and an optional `view()` export would make it a contract.
+    - Firmware networking (SNP) from the UEFI body; the spike uses only the console.
+    - Pulley speed on a cloud CPU, and x86_64 UEFI (only aarch64 under HVF was booted).
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"2\",\"public_key\":\"O2MbNWp7AqQqSt+OWLF2tvUBJvjvEnQriWrg57kDWKw=\",\"signer\":\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\"}"
+    created = json"\"2026-12-11T18:18:31.540Z\""
+    created_by = json"\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\""
+    id = json"\"01M9K580CVH11GF87NN6NVGZ7Q\""
+    number = json"1794292861628171"
+    updated = json"\"2026-12-11T23:30:15.961Z\""
+    updated_by = json"\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\""
+    provenance = json"{\"digest\":\"sha256:20c9e1cdaf8b19848dc3cb1c9de746b87fbf38c20d0e149b077d6063b0abfb66\",\"frontmatter_digest\":\"sha256:22074274568fd4e79ff6494fdeb8276a17f407e6d478ed3a63ffee6975788e7d\",\"signer\":\"seat:01M9K4NJ8JWWQAND0QJ9RTW3TJ\",\"sig\":\"RDYcfDTiMP62Xqfm+oEhayK7p0DOjx0H80aHDQWEdzB+M6n947XlvZHk7FWCulvuW6FRIch9WSpMN1u5jsWWBA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5263\",\"event\":{\"id\":\"01M9KQ2TW891N4RYAJ0RPFKHC9\",\"sequence\":5263,\"hash\":\"6c62b21028162a14232034f0f5cd635a661184e522eaef1d8f2932b57bd03397\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

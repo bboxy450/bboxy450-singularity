@@ -1,0 +1,53 @@
+module tasks.`2026-12-17-release-0-3-8`
+
+task Release038 {
+  title "Singularity 0.3.8 release and mobile TestFlight"
+  verify $ true
+  brief """
+    # Singularity 0.3.8 release and mobile TestFlight
+
+    **Asked:** operator 2026-12-17: cut a new release, push a new mobile app, make sure images display on mobile, pin everything to latest.
+
+    **Outcome:** Singularity 0.3.8 (notarized ZIP, SHA256, GPG signature, signed tag, cask, site) built from term main pinned to the latest harness; iOS app pinned to that term and uploaded to TestFlight.
+
+    **Carries:** wake focus/attention truth, chat file links open in Preview/browser, composer paperclip and any-file attachments on the phone, chat images on the phone fetched from the Mac.
+
+
+    ## Report from seat:01MA38ERATEFYGZMAP3SDN63H8
+
+    Singularity 0.3.8 released (notarized, GitHub release, cask, site live) and mobile 0.3.8 on TestFlight; all pinned to latest mains.
+
+    ```json
+    {
+      "op_id": "01MA40GSB8F69QY0NEJB90Y28R",
+      "commit": "f16c0c4376a94a8ea5548af4d183579e05da4a19",
+      "report": "[[reports/2026-12-17-release-0-3-8.den]]",
+      "verify_result": {
+        "command": "true",
+        "exit_code": 0,
+        "evidence": []
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"2\",\"public_key\":\"NWb/Rr8rpYVMa74446WebW2Ote8sIRSWbc/9gbZDb9g=\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\"}"
+    closed = json"{\"by\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"op_id\":\"01MA40GVT1KERYMTGTTWWTT3WN\"}"
+    created = json"\"2026-12-18T06:32:08.014Z\""
+    created_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    delegated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    id = json"\"01MA3XKKAS9F47C9YJSKQGRNSE\""
+    number = json"1794292861628339"
+    report = json"{\"commit\":\"f16c0c4376a94a8ea5548af4d183579e05da4a19\",\"op_id\":\"01MA40GSB8F69QY0NEJB90Y28R\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-17-release-0-3-8.den]]\",\"reported_by\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"summary\":\"Singularity 0.3.8 released (notarized, GitHub release, cask, site live) and mobile 0.3.8 on TestFlight; all pinned to latest mains.\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-18T07:23:04.606Z\""
+    updated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    verify_result = json"{\"command\":\"true\",\"evidence\":[],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:e3040f6cafd32e7004f3afc3a3e39ccd327fbfdc4001e191f5ef17b52868f994\",\"frontmatter_digest\":\"sha256:fb6e9f3785e33e996884ebbfa8e3eeb1553e20068b0ea6426ab19163402588b1\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"sig\":\"6Mu20UsQLP74c3OejpH+LASIbCoyh6MgqjaomqV9Sx617HIW4L6ddNJ75EN09P570X1QEKO3vejM8eHBLZ2/BA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6311\",\"event\":{\"id\":\"01MA40GWMQPX79QKZ41A8G9QW9\",\"sequence\":6311,\"hash\":\"a273ff922271ada6ef188e8e001242685f07fd7bbfe9270a17004c73e6029565\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

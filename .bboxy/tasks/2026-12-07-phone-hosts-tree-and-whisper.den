@@ -1,0 +1,57 @@
+module tasks.`2026-12-07-phone-hosts-tree-and-whisper`
+
+task PhoneHostsTreeAndWhisper {
+  title "Phone: several Macs, tree navigation over everything bboxy-term shows, and Mac-side whisper voice"
+  verify $ sh -c 'cd ~/mydev/bboxy450-term-mobile && make test'
+  paths "crates/bbt-mux/src/phone_door.rs", "~/mydev/bboxy450-term-mobile/**"
+  brief """
+    Operator, 2026-12-07 (from the phone): "we also should support multiple hosts on mobile client ... so i can see all machines and talk to all harnesses"; "its like navigating a tree: tap and go deeper, swipe to go back, swipe left to right in swarm to navigate tabs"; "all the data i see in bboxy term i should see in mobile app"; "each piece of text should carry crucial info or not be there, every pixel matters"; "voice we can do on device or send to desktop and run whisper cpp on that file, both solutions work, that way we can do native voice in desktop terminal".
+
+    ## Outcome
+    One phone shows every paired Mac as a tree (machines → swarms → seats → a seat's output) and reaches every harness on them; voice also works by sending audio to the Mac.
+
+    ## Where it stands (mobile build 9, 2026-12-07)
+    - One paired Mac (`Pair` in `crates/bboxy450-term-mobile/src/link.rs`, stored as `Documents/pair.json`). Swarms head their seats in one list; a harness seat opens bboxy450-harness's own view (`seat.rs`, `relay.rs`); swipe left/right steps through the swarm's harness seats; a swipe from the left edge goes back.
+    - Voice is on-device dictation into the draft (`apps/ios/main.m`, SFSpeechRecognizer).
+
+    ## Steps
+    1. Several Macs: store a list of pairs, one `Link` each, a machines level above swarms (shown only when there is more than one).
+    2. Tree levels with tap to descend and edge-swipe to ascend at every level; keep each row to text that carries state.
+    3. Whisper path: the phone uploads the recording through the door's `blob` request; the Mac runs whisper.cpp and returns text; expose the same Mac-side transcription to the desktop composer.
+    4. Beyond seats: tasks, knowledge records and artifacts, in the order the operator asks for them.
+
+    ## Control from the phone (operator, 2026-12-07: "yes creation of everything, role changing, swarm creation and deletion; no tasks or messaging for now but plan that we will add")
+    Door requests, each reusing the window's own Mac path:
+    - `catalog` → harnesses with their roles (the Settings role catalog) and known swarm folders.
+    - `spawn {swarm?, harness, role, cwd}` → `gui_spawn`; no `swarm` creates a new swarm.
+    - `role {seat, generation, role}` → `seat_control` with `SeatControl::Role` (live, process kept).
+    - `close {seat}` → the window's close path (Mac-side undo kept).
+    - `archive {swarm}` → `SwarmArchive` once its seats are closed.
+    Later, same door and same tree: tasks (list, create, assign) and messaging (channels, DMs) as their own levels.
+
+    ## Reuse the desktop's visuals (operator, 2026-12-07: "view swarms and all the machines in the same style we render swarm boxes in desktop client"; "we should reuse visuals of desktop client when possible")
+    The phone list becomes the desktop sidebar itself: `bbt_ui::modules::sidebar::Sidebar { phone: true, new_swarm, cards: Vec<SwarmCard> }` with `seat_row::SeatRow` rows (`crates/bbt-ui/src/modules/{sidebar,swarm_card,seat_row}.rs`), laid out with `c::Element::layout` and painted with `c::paint`, hits found by element key. The hand-drawn cards in `crates/bboxy450-term-mobile/src/inbox.rs` (`Card::Swarm`, `Card::Seat`, `Card::NewSwarm`, `more`) go. Machines get the same card style one level up. Rule from here on: a phone screen uses the desktop module for the same thing when one exists; new drawing only where the desktop has none.
+
+    ## Done so far
+    - 2026-12-07 term 46bca46c6: door `catalog`/`spawn`/`role`/`close`/`archive`, `clients.json`, door follows the token.
+    - 2026-12-07 term cd996bcf3: Settings → Phone page (pairing QR from `bbt_ui::qr`, connected phones, pair/unpair).
+    - Mobile (build 10): control sheets and menus, paperclip and microphone icons.
+    """
+
+  managed {
+    allowed_paths = json"[\"crates/bbt-mux/src/phone_door.rs\",\"crates/bbt-mux/src/logic.rs\",\"crates/bbt-mux/src/seat_socket.rs\",\"~/mydev/bboxy450-term-mobile/**\"]"
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"14\",\"public_key\":\"DkaudWNxbp/QZA7MF93YsQE9EH2rp6T5Kc8zmBZfqmo=\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\"}"
+    created = json"\"2026-12-08T00:25:34.967Z\""
+    created_by = json"\"seat:01M98YM48QXNAQBXRQR84951HB\""
+    delegated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    id = json"\"01M99GN7EGR3PTAM9CT4CFWJF2\""
+    number = json"1794292861628158"
+    reconciliation = json"[{\"by\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"disposition\":\"cancelled\",\"evidence\":[\"Operator request in this thread: close all the tasks\"],\"fresh_accepted\":false,\"kind\":\"historical\",\"op_id\":\"01M9Q6QN3X8018HW9Y7ZFQSYY0\",\"previous_status\":\"open\",\"reason\":\"The operator requested closure of all tasks in this swarm. This open record had no current assignee or accepted verification.\"}]"
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-13T08:01:31.144Z\""
+    updated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    provenance = json"{\"digest\":\"sha256:d2269de1c5f11dad9de3d3b39ef4a55931872b34e7bf9b66c25eb6edef4583ef\",\"frontmatter_digest\":\"sha256:cbb3b64ae5a7e7e816790d6c47f785242668da38742eae1fcefcf6add9c47d9a\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"gVkKWB9MOTKQNY/5WMhZDlxdLpH/Xc2w/N/vBx/QBm35tquDvIKt8/iBMiRz9oRi0syDTWOU/91eOtmZBfFnDg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5396\",\"event\":{\"id\":\"01M9Q6QP49NTZ5HNZ0NVMZPG0R\",\"sequence\":5396,\"hash\":\"d03de918f77c2df393276d295b9ff4ea872092be59551c4c15195fd1772ec8b2\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

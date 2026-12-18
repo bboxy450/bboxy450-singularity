@@ -1,0 +1,45 @@
+module decisions.`d1794292861628138-remote-seats-ssh-and-fly-over-the-link`
+
+decision D1794292861628138RemoteSeatsSshAndFlyOverTheLink {
+  title "Remote and cloud seats are ssh hosts and Fly apps over the existing remote link"
+  body """
+    # Remote and cloud seats: ssh hosts and Fly apps over the existing link
+
+    **Date:** 2026-12-03. **Asked by:** the operator ("remote sessions on cloud and via ssh ... should just work out of the box ... we ONLY support remote/cloud agents via bboxy harness").
+
+    ## Choice
+
+    A machine is an entry in Settings (`[machines.<id>]`): an **ssh host** or a **Fly.io app**. A seat on a machine is a local `bboxy450-harness` whose agent is `bboxy450-term-remote attach`, reaching `bboxy450-harness acp` on the machine through [[interfaces/remote-supervisor-link]]. Nothing is set up on the machine by hand: the first attach installs the payload, a Fly app is created or woken, and the seat's profile (`claude`, `codex`) is the agent that runs there. An Oracle-class seat sees machines with `machine_list` and dispatches with `seat_spawn {machine}`.
+
+    ## Alternatives
+
+    | Alternative | Why not now |
+    |---|---|
+    | [[specs/nodes]]: a headless node per machine on a QUIC mesh | Still Draft, phases 1 to 8 unbuilt. It retires this link when it lands; until then the link is the only working path and the operator asked for it to be finished. |
+    | Download release binaries on the machine | Needs a published Linux release per build. Payloads travel inside the app instead (`make build-remote-linux`). |
+    | A cloud provider API client in the app | The user's own `fly` CLI and sign-in already do it; we hold no token. Another cloud is another carrier command (`attach --via`). |
+    | Keep mosh and Eternal Terminal | They carry terminals only and could never carry a harness seat. Removed. |
+
+    ## Consequences
+
+    - The agent must be signed in on the machine. No credential is transported by the product (a copy for a test is the operator's act).
+    - A Fly machine created by us costs money while it exists; creation is said on stderr and its home is a 10 GB volume because a stop resets the disk.
+    - The harness's own `bboxy_python` MCP server does not start on the Linux payload ([[bugs/remote-harness-python-mcp-dead-on-linux]]).
+
+    ## Evidence
+
+    Commits 12b088800, 30c9682cf, 7c626b416 on branch remote-cloud. Real turns on Fly 2026-12-03: codex 5.1 s warm, claude 38.3 s after a stop and wake, from an app that did not exist before the first attach.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"MwykaPRLkmf4XHdfEKnRv5PrB5myF9f5kX9+zdYMqKQ=\",\"signer\":\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\"}"
+    created = json"\"2026-12-04T06:39:05.149Z\""
+    created_by = json"\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\""
+    id = json"\"01M8ZWE8KWBEGX1PEM38YKHCH7\""
+    number = json"1794292861628138"
+    updated = json"\"2026-12-04T06:39:05.149Z\""
+    updated_by = json"\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\""
+    provenance = json"{\"digest\":\"sha256:a55acce6a508c6c1005794b3abd8c0e00aade4f326390bed80b6e072936b1239\",\"frontmatter_digest\":\"sha256:098c4651a68f29cb3e8332520a1784f0daac1c06eec826426aec159caf764a3e\",\"signer\":\"seat:01M8ZQN5Q56F1M8GV4VJE4DTWK\",\"sig\":\"i6MnlxTwoMH/4vxj3hQr/E2ZIpHwIXfw1LN5Iav5RRrl0glCr3CYuU1Dkx7z4Uu+dc1WeE0hAcSkqYN7v8ajBQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/2829\",\"event\":{\"id\":\"01M8ZWE91DA237ZS0X91HPGY30\",\"sequence\":2829,\"hash\":\"fddba5b0b675c968f400243db6a6ed64600b3d1aad5c7be0a22b1f034b8efa21\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

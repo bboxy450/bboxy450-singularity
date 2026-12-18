@@ -1,0 +1,23 @@
+module specs.`greenference-native-research`
+spec GreenferenceResearch {
+ title "Reproduce the depth and visible evidence of Greenference with a native model"
+ intent "Evaluate a whole research task from user request through a readable, source-linked result in the native GUI."
+ body """
+ The first user message in local session 01M9XJRSF37M7F5DPN130W1B73, turn 01M9XJX5CHMB78FMBKECE0TFPT, asked for a public comparison of inference providers, data centres, grid power, green offsets and the emissions attributable to inference. Study the original artifact at https://github.com/bboxy450/greenference/commit/40de1a4feb9df30821d2314f3e94d86f42168ab0 . It had 23 providers and 73 sources. Before the initial commit the visible log had 34 web searches and 12 fetches. These are historical observations, not quotas. Later user feedback emphasized tables, charts and cost versus greenness.
+ 
+ For a bounded regression use read-only source summaries, a writable report and the GUI transcript. Require distinct year, basis and source for each provider. Unknown per-query ranking must stay unknown. Mutate the file, remove the visible table and swap annual for hourly independently. Replaying sequential tool calls must preserve when each result was available. Parallel results arriving in reverse order must stay paired.
+ 
+ A full benchmark additionally needs autonomous source search and retrieval, primary-source checks, conflicting evidence, reproducible data and chart rendering with citations. Assess statement support and missing disclosures, not just URL existence. Compare provider usability using the visible transcript, elapsed time, action labels, errors, recovery, final table and diff. The bounded test cannot establish the full benchmark. Keep historical payloads local and never deploy the original site as a trial effect.
+ """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"Z5e+SrOasbt3nbhUZNL3h5+YeRIlyxRFVvIeVQ+aSxU=\",\"signer\":\"seat:01M9XZTHMYMB00C73RF9Y2EEED\"}"
+    created = json"\"2026-12-16T01:38:02.314Z\""
+    created_by = json"\"seat:01M9XZTHMYMB00C73RF9Y2EEED\""
+    id = json"\"01M9Y7ZN1D3J1YZ6FHH6BD1MZS\""
+    number = json"1794292861628212"
+    updated = json"\"2026-12-16T01:38:02.314Z\""
+    updated_by = json"\"seat:01M9XZTHMYMB00C73RF9Y2EEED\""
+    provenance = json"{\"digest\":\"sha256:1ae9411473fa236f899d83920e9f477a9a4dcd186d37ca00b7e765d57e9e87b4\",\"frontmatter_digest\":\"sha256:e496fc797e648bc718c995be090dc0a1002d5e4e62f5793680eb767610cb4ab2\",\"signer\":\"seat:01M9XZTHMYMB00C73RF9Y2EEED\",\"sig\":\"IYhW0hzgm++EuOU8d6DokLtL6hLcOwa6UNUHzYt75IOMgtdGgn9L3VhZrwRcorcPceAWrOpmlshCRijhhVosCw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5499\",\"event\":{\"id\":\"01M9Y7ZNHZ68A7VJ750A9HRJ9H\",\"sequence\":5499,\"hash\":\"f655bbc9f52056cb2df4eac7b555a90534c5be99f1bdf8d252b54b9cd8a09b0d\"}}"
+  }
+}

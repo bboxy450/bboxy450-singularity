@@ -1,0 +1,55 @@
+module tasks.`2026-12-17-smoke-0-3-7`
+
+task Smoke037 {
+  title "Smoke-test the running 0.3.7 build"
+  verify $ defaults read /Applications/Singularity.app/Contents/Info.plist CFBundleShortVersionString | grep -qx 0.3.7
+  brief """
+    # Smoke-test the running 0.3.7 build
+
+    **Outcome:** each 0.3.7 release change is marked passed, failed or not exercised against the running Homebrew 0.3.7 app, with what was observed.
+
+    **Acceptance:** Anthropic profile turn (no schema HTTP 400); codex tool calls on one compact row; live tasks in attention; focus and attention in wakes; injected-turn fields under a chevron.
+
+    Asked: operator 2026-12-17
+
+
+    ## Report from seat:01MA38ERATEFYGZMAP3SDN63H8
+
+    0.3.7 smoke: Anthropic profile turn ok (no 400); codex multi-line shell header is one row; attention lists live tasks; wakes carry focus+attention but two wakes showed tasks [] (live_tasks swallows errors, logic.rs:6918); GUI chevron/tool card not capturable from a seat.
+
+    ```json
+    {
+      "op_id": "01MA3JB0M9BGMEQQ1X5FYC5CBS",
+      "commit": null,
+      "report": "[[reports/2026-12-17-smoke-0-3-7.den]]",
+      "verify_result": {
+        "command": "defaults read ~/Applications/Singularity.app/Contents/Info.plist CFBundleShortVersionString | grep -qx 0.3.7",
+        "exit_code": 0,
+        "evidence": []
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"2\",\"public_key\":\"NWb/Rr8rpYVMa74446WebW2Ote8sIRSWbc/9gbZDb9g=\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\"}"
+    closed = json"{\"by\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"op_id\":\"01MA3JB397FGRXF8YN3PVBSCW2\"}"
+    created = json"\"2026-12-18T03:11:54.952Z\""
+    created_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    delegated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    id = json"\"01MA3J4ZQMF16NPGQQ6ZP462KQ\""
+    number = json"1794292861628326"
+    report = json"{\"commit\":null,\"op_id\":\"01MA3JB0M9BGMEQQ1X5FYC5CBS\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-17-smoke-0-3-7.den]]\",\"reported_by\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"summary\":\"0.3.7 smoke: Anthropic profile turn ok (no 400); codex multi-line shell header is one row; attention lists live tasks; wakes carry focus+attention but two wakes showed tasks [] (live_tasks swallows errors, logic.rs:6918); GUI chevron/tool card not capturable from a seat.\",\"verify_revision\":1}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-18T03:15:15.640Z\""
+    updated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    verify = json"\"defaults read ~/Applications/Singularity.app/Contents/Info.plist CFBundleShortVersionString | grep -qx 0.3.7\""
+    verify_result = json"{\"command\":\"defaults read ~/Applications/Singularity.app/Contents/Info.plist CFBundleShortVersionString | grep -qx 0.3.7\",\"evidence\":[],\"exit_code\":0}"
+    verify_revision = json"1"
+    provenance = json"{\"digest\":\"sha256:de589923a366d423fd8211809ea2b33e5bd97fa29e1de3f1cf84badf398822a3\",\"frontmatter_digest\":\"sha256:2dbe9e8b703f56dcf97bebb0789cbaaa8ecbcdddce881803ff10b2e20e686c02\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"sig\":\"J8fhf31FJ4mIc4XKVhbJHkRFWEap/4eKmAYXrmPUITVd/JUZejn6fRxfKsfqYlZlFKeA9MS01bJZaN6FIz/lBw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6207\",\"event\":{\"id\":\"01MA3JB4664T4TCQQVMAXJ2VK8\",\"sequence\":6207,\"hash\":\"4ad8d2e6e4328f497e0f6947626b56e477623ac2781848df215a383bcbd4c7ad\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

@@ -1,0 +1,33 @@
+module tasks.`2026-12-18-release-0-3-9`
+
+task Release039 {
+  verify $ gh release view singularity-v0.3.9 --repo bboxy450/releases --json tagName -q .tagName | grep -q singularity-v0.3.9
+  brief """
+    # Singularity 0.3.9 release and mobile TestFlight
+
+    **Asked:** operator 2026-12-18: "repin harness in term, pull all, make sure we are on latest main, cut a release, push new mobile app as well".
+
+    **Outcome:** term main pinned to latest harness main; Singularity 0.3.9 (notarized ZIP, SHA256, GPG signature, signed tag, GitHub release, cask, site) built from it; mobile pinned to that term and uploaded to TestFlight.
+
+    **Carries:** tool_search past 128 tools, pydantic in python_execute, python_execute-only prompts, phone paperclip 38 pt from the mic, harness compaction and HTTP 400 fixes.
+
+    **Tests:** only what the diff needs (operator: no full suite).
+    """
+
+  managed {
+    assignee = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"3\",\"public_key\":\"36FYhR8idCewJ6LMwdb+5Kqtqe6Fz0sQQDR3F3AIVyY=\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\"}"
+    created = json"\"2026-12-18T17:57:28.933Z\""
+    created_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    delegated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    id = json"\"01MA54TGES7B9JFSFP3G0P6AHZ\""
+    number = json"1794292861628373"
+    role = json"\"solo\""
+    status = Claimed
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-18T17:57:54.650Z\""
+    updated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    provenance = json"{\"digest\":\"sha256:e349713c249e80ea9c3ab974a0da791264a535cfe4a1709a44f5398c3c0ab945\",\"frontmatter_digest\":\"sha256:3ec62bdda7309d4d303a700d6ea83d0b8c1b71b04d478a64c80fc01c07dd0cf9\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"sig\":\"AX0BaeydBC1dyfkAnDs31ofycp3+OCQIj4hAlBE/BvIQCtyh2gQYxdBVOloXvNKYWnhC9b7zbW96VHq7DzoHAg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6509\",\"event\":{\"id\":\"01MA54V9Y2553ZHVK2CDZXH92W\",\"sequence\":6509,\"hash\":\"47ca2243ad47b34b5103de35f398c53003723968e9d5b7956524902f224cf877\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

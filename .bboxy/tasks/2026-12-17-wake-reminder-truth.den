@@ -1,0 +1,59 @@
+module tasks.`2026-12-17-wake-reminder-truth`
+
+task WakeReminderTruth {
+  title "Every wake's focus and attention is true when the model reads it"
+  verify $ cargo nextest run -j2 -p bboxy450-term-mux --retries 0 -E 'test(reminder)'
+  brief """
+    # Every wake's focus and attention is true when the model reads it
+
+    **Outcome:** the `reminder` (focus + attention: live tasks, rules, muted) on every wake equals the seat's state at the moment the turn reaches the model, for every wake kind and every harness, and a failed read says so instead of claiming no tasks.
+
+    **Acceptance**
+    - Matrix covered by unattended tests: wake kinds (python completion: completed, failed, cancelled; progress; cron; peer message; operator message; task delegate; amend; report) × state changes before delivery (focus set, changed, cleared, A→B→A; task delegated, closed; wake queued behind a busy turn).
+    - A task delegated to a seat shows in the reminder of the very wake that delivers it.
+    - A read error yields an explicit error field, never `tasks: []`.
+    - Live witness on the running app: a real seat's transcript shows correct reminders across the matrix.
+
+    Found by the 0.3.7 smoke test (reports/2026-12-17-smoke-0-3-7): two wakes showed `tasks: []` while tasks were live; a late completion wake showed cleared focus and a closed task.
+
+    Asked: operator 2026-12-17
+
+
+    ## Report from seat:01MA38ERATEFYGZMAP3SDN63H8
+
+    Wakes carry settled tasks (or tasks_error) and the focus at admission; WakeReminder models green; term 7deebf896, harness d6fa826.
+
+    ```json
+    {
+      "op_id": "01MA3XNBHEZFDNRYJ3NWW3EGS9",
+      "commit": "7deebf8962c3196171624eb726bb082ebc390c83",
+      "report": "[[reports/2026-12-17-wake-reminder-truth.den]]",
+      "verify_result": {
+        "command": "cargo nextest run -j2 -p bboxy450-term-mux --retries 0 -E 'test(reminder)'",
+        "exit_code": 0,
+        "evidence": []
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"2\",\"public_key\":\"NWb/Rr8rpYVMa74446WebW2Ote8sIRSWbc/9gbZDb9g=\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\"}"
+    closed = json"{\"by\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"op_id\":\"01MA3XNEFSZWC83G8EZR420PJH\"}"
+    created = json"\"2026-12-18T03:25:52.039Z\""
+    created_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    delegated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    id = json"\"01MA3JYH60QYT8MMJDV43YT438\""
+    number = json"1794292861628329"
+    report = json"{\"commit\":\"7deebf8962c3196171624eb726bb082ebc390c83\",\"op_id\":\"01MA3XNBHEZFDNRYJ3NWW3EGS9\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-17-wake-reminder-truth.den]]\",\"reported_by\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"summary\":\"Wakes carry settled tasks (or tasks_error) and the focus at admission; WakeReminder models green; term 7deebf896, harness d6fa826.\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-18T06:33:09.211Z\""
+    updated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    verify_result = json"{\"command\":\"cargo nextest run -j2 -p bboxy450-term-mux --retries 0 -E 'test(reminder)'\",\"evidence\":[],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:8e770c1b0c81f713c1b3b41d7ebeeda2fe9c44b467b826b7e6137041e712130a\",\"frontmatter_digest\":\"sha256:1d73563fe2720f0c9acc7af7a06c791216ae77ddede062945cdc8f1570c02554\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"sig\":\"FXIgD9IeC909UwobI9KFzXBueuiHPKv+jcZ/msgKjA8w7nVqNa0pDXmOBijwQOS1Zn+Q4ALO20GNTQi2MFTCBA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6285\",\"event\":{\"id\":\"01MA3XNFF0R9Y7KYMVTS2YRB68\",\"sequence\":6285,\"hash\":\"d68a0a43222af28f8b76a3f30f02bb205d078da6f59305ef426f0f872abae6b2\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

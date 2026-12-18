@@ -1,0 +1,25 @@
+module specs.`native-harness-evals`
+spec NativeHarnessEvals {
+ title "Improve the asynchronous native harness from observed tool outcomes"
+ intent "Make the GUI-first Singularity harness reliable on open models with no ACP dependency."
+ body """
+ Operator request 2026-12-15. Preserve the one actor per session design in bboxy450-harness/.bboxy/specs/harness-zoomed-out.md. GUI first, terminal second. Learn from tool names, status, turn order and elapsed time only. Never inspect hidden reasoning or send historical payloads to models. On 2026-12-15 the local Codex and Claude profiles including -acp produced 49122 terminal tool records. Of 1612 failures, 1448 had a completed next call in that turn and 570 had one with the same name. This measures adjacency, not task success. Prioritize recovery and asynchronous Singularity Python tool workflows.
+ 
+ Generate fresh synthetic cases. Use the real gateway, actor, provider and confined tool registry. Compare live GUI transcript state with replay, validate protocol laws, independently grade workspace effects. Reject an empty success claim. Separate provider availability from task failure. Require zero-price tool routes and bounded trials, observe shared remaining quota, stop on exhaustion. Track model, source, case, request count, time and outcomes in signed batches without raw logs. Compare matched cases before and after changes. No success claim from a single run.
+ 
+ Verify queued, running and ended turns, explicitly testing duplicated or interrupted completions. Keep Yarn and Java TLC parity and negative controls. Lean proofs describe only their stated abstraction. Test real Singularity interfaces with isolated fixtures before claiming support. Never expose a live seat to a model trial.
+ 
+ Research: https://www.anthropic.com/research/demystifying-evals-for-ai-agents and https://developers.openai.com/api/docs/guides/agent-evals and https://www.harborframework.com/docs/tasks .
+ """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"Z5e+SrOasbt3nbhUZNL3h5+YeRIlyxRFVvIeVQ+aSxU=\",\"signer\":\"seat:01M9XZTHMYMB00C73RF9Y2EEED\"}"
+    created = json"\"2026-12-15T23:22:31.195Z\""
+    created_by = json"\"seat:01M9XZTHMYMB00C73RF9Y2EEED\""
+    id = json"\"01M9Y07GM4NBFMDKJ7CDSF8NX6\""
+    number = json"1794292861628207"
+    updated = json"\"2026-12-15T23:22:31.195Z\""
+    updated_by = json"\"seat:01M9XZTHMYMB00C73RF9Y2EEED\""
+    provenance = json"{\"digest\":\"sha256:4b8a3e601ebd74b1638f13b9e659a00623ff9287d7ae9921b8e15ec0b36b0499\",\"frontmatter_digest\":\"sha256:8f756d631df0282ce4377ba974b7a89a886b90270565b4a21785a0fd1b2534d3\",\"signer\":\"seat:01M9XZTHMYMB00C73RF9Y2EEED\",\"sig\":\"vY3Sm3QJMCl8MkJY2sWWNry3ZLu6t+Rz6qrwZOXss4P+NPSPKQmEbEjxyEqeF9qKYXsAcxHOK5IHyz42EXzpDQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5470\",\"event\":{\"id\":\"01M9Y07H0W9K7DC1K30WHPXVHP\",\"sequence\":5470,\"hash\":\"b7d981ebb92f9358be92b2034b3ba42d8ba74c96d8d62cb6e134324ceb742e6a\"}}"
+  }
+}

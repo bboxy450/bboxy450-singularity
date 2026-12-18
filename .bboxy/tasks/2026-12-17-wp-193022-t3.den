@@ -1,0 +1,51 @@
+module tasks.`2026-12-17-wp-193022-t3`
+
+task Wp193022T3 {
+  title "WP 193022 T3 A to B"
+  verify $ true
+  brief """
+    # WP 193022 T3 A to B
+
+    **Outcome:** wake probe fixture.
+
+    Asked: operator 2026-12-17
+
+
+    ## Report from seat:01MA3K5GK8WR1PBTPXTW180KKF
+
+    done
+
+    ```json
+    {
+      "op_id": "01MA3K9SBGRDWS9GSB2HKTTE95",
+      "commit": null,
+      "report": null,
+      "verify_result": {
+        "command": "true",
+        "exit_code": 0,
+        "evidence": []
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01MA3K5GK8WR1PBTPXTW180KKF\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"2\",\"public_key\":\"NWb/Rr8rpYVMa74446WebW2Ote8sIRSWbc/9gbZDb9g=\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\"}"
+    created = json"\"2026-12-18T03:31:50.799Z\""
+    created_by = json"\"seat:01MA3K5GHEA64E5AK8WK2Q1Q3Z\""
+    delegated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    id = json"\"01MA3K9FK01YHRRFSCPBAKNP7F\""
+    number = json"1794292861628333"
+    reconciliation = json"[{\"by\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"disposition\":\"cancelled\",\"evidence\":[\"seat_close applied for wake-probe-a/b 2026-12-17\",\"matrix_before stored in python store\"],\"fresh_accepted\":false,\"kind\":\"historical\",\"op_id\":\"01MA3QP289RNRR6QRMRA0TX9B0\",\"previous_status\":\"reported\",\"reason\":\"Wake-probe fixture task; its probe seat is closed.\"}]"
+    report = json"{\"commit\":null,\"op_id\":\"01MA3K9SBGRDWS9GSB2HKTTE95\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"reported_by\":\"seat:01MA3K5GK8WR1PBTPXTW180KKF\",\"summary\":\"done\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-18T04:48:38.095Z\""
+    updated_by = json"\"seat:01MA38ERATEFYGZMAP3SDN63H8\""
+    verify_result = json"{\"command\":\"true\",\"evidence\":[],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:c7b4681c2f318fad54cbf6138ffaf3df9c7a04d9ae0a8c40b298ed04a6217a71\",\"frontmatter_digest\":\"sha256:0b7434e66d6ea045335698f9af3213c2efe9a265bace6e4d4e0d9e863f1a64c6\",\"signer\":\"seat:01MA38ERATEFYGZMAP3SDN63H8\",\"sig\":\"1q7ETIO2vuQxgVPmlTfqVFmwRIRFrjrWtLS3+eFmbdzkVjSBtdnFeDuYRfB3qH9ElMcE36dP4VeGAqd9DxADAQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6265\",\"event\":{\"id\":\"01MA3QP3AX9ZWPQ44KY1E5JG80\",\"sequence\":6265,\"hash\":\"1944b820b35616d0ab26083e78dcaa2762112c93817feda917cfa26e8904c24a\"}}"
+    body_tail = json"\"\\n\""
+  }
+}

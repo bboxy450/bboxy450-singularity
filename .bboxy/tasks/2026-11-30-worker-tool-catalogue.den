@@ -1,0 +1,31 @@
+module tasks.`2026-11-30-worker-tool-catalogue`
+
+task WorkerToolCatalogue {
+  title "Trim the worker tool catalogue to what workers call, from measured use"
+  verify $ cargo nextest run -p bboxy450-term-mux -E 'test(worker_catalogue)'
+  paths "crates/bbt-mux/**", "scripts/tool-usage.py", "Makefile"
+  brief """
+    # Worker tool catalogue
+
+    ROLE: EXECUTOR. End each code commit with: Task: tasks/2026-11-30-worker-tool-catalogue.den
+
+    An executor is offered about 90 tools. Measure first: extend make tool-usage to print, per role class, each bboxy tool's call count over DAYS, from the same records it already reads. Then hide from worker-class seats every tool no worker called in 14 days, except the ones the seat skill names (orient, task_status, task_report, message_send, knowledge_*, artifact_claim, python_execute*, browser_*). A hidden tool called by a worker answers one clear error naming the class that has it. Oracle-class catalogues do not change.
+
+    Proof: tests named worker_catalogue_*: the worker list, the refusal, the oracle list unchanged; the measured table in the report. Land with make land. Report with reports/2026-11-30-worker-tool-catalogue.den.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"14\",\"public_key\":\"DkaudWNxbp/QZA7MF93YsQE9EH2rp6T5Kc8zmBZfqmo=\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\"}"
+    created = json"\"2026-11-30T19:08:25.506Z\""
+    created_by = json"\"seat:01M89Z74HN4GSHEPS6TC0H6FDX\""
+    delegated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    id = json"\"01M8PXQE4SEXTWN912Y027QYZ1\""
+    number = json"1794292861628115"
+    reconciliation = json"[{\"by\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"disposition\":\"cancelled\",\"evidence\":[\"Operator request in this thread: close all the tasks\"],\"fresh_accepted\":false,\"kind\":\"historical\",\"op_id\":\"01M9Q6QVH7Y70B0YP30BWGJ5AQ\",\"previous_status\":\"open\",\"reason\":\"The operator requested closure of all tasks in this swarm. This open record had no current assignee or accepted verification.\"}]"
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-13T08:01:37.245Z\""
+    updated_by = json"\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\""
+    provenance = json"{\"digest\":\"sha256:de3779b7b022ef102b077f426045561fcfa5e555d2fd71f31d2a4c30fb6e2635\",\"frontmatter_digest\":\"sha256:4d8e71af06371027df7a1571f15b3dc856bfcc5f40d0b30f531d77f3eee44f16\",\"signer\":\"seat:01M9BY4QJ2H4XXRPHZH3ZX6NJE\",\"sig\":\"JkYo5UYr8d1BJQsHi2zpgp1QN4FYXcyw9BO17Io9kUu2P3KgW73pzWNdUMSHOfoVG0qIPKt2a2+s1D/cHxxoBg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/5404\",\"event\":{\"id\":\"01M9Q6QW30212SXJH74B31YXPN\",\"sequence\":5404,\"hash\":\"242e1f0df207a31433b6a63a2222ad675530a4491f44c83c365bb0abc11a5b83\"}}"
+  }
+}
