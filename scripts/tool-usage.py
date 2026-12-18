@@ -87,16 +87,21 @@ def python_usage(root, since):
                 record = json.load(handle)
         except (OSError, ValueError):
             continue
+        # cron.json shares this directory with execution records.
+        if not isinstance(record, dict) or not isinstance(record.get("children"), list):
+            continue
         records += 1
         sessions.add(path.split(os.sep)[-3])
-        for child in record.get("children", []):
+        for child in record["children"]:
+            if not isinstance(child, dict):
+                continue
             if child.get("kind") == "call":
                 key = f"{child.get('server')}.{child.get('tool')}"
                 calls[key] += 1
                 if key.startswith("bboxy_code."):
                     reading[key] += 1
-            else:
-                count_shell(calls, reading, child.get("label") or "")
+            elif child.get("kind", "command") == "command" and isinstance(child.get("label"), str):
+                count_shell(calls, reading, child["label"])
     return calls, reading, len(sessions), records
 
 

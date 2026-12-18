@@ -200,7 +200,10 @@ export CARGO_PROFILE_TEST_OPT_LEVEL ?= 1
 
 .PHONY: help tools build build-release build-node test-node test-linux compile lock test test-parity parity-swarm check test-boundaries test-swarm smoke bundle-files bundle bundle-unsigned install install-unsigned release package-crate publish-release push
 
-.PHONY: tool-usage
+.PHONY: tool-usage test-tool-usage
+test-tool-usage:
+	@python3 -I scripts/test-tool-usage.py
+
 tool-usage:
 	@python3 -I scripts/tool-usage.py --days '$(or $(DAYS),0)'
 
@@ -213,6 +216,7 @@ help:
 	@printf '%s\n' \
 	  'make svg-loop                   Pinned SVG corpus and native renderer verification' \
 	  'make test-servitor [SERVITOR_CART=x.wasm] Run a cartridge on Cranelift in a process, a hardened macOS helper, a Linux VM and a UEFI image; worlds must match' \
+	  'make test-tool-usage            Test local usage reports' \
 	  'make tool-usage [DAYS=n]        Shell programs and MCP tools from bboxy Python and Codex' \
 	  'make role-outcomes [SINCE=date] Tasks accepted, finished by another, rejected and live per role and harness' \
 	  'make test-python-execute         Real CPython/MCP/command, cancellation and recovery checks' \
