@@ -1545,6 +1545,9 @@ fn mcp_skills_and_resources_share_exact_root_bound_instructions_and_recheck_admi
     let mut bridge = fixture.bridge(fixture.own.id);
     for (method, params) in [
         ("resources/list", json!({})),
+        ("skills/list", json!({})),
+        ("skills/get", json!({"uri":"skill://not-initialized/SKILL.md"})),
+        ("resources/directory/read", json!({"uri":"skill://not-initialized"})),
         (
             "resources/read",
             json!({"uri":"bboxy://skills/not-initialized"}),
@@ -1564,14 +1567,10 @@ fn mcp_skills_and_resources_share_exact_root_bound_instructions_and_recheck_admi
         initialized["result"]["capabilities"]["resources"],
         json!({"listChanged":false,"subscribe":false})
     );
-    assert!(
-        initialized["result"]["capabilities"]
-            .get("skills")
-            .is_none()
-    );
+    // SEP-2640: the extension is declared, with directory reads.
     assert_eq!(
-        rpc(&mut bridge, 2, "skills/list", json!({}))["error"]["code"],
-        -32601
+        initialized["result"]["capabilities"]["extensions"],
+        json!({"io.modelcontextprotocol/skills":{"directoryRead":true}})
     );
     let catalogue = rpc(&mut bridge, 3, "tools/list", json!({}));
     for name in ["skill_list", "skill_read"] {
@@ -1604,10 +1603,64 @@ fn mcp_skills_and_resources_share_exact_root_bound_instructions_and_recheck_admi
         resources["result"]["resources"].as_array().unwrap().len(),
         skills.len()
     );
+    let served = rpc(&mut bridge, 13, "skills/list", json!({}));
+    assert_eq!(served["result"]["resultType"], "complete");
+    assert_eq!(
+        served["result"]["skills"].as_array().unwrap().len(),
+        skills.len()
+    );
+    assert_eq!(
+        rpc(&mut bridge, 14, "skills/list", json!({"cursor":"x"}))["error"]["code"],
+        -32602
+    );
+    for (method, uri) in [
+        ("skills/get", "skill://bboxy450-term/workflow/unknown/SKILL.md"),
+        // A SKILL.md is a file, and an unknown prefix has no children.
+        ("resources/directory/read", "skill://bboxy450-term/workflow/bboxy450/SKILL.md"),
+        ("resources/directory/read", "skill://bboxy450-term/unknown"),
+    ] {
+        assert_eq!(
+            rpc(&mut bridge, 15, method, json!({"uri":uri}))["error"]["code"],
+            -32602,
+            "{method} {uri}"
+        );
+    }
+    assert_eq!(
+        rpc(
+            &mut bridge,
+            16,
+            "resources/directory/read",
+            json!({"uri":"skill://bboxy450-term/workflow"})
+        )["result"]["resources"],
+        json!([{"uri":"skill://bboxy450-term/workflow/bboxy450","name":"bboxy450","mimeType":"inode/directory"}])
+    );
     let mut saved_read = None;
     for metadata in skills {
         let uri = metadata["uri"].as_str().unwrap();
-        assert!(uri.starts_with("bboxy://skills/"));
+        // The last skill-path segment is the skill's name; the origin is the prefix.
+        assert_eq!(
+            uri,
+            format!(
+                "skill://{}/{}/SKILL.md",
+                metadata["origin"].as_str().unwrap(),
+                metadata["name"].as_str().unwrap()
+            )
+        );
+        let entry = json!({"uri":uri,"frontmatter":metadata["frontmatter"],
+            "resources":[{"uri":uri,"digest":metadata["digest"],"size":metadata["size"]}]});
+        assert_eq!(entry["frontmatter"]["name"], metadata["name"]);
+        assert_eq!(entry["frontmatter"]["description"], metadata["description"]);
+        assert!(
+            served["result"]["skills"]
+                .as_array()
+                .unwrap()
+                .contains(&entry),
+            "{served}"
+        );
+        assert_eq!(
+            rpc(&mut bridge, 17, "skills/get", json!({"uri":uri}))["result"],
+            json!({"resultType":"complete","skill":entry})
+        );
         assert!(!metadata["root_id"].as_str().unwrap().is_empty());
         assert!(!metadata["origin"].as_str().unwrap().is_empty());
         let resource = resources["result"]["resources"]
@@ -1664,8 +1717,8 @@ fn mcp_skills_and_resources_share_exact_root_bound_instructions_and_recheck_admi
     }
     for uri in [
         "file:///etc/passwd",
-        "bboxy://skills/../../SKILL.md",
-        "bboxy://skills/unknown/SKILL.md",
+        "skill://bboxy450-term/workflow/../../SKILL.md",
+        "skill://bboxy450-term/unknown/SKILL.md",
     ] {
         let refused = rpc(
             &mut bridge,
@@ -1685,8 +1738,8 @@ fn mcp_skills_and_resources_share_exact_root_bound_instructions_and_recheck_admi
         );
     }
     let (uri, cached) = saved_read.unwrap();
-    // Another private swarm's new root has its own host guides; it cannot borrow
-    // an opaque URI from this root, even though the guide names are the same.
+    // Another private swarm's new root has its own host guides. Identity is the
+    // server plus the URI: the same URI there reads that root, never this one.
     let other = fixture._temp.path().join("other-skills-root");
     std::fs::create_dir_all(other.join(".bboxy")).unwrap();
     fixture
@@ -1696,13 +1749,13 @@ fn mcp_skills_and_resources_share_exact_root_bound_instructions_and_recheck_admi
     let outside = data(fixture.call(fixture.outside.id, Ulid::new(), "skill_list", json!({})));
     assert_ne!(outside["skills"][0]["root_id"], skills[0]["root_id"]);
     assert_eq!(
-        fixture.call(
+        data(fixture.call(
             fixture.outside.id,
             Ulid::new(),
             "skill_read",
             json!({"uri":uri})
-        )["isError"],
-        true
+        ))["skill"]["root_id"],
+        outside["skills"][0]["root_id"]
     );
     fixture
         .registry()
@@ -10047,6 +10100,115 @@ fn kb_skills_are_listed_searched_and_read_with_kb_origin() {
     let uri = kb[0]["uri"].as_str().unwrap();
     let read = data(f.call(f.own.id, Ulid::new(), "skill_read", json!({"uri":uri})));
     assert_eq!(read["skill"]["content"], body);
+    assert_eq!(uri, "skill://bboxy450-term/kb/land-cut/SKILL.md");
+    assert_eq!(kb[0]["resources"].as_array().unwrap().len(), 1);
+}
+
+// keeps: MCP Skills extension (SEP-2640) — a KB skill is served with a complete
+// manifest of its supporting files, each readable and matching its digest; a
+// link or dot file is not part of a skill, and an oversized skill is refused.
+#[test]
+fn kb_skill_supporting_files_are_served_through_the_skills_extension() {
+    let f = Fixture::new();
+    let skill = f.config.repository.join(".bboxy/skills/land-cut");
+    let body = "---\nname: land-cut\ndescription: Land a signed cut through the lean gate.\nmetadata:\n  version: \"2\"\n---\n# Land a cut\n\nSee references/gate notes.md.\n";
+    let binary = [0xff_u8, 0x00, 0xfe];
+    std::fs::create_dir_all(skill.join("references/deep")).unwrap();
+    std::fs::create_dir_all(skill.join("assets")).unwrap();
+    std::fs::write(skill.join("SKILL.md"), body).unwrap();
+    std::fs::write(skill.join("references/gate notes.md"), "# Gate\n").unwrap();
+    std::fs::write(skill.join("references/deep/run.py"), "print(1)\n").unwrap();
+    std::fs::write(skill.join("assets/logo.bin"), binary).unwrap();
+    std::fs::write(skill.join(".DS_Store"), "noise").unwrap();
+    let secret = f.config.repository.join("secret.txt");
+    std::fs::write(&secret, "outside the skill").unwrap();
+    std::os::unix::fs::symlink(&secret, skill.join("leak.txt")).unwrap();
+
+    let mut bridge = f.bridge(f.own.id);
+    initialize(&mut bridge);
+    let base = "skill://bboxy450-term/kb/land-cut";
+    let got = rpc(&mut bridge, 2, "skills/get", json!({"uri":format!("{base}/SKILL.md")}));
+    let entry = &got["result"]["skill"];
+    assert_eq!(
+        entry["frontmatter"],
+        json!({"name":"land-cut","description":"Land a signed cut through the lean gate.","metadata":{"version":"2"}})
+    );
+    let digest = |bytes: &[u8]| format!("sha256:{}", bbt_mux::store::digest(bytes));
+    let files: [(&str, &[u8]); 4] = [
+        ("SKILL.md", body.as_bytes()),
+        ("assets/logo.bin", &binary),
+        ("references/deep/run.py", b"print(1)\n"),
+        ("references/gate%20notes.md", b"# Gate\n"),
+    ];
+    let manifest: Vec<_> = files
+        .iter()
+        .map(|(rel, bytes)| json!({"uri":format!("{base}/{rel}"),"digest":digest(bytes),"size":bytes.len()}))
+        .collect();
+    assert_eq!(entry["resources"], json!(manifest), "{got}");
+    let listed = rpc(&mut bridge, 3, "skills/list", json!({}));
+    assert!(listed["result"]["skills"].as_array().unwrap().contains(entry));
+
+    // Every listed file reads back as the bytes its digest names.
+    use base64::Engine as _;
+    for (rel, bytes) in files {
+        let uri = format!("{base}/{rel}");
+        let read = rpc(&mut bridge, 4, "resources/read", json!({"uri":uri}));
+        let content = &read["result"]["contents"][0];
+        assert_eq!(content["uri"], uri);
+        let served = match content["text"].as_str() {
+            Some(text) => text.as_bytes().to_vec(),
+            None => base64::engine::general_purpose::STANDARD
+                .decode(content["blob"].as_str().unwrap())
+                .unwrap(),
+        };
+        assert_eq!(served, bytes, "{read}");
+    }
+    let file = data(f.call(
+        f.own.id,
+        Ulid::new(),
+        "skill_read",
+        json!({"uri":format!("{base}/references/deep/run.py")}),
+    ));
+    assert_eq!(file["file"]["content"], "print(1)\n");
+    assert_eq!(file["file"]["mimeType"], "text/x-python");
+    assert_eq!(file["file"]["digest"], digest(b"print(1)\n"));
+    assert_eq!(file["file"]["skill"], format!("{base}/SKILL.md"));
+
+    let dir = |bridge: &mut Bridge, uri: &str| rpc(bridge, 5, "resources/directory/read", json!({"uri":uri}));
+    assert_eq!(
+        dir(&mut bridge, base)["result"],
+        json!({"resultType":"complete","resources":[
+            {"uri":format!("{base}/SKILL.md"),"name":"SKILL.md","mimeType":"text/markdown"},
+            {"uri":format!("{base}/assets"),"name":"assets","mimeType":"inode/directory"},
+            {"uri":format!("{base}/references"),"name":"references","mimeType":"inode/directory"}]})
+    );
+    assert_eq!(
+        dir(&mut bridge, &format!("{base}/references"))["result"]["resources"],
+        json!([
+            {"uri":format!("{base}/references/deep"),"name":"deep","mimeType":"inode/directory"},
+            {"uri":format!("{base}/references/gate%20notes.md"),"name":"gate%20notes.md","mimeType":"text/markdown"}])
+    );
+    // Neither the link, the dot file nor a path outside the manifest is served.
+    for rel in ["leak.txt", ".DS_Store", "../../../secret.txt", "references/missing.md"] {
+        let uri = format!("{base}/{rel}");
+        assert_eq!(
+            rpc(&mut bridge, 6, "resources/read", json!({"uri":uri}))["error"]["code"],
+            -32002,
+            "{rel}"
+        );
+    }
+    assert_eq!(dir(&mut bridge, &format!("{base}/leak.txt"))["error"]["code"], -32602);
+
+    // Past the extension's per-skill file limit the skill is refused, not truncated.
+    for n in 0..512 {
+        std::fs::write(skill.join(format!("assets/{n}.txt")), "x").unwrap();
+    }
+    let list = data(f.call(f.own.id, Ulid::new(), "skill_list", json!({})));
+    assert!(list["provider_error"].to_string().contains("skill_too_large"), "{list}");
+    assert_eq!(
+        rpc(&mut bridge, 7, "skills/get", json!({"uri":format!("{base}/SKILL.md")}))["error"]["code"],
+        -32602
+    );
 }
 
 // keeps: close-out rigor — acceptance refuses report commits that are not on

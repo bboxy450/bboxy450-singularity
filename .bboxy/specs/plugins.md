@@ -1,54 +1,54 @@
 ---
-id: 01M5N4A3B188KCYVGT1V7D350Q
-number: 157
-type: spec
-title: plugins — a folder of binaries, each with a shape, fulfilling the app's system contracts
-status: draft
-links:
-- to: '[[d12-audience-and-plugins]]'
-  rel: decision
-- to: '[[d28-structured-task-verification]]'
-  rel: decision
-- to: '[[d39-suite-is-the-product]]'
-  rel: decision
-- to: '[[d41-plugins]]'
-  rel: decision
-- to: '[[vision]]'
-  rel: direction
-- to: '[[2026-10-22-architecture-round-1]]'
-  rel: decisions
-- to: '[[d1-providers]]'
-  rel: first-seam
-- to: '[[mcp-control-plane]]'
-  rel: exposes
-- to: '[[harness-adapters]]'
-  rel: hooks
-- to: '[[work-items]]'
-  rel: contract
-- to: '[[events]]'
-  rel: contract
-- to: '[[plugins-sota]]'
-  rel: research
-created: 2026-10-23T19:37:52Z
-intent: A plugin is a binary in a global or workspace plugin folder whose Shape declares the system contract it fulfils, with explicit trust, digest pinning and collision refusal, and a workspace's selection never leaks to another.
-updated: 2026-11-16T19:51:46.263Z
-created_by: seat:01M79HGAW321GYNK8468FYN4K9
-updated_by: seat:01M79HGAW321GYNK8468FYN4K9
 authorship:
-  signer: seat:01M79HGAW321GYNK8468FYN4K9
   kind: seat
-  public_key: O/GLv3wEDMQc2X2CJwZN8QH5avRWsmx3x4SdZZC6lKU=
   process_generation: '1'
+  public_key: XCUMNIV0RwiseVK8p7JPqE6LNiGyU1amunCkOo/mqkg=
+  signer: seat:01MA521XHXW7NG2V0HFYPRZP00
+created: 2026-10-23T19:37:52Z
+created_by: seat:01M79HGAW321GYNK8468FYN4K9
+id: 01M5N4A3B188KCYVGT1V7D350Q
+intent: A plugin is a binary in a global or workspace plugin folder whose Shape declares the system contract it fulfils, with explicit trust, digest pinning and collision refusal, and a workspace's selection never leaks to another.
+links:
+- rel: decision
+  to: '[[d12-audience-and-plugins]]'
+- rel: decision
+  to: '[[d28-structured-task-verification]]'
+- rel: decision
+  to: '[[d39-suite-is-the-product]]'
+- rel: decision
+  to: '[[d41-plugins]]'
+- rel: direction
+  to: '[[vision]]'
+- rel: decisions
+  to: '[[2026-10-22-architecture-round-1]]'
+- rel: first-seam
+  to: '[[d1-providers]]'
+- rel: exposes
+  to: '[[mcp-control-plane]]'
+- rel: hooks
+  to: '[[harness-adapters]]'
+- rel: contract
+  to: '[[work-items]]'
+- rel: contract
+  to: '[[events]]'
+- rel: research
+  to: '[[plugins-sota]]'
+number: 157
+status: draft
+title: plugins — a folder of binaries, each with a shape, fulfilling the app's system contracts
+type: spec
+updated: 2026-12-18T17:18:56.400Z
+updated_by: seat:01MA521XHXW7NG2V0HFYPRZP00
 provenance:
-  digest: sha256:71b447d2d2e80332edb7ed078ab8b0e202a129cc544891f495f6dbd0f4c2c72f
-  frontmatter_digest: sha256:9837425b120b88707b57d9324e50610e9854d1b71afb6f1ac749b8f471961292
-  signer: seat:01M79HGAW321GYNK8468FYN4K9
-  sig: LKdfVXSXahB1PDvLFIiiZN/MpjHd2Gc47aSBX5FFOo5TsTRLZEHbkPsga6wCE/kHUBn/9/CSLx+A7XNxPmpbCA==
-  log: bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/151792
+  digest: sha256:29f3b6f0101a6b5701ac864064b0cd5855da067f36c840bc234a80f32f4e78dd
+  frontmatter_digest: sha256:50af908a35229c2685b8ff5e1cc0635c0f4fd28672cff7323e4875af8c183d2f
+  signer: seat:01MA521XHXW7NG2V0HFYPRZP00
+  sig: /Mes5mwO20moR2mKB58OYtybBge3dlbO3b5qkr4+7cHusSoeoVUfqc34yJR2UNiFhyRoBNT5MSCJDsldF+lzBw==
+  log: bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/6483
   event:
-    id: 01M7JYMSEBGDD29BMGA8R7H5DC
-    sequence: 151792
-    hash: 1864a3be055932a725b7fa286e01b62415e1aa2582d95f363ce7083922b80a1a
+    id: 01MA52KYFYZFEQ3J9F0BWKD3WG
+    sequence: 6483
+    hash: 039e282f55f2c00bf8ff08c4129d54d6fb35d6415d832e5169ae4fc465e7879d
 ---
 # Plugins
 
@@ -158,9 +158,9 @@ An integration is **a binary + MCP + a skill**: the binary implements a system c
 
 - **Additive shape.** `Shape.skills` is optional; absence means an empty catalog. Each entry is `{ name, description, content }`, where `content` is the canonical embedded `SKILL.md` text. Limit a shape to 16 skills, 64 KiB of UTF-8 content per skill, and 256 KiB for the serialized `skills` array. Invalid or over-limit descriptors are refused. These are bboxy's bounded compatibility fields, not the native MCP skill-entry schema.
 - **One resolver.** Fixed native `skill_list` and `skill_read` tools and legacy `resources/list` and `resources/read` use the same catalog, selectors and bytes. The initial built-in workflows use the existing `crates/bbt-mux/src/adapters/skills/bboxy450/SKILL.md` and the bundled KB guide. Resource publication and tool publication must agree; neither maintains a second instruction copy.
-- **Every enabled plugin (G4, 2026-10-30).** The external catalog is the union of the descriptor skills of every plugin the captured workspace root discovers that is enabled and whose conformance result matches its activation pin, whether or not it is the root's selected knowledge provider. Disabled, unchecked, refused or stale-pinned plugins contribute nothing. Each skill keeps `origin` = candidate id and pin = trusted SHA-256, so selecting or resetting a provider never changes its URI. Listing and reading recheck the live enable state, conformance, trust and pinned binary digest; no plugin process runs. Disable or a changed pin refuses the old read, including a cached reply; a read is never redirected to the newly focused root. `provider_error` is `null`, or an array with one `{origin, plugin_sha256, code, message}` per plugin whose guidance is unavailable, while host guides and other plugins remain. Embedded skill content participates in the trusted binary's digest binding. Instructions cannot widen the caller's role, signing or custody authority.
+- **Every enabled plugin (G4, 2026-10-30).** The external catalog is the union of the descriptor skills of every plugin the captured workspace root discovers that is enabled and whose conformance result matches its activation pin, whether or not it is the root's selected knowledge provider. Disabled, unchecked, refused or stale-pinned plugins contribute nothing. Each skill keeps `origin` = candidate id and pin = trusted SHA-256; its URI is `skill://<origin>/<name>/SKILL.md`, so selecting or resetting a provider never changes it. Listing and reading recheck the live enable state, conformance, trust and pinned binary digest; no plugin process runs. Disable or a failed pin refuses the read, including a cached reply; a re-trusted pin serves its new bytes under the same URI with a new digest, and a cached reply of the old bytes is not reused. A read is never redirected to the newly focused root. `provider_error` is `null`, or an array with one `{origin, plugin_sha256, code, message}` per plugin whose guidance is unavailable, while host guides and other plugins remain. Embedded skill content participates in the trusted binary's digest binding. Instructions cannot widen the caller's role, signing or custody authority.
 - **Load on request.** Existing harness filesystem/developer-prompt fallbacks reuse the canonical built-in source, with the existing explicit role rendering. External provider instructions are discoverable and readable but are not automatically appended to a launch prompt. The provider's KB workflow describes its selected backend through the host contract; the host still owns signatures, delegation and acceptance.
-- **Migration.** The official `io.modelcontextprotocol/skills` extension is Beta at pinned revision `ff224337`, against base protocol `2026-07-28`. This cut does not implement or advertise its `server/discover`, `skills/list` or `skills/get` interface. Future support maps the shared model to per-file URI/digest/size manifests, preserving server origin, canonical bytes and trust checks; supporting files arrive with that extension rather than an invented archive format. Harness support is negotiated or explicitly configured, never inferred from its name.
+- **MCP Skills extension (2026-12-18).** The bridge implements [SEP-2640](https://modelcontextprotocol.io/seps/2640): `initialize` declares `capabilities.extensions["io.modelcontextprotocol/skills"] = {directoryRead: true}`, and `skills/list`, `skills/get` and `resources/directory/read` are answered from the seat's own admitted `skill_list` (`crates/bbt-mux/src/mcp/skills.rs` `extension`, `mcp/bridge.rs`). An entry is `{uri, frontmatter, resources: [{uri, digest, size}]}`: the frontmatter is the `SKILL.md` header as JSON, and the manifest is complete. Identity is server plus URI; content is bound by the manifest's `sha256` digests, not by the URI. A knowledge-base skill (`.bboxy/skills/<name>/`) is served with its supporting files: regular files only, no symbolic links or dot entries, at most 512 files and 16 MiB per skill, else it is reported as `skill_too_large` and not served. `skill_read` and `resources/read` return a listed file as text, or base64 when it is not UTF-8. Host guides and plugin skills are one `SKILL.md` each. An unknown skill or directory answers `-32602`. Not implemented: base protocol `2026-07-28` (`server/discover`, `ttlMs`, `cacheScope`), list pagination, and supporting files for plugin skills. Hosts decide activation; reading a skill grants nothing.
 
 Verification covers legacy shapes with no skills, descriptor bounds, agreement between tools and resources, exact content reads, enabled-and-checked plugin admission (unchecked and disabled plugins contribute nothing), selection-independent identity, per-plugin `provider_error`, stale generation/enable/trust/digest refusal, and unchanged role authority. The Rust GitKB plugin (`plugins/gitkb`, on `bboxy450-term-plugin-sdk`) embeds its skill and resource content from the same source bytes at compile time; its compile-time backend pin remains part of that integration's validation.
 

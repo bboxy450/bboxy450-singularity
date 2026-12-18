@@ -283,14 +283,17 @@ impl Bridge {
                 self.initialized = true;
                 Ok(
                     json!({"protocolVersion":if VERSIONS.contains(&version){version}else{VERSIONS[0]},
-                    "capabilities":{"tools":{"listChanged":true},"resources":{"listChanged":false,"subscribe":false}},
+                    "capabilities":{"tools":{"listChanged":true},"resources":{"listChanged":false,"subscribe":false},
+                        // SEP-2640: skills/list, skills/get and resources/directory/read below.
+                        "extensions":{"io.modelcontextprotocol/skills":{"directoryRead":true}}},
                     "serverInfo":{"name":"bboxy450","version":env!("CARGO_PKG_VERSION")},
                     // Decision #260: a curious agent finding the binary in PATH is the common case.
                     "instructions":"These tools are your interface to bboxy450-singularity. Call orient first and use your role-filtered tools. Tool responses include a hints graph: concrete useful next MCP requests; errors show corrective calls. Hints never execute actions or grant authority. After orient, call knowledge_orient before knowledge work: it loads the selected provider skill, document types and writing/task workflow. Use skill_list and skill_read for additional plugin guidance, or MCP resources. Knowledge writes are drafts, not artifacts. Commit explicit selected documents with knowledge_commit for a substantial checkpoint, sharing preparation, or final accepted/done work; do not commit every edit. Commit never pushes. Reading guidance grants no authority. For anything that takes more than one or two tool calls, write one program with python_execute: every tool here is a function inside it (`bboxy.task_list(status=\"open\")`, no await needed), with loops, filtering, `sh(...)` and file edits, and only its final expression comes back. Oracle orchestration uses seat_spawn, seat_split, seat_focus or the MCP ctl tool. The shell command `bboxy450-singularity ctl` is the operator's door and refuses seats."}),
                 )
             }
             "ping" => Ok(json!({})),
-            "tools/list" | "tools/call" | "resources/list" | "resources/read"
+            "tools/list" | "tools/call" | "resources/list" | "resources/read" | "skills/list"
+            | "skills/get" | "resources/directory/read"
                 if !self.initialized =>
             {
                 return Some(rpc_error(id, -32002, "Initialize first"));
@@ -317,6 +320,50 @@ impl Bridge {
                     }
                     value
                 })
+            }
+            "skills/list" | "skills/get" | "resources/directory/read" => {
+                let uri = params["uri"]
+                    .as_str()
+                    .filter(|uri| !uri.is_empty() && uri.len() <= super::skills::MAX_URI_BYTES);
+                if params.get("cursor").is_some() || (method != "skills/list" && uri.is_none()) {
+                    return Some(rpc_error(id, -32602, "A bounded URI and no cursor are required"));
+                }
+                // One admitted listing answers all three: the seat's own skill_list.
+                match self.forward(Action::Call {
+                    call: Call {
+                        op_id: Ulid::new(),
+                        tool: "skill_list".into(),
+                        args: json!({}),
+                    },
+                    attribution: self.attribution.clone(),
+                }) {
+                    Ok(reply) if reply["isError"] == true => {
+                        let mut error = rpc_error(
+                            id,
+                            -32002,
+                            "Skills are unavailable for the current seat and workspace",
+                        );
+                        error["error"]["data"] = reply["structuredContent"].clone();
+                        return Some(error);
+                    }
+                    Ok(reply) => {
+                        match super::skills::extension(
+                            method,
+                            uri,
+                            &reply["structuredContent"]["skills"],
+                        ) {
+                            Some(result) => Ok(result),
+                            None => {
+                                return Some(rpc_error(
+                                    id,
+                                    -32602,
+                                    "No such skill or directory for this seat",
+                                ));
+                            }
+                        }
+                    }
+                    Err(error) => Err(error),
+                }
             }
             "resources/list" | "resources/read" => {
                 if params.get("cursor").is_some() {
@@ -367,6 +414,14 @@ impl Bridge {
                             Ok(json!({"resources":resources}))
                         } else if tool == "artifact_resource_read" {
                             Ok(json!({"contents":data["contents"]}))
+                        } else if let Some(file) = data.get("file") {
+                            let mut content = json!({"uri":file["uri"],"mimeType":file["mimeType"]});
+                            if file["content"].is_string() {
+                                content["text"] = file["content"].clone();
+                            } else {
+                                content["blob"] = file["blob"].clone();
+                            }
+                            Ok(json!({"contents":[content]}))
                         } else {
                             let skill = &data["skill"];
                             Ok(
