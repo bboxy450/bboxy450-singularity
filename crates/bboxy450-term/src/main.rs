@@ -10127,6 +10127,8 @@ const HELP: &str = "Singularity: GPU terminal for agent swarms.
   --run-dir DIR        runtime directory (default: the user's)
   --repository PATH    repository directory (default: cwd, or a writable app workspace)
   node                 run seats, MCP and ctl without the renderer
+  mcp --help           how an outside MCP client (Codex, Claude, an assistant) connects
+  ctl --help           the operator's command line: seats, tasks, app, remote door
   --headless           run the app and renderer without opening a window
   --ctl                enable the operator's ctl endpoint
   --recover-seats      resume retained open sessions when starting a new backend
@@ -10568,7 +10570,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     // Subcommands with their own help keep control of their usage text.
     if hook_args
         .first()
-        .is_none_or(|arg| !matches!(arg.as_str(), "ctl" | "e2e" | "node" | "plugin"))
+        .is_none_or(|arg| !matches!(arg.as_str(), "ctl" | "e2e" | "mcp" | "node" | "plugin"))
         && hook_args.iter().any(|arg| arg == "--help" || arg == "-h")
     {
         println!("{HELP}\n{}", stall::HELP);

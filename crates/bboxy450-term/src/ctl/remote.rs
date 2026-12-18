@@ -25,7 +25,7 @@ use std::net::{TcpListener, TcpStream};
 use std::time::Instant;
 
 /// This noun's rows of [`super::VERBS`], in parse order.
-pub(super) const VERBS: &[super::Verb] = &[("remote", "serve", "-")];
+pub(super) const VERBS: &[super::Verb] = &[("remote", "serve", "-"), ("remote", "status", "-")];
 
 /// This noun's `Command` variants, spliced into the flat enum by `commands` in `ctl.rs`.
 macro_rules! remote_commands {
@@ -37,6 +37,11 @@ macro_rules! remote_commands {
                 token_file: Option<PathBuf>,
                 scopes: Vec<String>,
                 name: String,
+            },
+            /// `remote status [--port N] [--token-file F]`: read-only, no app connection.
+            RemoteStatus {
+                port: u16,
+                token_file: Option<PathBuf>,
             },
         ]] $($head)*);
     };
@@ -90,8 +95,10 @@ const PROTOCOLS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-
 
 /// `ctl remote …` parsed into this noun's commands; `None` when the words are not this noun's.
 pub(super) fn parse(words: &[&str], cx: &super::ParseCx) -> Result<Option<Command>, String> {
-    let ["remote", "serve"] = *words else {
-        return Ok(None);
+    let serve = match *words {
+        ["remote", "serve"] => true,
+        ["remote", "status"] => false,
+        _ => return Ok(None),
     };
     let flag = |name: &str| cx.flags.get(name);
     let port = match flag("port") {
@@ -100,6 +107,12 @@ pub(super) fn parse(words: &[&str], cx: &super::ParseCx) -> Result<Option<Comman
             .map_err(|_| format!("{USAGE_PREFIX}--port: not a port: {v}"))?,
         None => DEFAULT_PORT,
     };
+    if !serve {
+        return Ok(Some(Command::RemoteStatus {
+            port,
+            token_file: flag("token-file").map(PathBuf::from),
+        }));
+    }
     let scopes: Vec<String> = flag("scopes")
         .map_or("view,answer,tell", String::as_str)
         .split(',')
@@ -120,7 +133,7 @@ pub(super) fn parse(words: &[&str], cx: &super::ParseCx) -> Result<Option<Comman
 
 /// One parse sample per verb of this noun's table (the verb gate in ctl.rs's tests).
 #[cfg(test)]
-pub(super) const PARSE_SAMPLES: &[&str] = &["remote serve"];
+pub(super) const PARSE_SAMPLES: &[&str] = &["remote serve", "remote status"];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum State {
@@ -1044,6 +1057,52 @@ fn token(file: &Path) -> Result<String, String> {
     }
 }
 
+/// What `ctl remote status` says: whether the door listens, where, and the next step.
+/// It names the token file and whether it exists, never its contents.
+fn status_reply(port: u16, token_file: &Path, listening: bool) -> Value {
+    let url = format!("http://127.0.0.1:{port}/mcp");
+    let next = if listening {
+        format!(
+            "point the MCP client at {url} with the header Authorization: Bearer <contents of {}>",
+            token_file.display()
+        )
+    } else {
+        format!(
+            "the operator runs, in a terminal: bboxy450-singularity ctl remote serve --port {port}"
+        )
+    };
+    json!({ "listening": listening, "url": url, "token_file": token_file,
+        "token_file_exists": token_file.is_file(), "scopes": SCOPES,
+        "tools": ["orient", "status", "inbox", "answer", "tell"], "next": next })
+}
+
+/// `ctl remote status`: probes the loopback port; opens nothing and reads no token.
+pub(super) fn status(
+    out: &mut super::CliOutput,
+    id: Ulid,
+    human: bool,
+    endpoint_file: &Path,
+    command: Command,
+) -> Result<(), String> {
+    let Command::RemoteStatus { port, token_file } = command else {
+        unreachable!("remote status");
+    };
+    let token_file = token_file.unwrap_or_else(|| endpoint_file.with_file_name("remote.token"));
+    let listening = TcpStream::connect_timeout(
+        &std::net::SocketAddr::from(([127, 0, 0, 1], port)),
+        Duration::from_millis(300),
+    )
+    .is_ok();
+    super::print_reply(
+        out,
+        "remote",
+        "status",
+        id,
+        status_reply(port, &token_file, listening),
+        human,
+    )
+}
+
 /// `ctl remote serve`: prints where it listens (never the token), then serves until killed.
 pub(super) fn serve(
     out: &mut super::CliOutput,
@@ -1616,6 +1675,43 @@ mod tests {
         assert_eq!(token(&file).unwrap(), first);
         std::fs::write(&file, "short").unwrap();
         assert!(token(&file).unwrap_err().contains("fewer than 32"));
+    }
+
+    #[test]
+    fn remote_status_reports_a_closed_and_an_open_door() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("remote.token");
+        let closed = status_reply(7450, &file, false);
+        assert_eq!(closed["listening"], false);
+        assert_eq!(closed["token_file_exists"], false);
+        assert!(
+            closed["next"]
+                .as_str()
+                .unwrap()
+                .contains("ctl remote serve --port 7450")
+        );
+        std::fs::write(&file, "x".repeat(64)).unwrap();
+        let open = status_reply(9001, &file, true);
+        assert_eq!(open["url"], "http://127.0.0.1:9001/mcp");
+        assert_eq!(open["token_file_exists"], true);
+        assert!(
+            open["next"]
+                .as_str()
+                .unwrap()
+                .contains("Authorization: Bearer")
+        );
+        assert!(
+            !open.to_string().contains(&"x".repeat(64)),
+            "never the token"
+        );
+        let parsed = parse_full(&["remote", "status", "--port", "9001"].map(String::from)).unwrap();
+        assert_eq!(
+            parsed.command,
+            Command::RemoteStatus {
+                port: 9001,
+                token_file: None
+            }
+        );
     }
 
     #[test]

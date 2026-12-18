@@ -42,7 +42,7 @@ use ulid::Ulid;
 use crate::messaging::wire::IssuerKind;
 use crate::registry::Role;
 
-pub use bridge::run_cli;
+pub use bridge::{OUTSIDE_HELP, run_cli};
 
 pub const MAX_ARGS: usize = 64 * 1024;
 pub const MAX_RESULT: usize = 512 * 1024;

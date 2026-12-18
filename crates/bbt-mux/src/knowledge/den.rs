@@ -221,6 +221,13 @@ pub(crate) fn parse(text: &str) -> Result<(Value, String), String> {
     } else {
         bboxy450_den::body(&record)
     };
+    // A record written without a title is named by its first `# ` heading, so no
+    // list shows it blank.
+    if !out.contains_key("title")
+        && let Some(heading) = body.lines().find_map(|line| line.strip_prefix("# "))
+    {
+        out.insert("title".into(), json!(heading.trim()));
+    }
     for field in &record.managed {
         let name = field.name.as_str();
         let value = match &field.value {

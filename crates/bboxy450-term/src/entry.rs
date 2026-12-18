@@ -5,11 +5,11 @@
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 //! CLI entry points shared by the node and the rendered app.
-mod qos;
 #[cfg(all(feature = "browser", target_os = "macos"))]
 mod browser_host;
 #[cfg(all(feature = "browser", target_os = "macos"))]
 mod browser_surface;
+mod qos;
 
 #[cfg(feature = "desktop")]
 include!("main.rs");
@@ -86,6 +86,10 @@ fn service_entry(args: &[String]) -> Option<Result<(), Box<dyn std::error::Error
             .map_err(|error| error as Box<dyn std::error::Error>),
         "hook" => exit_on_error(bbt_mux::adapters::hook::run_cli(rest)),
         "plugin" => exit_on_error(bbt_mux::plugins::run_cli(rest)),
+        "mcp" if rest.iter().any(|a| a == "--help" || a == "-h") => {
+            println!("{}", bbt_mux::mcp::OUTSIDE_HELP);
+            Ok(())
+        }
         "mcp" => bbt_mux::mcp::run_cli()
             .inspect_err(|error| {
                 bbt_rt::error_journal::report(bbt_rt::error_journal::Failure::new(

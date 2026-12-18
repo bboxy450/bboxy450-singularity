@@ -154,6 +154,7 @@ pub const USAGE: &str = "usage: bboxy450-singularity ctl <noun> <verb> [args] [f
   app stop                                orderly shutdown through the admitted app relay
   remote serve [--port 7450] [--scopes view,answer,tell] [--name grok-car] [--token-file F]
                                           MCP over HTTP on loopback for a voice assistant: orient, status, inbox, answer, tell
+  remote status [--port 7450]             read-only: is the remote door listening, its URL, token file, next step
 Flags on every verb: --json (default) | --human, --op ULID (an idempotent retry), --as LABEL or
 BBOXY_CTL_ISSUER (who issues it, #269), --run-dir DIR or BBOXY_RUN_DIR, --endpoint FILE.
 A <seat> is a seat id or a unique seat name. Each reply is one JSON line
@@ -2040,6 +2041,10 @@ fn run_verb_output(
             "generation": value["generation"] }),
             parsed.human,
         );
+    }
+    if matches!(parsed.command, Command::RemoteStatus { .. }) {
+        let id = op.unwrap_or_else(fresh);
+        return remote::status(out, id, parsed.human, &endpoint_file, parsed.command);
     }
     if matches!(parsed.command, Command::RemoteServe { .. }) {
         // The door is the operator's to open: a seat, or sudo acting inside the app,

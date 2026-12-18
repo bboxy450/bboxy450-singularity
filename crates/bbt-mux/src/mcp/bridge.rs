@@ -42,9 +42,46 @@ pub fn attribution(
         .collect();
     bbt_plugin::policy::attribution_env(vars.iter().map(|(k, v)| (k.as_str(), v.as_str())))
 }
+/// What `bboxy450-singularity mcp --help` prints, and where a refused admission points.
+pub const OUTSIDE_HELP: &str = "\
+bboxy450-singularity mcp: the stdio MCP bridge Singularity starts for each of its own seats.
+It admits only a process Singularity launched (BBOXY_SOCK, BBOXY_SEAT_ID, BBOXY_GENERATION
+and a capability file); anything else is refused. There is nothing to configure here.
+
+An outside MCP client (Codex, Claude, a voice assistant) uses the remote door instead:
+  1. bboxy450-singularity ctl remote status [--port 7450]
+       read-only: is the door listening, its URL, the token file, the next step
+  2. bboxy450-singularity ctl remote serve [--port 7450] [--scopes view,answer,tell] [--name NAME]
+       the operator runs it in a terminal; it prints the URL and the token file, then
+       serves until killed. A seat cannot open it: ctl is the operator's door.
+  3. point the client at http://127.0.0.1:7450/mcp (streamable HTTP) with the header
+       Authorization: Bearer <contents of the token file>
+Tools: orient, status, inbox, answer, tell; --scopes limits which of them may act.
+For a public URL, put a tunnel in front of the loopback port.";
+
+/// Answers the first JSON-RPC request on `input` with `error`, when it has an id.
+fn refuse_first_request(input: &mut impl BufRead, output: &mut impl Write, error: &io::Error) {
+    let Ok(Some(frame)) = read_frame(input) else {
+        return;
+    };
+    let Some(id) = serde_json::from_slice::<Value>(&frame)
+        .ok()
+        .and_then(|request| request.get("id").cloned())
+    else {
+        return;
+    };
+    // No protocol hint: tools/list is not reachable from here; the message names the way in.
+    let reply = json!({"jsonrpc":"2.0","id":id,"error":{"code":-32001,"message":error.to_string()}});
+    let _ = Bridge::write_frame(output, &reply);
+}
+
+/// The refusal an outside process gets from the seat bridge: it names the way in.
+const REFUSED: &str = "missing or invalid BBOXY MCP admission environment: this bridge serves \
+only seats Singularity starts. An outside MCP client: run `bboxy450-singularity mcp --help`";
+
 impl Config {
     pub fn from_env() -> io::Result<Self> {
-        let bad = || io::Error::other("missing or invalid BBOXY MCP admission environment");
+        let bad = || io::Error::other(REFUSED);
         let socket = std::env::var_os("BBOXY_SOCK")
             .filter(|s| !s.is_empty())
             .ok_or_else(bad)?;
@@ -292,8 +329,13 @@ impl Bridge {
                 )
             }
             "ping" => Ok(json!({})),
-            "tools/list" | "tools/call" | "resources/list" | "resources/read" | "skills/list"
-            | "skills/get" | "resources/directory/read"
+            "tools/list"
+            | "tools/call"
+            | "resources/list"
+            | "resources/read"
+            | "skills/list"
+            | "skills/get"
+            | "resources/directory/read"
                 if !self.initialized =>
             {
                 return Some(rpc_error(id, -32002, "Initialize first"));
@@ -326,7 +368,11 @@ impl Bridge {
                     .as_str()
                     .filter(|uri| !uri.is_empty() && uri.len() <= super::skills::MAX_URI_BYTES);
                 if params.get("cursor").is_some() || (method != "skills/list" && uri.is_none()) {
-                    return Some(rpc_error(id, -32602, "A bounded URI and no cursor are required"));
+                    return Some(rpc_error(
+                        id,
+                        -32602,
+                        "A bounded URI and no cursor are required",
+                    ));
                 }
                 // One admitted listing answers all three: the seat's own skill_list.
                 match self.forward(Action::Call {
@@ -415,7 +461,8 @@ impl Bridge {
                         } else if tool == "artifact_resource_read" {
                             Ok(json!({"contents":data["contents"]}))
                         } else if let Some(file) = data.get("file") {
-                            let mut content = json!({"uri":file["uri"],"mimeType":file["mimeType"]});
+                            let mut content =
+                                json!({"uri":file["uri"],"mimeType":file["mimeType"]});
                             if file["content"].is_string() {
                                 content["text"] = file["content"].clone();
                             } else {
@@ -732,7 +779,18 @@ impl Bridge {
 
 pub fn run_cli() -> io::Result<()> {
     bbt_rt::qos::initiated_thread();
-    let config = Config::from_env()?;
+    let config = match Config::from_env() {
+        Ok(config) => config,
+        Err(error) => {
+            // An outside MCP client sees protocol output, not stderr: answer its first
+            // request with the refusal and the way in, then exit.
+            use std::io::IsTerminal;
+            if !io::stdin().is_terminal() {
+                refuse_first_request(&mut io::stdin().lock(), &mut io::stdout(), &error);
+            }
+            return Err(error);
+        }
+    };
     let (sender, receiver) = std::sync::mpsc::sync_channel(1);
     std::thread::spawn(move || {
         let mut input = io::stdin().lock();
@@ -935,5 +993,31 @@ mod python_concurrency_tests {
         assert_eq!(order, [0, 2, 1], "ping waited for the Python call");
         drop(frames);
         running.join().unwrap().unwrap();
+    }
+}
+
+#[cfg(test)]
+mod outside_client_tests {
+    use super::*;
+
+    #[test]
+    fn admission_refusal_points_outside_clients_to_mcp_help() {
+        assert!(REFUSED.starts_with("missing or invalid BBOXY MCP admission environment"));
+        assert!(REFUSED.contains("bboxy450-singularity mcp --help"));
+        for step in [
+            "ctl remote status",
+            "ctl remote serve",
+            "Authorization: Bearer",
+            "/mcp",
+        ] {
+            assert!(OUTSIDE_HELP.contains(step), "{step}");
+        }
+        let initialize = br#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#;
+        let mut input = std::io::Cursor::new([&initialize[..], b"\n"].concat());
+        let mut output = Vec::new();
+        refuse_first_request(&mut input, &mut output, &io::Error::other(REFUSED));
+        let reply: Value = serde_json::from_slice(&output).unwrap();
+        assert_eq!(reply["id"], 1);
+        assert!(reply["error"]["message"].as_str().unwrap().contains("mcp --help"));
     }
 }
