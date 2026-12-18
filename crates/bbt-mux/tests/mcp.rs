@@ -10155,7 +10155,13 @@ fn every_message_wake_carries_the_receivers_focus_and_attention() {
     let seen = data(f.call(claude.id, Ulid::new(), "attention_get", json!({})));
     assert_eq!(seen["focus"], "ship the wake fix");
     assert_eq!(seen["reminder"]["focus"], "ship the wake fix");
-    assert!(seen["reminder"]["attention"]["tasks"].is_array(), "{seen}");
+    // Read tasks, or say they could not be read (index settling): never a bare `[]`
+    // standing in for an unread index.
+    let attention = &seen["reminder"]["attention"];
+    assert!(
+        attention["tasks"].is_array() != attention.get("tasks_error").is_some(),
+        "{seen}"
+    );
     data(f.mutate(
         f.own.id,
         Ulid::new(),
@@ -10178,6 +10184,34 @@ fn every_message_wake_carries_the_receivers_focus_and_attention() {
     let line: Value = serde_json::from_str(last).unwrap();
     assert_eq!(line["reminder"]["focus"], "ship the wake fix", "{text}");
     assert_eq!(line["reminder"]["attention"]["muted"], false, "{text}");
+    // The wake that delivers a task lists that task: the delegation writes the
+    // task and wakes at once, and the wake waits for the index to settle rather
+    // than reading it before the write (0.3.7 sent `tasks: []` here).
+    let mut meta = f.task_metadata();
+    meta["assignee"] = json!("none");
+    meta["delegated_by"] = Value::Null;
+    meta["status"] = json!("open");
+    f.task_file(meta);
+    data(f.mutate(
+        f.oracle.id,
+        Ulid::new(),
+        "task_delegate",
+        json!({"task_path":f.task_path(),"seat_id":claude.id}),
+    ));
+    let frame = f.runtime.block_on(async {
+        tokio::time::timeout(Duration::from_secs(60), frames.recv())
+            .await
+            .expect("a delegation wake frame")
+            .unwrap()
+    });
+    let text = frame["message"]["content"].as_str().unwrap_or_default().to_owned();
+    let line: Value = serde_json::from_str(text.rsplit_once('\n').unwrap().1).unwrap();
+    assert_eq!(
+        line["reminder"]["attention"]["tasks"],
+        json!(["Fixture: quotes ' and colon: retained"]),
+        "{text}"
+    );
+    assert!(line["reminder"]["attention"].get("tasks_error").is_none(), "{text}");
     // Clearing the focus clears it everywhere it is read.
     data(f.mutate(
         claude.id,

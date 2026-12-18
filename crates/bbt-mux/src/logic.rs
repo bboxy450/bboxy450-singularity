@@ -36,7 +36,7 @@ mod hol_tests;
 #[cfg(test)]
 mod ownership_tests;
 
-use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, HashMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::{
     Arc, OnceLock, Weak,
@@ -2591,6 +2591,9 @@ const KNOWLEDGE_READS_PER_ROOT: usize = 2;
 
 /// Pause before reading a seat's ring again after an I/O refusal.
 const RING_REFUSAL_RETRY: Duration = Duration::from_secs(2);
+/// Longest a wake waits for its seat's task index to settle after a write; then
+/// it is delivered with `tasks_error: "settling"` (no wake hangs on an index).
+const REMINDER_SETTLE: Duration = Duration::from_secs(3);
 
 impl ViewState {
     /// Ring reads stop after a definitive refusal; an I/O refusal holds them
@@ -3329,6 +3332,8 @@ struct Worker {
     bus_window: Option<Ulid>,
     last_identity: Option<Vec<u8>>,
     deliveries: tokio::task::JoinSet<Delivery>,
+    /// Seats whose wake waits for the task index to settle, since when.
+    reminder_waits: HashMap<Ulid, Instant>,
     control_deliveries: tokio::task::JoinSet<ControlDelivery>,
     identity_jobs: tokio::task::JoinSet<(
         crate::mcp::journal::NativePending,
@@ -3669,6 +3674,7 @@ impl Worker {
             bus_window,
             last_identity: None,
             deliveries: tokio::task::JoinSet::new(),
+            reminder_waits: HashMap::new(),
             control_deliveries: tokio::task::JoinSet::new(),
             identity_jobs: tokio::task::JoinSet::new(),
             identity_active: None,
@@ -4379,7 +4385,7 @@ impl Worker {
             .registry
             .get(actor.seat_id)
             .map(|record| self.live_tasks(&record))
-            .unwrap_or_else(|_| serde_json::json!([]));
+            .unwrap_or_else(|e| Err(e.to_string()));
         let read = || {
             let value = self
                 .registry
@@ -6573,7 +6579,7 @@ impl Worker {
                     // and schema from tools/list.
                     .map(|tool| json!({"name":tool["name"]}))
                     .collect::<Vec<_>>();
-                let live = if port.is_some() { crate::knowledge::views::live_tasks(&source, record).unwrap_or_else(|_| json!([])) } else { json!([]) };
+                let live = if port.is_some() { crate::knowledge::views::live_tasks(&source, record).map_err(|e| e.to_string()) } else { Err(crate::mcp::attention::SETTLING.to_owned()) };
                 let value = json!({
                     "actor":actor,"seat":self.control_seat(record),"tasks":tasks,"tools":tools,
                     "implementation_workspace":self.implementation_workspaces.own(actor).map_err(|e|e.to_string())?.map(|r|r.view()),
@@ -6912,20 +6918,24 @@ impl Worker {
             .or_insert_with(|| Arc::new(tokio::sync::Semaphore::new(KNOWLEDGE_READS_PER_ROOT)))
             .clone()
     }
-    /// A seat's live tasks from its swarm's task index (see `views::live_tasks`).
-    /// While the workspace is unavailable or scanning the list is empty: attention
-    /// never waits on a scan.
-    fn live_tasks(&mut self, record: &SeatRecord) -> serde_json::Value {
+    /// A seat's live tasks from its swarm's task index (see `views::live_tasks`),
+    /// or why they could not be read: `SETTLING` while the index settles after a
+    /// write. Attention never waits on a scan; it says it did not read.
+    fn live_tasks(&mut self, record: &SeatRecord) -> crate::mcp::attention::LiveTasks {
         let port = self
             .workspaces
             .select(&self.registry, record.swarm, None)
-            .and_then(|port| self.scan_port(&port.binding));
-        port.ok()
-            .and_then(|port| {
-                let source = BboxySource::new(&port.index).with_registry(&self.registry);
-                crate::knowledge::views::live_tasks(&source, record).ok()
-            })
-            .unwrap_or_else(|| serde_json::json!([]))
+            .and_then(|port| self.scan_port(&port.binding))
+            .map_err(|error| {
+                match error.downcast_ref::<crate::knowledge::workspaces::Error>() {
+                    Some(crate::knowledge::workspaces::Error::Pending(_)) => {
+                        crate::mcp::attention::SETTLING.to_owned()
+                    }
+                    _ => error.to_string(),
+                }
+            })?;
+        let source = BboxySource::new(&port.index).with_registry(&self.registry);
+        crate::knowledge::views::live_tasks(&source, record).map_err(|e| e.to_string())
     }
     /// A GUI seat row carries its live tasks in `attention.tasks`, beside the digest.
     fn gui_seat_with_tasks(&mut self, id: Ulid) -> Result<crate::seat_socket::GuiSeat> {
@@ -6933,7 +6943,13 @@ impl Worker {
         let tasks = self.live_tasks(&seat.record);
         let attention = seat.attention.get_or_insert_with(|| serde_json::json!({}));
         if attention.is_object() {
-            attention["tasks"] = tasks;
+            match tasks {
+                Ok(tasks) => attention["tasks"] = tasks,
+                Err(error) => {
+                    attention["tasks"] = serde_json::Value::Null;
+                    attention["tasks_error"] = serde_json::json!(error);
+                }
+            }
         }
         Ok(seat)
     }
@@ -10588,15 +10604,26 @@ impl Worker {
             {
                 continue;
             }
+            // Every wake carries the seat's focus and attention, read once the
+            // task index has settled: a delegation or report writes a task and
+            // wakes at once, so its own wake would otherwise read the index
+            // before that write. It waits at most REMINDER_SETTLE, then says so.
+            let record = self.registry.get(seat).ok();
+            let tasks = record.as_ref().map(|record| self.live_tasks(record));
+            if matches!(&tasks, Some(Err(e)) if e == crate::mcp::attention::SETTLING) {
+                let since = *self.reminder_waits.entry(seat).or_insert_with(Instant::now);
+                if since.elapsed() < REMINDER_SETTLE {
+                    continue;
+                }
+            }
             let Some(work) = self.messaging.prepare(swarm, seat, now_ms())? else {
                 continue;
             };
-            // Every wake carries the seat's focus and attention, as one JSON line
-            // after the message; faces fold it like a tool call.
+            self.reminder_waits.remove(&seat);
+            // One JSON line after the message; faces fold it like a tool call.
             let mut text = work.text();
-            if let Ok(record) = self.registry.get(seat) {
-                let tasks = self.live_tasks(&record);
-                let reminder = crate::mcp::attention::reminder(&record, &tasks);
+            if let (Some(record), Some(tasks)) = (&record, &tasks) {
+                let reminder = crate::mcp::attention::reminder(record, tasks);
                 text = format!("{text}\n{}", serde_json::json!({ "reminder": reminder }));
             }
             let view = &self.views[&seat];

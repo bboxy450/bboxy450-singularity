@@ -2365,3 +2365,26 @@ implementation_tests = ["crates/bbt-mux/src/mcp/mail/bridge.rs", "crates/bbt-mux
 assumptions = "One active start operation, at most two competing starts, one originating seat and two replacements including a return to the original profile, with a distinct generation. Reservation and stop authorization are atomic under a short local mutex. Child readiness, exit, stop and expiry can interleave. The model ends when that start retires. The Rust process witness uses real child startup and EOF; the Worker smoke uses real loopback listeners. Eventual shutdown after expiry assumes the mux and OS schedule the watchdog, stdin EOF, and process exit or kill. SMTP, storage, provider outcomes and transport time are outside this model."
 property = "A retry during startup cannot create a second child. Only the matching current owner identity can address stop to the reserved bridge. Broken controls admit a duplicate child or a stop from the replacement generation."
 checks = ["make test-formal", "make test"]
+
+
+[[contract]]
+name = "WakeReminderSettle"
+title = "A wake never says no tasks from an index it did not read"
+models = ["WakeReminderSettle", "BrokenWakeReminderSettle"]
+sources = ["crates/bbt-mux/src/logic.rs", "crates/bbt-mux/src/mcp/attention.rs", "crates/bboxy450-harness/src/python_execute/wake.rs", "verification/wake_reminder_model.rs"]
+implementation_tests = ["crates/bbt-mux/tests/mcp.rs", "crates/bbt-mux/src/mcp/attention.rs", "crates/bboxy450-harness/src/python_execute/tests.rs"]
+assumptions = "One wake, one task write, one seat. The index settles at most once and may never settle; the wait is DEADLINE ticks (logic REMINDER_SETTLE 3 s, harness SETTLE_WAIT 2 s). The pump is weakly fair. Index read failures other than settling, multiple seats and message ordering remain API coverage (tests/mcp.rs every_message_wake_carries_the_receivers_focus_and_attention)."
+property = "A delivered wake carries the settled tasks or tasks_error, never an empty list read before the index settled, and every wake is eventually delivered. The broken control delivers before the index settles (0.3.7 tasks: []) and must fail safety."
+checks = ["make test-formal", "make test"]
+
+
+[[contract]]
+name = "WakeReminderAdmission"
+title = "A queued wake carries the focus held when the actor admits it"
+models = ["WakeReminderAdmission", "BrokenWakeReminderAdmission"]
+sources = ["crates/bbt-mux/src/logic.rs", "crates/bbt-mux/src/mcp/attention.rs", "crates/bboxy450-harness/src/python_execute/wake.rs", "verification/wake_reminder_model.rs"]
+implementation_tests = ["crates/bbt-mux/tests/mcp.rs", "crates/bbt-mux/src/mcp/attention.rs", "crates/bboxy450-harness/src/python_execute/tests.rs"]
+assumptions = "One queued wake, one seat. Focus takes three values and changes only while the wake is queued. Admission is weakly fair. The same-turn turn-check nudge carries no reminder and is outside the model (harness a_queued_wake_carries_the_reminder_at_admission is the witness)."
+property = "The reminder a wake carries equals the focus at admission, and every wake is eventually admitted. The broken control stamps at sending (0.3.7 stale focus) and must fail safety."
+checks = ["make test-formal", "make test"]
+

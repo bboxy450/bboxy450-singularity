@@ -1348,7 +1348,7 @@ fn digest_readback_is_receiver_local_pinned_and_counts_the_remaining_members() {
     let first = f.send(1_000);
     let second = f.send(2_000);
     let original = f.receipt(second).wake;
-    let view = f.messaging.attention_view(&f.receiver, serde_json::json!([])).unwrap();
+    let view = f.messaging.attention_view(&f.receiver, Ok(serde_json::json!([]))).unwrap();
     assert_eq!(view["deferred"]["count"], 2);
     assert_eq!(view["deferred"]["next_at_ms"], 601_000);
     let observed = f.messaging.deferred_view(&f.receiver).unwrap().unwrap();
@@ -1357,23 +1357,23 @@ fn digest_readback_is_receiver_local_pinned_and_counts_the_remaining_members() {
     f.mode(WakeMode::Inbox);
     f.send(3_000);
     assert_eq!(
-        f.messaging.attention_view(&f.receiver, serde_json::json!([])).unwrap()["deferred"],
+        f.messaging.attention_view(&f.receiver, Ok(serde_json::json!([]))).unwrap()["deferred"],
         view["deferred"]
     );
     f.messaging
         .acknowledge(f.receiver.id, first, None, 4_000)
         .unwrap();
-    let one = f.messaging.attention_view(&f.receiver, serde_json::json!([])).unwrap();
+    let one = f.messaging.attention_view(&f.receiver, Ok(serde_json::json!([]))).unwrap();
     assert_eq!(one["deferred"]["count"], 1);
     assert_eq!(one["deferred"]["next_at_ms"], 601_000);
     assert_eq!(f.receipt(second).wake, original);
     let mut other = f.receiver.clone();
     other.id = Ulid::new();
-    assert!(f.messaging.attention_view(&other, serde_json::json!([])).unwrap()["deferred"].is_null());
+    assert!(f.messaging.attention_view(&other, Ok(serde_json::json!([]))).unwrap()["deferred"].is_null());
     f.messaging
         .acknowledge(f.receiver.id, second, None, 5_000)
         .unwrap();
-    assert!(f.messaging.attention_view(&f.receiver, serde_json::json!([])).unwrap()["deferred"].is_null());
+    assert!(f.messaging.attention_view(&f.receiver, Ok(serde_json::json!([]))).unwrap()["deferred"].is_null());
     assert!(f.messaging.deferred_view(&f.receiver).unwrap().is_none());
 }
 
@@ -1388,7 +1388,7 @@ fn attention_read_lists_only_a_bounded_channel_prefix() {
         tree.put(Actor::Operator,Node::folder(format!("channels/room{n:03}"))).unwrap();
         tree.put(Actor::Operator,Node::folder(format!("seats/unrelated{n:03}"))).unwrap();
     }
-    let view=f.messaging.attention_view(&f.receiver, serde_json::json!([])).unwrap();
+    let view=f.messaging.attention_view(&f.receiver, Ok(serde_json::json!([]))).unwrap();
     assert_eq!(view["channels"].as_array().unwrap().len(),128);
     assert_eq!(view["channels_complete"],false);
     assert!(view["channels"].as_array().unwrap().iter()

@@ -3196,7 +3196,7 @@ impl Messaging {
     pub fn attention_view(
         &self,
         record: &SeatRecord,
-        tasks: serde_json::Value,
+        tasks: crate::mcp::attention::LiveTasks,
     ) -> Result<serde_json::Value> {
         let mut value = crate::mcp::attention::view(record, tasks).map_err(invalid)?;
         value["circuit_breaker"] = match self.swarms.get(&record.swarm) {

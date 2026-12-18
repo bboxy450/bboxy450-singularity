@@ -52,7 +52,7 @@ fn finish(m: &mut Messaging, a: &SeatRecord, work: &Work, evidence: Evidence, no
     .unwrap();
 }
 fn status(m: &Messaging, b: &SeatRecord) -> serde_json::Value {
-    m.attention_view(b, serde_json::json!([])).unwrap()["circuit_breaker"].clone()
+    m.attention_view(b, Ok(serde_json::json!([]))).unwrap()["circuit_breaker"].clone()
 }
 
 #[test]

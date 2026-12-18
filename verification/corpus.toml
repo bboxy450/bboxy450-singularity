@@ -2422,6 +2422,26 @@ expected = "safety"
 frontend = "project"
 
 [[model]]
+name = "WakeReminderSettle"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenWakeReminderSettle"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "WakeReminderAdmission"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenWakeReminderAdmission"
+expected = "safety"
+frontend = "project"
+
+[[model]]
 name = "ArtifactPublication"
 expected = "pass"
 frontend = "project"
