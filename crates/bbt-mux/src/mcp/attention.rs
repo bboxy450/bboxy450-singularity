@@ -124,24 +124,19 @@ pub(crate) fn view(record: &SeatRecord, tasks: LiveTasks) -> Result<Value, Strin
     Ok(value)
 }
 
-/// What every wake carries: the seat's focus and a short attention summary.
-/// Term wakes append it to their text; the harness copies it into its own wakes
-/// from `attention_get`, so the shape has one home.
+/// What every wake carries: the seat's focus, its live tasks, what is due on
+/// them and `brief`, the text a wake puts in front of its message. Term wakes
+/// prepend `brief`; the harness takes it from `attention_get`, so the shape
+/// and the words have one home.
 pub(crate) fn reminder(record: &SeatRecord, tasks: &LiveTasks) -> Value {
     let titles: Option<Vec<Value>> = tasks.as_ref().ok().map(|tasks| {
-        tasks
-            .as_array()
-            .into_iter()
-            .flatten()
-            .filter_map(|t| {
-                t.get("title")
-                    .or_else(|| t.get("path"))
-                    .and_then(Value::as_str)
-            })
+        live(tasks)
+            .filter_map(|t| title(t))
             .take(5)
             .map(|t| json!(t.chars().take(120).collect::<String>()))
             .collect()
     });
+    let due = tasks.as_ref().map(|tasks| due(record, tasks)).unwrap_or_default();
     let mut value = json!({
         "focus": record.focus,
         "attention": {
@@ -149,11 +144,116 @@ pub(crate) fn reminder(record: &SeatRecord, tasks: &LiveTasks) -> Value {
             "rules": record.attention.as_ref().map_or(0, |p| p.rules.len()),
             "muted": record.muted,
         },
+        "due": due,
+        "brief": brief(record, tasks, &due),
     });
     if let Err(error) = tasks {
         value["attention"]["tasks_error"] = json!(error);
     }
     value
+}
+
+fn live(tasks: &Value) -> impl Iterator<Item = &Value> {
+    tasks.as_array().into_iter().flatten()
+}
+
+fn title(task: &Value) -> Option<&str> {
+    task.get("title")
+        .and_then(Value::as_str)
+        .or_else(|| task.get("path").and_then(Value::as_str))
+}
+
+/// The focus names this task: its title or path, either way round, ignoring case.
+fn in_focus(focus: &str, task: &Value) -> bool {
+    let focus = focus.trim().to_lowercase();
+    if focus.is_empty() {
+        return false;
+    }
+    let path = task["path"].as_str().unwrap_or_default().to_lowercase();
+    let slug = path
+        .rsplit('/')
+        .next()
+        .unwrap_or_default()
+        .trim_end_matches(".den")
+        .trim_end_matches(".md");
+    let title = title(task).unwrap_or_default().to_lowercase();
+    (!title.is_empty() && (focus.contains(&title) || title.contains(&focus)))
+        || (!slug.is_empty() && focus.contains(slug))
+}
+
+/// What the seat owes on each live task now, from facts the wake already has:
+/// the task's status, who delegated it and the seat's focus. A task in focus and
+/// being worked is not due; one set aside, reported or accepted is. Empty means a
+/// quiet wake.
+pub(crate) fn due(record: &SeatRecord, tasks: &Value) -> Vec<Value> {
+    let me = format!("seat:{}", record.id);
+    let focus = record.focus.as_deref().filter(|f| !f.trim().is_empty());
+    let mut out = vec![];
+    let mut unfocused = false;
+    for task in live(tasks) {
+        let own = task["delegated_by"].as_str() == Some(me.as_str());
+        let next = match task["status"].as_str().unwrap_or_default() {
+            "reported" if own => "accept it (task_accept) and close it (task_close), or reject it",
+            "accepted" if own => "close it now (task_close)",
+            "open" | "claimed" => match focus {
+                Some(focus) if in_focus(focus, task) => continue,
+                Some(_) if own => {
+                    "not your focus: if its work landed, report, accept and close it now (swarm.banish); otherwise focus on it or say why it waits"
+                }
+                Some(_) => {
+                    "not your focus: if its work landed, report it now (task_report); otherwise focus on it or say why it waits"
+                }
+                None if !unfocused => {
+                    unfocused = true;
+                    "no focus set: focus.set(this task) and work it, or close it if it landed"
+                }
+                None => continue,
+            },
+            _ => continue,
+        };
+        out.push(json!({
+            "path": task["path"],
+            "title": title(task),
+            "status": task["status"],
+            "next": next,
+        }));
+    }
+    out
+}
+
+/// The wake's first lines. Nothing due: one line. Something due: what, and the
+/// next step for each, before the message itself.
+fn brief(record: &SeatRecord, tasks: &LiveTasks, due: &[Value]) -> String {
+    let focus = record
+        .focus
+        .as_deref()
+        .map_or("none".into(), |f| format!("\"{f}\""));
+    let tasks = match tasks {
+        Ok(tasks) => tasks,
+        Err(error) => {
+            return format!(
+                "<seat-attention>Focus: {focus}. Your tasks could not be read ({error}): run attention.get() before you close or start anything.</seat-attention>"
+            );
+        }
+    };
+    let open = live(tasks).count();
+    if due.is_empty() {
+        let plural = if open == 1 { "" } else { "s" };
+        return format!(
+            "<seat-attention>Focus: {focus}. {open} live task{plural}, nothing due.</seat-attention>"
+        );
+    }
+    let mut text = format!("<seat-attention>\nFocus: {focus}\nDue before anything else:");
+    for item in due {
+        text.push_str(&format!(
+            "\n- \"{}\" ({}): {}",
+            item["title"].as_str().unwrap_or_default(),
+            item["status"].as_str().unwrap_or_default(),
+            item["next"].as_str().unwrap_or_default(),
+        ));
+    }
+    text.push_str("\n</seat-attention>");
+    text
 }
 
 #[cfg(test)]
@@ -186,7 +286,8 @@ mod tests {
         let mut record = SeatRecord::new(Ulid::new(), Ulid::new(), "Solo", "zsh");
         record.focus = Some("F".into());
         let ok = reminder(&record, &Ok(json!([{"title":"T1","path":"tasks/t1.den"}])));
-        assert_eq!(ok, json!({"focus":"F","attention":{"tasks":["T1"],"rules":0,"muted":false}}));
+        assert_eq!(ok["focus"], "F");
+        assert_eq!(ok["attention"], json!({"tasks":["T1"],"rules":0,"muted":false}));
         let empty = reminder(&record, &Ok(json!([])));
         assert_eq!(empty["attention"]["tasks"], json!([]));
         assert!(empty["attention"].get("tasks_error").is_none());
@@ -197,5 +298,68 @@ mod tests {
         assert_eq!(seen["tasks"], Value::Null);
         assert_eq!(seen["tasks_error"], "index unavailable");
         assert_eq!(seen["reminder"]["attention"]["tasks_error"], "index unavailable");
+    }
+
+    fn task(title: &str, status: &str, by: &str) -> Value {
+        json!({"path":format!("tasks/{}.den", title.to_lowercase().replace(' ', "-")),
+            "title":title,"status":status,"delegated_by":by})
+    }
+
+    // The failure this exists for: a landed task left claimed while the seat
+    // focused on the next one. Every wake listed it; none said it was due.
+    #[test]
+    fn a_task_set_aside_is_due_and_the_focused_one_is_not() {
+        let mut record = SeatRecord::new(Ulid::new(), Ulid::new(), "Solo", "zsh");
+        let me = format!("seat:{}", record.id);
+        record.focus = Some("Singularity 0.3.11 release".into());
+        let tasks = json!([
+            task("Singularity 0.3.11 release: old harness sessions open fast", "claimed", &me),
+            task("Old harness sessions open fast", "claimed", &me),
+        ]);
+        let due = due(&record, &tasks);
+        assert_eq!(due.len(), 1, "{due:?}");
+        assert_eq!(due[0]["title"], "Old harness sessions open fast");
+        assert!(due[0]["next"].as_str().unwrap().contains("swarm.banish"));
+        let seen = reminder(&record, &Ok(tasks));
+        let brief = seen["brief"].as_str().unwrap();
+        assert!(brief.starts_with("<seat-attention>\nFocus: \"Singularity 0.3.11 release\""), "{brief}");
+        assert!(brief.contains("Due before anything else:\n- \"Old harness sessions open fast\" (claimed): not your focus"), "{brief}");
+    }
+
+    // Nominal is one quiet line; a report or acceptance the seat owns is due; a
+    // report waiting on someone else's acceptance is not this seat's to act on.
+    #[test]
+    fn nothing_due_is_one_line_and_only_own_reports_are_due() {
+        let mut record = SeatRecord::new(Ulid::new(), Ulid::new(), "Solo", "zsh");
+        let me = format!("seat:{}", record.id);
+        record.focus = Some("tasks/ship-it.den".into());
+        let quiet = reminder(&record, &Ok(json!([task("Ship it", "claimed", "seat:other")])));
+        assert_eq!(quiet["due"], json!([]));
+        assert_eq!(
+            quiet["brief"],
+            "<seat-attention>Focus: \"tasks/ship-it.den\". 1 live task, nothing due.</seat-attention>"
+        );
+        let tasks = json!([
+            task("Ship it", "claimed", &me),
+            task("Mine", "reported", &me),
+            task("Theirs", "reported", "seat:oracle"),
+            task("Done soon", "accepted", &me),
+        ]);
+        let due = due(&record, &tasks);
+        let titles: Vec<_> = due.iter().map(|d| d["title"].clone()).collect();
+        assert_eq!(titles, vec![json!("Mine"), json!("Done soon")]);
+        assert_eq!(due[1]["next"], "close it now (task_close)");
+        // An executor's own claimed task set aside asks for a report, not a close.
+        record.focus = Some("something else".into());
+        let executor = super::due(&record, &json!([task("Fix", "claimed", "seat:oracle")]));
+        assert!(executor[0]["next"].as_str().unwrap().contains("task_report"));
+        // No focus: the first unfocused task is due, once.
+        record.focus = None;
+        let unset = super::due(&record, &json!([task("A", "claimed", &me), task("B", "open", &me)]));
+        assert_eq!(unset.len(), 1);
+        assert!(unset[0]["next"].as_str().unwrap().starts_with("no focus set"));
+        // Unread tasks are said, never shown as nothing due.
+        let unread = reminder(&record, &Err(SETTLING.into()));
+        assert!(unread["brief"].as_str().unwrap().contains("could not be read (settling)"));
     }
 }

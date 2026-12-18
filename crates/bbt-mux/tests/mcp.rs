@@ -10274,7 +10274,7 @@ fn acceptance_requires_origin_main_commit_and_audit_finds_unmanaged_worktrees() 
 
 // Every wake carries its receiver's focus and attention. A Claude seat sets its
 // focus through MCP, a peer messages it, and the frame its native socket receives
-// carries the message and then one JSON line with the reminder (operator, 2026-12-17).
+// opens with the seat's attention brief and then the message (operator, 2026-12-17/18).
 #[test]
 fn every_message_wake_carries_the_receivers_focus_and_attention() {
     use bbt_mux::adapters::Endpoint;
@@ -10338,14 +10338,15 @@ fn every_message_wake_carries_the_receivers_focus_and_attention() {
     });
     let text = frame["message"]["content"].as_str().unwrap_or_default().to_owned();
     assert!(text.contains("WAKE-FIXTURE body"), "{frame}");
-    let (message, last) = text.rsplit_once('\n').unwrap();
+    let (brief, message) = text.split_once("</seat-attention>\n\n").unwrap();
     assert!(
         message.contains("WAKE-FIXTURE body"),
-        "the reminder follows the message: {text}"
+        "the brief comes before the message: {text}"
     );
-    let line: Value = serde_json::from_str(last).unwrap();
-    assert_eq!(line["reminder"]["focus"], "ship the wake fix", "{text}");
-    assert_eq!(line["reminder"]["attention"]["muted"], false, "{text}");
+    assert!(
+        brief.starts_with("<seat-attention>Focus: \"ship the wake fix\"."),
+        "{text}"
+    );
     // The wake that delivers a task lists that task: the delegation writes the
     // task and wakes at once, and the wake waits for the index to settle rather
     // than reading it before the write (0.3.7 sent `tasks: []` here).
@@ -10367,13 +10368,14 @@ fn every_message_wake_carries_the_receivers_focus_and_attention() {
             .unwrap()
     });
     let text = frame["message"]["content"].as_str().unwrap_or_default().to_owned();
-    let line: Value = serde_json::from_str(text.rsplit_once('\n').unwrap().1).unwrap();
-    assert_eq!(
-        line["reminder"]["attention"]["tasks"],
-        json!(["Fixture: quotes ' and colon: retained"]),
+    // The delegated task is not the seat's focus, so the brief says it is due and
+    // what to do; it never reads as unread tasks.
+    let (brief, _) = text.split_once("</seat-attention>").unwrap();
+    assert!(
+        brief.contains("Due before anything else:\n- \"Fixture: quotes ' and colon: retained\""),
         "{text}"
     );
-    assert!(line["reminder"]["attention"].get("tasks_error").is_none(), "{text}");
+    assert!(!brief.contains("could not be read"), "{text}");
     // Clearing the focus clears it everywhere it is read.
     data(f.mutate(
         claude.id,

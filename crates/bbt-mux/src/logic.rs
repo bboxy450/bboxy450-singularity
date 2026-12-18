@@ -10620,11 +10620,14 @@ impl Worker {
                 continue;
             };
             self.reminder_waits.remove(&seat);
-            // One JSON line after the message; faces fold it like a tool call.
+            // The seat's attention goes first, as words: focus, and what is due
+            // before anything else. Nothing due is one line.
             let mut text = work.text();
             if let (Some(record), Some(tasks)) = (&record, &tasks) {
                 let reminder = crate::mcp::attention::reminder(record, tasks);
-                text = format!("{text}\n{}", serde_json::json!({ "reminder": reminder }));
+                if let Some(brief) = reminder["brief"].as_str() {
+                    text = format!("{brief}\n\n{text}");
+                }
             }
             let view = &self.views[&seat];
             let relayed = if let Some(agent) = &work.agent {
