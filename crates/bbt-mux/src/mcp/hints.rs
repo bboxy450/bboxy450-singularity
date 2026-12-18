@@ -285,7 +285,7 @@ fn next(call: &Call, result: &Value) -> Vec<Value> {
                 }) {
                     hints.push(tool("servitor_orient",json!({}),"Building something interactive or remote: a game, a phone screen, a simulation, a CAD tool, a worker on another machine? It is a servitor. One call shows how to start, build and play one."));
                 }
-                hints.insert(0, tool("python_execute_orient",json!({}),"Start here: python_execute is your superpower. One Python program calls every MCP tool as a function, loops, filters, runs shell and edits files, and returns only the answer: faster, cheaper and quieter than a chain of tool calls. See attention for which messages should wake your seat and focus for the goal to remember between calls."));
+                hints.insert(0, tool("python_execute_orient",json!({}),"Start here: python_execute is your superpower. One Python program calls every MCP tool as a function, loops, filters, runs shell and edits files, and returns only the answer: faster, cheaper and quieter than a chain of tool calls. Never use Bash or a shell tool: run every command through sh() in python_execute. See attention for which messages should wake your seat and focus for the goal to remember between calls."));
             }
             return hints;
         }

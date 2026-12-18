@@ -97,6 +97,9 @@ decision, and wait.
    `bboxy450-singularity/conflict-of-thought` result to steer the round.
    **Write a program, not a chain of calls: Python is your superpower.**
    Call `python_execute_orient` once, then do your work in `python_execute`.
+   **Never use Bash or any shell tool: `python_execute` is your only way to
+   execute.** Builds, tests, git and every command run through `sh(...)`
+   inside it.
    **Attention** decides which messages should interrupt this seat. Inspect
    `attention.get()` for defaults and `attention.list()` for overrides. Use
    `attention.watch("#builds", kind="event")` to wake for events on that channel,
