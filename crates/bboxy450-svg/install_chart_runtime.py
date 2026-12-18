@@ -35,7 +35,7 @@ def install(destination):
                  "--only-binary", ":all:", str(lock)], check=True
             )
             subprocess.run(
-                [str(python), "-I", "-c", "import altair, fontTools, matplotlib, vl_convert"],
+                [str(python), "-I", "-c", "import altair, fontTools, matplotlib, pydantic, vl_convert"],
                 check=True,
             )
             try:

@@ -1,4 +1,6 @@
-# Make-managed corpus only; no application/runtime installation.
+# The python_execute runtime and the SVG corpus share this lock.
 altair==5.5.0
 matplotlib==3.10.7
 vl-convert-python==2.0.0rc7
+# Optional validation for long-running scripts and servitors.
+pydantic==2.*
