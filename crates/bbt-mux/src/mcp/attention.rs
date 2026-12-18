@@ -85,7 +85,9 @@ pub(crate) fn prepare(call: &Call) -> Result<Request, String> {
     }
 }
 
-pub(crate) fn view(record: &SeatRecord) -> Result<Value, String> {
+/// `tasks` is the seat's live tasks from `knowledge::views::live_tasks`: the task
+/// records' assignee, not a list kept beside them.
+pub(crate) fn view(record: &SeatRecord, tasks: Value) -> Result<Value, String> {
     if let Some(policy) = &record.attention {
         attention::validate(policy).map_err(|e| e.to_string())?;
     }
@@ -94,9 +96,8 @@ pub(crate) fn view(record: &SeatRecord) -> Result<Value, String> {
         "policy":record.attention.clone().unwrap_or_default(),
         "defaults":attention::defaults(&record.role),
         "always_wake":["operator_conversation","delegated_task","own_thread_reply"],
-        // The seat's live tasks, from the one record that holds them: a task
-        // brief or amendment always wakes its assignee, so no rule repeats it.
-        "tasks":record.tasks,
+        // A task brief or amendment always wakes its assignee, so no rule repeats it.
+        "tasks":tasks,
         "muted":record.muted
     }))
 }
@@ -106,16 +107,15 @@ mod tests {
     use super::*;
     use ulid::Ulid;
 
-    // The attention set is the seat's live tasks, read from its record: taking a
-    // task adds it and closing removes it with no rule written by the seat.
+    // The view shows the live tasks it is given and never a list kept on the record.
     #[test]
-    fn attention_view_lists_the_seats_live_tasks_without_a_rule() {
+    fn attention_view_shows_the_given_live_tasks() {
         let mut record = SeatRecord::new(Ulid::new(), Ulid::new(), "Solo", "zsh");
-        assert_eq!(view(&record).unwrap()["tasks"], json!([]));
-        let (first, second) = (Ulid::new(), Ulid::new());
-        record.tasks = vec![first, second];
-        let seen = view(&record).unwrap();
-        assert_eq!(seen["tasks"], json!([first, second]));
+        record.tasks = vec![Ulid::new()];
+        assert_eq!(view(&record, json!([])).unwrap()["tasks"], json!([]));
+        let live = json!([{"path":"tasks/a.den","title":"A","status":"claimed"}]);
+        let seen = view(&record, live.clone()).unwrap();
+        assert_eq!(seen["tasks"], live);
         assert_eq!(seen["policy"], json!({"rules":[]}));
         assert!(
             seen["always_wake"]
@@ -123,7 +123,5 @@ mod tests {
                 .unwrap()
                 .contains(&json!("delegated_task"))
         );
-        record.tasks.retain(|task| *task != first);
-        assert_eq!(view(&record).unwrap()["tasks"], json!([second]));
     }
 }

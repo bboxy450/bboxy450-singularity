@@ -238,6 +238,39 @@ pub mod views {
             json!({"graph":family,"nodes":nodes,"edges":edges,"next":if more {selected.last().map(|n|&n.id)}else{None},"edges_truncated":all.truncated||matching.len()>512}),
         )
     }
+    /// Statuses a task holds while its assignee still owes work on it.
+    pub const LIVE_TASK_STATUSES: [&str; 4] = ["open", "claimed", "reported", "accepted"];
+    /// A seat's live tasks, read from the one fact that holds them: each task's
+    /// `assignee`. Attention, the python reminder and the phone show these, so a
+    /// task leaves them when it is closed. At most eight, newest status first.
+    pub fn live_tasks(source: &dyn DataSource, seat: &SeatRecord) -> d::Result<Value> {
+        let mut items = Vec::new();
+        for status in LIVE_TASK_STATUSES.iter().rev() {
+            let page = source.list(d::ListRequest {
+                filter: d::Filter {
+                    assignee: Some(format!("seat:{}", seat.id)),
+                    status: Some((*status).into()),
+                    ..Default::default()
+                },
+                cursor: None,
+                limit: Some(8),
+            })?;
+            for reference in page.items.into_iter().take(8 - items.len()) {
+                let record = source.fetch(d::FetchRequest { reference })?;
+                if owned(&record.frontmatter, &record.reference.id, seat)
+                    && record.frontmatter["status"] == *status
+                {
+                    items.push(json!({"path":record.reference.path,
+                        "title":record.frontmatter["title"].as_str().map(|s|crate::mcp::tools::clip(s,160)),
+                        "status":status}));
+                }
+            }
+            if items.len() >= 8 {
+                break;
+            }
+        }
+        Ok(Value::Array(items))
+    }
     /// Own-task briefs retain the current limits and explicit truncation flags.
     pub fn orient(source: &dyn DataSource, seat: &SeatRecord) -> d::Result<Value> {
         let mut records = BTreeMap::new();

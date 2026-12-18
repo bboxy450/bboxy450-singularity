@@ -4369,17 +4369,22 @@ impl Worker {
         }
     }
     fn attention_call(
-        &self,
+        &mut self,
         actor: &crate::mcp::SeatActor,
         call: &crate::mcp::Call,
         journal: &crate::mcp::journal::Journal,
     ) -> Result<serde_json::Value> {
         use crate::mcp::{self, attention as tool};
+        let tasks = self
+            .registry
+            .get(actor.seat_id)
+            .map(|record| self.live_tasks(&record))
+            .unwrap_or_else(|_| serde_json::json!([]));
         let read = || {
             let value = self
                 .registry
                 .get(actor.seat_id)
-                .and_then(|record| tool::view(&record).map_err(invalid));
+                .and_then(|record| tool::view(&record, tasks.clone()).map_err(invalid));
             match value {
                 Ok(value) => mcp::success(call.op_id, value),
                 Err(error) => mcp::error(call.op_id, "unavailable", &error.to_string()),
@@ -6555,12 +6560,13 @@ impl Worker {
                     // and schema from tools/list.
                     .map(|tool| json!({"name":tool["name"]}))
                     .collect::<Vec<_>>();
+                let live = if port.is_some() { crate::knowledge::views::live_tasks(&source, record).unwrap_or_else(|_| json!([])) } else { json!([]) };
                 let value = json!({
                     "actor":actor,"seat":self.control_seat(record),"tasks":tasks,"tools":tools,
                     "implementation_workspace":self.implementation_workspaces.own(actor).map_err(|e|e.to_string())?.map(|r|r.view()),
                     "destinations":destinations,
                     "closed_seat_destinations_omitted":closed_destinations,
-                    "attention":crate::mcp::attention::view(record)?,
+                    "attention":crate::mcp::attention::view(record, live)?,
                     "operator":"to reach the operator, reply with reply_to, or send to operator/inbox",
                     "feedback":"email feedback about this system to singularity@bboxy450.lol",
                     "op_id_guidance":"ids are minted for you unless you retry",
@@ -6892,6 +6898,31 @@ impl Worker {
             // own deadline (plugins/source.rs); this only bounds blocked threads.
             .or_insert_with(|| Arc::new(tokio::sync::Semaphore::new(KNOWLEDGE_READS_PER_ROOT)))
             .clone()
+    }
+    /// A seat's live tasks from its swarm's task index (see `views::live_tasks`).
+    /// While the workspace is unavailable or scanning the list is empty: attention
+    /// never waits on a scan.
+    fn live_tasks(&mut self, record: &SeatRecord) -> serde_json::Value {
+        let port = self
+            .workspaces
+            .select(&self.registry, record.swarm, None)
+            .and_then(|port| self.scan_port(&port.binding));
+        port.ok()
+            .and_then(|port| {
+                let source = BboxySource::new(&port.index).with_registry(&self.registry);
+                crate::knowledge::views::live_tasks(&source, record).ok()
+            })
+            .unwrap_or_else(|| serde_json::json!([]))
+    }
+    /// A GUI seat row carries its live tasks in `attention.tasks`, beside the digest.
+    fn gui_seat_with_tasks(&mut self, id: Ulid) -> Result<crate::seat_socket::GuiSeat> {
+        let mut seat = self.gui_seat(id)?;
+        let tasks = self.live_tasks(&seat.record);
+        let attention = seat.attention.get_or_insert_with(|| serde_json::json!({}));
+        if attention.is_object() {
+            attention["tasks"] = tasks;
+        }
+        Ok(seat)
     }
     fn seat_workspace(&mut self, actor: &crate::mcp::SeatActor) -> Result<WorkspacePort> {
         let port = self
@@ -10944,7 +10975,8 @@ impl Worker {
             self.check_gui_generation(id, generation)?;
         }
         let mut seat = self.gui_seat(id)?;
-        seat.attention = Some(self.messaging.attention_view(&seat.record)?);
+        let tasks = self.live_tasks(&seat.record);
+        seat.attention = Some(self.messaging.attention_view(&seat.record, tasks)?);
         Ok(seat)
     }
     fn gui_seat(&self, id: Ulid) -> Result<crate::seat_socket::GuiSeat> {
@@ -12978,11 +13010,12 @@ impl Worker {
                         let _ = reply.send(self.gui_device());
                     }
                     Command::GuiSeats(reply) => {
-                        let seats = self.views.keys().map(|id| self.gui_seat(*id)).collect();
+                        let ids: Vec<Ulid> = self.views.keys().copied().collect();
+                        let seats = ids.into_iter().map(|id| self.gui_seat_with_tasks(id)).collect();
                         let _ = reply.send(seats);
                     }
                     Command::GuiSeat(id, reply) => {
-                        let _ = reply.send(self.gui_seat(id));
+                        let _ = reply.send(self.gui_seat_with_tasks(id));
                     }
                     Command::Messaging(id, generation, request, operator, reply) => {
                         let result = (|| {

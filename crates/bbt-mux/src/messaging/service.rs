@@ -3193,8 +3193,12 @@ impl Messaging {
             .map(|summary| serde_json::json!({"deferred":summary})))
     }
     /// One explicitly selected seat, read without another consumer or scheduler mutation.
-    pub fn attention_view(&self, record: &SeatRecord) -> Result<serde_json::Value> {
-        let mut value = crate::mcp::attention::view(record).map_err(invalid)?;
+    pub fn attention_view(
+        &self,
+        record: &SeatRecord,
+        tasks: serde_json::Value,
+    ) -> Result<serde_json::Value> {
+        let mut value = crate::mcp::attention::view(record, tasks).map_err(invalid)?;
         value["circuit_breaker"] = match self.swarms.get(&record.swarm) {
             Some(swarm) => swarm.ledger.circuit_view(record.id)?,
             None => serde_json::Value::Null,
@@ -3698,10 +3702,11 @@ mod reference_tests {
         messaging.sync_seat(&seat).unwrap();
         messaging.sync_seat(&peer).unwrap();
         let idle = crate::adapters::State::Idle;
-        let dm = |to: &SeatRecord, text: &str| {
-            SendRequest::text(format!("seats/{}/inbox", to.id), text)
-        };
-        let before = messaging.send(seat.id, 1, dm(&peer, "before"), 1000).unwrap();
+        let dm =
+            |to: &SeatRecord, text: &str| SendRequest::text(format!("seats/{}/inbox", to.id), text);
+        let before = messaging
+            .send(seat.id, 1, dm(&peer, "before"), 1000)
+            .unwrap();
         let before = before.envelope().unwrap().clone();
         messaging.validate(&before).unwrap();
         let epoch = |messaging: &Messaging| messaging.authority(seat.id, 1).unwrap().1;
@@ -3713,9 +3718,13 @@ mod reference_tests {
             )
         };
         let rows = |messaging: &mut Messaging, swarm: Ulid| {
-            let Response::Recent { rows, .. } =
-                recent(messaging, swarm, Some(format!("swarms/{swarm}/*")), None, 128)
-            else {
+            let Response::Recent { rows, .. } = recent(
+                messaging,
+                swarm,
+                Some(format!("swarms/{swarm}/*")),
+                None,
+                128,
+            ) else {
                 panic!("recent presence rows");
             };
             rows.into_iter().map(|row| row.text).collect::<Vec<_>>()
@@ -3731,10 +3740,16 @@ mod reference_tests {
         assert_eq!((moved.swarm, moved.generation), (b, 1));
         assert_eq!(messaging.registry.get(seat.id).unwrap(), moved);
         epochs.push(epoch(&messaging));
-        assert!(messaging.validate(&before).is_err(), "the old grant is dead");
+        assert!(
+            messaging.validate(&before).is_err(),
+            "the old grant is dead"
+        );
         assert_eq!(inbox(&mut messaging, a), (false, false));
         assert_eq!(inbox(&mut messaging, b), (true, true));
-        assert_eq!(rows(&mut messaging, a), ["recent fixture moved to another swarm"]);
+        assert_eq!(
+            rows(&mut messaging, a),
+            ["recent fixture moved to another swarm"]
+        );
         assert_eq!(
             rows(&mut messaging, b),
             ["recent fixture moved in from another swarm"]
@@ -3758,19 +3773,34 @@ mod reference_tests {
         // A → B → A: a newer grant in A, and the first one stays dead.
         messaging.move_seat(seat.id, 1, a, idle, 3000).unwrap();
         epochs.push(epoch(&messaging));
-        assert!(epochs.windows(2).all(|pair| pair[0] < pair[1]), "{epochs:?}");
+        assert!(
+            epochs.windows(2).all(|pair| pair[0] < pair[1]),
+            "{epochs:?}"
+        );
         assert!(
             messaging.validate(&before).is_err(),
             "returning does not revive the first grant"
         );
         assert_eq!(inbox(&mut messaging, a), (true, true));
         assert_eq!(inbox(&mut messaging, b), (false, false));
-        let after = messaging.send(seat.id, 1, dm(&peer, "after"), 4000).unwrap();
+        let after = messaging
+            .send(seat.id, 1, dm(&peer, "after"), 4000)
+            .unwrap();
         messaging.validate(after.envelope().unwrap()).unwrap();
 
         // A message still waiting for the seat's process keeps the seat where it is.
-        let waiting = messaging.send(peer.id, 1, dm(&seat, "waiting"), 5000).unwrap();
-        assert_eq!(messaging.swarm(a).unwrap().ledger.undelivered(seat.id).unwrap(), 1);
+        let waiting = messaging
+            .send(peer.id, 1, dm(&seat, "waiting"), 5000)
+            .unwrap();
+        assert_eq!(
+            messaging
+                .swarm(a)
+                .unwrap()
+                .ledger
+                .undelivered(seat.id)
+                .unwrap(),
+            1
+        );
         let refused = messaging.move_seat(seat.id, 1, b, idle, 6000).unwrap_err();
         assert!(refused.to_string().contains("undelivered"), "{refused}");
         assert_eq!(messaging.registry.get(seat.id).unwrap().swarm, a);

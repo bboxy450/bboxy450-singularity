@@ -126,7 +126,10 @@ enum Request {
         device: String,
     },
     Artifact(ArtifactRequest),
-    TaskDocument { swarm: Ulid, id: Ulid },
+    TaskDocument {
+        swarm: Ulid,
+        id: Ulid,
+    },
     Questions {},
     Seats {},
     Usage {},
@@ -262,7 +265,8 @@ fn pick(ifaces: &[Iface]) -> Option<std::net::Ipv4Addr> {
         let [a, b, ..] = iface.ip.octets();
         iface.up && a == 100 && (64..128).contains(&b)
     };
-    let tunnel = |iface: &&Iface| iface.name.starts_with("utun") || iface.name.starts_with("tailscale");
+    let tunnel =
+        |iface: &&Iface| iface.name.starts_with("utun") || iface.name.starts_with("tailscale");
     ifaces
         .iter()
         .filter(tailnet)
@@ -394,7 +398,12 @@ impl Drop for Joined {
 
 /// Publish what the door is doing to `<run>/phone/door.json` for Settings:
 /// `off`, `no_address`, `retrying` (with the bind error) or `listening`. True when it changed.
-fn publish(run_dir: &Path, state: &str, address: Option<std::net::SocketAddr>, error: Option<&str>) -> bool {
+fn publish(
+    run_dir: &Path,
+    state: &str,
+    address: Option<std::net::SocketAddr>,
+    error: Option<&str>,
+) -> bool {
     let path = run_dir.join("phone").join("door.json");
     let text = serde_json::json!({
         "state": state,
@@ -539,29 +548,14 @@ async fn all_questions(client: &LogicClient) -> Result<Vec<Value>, String> {
 
 /// The `seats` message: open seats as the phone shows them, in the order the Mac
 /// lists them, and beside them every live swarm, so one with no seat still shows.
-/// `titles` is this connection's memory of task titles: a task is read once, when a
-/// seat first carries it, never on every tick. An unreadable task is remembered blank.
-async fn seat_rows(client: &LogicClient, titles: &mut HashMap<Ulid, String>) -> Result<Value, String> {
+/// Each row carries its seat's live tasks, which the logic already put in the
+/// seat's `attention.tasks` from the task index.
+async fn seat_rows(client: &LogicClient) -> Result<Value, String> {
     let seats = client.gui_seats().await.map_err(|e| e.to_string())?;
     let origin = crate::mcp::Origin {
         door: crate::mcp::Door::Ctl,
         issued_by: Some("phone".into()),
     };
-    for seat in &seats {
-        if seat.record.lifecycle != bbt_proto::registry::Lifecycle::Open {
-            continue;
-        }
-        for task in &seat.record.tasks {
-            if !titles.contains_key(task) {
-                let title = task_document(client, origin.clone(), seat.record.swarm, *task)
-                    .await
-                    .ok()
-                    .and_then(|doc| doc["title"].as_str().map(str::to_owned))
-                    .unwrap_or_default();
-                titles.insert(*task, title);
-            }
-        }
-    }
     let swarms = swarms(client, origin).await;
     let window = client
         .window_journal
@@ -570,14 +564,13 @@ async fn seat_rows(client: &LogicClient, titles: &mut HashMap<Ulid, String>) -> 
     let order = window
         .as_ref()
         .map_or(&[][..], |window| window.swarms.as_slice());
-    Ok(seat_message(seats, swarms, order, titles))
+    Ok(seat_message(seats, swarms, order))
 }
 
 fn seat_message(
     mut seats: Vec<GuiSeat>,
     mut swarms: Vec<SwarmRecord>,
     order: &[WindowSwarm],
-    titles: &HashMap<Ulid, String>,
 ) -> Value {
     // These vectors are the order the desktop sidebar draws. Newly registered
     // rows follow in registry order until the window places them.
@@ -590,7 +583,8 @@ fn seat_message(
         let seat_order: HashMap<_, _> = order
             .iter()
             .flat_map(|swarm| {
-                swarm.tabs
+                swarm
+                    .tabs
                     .iter()
                     .flat_map(|tab| tab.seats.iter())
                     .map(|seat| (swarm.id, *seat))
@@ -600,7 +594,10 @@ fn seat_message(
             .collect();
         swarms.sort_by_key(|swarm| swarm_order.get(&swarm.id).copied().unwrap_or(usize::MAX));
         seats.sort_by_key(|seat| {
-            seat_order.get(&(seat.record.swarm, seat.record.id)).copied().unwrap_or(usize::MAX)
+            seat_order
+                .get(&(seat.record.swarm, seat.record.id))
+                .copied()
+                .unwrap_or(usize::MAX)
         });
     }
     let swarm_name = |id: Ulid| {
@@ -632,9 +629,11 @@ fn seat_message(
                 "activity": state.get("activity").cloned().unwrap_or(Value::Null),
                 "title": seat.state.title,
                 "detail": seat.state.detail,
-                // What the seat is working on: its assigned tasks' titles, first assigned first.
-                "tasks": seat.record.tasks.iter()
-                    .filter_map(|task| titles.get(task).filter(|title| !title.is_empty()))
+                // What the seat is working on: its live tasks' titles.
+                "tasks": seat.attention.as_ref()
+                    .and_then(|attention| attention["tasks"].as_array())
+                    .into_iter().flatten()
+                    .filter_map(|task| task["title"].as_str().filter(|title| !title.is_empty()))
                     .collect::<Vec<_>>(),
             })
         })
@@ -788,7 +787,10 @@ async fn say(client: &LogicClient, device: &str, swarm: Ulid, text: String) -> V
             bbt_proto::messaging::SendRequest::text(format!("seats/{seat}/inbox"), text.clone());
         let id = message.id;
         let request = bbt_proto::messaging::Request::Send { message };
-        match client.gui_messaging(id, swarm, request, origin.clone()).await {
+        match client
+            .gui_messaging(id, swarm, request, origin.clone())
+            .await
+        {
             Ok(_) => sent.push(id),
             Err(error) => {
                 return json!({"steer":{"swarm":swarm,"sent":sent.len(),"error":error.to_string()}});
@@ -960,7 +962,9 @@ fn fetch_speech_model(models: &Path) -> Result<(), String> {
         .status()
         .map_err(|e| format!("curl: {e}"))?;
     if !status.success() {
-        return Err(format!("curl exited with {status}; the partial file resumes next time"));
+        return Err(format!(
+            "curl exited with {status}; the partial file resumes next time"
+        ));
     }
     let mut file = std::fs::File::open(&part).map_err(|e| e.to_string())?;
     let mut hash = Sha256::new();
@@ -975,7 +979,9 @@ fn fetch_speech_model(models: &Path) -> Result<(), String> {
     let got = format!("{:x}", hash.finalize());
     if got != SPEECH_MODEL_SHA256 {
         let _ = std::fs::remove_file(&part);
-        return Err(format!("downloaded model has sha256 {got}, pinned {SPEECH_MODEL_SHA256}"));
+        return Err(format!(
+            "downloaded model has sha256 {got}, pinned {SPEECH_MODEL_SHA256}"
+        ));
     }
     std::fs::rename(&part, models.join(SPEECH_MODEL)).map_err(|e| e.to_string())
 }
@@ -1005,10 +1011,13 @@ pub fn transcribe_recording(run_dir: &Path, recording: &Path) -> Result<String, 
             ))
         }
         // Short, and one missing piece at a time: the pane shows one line.
-        None if bboxy450_audio::WhisperCpp::model(&models).is_none() => {
-            Err(format!("Dictation needs a speech model in {}", tilde(&models)))
-        }
-        None => Err("Dictation needs whisper-cli: reinstall Singularity or brew install whisper-cpp".into()),
+        None if bboxy450_audio::WhisperCpp::model(&models).is_none() => Err(format!(
+            "Dictation needs a speech model in {}",
+            tilde(&models)
+        )),
+        None => Err(
+            "Dictation needs whisper-cli: reinstall Singularity or brew install whisper-cpp".into(),
+        ),
     };
     said.map(|result| result.text)
 }
@@ -1148,7 +1157,13 @@ async fn phone_artifact(
     run_dir: &Path,
     request: ArtifactRequest,
 ) -> Result<(Value, Vec<u8>), String> {
-    let ArtifactRequest { swarm, id, revision, known, root } = request;
+    let ArtifactRequest {
+        swarm,
+        id,
+        revision,
+        known,
+        root,
+    } = request;
     let root = root.as_deref();
     let scope = phone_scope(client, origin, swarm).await?;
     let value = client
@@ -1220,10 +1235,7 @@ async fn pipe_harness(
     }
 }
 
-async fn swarms(
-    client: &LogicClient,
-    origin: crate::mcp::Origin,
-) -> Vec<SwarmRecord> {
+async fn swarms(client: &LogicClient, origin: crate::mcp::Origin) -> Vec<SwarmRecord> {
     match client
         .gui_swarm(bbt_proto::GuiAction::SwarmList { id: Ulid::new() }, origin)
         .await
@@ -1380,7 +1392,14 @@ async fn control(
             Ok(json!({}))
         }
         Control::Rename { swarm, name } => client
-            .gui_swarm(bbt_proto::GuiAction::SwarmRename { id: op, swarm, name }, origin)
+            .gui_swarm(
+                bbt_proto::GuiAction::SwarmRename {
+                    id: op,
+                    swarm,
+                    name,
+                },
+                origin,
+            )
             .await
             .map(|_| json!({}))
             .map_err(error),
@@ -1477,7 +1496,6 @@ async fn serve(
     };
     // Seats are sent on request, then again whenever their rows change.
     let mut watching: Option<Value> = None;
-    let mut task_titles: HashMap<Ulid, String> = HashMap::new();
     let mut watching_usage: Option<Value> = None;
     // One swarm's Tasks and Chat, re-read every third tick: a task read scans the
     // swarm's workspace, so it runs at a third of the seat rate.
@@ -1498,7 +1516,7 @@ async fn serve(
                         send(&mut write, &reply).await?;
                     }
                     Ok(Request::Seats {}) => {
-                        let reply = match seat_rows(&client, &mut task_titles).await {
+                        let reply = match seat_rows(&client).await {
                             Ok(rows) => {
                                 watching = Some(rows.clone());
                                 rows
@@ -1626,7 +1644,7 @@ async fn serve(
                     }
                 }
                 if watching.is_some()
-                    && let Ok(rows) = seat_rows(&client, &mut task_titles).await
+                    && let Ok(rows) = seat_rows(&client).await
                     && watching.as_ref() != Some(&rows)
                 {
                     send(&mut write, &rows).await?;
@@ -1660,8 +1678,11 @@ mod tests {
     fn task_document_request_carries_both_identifiers() {
         let swarm = Ulid(1);
         let id = Ulid(2);
-        let request: Request = serde_json::from_value(json!({"task_document":{"swarm":swarm,"id":id}})).unwrap();
-        assert!(matches!(request, Request::TaskDocument { swarm: s, id: i } if s == swarm && i == id));
+        let request: Request =
+            serde_json::from_value(json!({"task_document":{"swarm":swarm,"id":id}})).unwrap();
+        assert!(
+            matches!(request, Request::TaskDocument { swarm: s, id: i } if s == swarm && i == id)
+        );
         assert!(serde_json::from_value::<Request>(json!({"task_document":{"id":id}})).is_err());
     }
 
@@ -1690,30 +1711,45 @@ mod tests {
             attention: None,
             notification_episode: None,
         };
-        let tab = |id, seat| json!({
-            "id": Ulid(id), "name": "Seat", "shortcut": null, "expanded": true,
-            "seats": [Ulid(seat)], "tree": {"kind": "seat", "id": Ulid(seat)}
-        });
+        let tab = |id, seat| {
+            json!({
+                "id": Ulid(id), "name": "Seat", "shortcut": null, "expanded": true,
+                "seats": [Ulid(seat)], "tree": {"kind": "seat", "id": Ulid(seat)}
+            })
+        };
         let order: Vec<WindowSwarm> = serde_json::from_value(json!([
             {"id": first, "tabs": [tab(30, 9), tab(31, 7), tab(32, 8)]},
             {"id": next, "tabs": []}
-        ])).unwrap();
+        ]))
+        .unwrap();
         // Seat 8 has moved since the snapshot. Seat 6 has yet to be placed.
-        let seats = vec![seat(6, first), seat(7, first), seat(8, next), seat(9, first)];
-        let swarms = vec![SwarmRecord::new(next), SwarmRecord::new(first), SwarmRecord::new(unplaced)];
+        let seats = vec![
+            seat(6, first),
+            seat(7, first),
+            seat(8, next),
+            seat(9, first),
+        ];
+        let swarms = vec![
+            SwarmRecord::new(next),
+            SwarmRecord::new(first),
+            SwarmRecord::new(unplaced),
+        ];
         let ids = |rows: &Value| {
-            rows.as_array().unwrap().iter()
+            rows.as_array()
+                .unwrap()
+                .iter()
                 .map(|row| serde_json::from_value::<Ulid>(row["id"].clone()).unwrap())
                 .collect::<Vec<_>>()
         };
-        let unsaved = seat_message(seats.clone(), swarms.clone(), &[], &HashMap::new());
+        let unsaved = seat_message(seats.clone(), swarms.clone(), &[]);
         assert_eq!(ids(&unsaved["swarms"]), [next, first, unplaced]);
         assert_eq!(ids(&unsaved["seats"]), [Ulid(6), Ulid(7), Ulid(8), Ulid(9)]);
-        // Seat 7 holds two tasks; one could not be read and is remembered blank.
+        // Seat 7 holds two live tasks; one has no title and shows nothing.
         let mut seats = seats;
-        seats[1].record.tasks = vec![Ulid(70), Ulid(71)];
-        let titles = HashMap::from([(Ulid(70), "Fix the header".to_owned()), (Ulid(71), String::new())]);
-        let saved = seat_message(seats, swarms, &order, &titles);
+        seats[1].attention = Some(json!({"tasks": [
+            {"path": "tasks/a.den", "title": "Fix the header", "status": "claimed"},
+            {"path": "tasks/b.den", "title": null, "status": "open"}]}));
+        let saved = seat_message(seats, swarms, &order);
         assert_eq!(ids(&saved["swarms"]), [first, next, unplaced]);
         assert_eq!(ids(&saved["seats"]), [Ulid(9), Ulid(7), Ulid(6), Ulid(8)]);
         // Each row says what its seat is working on; a seat without a task says nothing.
@@ -1724,8 +1760,7 @@ mod tests {
     #[test]
     fn board_and_say_requests_parse() {
         let swarm = Ulid::new();
-        let board: Request =
-            serde_json::from_value(json!({"board": {"swarm": swarm}})).unwrap();
+        let board: Request = serde_json::from_value(json!({"board": {"swarm": swarm}})).unwrap();
         assert!(matches!(board, Request::Board { swarm: s } if s == swarm));
         let say: Request =
             serde_json::from_value(json!({"say": {"swarm": swarm, "text": "hi"}})).unwrap();
@@ -1758,14 +1793,21 @@ mod tests {
         let id = Ulid::new();
         for (fields, expected) in [
             (json!({"swarm":swarm,"id":id}), (None, None, None)),
-            (json!({"swarm":swarm,"id":id,"revision":3,"known":2,"root":"r"}),
-             (Some(3), Some(2), Some("r"))),
+            (
+                json!({"swarm":swarm,"id":id,"revision":3,"known":2,"root":"r"}),
+                (Some(3), Some(2), Some("r")),
+            ),
         ] {
-            let Request::Artifact(request) = serde_json::from_value(json!({"artifact":fields})).unwrap() else {
+            let Request::Artifact(request) =
+                serde_json::from_value(json!({"artifact":fields})).unwrap()
+            else {
                 panic!("expected phone artifact request");
             };
             assert_eq!((request.swarm, request.id), (swarm, id));
-            assert_eq!((request.revision, request.known, request.root.as_deref()), expected);
+            assert_eq!(
+                (request.revision, request.known, request.root.as_deref()),
+                expected
+            );
         }
         let hello: Request =
             serde_json::from_str(r#"{"hello":{"token":"t","device":"iPhone"}}"#).unwrap();
@@ -2059,7 +2101,11 @@ mod tests {
         assert_eq!(pick(&ifaces), ip([100, 96, 233, 15]));
         // With no tunnel up, an up interface in the range still counts (Linux names vary).
         assert_eq!(pick(&ifaces[..2]), ip([100, 70, 1, 2]));
-        assert_eq!(pick(&ifaces[1..2]), None, "a down interface never qualifies");
+        assert_eq!(
+            pick(&ifaces[1..2]),
+            None,
+            "a down interface never qualifies"
+        );
         assert_eq!(pick(&[iface("en0", [100, 128, 0, 1], true)]), None);
         if let Some(found) = tailscale_ipv4() {
             let [a, b, ..] = found.octets();
@@ -2077,11 +2123,16 @@ mod tests {
             serde_json::from_slice(&std::fs::read(phone.join("door.json")).unwrap()).unwrap()
         };
         let link = || std::fs::read_to_string(phone.join("pair-url")).ok();
-        let stale = || std::fs::write(phone.join("pair-url"), "bboxy://pair?host=100.64.0.6\n").unwrap();
+        let stale =
+            || std::fs::write(phone.join("pair-url"), "bboxy://pair?host=100.64.0.6\n").unwrap();
 
         // No token: off, and a link left by an earlier run goes.
         stale();
-        assert!(open(run.path(), || Some(Ipv4Addr::LOCALHOST), 0).await.is_none());
+        assert!(
+            open(run.path(), || Some(Ipv4Addr::LOCALHOST), 0)
+                .await
+                .is_none()
+        );
         assert_eq!(state()["state"], "off");
         assert_eq!(link(), None);
 
@@ -2101,14 +2152,25 @@ mod tests {
         assert_eq!(refused["address"], "192.0.2.1:0");
         assert!(refused["error"].as_str().is_some_and(|e| !e.is_empty()));
         assert_eq!(link(), None, "a door that cannot listen publishes no link");
-        assert!(!publish(run.path(), "retrying", Some(([192, 0, 2, 1], 0).into()), refused["error"].as_str()));
+        assert!(!publish(
+            run.path(),
+            "retrying",
+            Some(([192, 0, 2, 1], 0).into()),
+            refused["error"].as_str()
+        ));
 
         // The next attempt asks for the address again and recovers on the current one.
-        let (listener, ip, token) = open(run.path(), || Some(Ipv4Addr::LOCALHOST), 0).await.unwrap();
+        let (listener, ip, token) = open(run.path(), || Some(Ipv4Addr::LOCALHOST), 0)
+            .await
+            .unwrap();
         assert_eq!(ip, Ipv4Addr::LOCALHOST);
         assert_eq!(listener.local_addr().unwrap().ip(), ip);
         assert_eq!(state()["state"], "listening");
         assert!(state()["error"].is_null());
-        assert!(link().unwrap().starts_with(&format!("bboxy://pair?host=127.0.0.1:0&token={token}")));
+        assert!(
+            link()
+                .unwrap()
+                .starts_with(&format!("bboxy://pair?host=127.0.0.1:0&token={token}"))
+        );
     }
 }

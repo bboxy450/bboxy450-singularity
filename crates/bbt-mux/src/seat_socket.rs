@@ -1390,7 +1390,7 @@ async fn gui_session(
                                 if door==crate::mcp::Door::Ctl {
                                     for seat in &mut seats {
                                         let observed=seat.attention.take();
-                                        let mut view=crate::mcp::attention::view(&seat.record).map_err(invalid)?;
+                                        let mut view=crate::mcp::attention::view(&seat.record,serde_json::json!([])).map_err(invalid)?;
                                         if let Some(observed)=observed { for (key,value) in observed.as_object().into_iter().flatten() { view[key]=value.clone(); } }
                                         seat.attention=Some(view);
                                     }
