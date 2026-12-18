@@ -626,6 +626,30 @@ fn close_request(
     }
 }
 
+/// The URI the OS should open for a link, or `None` for a knowledge record.
+/// Harnesses print web links and file paths (`file:///tmp/shot.png`, `/abs`,
+/// `~/rel`), not record locators, so those never resolve as records.
+fn outside_link(target: &str) -> Option<String> {
+    if ["https://", "http://", "mailto:", "file://", "/"]
+        .iter()
+        .any(|prefix| target.starts_with(prefix))
+    {
+        return Some(target.to_owned());
+    }
+    let rest = target.strip_prefix("~/")?;
+    let home = std::env::var_os("HOME")?;
+    Some(std::path::Path::new(&home).join(rest).display().to_string())
+}
+#[test]
+fn chat_file_links_open_outside_and_records_stay_inside() {
+    for link in ["file:///tmp/zen-390.png", "/tmp/zen-390.png", "https://x.y", "mailto:a@b"] {
+        assert_eq!(outside_link(link).as_deref(), Some(link));
+    }
+    assert!(outside_link("~/shot.png").is_some_and(|p| p.ends_with("/shot.png") && !p.starts_with('~')));
+    for record in ["tasks/2026-12-17-chat-file-links.den", "specs/philosophy.md", "[[d365]]"] {
+        assert_eq!(outside_link(record), None);
+    }
+}
 fn now_ms() -> u64 {
     unix_ms(Some(std::time::SystemTime::now())).unwrap_or(0)
 }
@@ -2782,12 +2806,20 @@ impl App {
         let stage = self.focus.stage.as_ref().unwrap_or(&model.ui.window.stage);
         model.swarm_scope(stage.swarm.ok_or("swarm_required")?)
     }
+    /// A link from a seat's chat: the web, mail and files on this Mac open
+    /// outside; anything else is a knowledge record.
+    fn open_chat_link(&mut self, target: String) {
+        match outside_link(&target) {
+            Some(target) => self.open_external_link(target),
+            None => self.open_document(target),
+        }
+    }
     fn open_document(&mut self, target: String) {
         let binding = self.workspace_scope();
         self.open_document_bound(target, binding.map(Some));
     }
     fn follow_document_link(&mut self, target: String) {
-        if ["https://", "http://", "mailto:"].iter().any(|scheme| target.starts_with(scheme)) {
+        if let Some(target) = outside_link(&target) {
             self.open_external_link(target);
             return;
         }

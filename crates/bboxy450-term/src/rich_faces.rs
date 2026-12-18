@@ -417,14 +417,7 @@ impl App {
                         if let Some(bbt_ui::modules::document_modal::controller::Action::Open(target)) =
                             pane.snapshot.links.hit(local)
                         {
-                            if ["https://", "http://", "mailto:"]
-                                .iter()
-                                .any(|scheme| target.starts_with(scheme))
-                            {
-                                self.open_external_link(target);
-                            } else {
-                                self.open_document(target);
-                            }
+                            self.open_chat_link(target);
                             return true;
                         }
                         if self.ui_selection.begin(at, self.scene.text_metrics()) {
