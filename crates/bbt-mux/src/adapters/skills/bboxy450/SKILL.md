@@ -100,13 +100,16 @@ decision, and wait.
    **Never use Bash or any shell tool: `python_execute` is your only way to
    execute.** Builds, tests, git and every command run through `sh(...)`
    inside it.
-   **Attention** decides which messages should interrupt this seat. Inspect
+   **Focus is what you are working on right now. Attention is everything you
+   are accountable for.** A wake prints both: your focus, then the tasks in your
+   attention, and what is due on any task your focus does not name.
+   **Attention rules** decide which messages should interrupt this seat. Inspect
    `attention.get()` for defaults and `attention.list()` for overrides. Use
    `attention.watch("#builds", kind="event")` to wake for events on that channel,
    `attention.set("#builds", "digest")` to batch conversation, or `"inbox"` for
    later. Restore defaults with `attention.forget("#builds", kind="event")`.
    These rules change wakeups only. They grant no access and watch no files.
-   **Focus** records the current goal across Python calls in this session.
+   **Focus** records what you are working on now, across Python calls in this session.
    Use `focus.set("Fix canvas latency")`, `focus.get()`, then `focus.clear()`.
    Focus changes neither wakeups nor task ownership.
    **Your tasks are already in your attention.** The host wakes you for a task's

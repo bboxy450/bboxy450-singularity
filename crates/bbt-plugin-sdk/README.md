@@ -180,6 +180,41 @@ both the native `bboxy450-tlc` checker and Java TLC; see
 `verification/README.md`. Change a lifecycle or concurrency rule only with
 its model and a broken control that must fail.
 
+### 11. Focus and attention in a wake
+
+A harness that runs a seat receives wakes whose text may begin with a
+`<seat-attention>` block. Its words have fixed meanings:
+
+- **Focus** is what the seat is working on right now. The seat sets it; it changes
+  neither wakes nor task ownership.
+- **Attention** is everything the seat is accountable for: its live tasks, read
+  from the task records. A task leaves attention when it is closed.
+- A task in attention that the focus does not name is **due**, and the block says
+  what the seat owes on it.
+
+The three forms (produced in one place, bboxy450-term-mux `src/mcp/attention.rs`):
+
+```text
+<seat-attention>Focus: "A". 2 live tasks, nothing due: "A" (claimed, your focus); "B" (reported, awaiting acceptance).</seat-attention>
+
+<seat-attention>
+Focus: "A"
+Due before anything else:
+- "B" (claimed): what to do next
+Also in attention: "A" (claimed, your focus)
+</seat-attention>
+
+<seat-attention>Focus: "F". Your tasks could not be read (why): what to do.</seat-attention>
+```
+
+`Focus:` is `none` when unset. Each task in attention is its quoted title (cut at
+sixty characters), its status, and `your focus`, `awaiting acceptance` or
+`awaiting close` where that holds; at most five, then `+N more`. The block is followed by a blank line and the message. Pass the
+text to the model unchanged; draw the block however suits your face (the bboxy
+harness draws a `Focus:` tag and an `Attention:` tag) and keep the stored text as
+sent. The same facts are structured in `attention_get`: `focus`, `tasks`,
+`reminder.due` and `reminder.brief`.
+
 ## Smoke-test your plugin
 
 The plugin doctor runs your plugin through the host contract offline, with no

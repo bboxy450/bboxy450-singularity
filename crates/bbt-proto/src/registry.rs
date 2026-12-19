@@ -120,8 +120,10 @@ pub struct SeatRecord {
     pub automation: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub attention: Option<AttentionPolicy>,
-    /// The seat's current goal, set by the seat (Python `focus.set`). Every wake
-    /// carries it with the seat's attention, so a resumed turn knows what it was doing.
+    /// What the seat is working on right now, set by the seat (Python `focus.set`).
+    /// Attention is the other half: everything the seat is accountable for, its live
+    /// tasks, read from the task records. A wake carries both, so a resumed turn
+    /// knows what it was doing and what else it still owes (bbt-mux `mcp/attention.rs`).
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub focus: Option<String>,
     /// Durable initial placement for seats launched while no window is attached.

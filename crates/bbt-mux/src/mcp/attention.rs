@@ -5,6 +5,40 @@
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 //! Own-seat attention tools; receiver identity comes only from admission.
+//!
+//! # Focus and attention
+//!
+//! Two words, two meanings, one home (this file):
+//!
+//! - **Focus** is what the seat is working on right now: one line the seat sets
+//!   itself (`attention_set {focus}`, Python `focus.set`). It is a statement, not a
+//!   claim: it changes neither wakes nor who owns a task.
+//! - **Attention** is everything the seat is accountable for: its live tasks, read
+//!   from the task records that name it (`knowledge::views::live_tasks`), never
+//!   from a list kept beside them. A task leaves attention when it is closed.
+//!   The wake rules (`policy`) only decide which messages interrupt the seat.
+//!
+//! A task in attention that the focus does not name is **due**: the seat set it
+//! aside, so the wake says what it owes on it (`due`).
+//!
+//! `brief` is the text a wake carries in front of its message, and its format is
+//! the contract every harness reads:
+//!
+//! ```text
+//! <seat-attention>Focus: "A". 2 live tasks, nothing due: "A" (claimed, your focus); "B" (reported, awaiting acceptance).</seat-attention>
+//! <seat-attention>
+//! Focus: "A"
+//! Due before anything else:
+//! - "B" (claimed): what to do next
+//! Also in attention: "A" (claimed, your focus)
+//! </seat-attention>
+//! <seat-attention>Focus: "F". Your tasks could not be read (why): what to do.</seat-attention>
+//! ```
+//!
+//! `Focus:` is `none` when unset. Each task in attention is its quoted title (cut at
+//! sixty characters), its status, and `your focus`, `awaiting acceptance` or
+//! `awaiting close` where that holds; at most five, then `+N more`. A harness shows the block as it likes and keeps the
+//! stored text as sent.
 
 use bbt_proto::registry::AttentionRule;
 use serde_json::{Value, json};
@@ -64,14 +98,14 @@ pub(crate) fn catalogue() -> Vec<Value> {
     [
         (
             "attention_get",
-            "Read your focus, live tasks, receiver-owned wake overrides, role defaults and durable automatic wake circuit state. A wake carries your focus and what is due when you have not heard them: when they changed, when something due waited past its cooldown, and at least every half hour. Self-authored messages never wake you; a tripped circuit retains peer messages in your inbox until a fresh direct operator conversation resets it.",
+            "Focus is what you are working on right now; attention is everything you are accountable for: your live tasks. Read your focus, live tasks, receiver-owned wake overrides, role defaults and durable automatic wake circuit state. A wake carries your focus, the tasks in your attention and what is due on them when you have not heard them: when they changed, when something due waited past its cooldown, and at least every half hour. Self-authored messages never wake you; a tripped circuit retains peer messages in your inbox until a fresh direct operator conversation resets it.",
             json!({"wake":{"type":"boolean","description":"Ask as a wake or a result does: reminder.brief is null when you already heard it."}}),
             json!([]),
             true,
         ),
         (
             "attention_set",
-            "Set your focus ({focus: goal}, or null to clear), or set one destination and class to wake, inbox or digest for your own seat only. Use default to remove that override. Operator conversation always wakes. Peer delegation and own-thread replies override receiver policy, subject to the automatic wake circuit breaker. Self-authored messages stay in the inbox. Policy edits cannot reset the breaker. This never mutes traffic or changes channel grants.",
+            "Set your focus ({focus: what you are working on right now}, or null to clear; it never changes what you are accountable for), or set one destination and class to wake, inbox or digest for your own seat only. Use default to remove that override. Operator conversation always wakes. Peer delegation and own-thread replies override receiver policy, subject to the automatic wake circuit breaker. Self-authored messages stay in the inbox. Policy edits cannot reset the breaker. This never mutes traffic or changes channel grants.",
             json!({
                 "focus":{"type":["string","null"],"maxLength":200},
                 "destination":{"type":"string","minLength":1,"maxLength":230},
@@ -307,8 +341,10 @@ fn brief(record: &SeatRecord, tasks: &LiveTasks, due: &[Value]) -> String {
     let open = live(tasks).count();
     if due.is_empty() {
         let plural = if open == 1 { "" } else { "s" };
+        let held = named(record, live(tasks));
+        let held = if held.is_empty() { ".".into() } else { format!(": {held}.") };
         return format!(
-            "<seat-attention>Focus: {focus}. {open} live task{plural}, nothing due.</seat-attention>"
+            "<seat-attention>Focus: {focus}. {open} live task{plural}, nothing due{held}</seat-attention>"
         );
     }
     let mut text = format!("<seat-attention>\nFocus: {focus}\nDue before anything else:");
@@ -320,8 +356,48 @@ fn brief(record: &SeatRecord, tasks: &LiveTasks, due: &[Value]) -> String {
             item["next"].as_str().unwrap_or_default(),
         ));
     }
+    // Focus is what the seat works on now; attention is all it answers for. The
+    // tasks not due are named too, so the wake shows the whole of it.
+    let rest = named(
+        record,
+        live(tasks).filter(|t| due.iter().all(|d| d["path"] != t["path"])),
+    );
+    if !rest.is_empty() {
+        text.push_str(&format!("\nAlso in attention: {rest}"));
+    }
     text.push_str("\n</seat-attention>");
     text
+}
+
+/// The tasks in attention for the brief: each title quoted and cut at sixty
+/// characters, its status, and whether it is the focus or waits on someone else;
+/// at most five, then a count.
+fn named<'a>(record: &SeatRecord, tasks: impl Iterator<Item = &'a Value>) -> String {
+    let focus = record.focus.as_deref().unwrap_or_default();
+    let tasks: Vec<&Value> = tasks.collect();
+    let mut out: Vec<String> = tasks
+        .iter()
+        .take(5)
+        .map(|task| {
+            let name = title(task).unwrap_or_default();
+            let name = match name.char_indices().nth(60) {
+                Some((at, _)) => format!("{}…", &name[..at]),
+                None => name.to_owned(),
+            };
+            let status = task["status"].as_str().unwrap_or("unknown");
+            let note = match status {
+                _ if in_focus(focus, task) => ", your focus",
+                "reported" => ", awaiting acceptance",
+                "accepted" => ", awaiting close",
+                _ => "",
+            };
+            format!("\"{name}\" ({status}{note})")
+        })
+        .collect();
+    if tasks.len() > 5 {
+        out.push(format!("+{} more", tasks.len() - 5));
+    }
+    out.join("; ")
 }
 
 #[cfg(test)]
@@ -414,6 +490,7 @@ mod tests {
         let brief = seen["brief"].as_str().unwrap();
         assert!(brief.starts_with("<seat-attention>\nFocus: \"Singularity 0.3.11 release\""), "{brief}");
         assert!(brief.contains("Due before anything else:\n- \"Old harness sessions open fast\" (claimed): not your focus"), "{brief}");
+        assert!(brief.ends_with("\nAlso in attention: \"Singularity 0.3.11 release: old harness sessions open fast\" (claimed, your focus)\n</seat-attention>"), "{brief}");
     }
 
     // Nominal is one quiet line; a report or acceptance the seat owns is due; a
@@ -427,8 +504,22 @@ mod tests {
         assert_eq!(quiet["due"], json!([]));
         assert_eq!(
             quiet["brief"],
-            "<seat-attention>Focus: \"tasks/ship-it.den\". 1 live task, nothing due.</seat-attention>"
+            "<seat-attention>Focus: \"tasks/ship-it.den\". 1 live task, nothing due: \"Ship it\" (claimed, your focus).</seat-attention>"
         );
+        // No tasks: the count alone. Many: five named, the rest counted, long ones cut.
+        let none = reminder(&record, &Ok(json!([])));
+        assert_eq!(
+            none["brief"],
+            "<seat-attention>Focus: \"tasks/ship-it.den\". 0 live tasks, nothing due.</seat-attention>"
+        );
+        let long = "x".repeat(70);
+        let many: Vec<Value> = ["Ship it", long.as_str(), "Zq1", "Zq2", "Zq3", "Zq4", "Zq5"]
+            .iter()
+            .map(|t| json!({"path":format!("tasks/{}.den", t.to_lowercase().replace(' ', "-")),"title":t,"status":"reported","delegated_by":"seat:other"}))
+            .collect();
+        let many = reminder(&record, &Ok(json!(many)));
+        let brief = many["brief"].as_str().unwrap();
+        assert!(brief.contains(&format!("7 live tasks, nothing due: \"Ship it\" (reported, your focus); \"{}…\" (reported, awaiting acceptance); \"Zq1\" (reported, awaiting acceptance); \"Zq2\" (reported, awaiting acceptance); \"Zq3\" (reported, awaiting acceptance); +2 more.", "x".repeat(60))), "{brief}");
         let tasks = json!([
             task("Ship it", "claimed", &me),
             task("Mine", "reported", &me),
