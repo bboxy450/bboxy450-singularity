@@ -302,3 +302,9 @@ The runtime source capture, artifact storage and GUI integration are original
 bboxy450-term and bboxy450-harness code. No Marimo source was copied.
 
 The native artifact window and panel controls originate in bboxy450-singularity. They reuse the harness pane caption and the cartridge renderer credited in its source.
+
+## Lean evidence
+
+The isolated Lean check in `scripts/lean.py` was inspired by the cache and concurrent
+edit limitations in [Anthropic Rattle's threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md).
+The implementation and tests are original to bboxy450-singularity.
