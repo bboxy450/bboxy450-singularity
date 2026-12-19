@@ -173,7 +173,10 @@ checks every proof with the pinned kernel:
 - Controls that must be refused run in the same gate. A tool failure or timeout is an
   error, never a pass and never an accepted refusal.
 - Evidence is `target/lean/<set>/lean-evidence.json`: Lean version and archive hash, and
-  per module the theorems, their axioms and the hashes of statement and proof.
+  the manifest hash and, per module, the theorems, their axioms and hashes of the
+  statement, proof and generated check. Each run clears the prior receipt, compiles
+  in a fresh directory and compares inputs before publishing by atomic rename.
+  A receipt describes the checked snapshot. Later edits require another run.
 
 What this does not show: that the printed Lean machine means what the Den or Rust source
 means (implementation-tested printers, one typed AST per frontend), progress (not

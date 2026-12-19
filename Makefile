@@ -2172,6 +2172,7 @@ test-question-answer-formal:
 # namespace; the `controls` sets must be refused.
 .PHONY: test-lean
 test-lean:
+	@python3 -I scripts/test-lean-evidence.py
 	@set -eu; . ./scripts/cache-env.sh; out='$(TARGET_ABS)/lean'; rm -rf "$$out"; \
 	den() { cargo run --locked -q -p bboxy450-den --target-dir '$(TARGET_DIR)' -- lean "$$@"; }; \
 	den --out "$$out/specs" .bboxy/specs; \

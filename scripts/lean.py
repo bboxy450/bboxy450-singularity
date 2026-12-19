@@ -137,8 +137,31 @@ def sha(path):
 
 
 def check(directory):
+    receipt = directory / "lean-evidence.json"
+    receipt.unlink(missing_ok=True)
+    # Inspired by Anthropic Rattle's stale-cache and mid-build edit cautions.
+    # https://github.com/anthropics/rattle/blob/main/rattle/docs/THREAT_MODEL.md
+    with tempfile.TemporaryDirectory(dir=directory) as tmp:
+        work = Path(tmp)
+        shutil.copyfile(directory / "lean.tsv", work / "lean.tsv")
+        rows = [line.split("\t") for line in (work / "lean.tsv").read_text().splitlines() if line]
+        for module, _, _ in rows:
+            if not module or Path(module).name != module:
+                raise ValueError(f"invalid Lean module: {module!r}")
+            for suffix in (".lean", "Proof.lean", "Check.lean"):
+                name = module + suffix
+                shutil.copyfile(directory / name, work / name)
+        evidence = verify(work, rows)
+        for source in [work / "lean.tsv", *work.glob("*.lean")]:
+            if sha(source) != sha(directory / source.name):
+                raise ValueError(f"Lean input changed during verification: {source.name}")
+        pending = work / receipt.name
+        pending.write_text(json.dumps(evidence, indent=2) + "\n")
+        pending.replace(receipt)
+
+
+def verify(directory, rows):
     binary, pin = lean()
-    rows = [line.split("\t") for line in (directory / "lean.tsv").read_text().splitlines() if line]
     if not rows:
         raise ValueError("no Lean theorems to check")
     evidence, failed = [], []
@@ -174,13 +197,12 @@ def check(directory):
             "axioms": {k: sorted(v) for k, v in sorted(used.items())},
             "statements_sha256": sha(directory / f"{module}.lean"),
             "proof_sha256": sha(directory / f"{module}Proof.lean"),
+            "check_sha256": sha(directory / f"{module}Check.lean"),
         })
     if failed:
         raise ValueError("Lean gate refused:\n" + "\n".join(failed))
-    receipt = {"lean": {"version": pin["version"], "archive_sha256": pin["sha256"]}, "modules": evidence}
-    (directory / "lean-evidence.json").write_text(json.dumps(receipt, indent=2) + "\n")
-    for stale in directory.glob("*.olean*"):
-        stale.unlink()
+    return {"lean": {"version": pin["version"], "archive_sha256": pin["sha256"]},
+            "manifest_sha256": sha(directory / "lean.tsv"), "modules": evidence}
 
 
 def main():
