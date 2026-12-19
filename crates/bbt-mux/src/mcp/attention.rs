@@ -47,9 +47,9 @@ use super::{Call, tools};
 use crate::{messaging::attention, registry::SeatRecord};
 
 pub(crate) enum Request {
-    /// `wake`: the caller is a wake or a python result, so `reminder.brief` is
-    /// null when the seat already heard it (`gate`).
-    Get { wake: bool },
+    /// `wake`: the caller is a wake; `result`: a python result. Either way
+    /// `reminder.brief` is null when that caller already said it (`gate`).
+    Get { wake: bool, result: bool },
     Set(Change),
 }
 
@@ -58,6 +58,8 @@ pub(crate) enum Request {
 struct Get {
     #[serde(default)]
     wake: bool,
+    #[serde(default)]
+    result: bool,
 }
 
 #[derive(serde::Deserialize)]
@@ -99,7 +101,8 @@ pub(crate) fn catalogue() -> Vec<Value> {
         (
             "attention_get",
             "Focus is what you are working on right now; attention is everything you are accountable for: your live tasks. Read your focus, live tasks, receiver-owned wake overrides, role defaults and durable automatic wake circuit state. A wake carries your focus, the tasks in your attention and what is due on them when you have not heard them: when they changed, when something due waited past its cooldown, and at least every half hour. Self-authored messages never wake you; a tripped circuit retains peer messages in your inbox until a fresh direct operator conversation resets it.",
-            json!({"wake":{"type":"boolean","description":"Ask as a wake or a result does: reminder.brief is null when you already heard it."}}),
+            json!({"wake":{"type":"boolean","description":"Ask as a wake does: reminder.brief is null when a wake already said it."},
+                "result":{"type":"boolean","description":"Ask as a python result does: reminder.brief is null when a result already said it. A result never silences a wake."}}),
             json!([]),
             true,
         ),
@@ -129,8 +132,8 @@ pub(crate) fn catalogue() -> Vec<Value> {
 pub(crate) fn prepare(call: &Call) -> Result<Request, String> {
     match call.tool.as_str() {
         "attention_get" => {
-            let Get { wake } = tools::parse(&call.args)?;
-            Ok(Request::Get { wake })
+            let Get { wake, result } = tools::parse(&call.args)?;
+            Ok(Request::Get { wake, result })
         }
         "attention_set" => Ok(Request::Set(tools::parse(&call.args)?)),
         _ => Err("unknown attention tool".into()),
@@ -196,8 +199,12 @@ pub(crate) fn reminder(record: &SeatRecord, tasks: &LiveTasks) -> Value {
     value
 }
 
-/// What each seat process was last told. A wake or a python result says the brief
-/// only when the seat has not heard it: it changed, something due waited past its
+/// What each seat process was last told, by wakes and by python results apart
+/// (`Channel`): a result is a field in a tool reply, a wake is what the seat and
+/// the operator read at the top of a turn, and a background run's result lands a
+/// moment before its own completion wake, so one ledger left that wake silent
+/// (observed 2026-12-19). Each says the brief
+/// only when it has not said it: it changed, something due waited past its
 /// cooldown (5, 10, 20, then every 30 minutes), or half an hour passed with nothing
 /// due, so the goal stays in recent attention. Codex re-sends its turn context only
 /// when it changed; a nudge on every call is read past (Claude Code's TodoWrite
@@ -207,15 +214,23 @@ struct Said {
     at: std::time::Instant,
     repeats: u32,
 }
-static SAID: std::sync::Mutex<std::collections::BTreeMap<(ulid::Ulid, u64), Said>> =
+/// Who says the brief: a wake, or a python result.
+#[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug)]
+pub(crate) enum Channel {
+    Wake,
+    Result,
+}
+type Listener = (ulid::Ulid, u64, Channel);
+static SAID: std::sync::Mutex<std::collections::BTreeMap<Listener, Said>> =
     std::sync::Mutex::new(std::collections::BTreeMap::new());
 const DUE_AGAIN: std::time::Duration = std::time::Duration::from_secs(5 * 60);
 const QUIET_AGAIN: std::time::Duration = std::time::Duration::from_secs(30 * 60);
 
-/// Whether this seat process already heard `brief`; when not, it now has.
+/// Whether this seat process already heard `brief` on this channel; when not, it
+/// now has.
 fn heard(
-    said: &mut std::collections::BTreeMap<(ulid::Ulid, u64), Said>,
-    seat: (ulid::Ulid, u64),
+    said: &mut std::collections::BTreeMap<Listener, Said>,
+    seat: Listener,
     brief: &str,
     due: bool,
     now: std::time::Instant,
@@ -234,23 +249,24 @@ fn heard(
             false
         }
         _ => {
-            said.retain(|(id, _), _| *id != seat.0);
+            said.retain(|(id, _, channel), _| (*id, *channel) != (seat.0, seat.2));
             said.insert(seat, Said { brief: brief.to_owned(), at: now, repeats: 0 });
             false
         }
     }
 }
 
-/// Null `reminder.brief` when the seat already heard it (see `Said`). Unread tasks
-/// count as due: the seat is told again after the cooldown, never silently.
-pub(crate) fn gate(record: &SeatRecord, reminder: &mut Value) {
+/// Null `reminder.brief` when this channel already said it (see `Said`). Unread
+/// tasks count as due: the seat is told again after the cooldown, never silently.
+pub(crate) fn gate(record: &SeatRecord, channel: Channel, reminder: &mut Value) {
     let Some(brief) = reminder["brief"].as_str().map(str::to_owned) else {
         return;
     };
     let due = reminder["due"].as_array().is_some_and(|d| !d.is_empty())
         || reminder["attention"].get("tasks_error").is_some();
     let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
-    if heard(&mut said, (record.id, record.generation), &brief, due, std::time::Instant::now()) {
+    let listener = (record.id, record.generation, channel);
+    if heard(&mut said, listener, &brief, due, std::time::Instant::now()) {
         reminder["brief"] = Value::Null;
     }
 }
@@ -411,7 +427,7 @@ mod tests {
     fn a_brief_is_said_when_unheard_changed_or_due_again() {
         use std::time::{Duration, Instant};
         let mut said = std::collections::BTreeMap::new();
-        let seat = (Ulid::new(), 1);
+        let seat = (Ulid::new(), 1, Channel::Wake);
         let t = Instant::now();
         let min = |m: u64| t + Duration::from_secs(m * 60);
         assert!(!heard(&mut said, seat, "quiet", false, t), "first time is said");
@@ -423,8 +439,67 @@ mod tests {
         assert!(!heard(&mut said, seat, "due", true, min(39)), "then is said again");
         assert!(heard(&mut said, seat, "due", true, min(48)), "and backs off to 10");
         assert!(!heard(&mut said, seat, "due", true, min(50)));
-        assert!(!heard(&mut said, (seat.0, 2), "due", true, min(51)), "a restarted seat heard nothing");
+        assert!(!heard(&mut said, (seat.0, 2, seat.2), "due", true, min(51)), "a restarted seat heard nothing");
         assert_eq!(said.len(), 1, "one entry per seat");
+    }
+
+    // The failure this exists for: a background python run's own result read the
+    // brief a moment before its completion wake, and the wake arrived without it.
+    #[test]
+    fn a_result_never_silences_a_wake() {
+        use std::time::{Duration, Instant};
+        let mut said = std::collections::BTreeMap::new();
+        let id = Ulid::new();
+        let (wake, result) = ((id, 1, Channel::Wake), (id, 1, Channel::Result));
+        let t = Instant::now();
+        let sec = |s: u64| t + Duration::from_secs(s);
+        assert!(!heard(&mut said, result, "b", false, t), "the result says it");
+        assert!(!heard(&mut said, wake, "b", false, sec(1)), "and so does the wake after it");
+        assert!(heard(&mut said, wake, "b", false, sec(2)), "the next wake is quiet");
+        assert!(heard(&mut said, result, "b", false, sec(3)), "the next result is quiet");
+        // A change on one channel leaves the other's memory alone.
+        assert!(!heard(&mut said, result, "c", false, sec(4)));
+        assert!(!heard(&mut said, wake, "c", false, sec(5)));
+        assert!(heard(&mut said, result, "c", false, sec(6)));
+        assert_eq!(said.len(), 2, "one entry per seat and channel");
+        // A restart forgets both.
+        assert!(!heard(&mut said, (id, 2, Channel::Wake), "c", false, sec(7)));
+        assert!(!heard(&mut said, (id, 2, Channel::Result), "c", false, sec(8)));
+        assert_eq!(said.len(), 2);
+    }
+
+    // The gate itself, through the process ledger: each channel nulls only its own.
+    #[test]
+    fn gate_nulls_the_brief_per_channel() {
+        let mut record = SeatRecord::new(Ulid::new(), Ulid::new(), "Solo", "zsh");
+        record.focus = Some("F".into());
+        let fresh = || reminder(&record, &Ok(json!([task("T", "claimed", "seat:other")])));
+        let mut seen = fresh();
+        gate(&record, Channel::Result, &mut seen);
+        assert!(seen["brief"].is_string(), "first result says it");
+        let mut seen = fresh();
+        gate(&record, Channel::Result, &mut seen);
+        assert!(seen["brief"].is_null(), "second result is quiet");
+        let mut seen = fresh();
+        gate(&record, Channel::Wake, &mut seen);
+        assert!(seen["brief"].is_string(), "the wake still says it");
+        let mut seen = fresh();
+        gate(&record, Channel::Wake, &mut seen);
+        assert!(seen["brief"].is_null(), "the next wake is quiet");
+        record.focus = Some("G".into());
+        let mut seen = reminder(&record, &Ok(json!([task("T", "claimed", "seat:other")])));
+        gate(&record, Channel::Wake, &mut seen);
+        assert!(seen["brief"].as_str().unwrap().contains("Due before anything else"), "a focus change is said, with what is now due");
+    }
+
+    #[test]
+    fn attention_get_takes_wake_and_result() {
+        let parse = |v: Value| serde_json::from_value::<Get>(v);
+        let both = parse(json!({})).unwrap();
+        assert!(!both.wake && !both.result);
+        assert!(parse(json!({"wake":true})).unwrap().wake);
+        assert!(parse(json!({"result":true})).unwrap().result);
+        assert!(parse(json!({"other":true})).is_err());
     }
 
     // The view shows the live tasks it is given and never a list kept on the record.

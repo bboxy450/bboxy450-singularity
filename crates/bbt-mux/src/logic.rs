@@ -4386,11 +4386,17 @@ impl Worker {
             .get(actor.seat_id)
             .map(|record| self.live_tasks(&record))
             .unwrap_or_else(|e| Err(e.to_string()));
-        let read = |wake: bool| {
+        let read = |wake: bool, result: bool| {
             let value = self.registry.get(actor.seat_id).and_then(|record| {
                 let mut value = tool::view(&record, tasks.clone()).map_err(invalid)?;
-                if wake {
-                    tool::gate(&record, &mut value["reminder"]);
+                // A wake outranks a result when a caller names both.
+                let channel = match (wake, result) {
+                    (true, _) => Some(tool::Channel::Wake),
+                    (false, true) => Some(tool::Channel::Result),
+                    (false, false) => None,
+                };
+                if let Some(channel) = channel {
+                    tool::gate(&record, channel, &mut value["reminder"]);
                 }
                 Ok(value)
             });
@@ -4400,7 +4406,9 @@ impl Worker {
             }
         };
         match tool::prepare(call) {
-            Ok(tool::Request::Get { wake }) => journal.checked(actor, call, read(wake)),
+            Ok(tool::Request::Get { wake, result }) => {
+                journal.checked(actor, call, read(wake, result))
+            }
             Ok(tool::Request::Set(change)) => journal.effect(actor, call, || {
                 if let tool::Change::Focus(tool::Focus { focus }) = change {
                     let focus =
@@ -10628,7 +10636,11 @@ impl Worker {
             let mut text = work.text();
             if let (Some(record), Some(tasks)) = (&record, &tasks) {
                 let mut reminder = crate::mcp::attention::reminder(record, tasks);
-                crate::mcp::attention::gate(record, &mut reminder);
+                crate::mcp::attention::gate(
+                    record,
+                    crate::mcp::attention::Channel::Wake,
+                    &mut reminder,
+                );
                 if let Some(brief) = reminder["brief"].as_str() {
                     text = format!("{brief}\n\n{text}");
                 }
