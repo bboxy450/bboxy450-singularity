@@ -13,8 +13,17 @@ use super::{Call, tools};
 use crate::{messaging::attention, registry::SeatRecord};
 
 pub(crate) enum Request {
-    Get,
+    /// `wake`: the caller is a wake or a python result, so `reminder.brief` is
+    /// null when the seat already heard it (`gate`).
+    Get { wake: bool },
     Set(Change),
+}
+
+#[derive(serde::Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Get {
+    #[serde(default)]
+    wake: bool,
 }
 
 #[derive(serde::Deserialize)]
@@ -55,8 +64,8 @@ pub(crate) fn catalogue() -> Vec<Value> {
     [
         (
             "attention_get",
-            "Read your focus, live tasks, receiver-owned wake overrides, role defaults and durable automatic wake circuit state. Every wake carries your focus and attention. Self-authored messages never wake you; a tripped circuit retains peer messages in your inbox until a fresh direct operator conversation resets it.",
-            json!({}),
+            "Read your focus, live tasks, receiver-owned wake overrides, role defaults and durable automatic wake circuit state. A wake carries your focus and what is due when you have not heard them: when they changed, when something due waited past its cooldown, and at least every half hour. Self-authored messages never wake you; a tripped circuit retains peer messages in your inbox until a fresh direct operator conversation resets it.",
+            json!({"wake":{"type":"boolean","description":"Ask as a wake or a result does: reminder.brief is null when you already heard it."}}),
             json!([]),
             true,
         ),
@@ -86,8 +95,8 @@ pub(crate) fn catalogue() -> Vec<Value> {
 pub(crate) fn prepare(call: &Call) -> Result<Request, String> {
     match call.tool.as_str() {
         "attention_get" => {
-            let _: tools::Empty = tools::parse(&call.args)?;
-            Ok(Request::Get)
+            let Get { wake } = tools::parse(&call.args)?;
+            Ok(Request::Get { wake })
         }
         "attention_set" => Ok(Request::Set(tools::parse(&call.args)?)),
         _ => Err("unknown attention tool".into()),
@@ -151,6 +160,65 @@ pub(crate) fn reminder(record: &SeatRecord, tasks: &LiveTasks) -> Value {
         value["attention"]["tasks_error"] = json!(error);
     }
     value
+}
+
+/// What each seat process was last told. A wake or a python result says the brief
+/// only when the seat has not heard it: it changed, something due waited past its
+/// cooldown (5, 10, 20, then every 30 minutes), or half an hour passed with nothing
+/// due, so the goal stays in recent attention. Codex re-sends its turn context only
+/// when it changed; a nudge on every call is read past (Claude Code's TodoWrite
+/// reminder). A new seat generation has heard nothing.
+struct Said {
+    brief: String,
+    at: std::time::Instant,
+    repeats: u32,
+}
+static SAID: std::sync::Mutex<std::collections::BTreeMap<(ulid::Ulid, u64), Said>> =
+    std::sync::Mutex::new(std::collections::BTreeMap::new());
+const DUE_AGAIN: std::time::Duration = std::time::Duration::from_secs(5 * 60);
+const QUIET_AGAIN: std::time::Duration = std::time::Duration::from_secs(30 * 60);
+
+/// Whether this seat process already heard `brief`; when not, it now has.
+fn heard(
+    said: &mut std::collections::BTreeMap<(ulid::Ulid, u64), Said>,
+    seat: (ulid::Ulid, u64),
+    brief: &str,
+    due: bool,
+    now: std::time::Instant,
+) -> bool {
+    match said.get_mut(&seat) {
+        Some(last) if last.brief == brief => {
+            let wait = match due {
+                true => (DUE_AGAIN * 2u32.pow(last.repeats.min(3))).min(QUIET_AGAIN),
+                false => QUIET_AGAIN,
+            };
+            if now.saturating_duration_since(last.at) < wait {
+                return true;
+            }
+            last.at = now;
+            last.repeats += 1;
+            false
+        }
+        _ => {
+            said.retain(|(id, _), _| *id != seat.0);
+            said.insert(seat, Said { brief: brief.to_owned(), at: now, repeats: 0 });
+            false
+        }
+    }
+}
+
+/// Null `reminder.brief` when the seat already heard it (see `Said`). Unread tasks
+/// count as due: the seat is told again after the cooldown, never silently.
+pub(crate) fn gate(record: &SeatRecord, reminder: &mut Value) {
+    let Some(brief) = reminder["brief"].as_str().map(str::to_owned) else {
+        return;
+    };
+    let due = reminder["due"].as_array().is_some_and(|d| !d.is_empty())
+        || reminder["attention"].get("tasks_error").is_some();
+    let mut said = SAID.lock().unwrap_or_else(|e| e.into_inner());
+    if heard(&mut said, (record.id, record.generation), &brief, due, std::time::Instant::now()) {
+        reminder["brief"] = Value::Null;
+    }
 }
 
 fn live(tasks: &Value) -> impl Iterator<Item = &Value> {
@@ -260,6 +328,28 @@ fn brief(record: &SeatRecord, tasks: &LiveTasks, due: &[Value]) -> String {
 mod tests {
     use super::*;
     use ulid::Ulid;
+
+    // Said once, quiet until it changes or its cooldown passes; due items come back
+    // sooner and back off; a new seat generation hears it at once.
+    #[test]
+    fn a_brief_is_said_when_unheard_changed_or_due_again() {
+        use std::time::{Duration, Instant};
+        let mut said = std::collections::BTreeMap::new();
+        let seat = (Ulid::new(), 1);
+        let t = Instant::now();
+        let min = |m: u64| t + Duration::from_secs(m * 60);
+        assert!(!heard(&mut said, seat, "quiet", false, t), "first time is said");
+        assert!(heard(&mut said, seat, "quiet", false, min(29)), "same, inside half an hour");
+        assert!(!heard(&mut said, seat, "quiet", false, min(31)), "recited after half an hour");
+        assert!(!heard(&mut said, seat, "changed", false, min(32)), "a change is said at once");
+        assert!(!heard(&mut said, seat, "due", true, min(33)));
+        assert!(heard(&mut said, seat, "due", true, min(37)), "due waits 5 minutes");
+        assert!(!heard(&mut said, seat, "due", true, min(39)), "then is said again");
+        assert!(heard(&mut said, seat, "due", true, min(48)), "and backs off to 10");
+        assert!(!heard(&mut said, seat, "due", true, min(50)));
+        assert!(!heard(&mut said, (seat.0, 2), "due", true, min(51)), "a restarted seat heard nothing");
+        assert_eq!(said.len(), 1, "one entry per seat");
+    }
 
     // The view shows the live tasks it is given and never a list kept on the record.
     #[test]

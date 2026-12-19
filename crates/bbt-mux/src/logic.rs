@@ -4386,18 +4386,21 @@ impl Worker {
             .get(actor.seat_id)
             .map(|record| self.live_tasks(&record))
             .unwrap_or_else(|e| Err(e.to_string()));
-        let read = || {
-            let value = self
-                .registry
-                .get(actor.seat_id)
-                .and_then(|record| tool::view(&record, tasks.clone()).map_err(invalid));
+        let read = |wake: bool| {
+            let value = self.registry.get(actor.seat_id).and_then(|record| {
+                let mut value = tool::view(&record, tasks.clone()).map_err(invalid)?;
+                if wake {
+                    tool::gate(&record, &mut value["reminder"]);
+                }
+                Ok(value)
+            });
             match value {
                 Ok(value) => mcp::success(call.op_id, value),
                 Err(error) => mcp::error(call.op_id, "unavailable", &error.to_string()),
             }
         };
         match tool::prepare(call) {
-            Ok(tool::Request::Get) => journal.checked(actor, call, read()),
+            Ok(tool::Request::Get { wake }) => journal.checked(actor, call, read(wake)),
             Ok(tool::Request::Set(change)) => journal.effect(actor, call, || {
                 if let tool::Change::Focus(tool::Focus { focus }) = change {
                     let focus =
@@ -10624,7 +10627,8 @@ impl Worker {
             // before anything else. Nothing due is one line.
             let mut text = work.text();
             if let (Some(record), Some(tasks)) = (&record, &tasks) {
-                let reminder = crate::mcp::attention::reminder(record, tasks);
+                let mut reminder = crate::mcp::attention::reminder(record, tasks);
+                crate::mcp::attention::gate(record, &mut reminder);
                 if let Some(brief) = reminder["brief"].as_str() {
                     text = format!("{brief}\n\n{text}");
                 }
