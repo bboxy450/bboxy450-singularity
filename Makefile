@@ -80,6 +80,18 @@ svg-exporters:
 	@test -x '$(TARGET_DIR)/svg-loop/venv/bin/python' || uv venv --python python3.12 '$(TARGET_DIR)/svg-loop/venv'
 	@uv pip sync --python '$(TARGET_DIR)/svg-loop/venv/bin/python' --require-hashes crates/bboxy450-svg/requirements.lock
 
+# First Stroke is a servitor built from the same guest ABI as the native app.
+.PHONY: first-stroke test-first-stroke
+first-stroke:
+	@mkdir -p "$(TARGET_DIR)/first-stroke"
+	rustc --edition=2024 --target wasm32-unknown-unknown --crate-name bboxy450_servitor --crate-type rlib -O crates/bboxy450-servitor/src/lib.rs -o "$(TARGET_DIR)/first-stroke/libbboxy450_servitor.rlib"
+	rustc --edition=2024 --target wasm32-unknown-unknown --crate-type cdylib -O -C panic=abort --extern "bboxy450_servitor=$(TARGET_DIR)/first-stroke/libbboxy450_servitor.rlib" site/first-stroke.rs -o "$(TARGET_DIR)/first-stroke/first-stroke.wasm"
+
+test-first-stroke: first-stroke
+	node site/test-first-stroke.mjs "$(TARGET_DIR)/first-stroke"
+	FIRST_STROKE="$(abspath $(TARGET_DIR))/first-stroke/actions.json" cargo test --offline --locked -j2 -p bboxy450-canvas --target-dir "$(TARGET_DIR)" --test canvas first_stroke -- --ignored --exact --nocapture
+	@set -eu; . scripts/cache-env.sh; sh scripts/quarantine-test.sh --locked -p bboxy450-ui --test canvas --target-dir '$(TARGET_DIR)' -E 'test(first_stroke_preview)'
+
 .PHONY: test-servitor
 # Servitors off the home machine, each on Cranelift machine code. The process body:
 # bboxy450-servitor runs the cartridge over stdio and home's replica must hold the body's
@@ -225,6 +237,7 @@ help:
 	  'make role-outcomes [SINCE=date] Tasks accepted, finished by another, rejected and live per role and harness' \
 	  'make test-python-execute         Real CPython/MCP/command, cancellation and recovery checks' \
 	  'make test-chart-artifacts        Private installed chart runtime, artifact pins and native painting' \
+	  'make test-first-stroke           Play the sample, check native canvas paths and preview inks' \
 	  'make test-servitor-toolkit       Guest API, playable kits, discovery and live Python artifact revisions' \
 	  'make test-wasm-artifacts         Private headless WASM previews, splits and canvas exports' \
 	  'make build / build-release       Build the app (debug / optimized)' \

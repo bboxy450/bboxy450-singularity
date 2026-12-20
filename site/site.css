@@ -52,3 +52,5 @@
 @media (min-width: 1100px) {
   .sidebar { min-width: 256px; }
 }
+
+.dl { max-height: calc(100dvh - 32px); overflow-y: auto; }

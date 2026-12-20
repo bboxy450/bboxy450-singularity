@@ -308,3 +308,5 @@ The native artifact window and panel controls originate in bboxy450-singularity.
 The isolated Lean check in `scripts/lean.py` was inspired by the cache and concurrent
 edit limitations in [Anthropic Rattle's threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md).
 The implementation and tests are original to bboxy450-singularity.
+
+First Stroke, its browser view and onboarding changes are project-owned. The drawing uses the Singularity canvas action format and bboxy450-servitor ABI. The one-brush exercise was inspired by Vesper Greywind’s Singularity proposal of 2026-12-20.

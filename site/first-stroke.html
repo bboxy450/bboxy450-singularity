@@ -1,0 +1,94 @@
+<!doctype html>
+<!-- bboxy450-singularity. Keep credit per https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md -->
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>First Stroke · Singularity</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;background:#090e18;color:#edf3ff;font:16px/1.45 system-ui,sans-serif;max-width:920px;padding:clamp(14px,4vw,38px)}
+nav,footer,.tools,.inks{display:flex;align-items:center;gap:10px;flex-wrap:wrap}nav,footer{justify-content:space-between}
+a{color:#97caff;text-decoration:none}a:hover{text-decoration:underline}nav a:first-child{display:flex;align-items:center;gap:10px;color:inherit;font-weight:660}
+h1{font-size:clamp(29px,5vw,46px);letter-spacing:-.045em;line-height:1.07;margin:1em 0 .3em}p{margin:0 0 1.3em;color:#afbed5}
+section{border:1px solid #2b384f;border-radius:18px;overflow:hidden;background:#121c2d}
+.tools{padding:12px;justify-content:space-between;border-bottom:1px solid #2b384f}
+button,.cta{font:inherit;font-weight:550;font-size:14px;color:#dae5f7;border:1px solid #364761;border-radius:10px;padding:10px 14px;background:transparent;cursor:pointer;min-height:44px}
+button:hover{background:#233249}button[aria-pressed=true]{background:#243655;border-color:var(--ink);color:white}
+button:disabled{opacity:.48;cursor:default}.inks button:before{display:inline-block;content:"";width:12px;height:12px;border-radius:50%;background:var(--ink);margin-right:7px}
+svg{width:100%;display:block;touch-action:none;cursor:crosshair;background:radial-gradient(circle,#273954 1px,transparent 1.4px) center / 24px 24px,#0e1828}
+footer{padding:14px 16px;color:#acbedb;font-size:14px;border-top:1px solid #2b384f}.cta{color:#081324;background:#91bfff;border:none}
+:focus-visible{outline:3px solid #fff;outline-offset:2px}svg:focus-visible{outline-offset:-4px}
+details{margin:18px 0;color:#a9bad3;font-size:14px}summary{cursor:pointer}details p{margin-top:12px}pre{max-height:180px;overflow:auto}
+@media(max-width:520px){.tools,.inks{gap:5px}.tools{padding:8px}button{padding:8px}.inks button{flex:1}.inks{width:100%}footer{padding:10px}nav{font-size:14px}}
+</style>
+<nav><a href="./"><img src="bboxy.png" width="34" height="34" alt="">Singularity</a><a href="./#download">Get the Mac app</a></nav>
+<main>
+<h1>Give this fox your own style.</h1>
+<p>Pick an ink to change every line. Draw a whisker, a tail, or something else entirely.</p>
+<section aria-label="First Stroke">
+<div class="tools"><div class="inks" role="group" aria-label="Brush">
+<button data-key="1" style="--ink:#539cff" aria-pressed="true">Cobalt</button>
+<button data-key="2" style="--ink:#ff987b" aria-pressed="false">Coral</button>
+<button data-key="3" style="--ink:#58dec4" aria-pressed="false">Mint</button>
+</div><button id="add">Add whiskers</button><button data-key="z" disabled>Undo</button><button data-key="r">Reset</button></div>
+<svg viewBox="0 0 720 420" aria-label="Editable fox drawing. Drag to draw or use Add whiskers." role="img"></svg>
+<footer><span role="status">Opening the canvas…</span><button id="save" disabled>Save canvas data</button></footer>
+</section>
+<details><summary>See the editable paths</summary>
+<p>Each line is a path. The brush changes its style while the points stay put. Save these operations for a new canvas using <code>canvas_draw</code>. In the Mac canvas, press B to cycle the ink preview and return to the original. Your drawing stays in this tab until you save it. Close the tab to discard it.</p><pre></pre></details>
+<footer><span>Try it in your own project with an agent.</span><a class="cta" href="./#download">Set up Singularity</a></footer>
+</main>
+<script type="module">
+import {sheet} from './sheet.mjs';
+const $=s=>document.querySelector(s), svg=$('svg'), status=$('[role=status]'), buttons=[...document.querySelectorAll('button')];
+buttons.forEach(b=>b.disabled=true);
+try {
+  const response=await fetch('./first-stroke.wasm');
+  if(!response.ok) throw Error('cartridge');
+  const frame=await sheet(await response.arrayBuffer());
+  let ops, pointer=null;
+  function update(input={}) {
+    ops=frame(input);
+    svg.replaceChildren(...ops.map(({element:e})=>{
+      const line=document.createElementNS(svg.namespaceURI,'polyline');
+      line.setAttribute('points',e.content.points.join(' '));
+      line.setAttribute('stroke',e.style.stroke);
+      line.setAttribute('stroke-width',e.style.stroke_width);
+      line.setAttribute('stroke-linecap','round'); line.setAttribute('stroke-linejoin','round');
+      line.setAttribute('fill','none');
+      return line;
+    }));
+    if($('details').open) $('pre').textContent=JSON.stringify(ops,null,2);
+    const n=ops.length-8, full=n>=64||ops.slice(8).reduce((s,o)=>s+o.element.content.points.length,0)>=2047;
+    $('[data-key=z]').disabled=!n;
+    $('#add').disabled=full;
+    const note=full?'Sheet full. Undo a stroke to continue.':n? n+' added '+(n===1?'stroke':'strokes')+' · Only in this tab':'Only in this tab · No account needed';
+    if(status.textContent!==note)status.textContent=note;
+    for(const b of document.querySelectorAll('.inks button'))b.setAttribute('aria-pressed',String(b.style.getPropertyValue('--ink')===ops[0].element.style.stroke));
+  }
+  const point=e=>new DOMPoint(e.clientX,e.clientY).matrixTransform(svg.getScreenCTM().inverse());
+  function draw(e,tap) {
+    const {x,y}=point(e);
+    update({x,y,tap,down:true});
+  }
+  svg.onpointerdown=e=>{
+    if(pointer!==null||e.button!==0||$('#add').disabled)return;
+    pointer=e.pointerId; svg.setPointerCapture(pointer); draw(e,true);
+  };
+  svg.onpointermove=e=>{if(e.pointerId===pointer)draw(e,false)};
+  svg.onpointerup=e=>{if(e.pointerId===pointer){draw(e,false);pointer=null}};
+  svg.onlostpointercapture=svg.onpointercancel=e=>{if(e.pointerId===pointer)pointer=null};
+  buttons.forEach(b=>{b.disabled=false;if(b.dataset.key)b.onclick=()=>update({key:b.dataset.key})});
+  $('#add').onclick=()=>{
+    for(const sign of [-1,1]) {
+      if($('#add').disabled)break;
+      update({x:360+sign*63,y:281,tap:true,down:true});
+      update({x:360+sign*190,y:310,down:true});
+    }
+  };
+  $('details').ontoggle=()=>{$('pre').textContent=$('details').open?JSON.stringify(ops,null,2):''};
+  $('#save').onclick=()=>{
+    const a=document.createElement('a');
+    a.href=URL.createObjectURL(new Blob([JSON.stringify({ops})],{type:'application/json'}));
+    a.download='first-stroke.json'; a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  };
+  update();
+} catch {status.textContent='The canvas could not load. Reload to try again or continue to setup.'}
+</script></html>

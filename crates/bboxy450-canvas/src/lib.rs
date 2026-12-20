@@ -7,6 +7,8 @@
 //! The canonical log supplies contiguous operation sequence numbers. Multiple
 //! authors replay in append order; removed stable ids never resurrect.
 mod camera;
+mod ink;
+pub use ink::INKS;
 pub mod log;
 pub mod record;
 pub mod store;

@@ -14,6 +14,7 @@ pub(super) struct View {
     pub camera: Camera,
     rect: Rect,
     fitted: bool,
+    ink: usize,
     smart_return: Option<Camera>,
     drag: Option<[f32; 2]>,
     contacts: [Option<(u64, [f32; 2])>; 2],
@@ -29,6 +30,7 @@ struct PaintKey {
     camera: [f64; 3],
     rect: [f32; 4],
     theme: bbt_ui::Theme,
+    ink: Option<(u32, u16)>,
 }
 impl Default for View {
     fn default() -> Self {
@@ -36,6 +38,7 @@ impl Default for View {
             camera: Camera::default(),
             rect: Rect::new(0., 0., 1., 1.),
             fitted: false,
+            ink: 0,
             smart_return: None,
             drag: None,
             contacts: [None; 2],
@@ -228,6 +231,10 @@ impl App {
                     ],
                     rect: rect_array(*rect),
                     theme: self.scene.ui_context().theme,
+                    // Start with Coral so the default Cobalt sketch changes on the first press.
+                    ink: (view.ink != 0).then(|| {
+                        bboxy450_canvas::INKS[view.ink % bboxy450_canvas::INKS.len()]
+                    }),
                 };
                 if let Some((cached, ops)) = &view.cache
                     && *cached == key
@@ -239,6 +246,7 @@ impl App {
                         key.images.as_deref().unwrap_or(&BTreeMap::new()),
                         &view.camera,
                         *rect,
+                        key.ink,
                     ) {
                         Ok(ops) => {
                             paints.extend(ops.iter().cloned());
@@ -341,6 +349,12 @@ impl App {
                     }
                     keyboard::DiagramKey::ZoomOut => {
                         let _ = view.camera.zoom_at(0.8, [0.; 2]);
+                    }
+                    keyboard::DiagramKey::Character
+                        if !input.repeat && input.modifiers.state.is_empty()
+                            && input.text.is_some_and(|t| t.eq_ignore_ascii_case("b")) =>
+                    {
+                        view.ink = (view.ink + 1) % (bboxy450_canvas::INKS.len() + 1);
                     }
                     keyboard::DiagramKey::Actual => {
                         view.camera.zoom = 1.;
@@ -467,6 +481,17 @@ mod tests {
             phase: Phase::Moved
         }));
         assert_eq!(app.canvas_views[&id].camera.zoom, fitted.zoom * 1.5);
+        for expected in [1, 2, 3, 0] {
+            assert!(app.key_input(&chrome_input("b").unwrap()).is_none());
+            assert_eq!(app.canvas_views[&id].ink, expected);
+            assert!(!app.canvas_paints().is_empty());
+            let key = &app.canvas_views[&id].cache.as_ref().unwrap().0;
+            assert_eq!(key.digest, canvas.digest());
+            assert_eq!(key.ink.is_some(), expected != 0);
+            if expected == 1 {
+                assert_eq!(key.ink, Some(bboxy450_canvas::INKS[1]));
+            }
+        }
         let before = app.canvas_views[&id].camera;
         assert!(app.diagram_gesture(&WindowEvent::PanGesture {
             device_id,

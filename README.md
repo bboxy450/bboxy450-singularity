@@ -12,7 +12,7 @@ brew trust --tap bboxy450/tap
 brew install --cask bboxy450/tap/singularity
 ```
 
-Alternatively, download the macOS arm64 ZIP from [Singularity releases](https://github.com/bboxy450/releases/releases/latest). Check the archive against the matching `.sha256` and detached `.asc` signature, unzip it and move Singularity.app to Applications. The app is Apple Development signed and is not notarized. The release signing key fingerprint is `9B07 E849 480C 6832 8CA2 0684 844E CC05 87DE 7AB0`.
+Alternatively, download the macOS arm64 ZIP from [Singularity releases](https://github.com/bboxy450/releases/releases/latest). Check the archive against the matching `.sha256` and detached `.asc` signature, unzip it and move Singularity.app to Applications. Check the installed bundle with `spctl --assess --type execute --verbose /Applications/Singularity.app` and stop if macOS rejects it. The release signing key fingerprint is `9B07 E849 480C 6832 8CA2 0684 844E CC05 87DE 7AB0`.
 
 Open Singularity and launch a seat. A seat is one running shell or coding agent. A swarm groups seats that work together. Configure the agent profile and its provider on your machine. A terminal install does not supply model credentials.
 

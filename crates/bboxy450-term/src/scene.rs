@@ -909,10 +909,11 @@ impl Scene {
         images: &BTreeMap<String, bbt_ui_model::draw::ImageAsset>,
         camera: &bboxy450_canvas::Camera,
         rect: Rect,
+        ink: Option<(u32, u16)>,
     ) -> Result<Vec<c::Paint>, &'static str> {
         let ctx = self.ui_context();
         let element =
-            ui::modules::canvas::render_with_images(canvas, camera, rect, ctx.theme, images)?;
+            ui::modules::canvas::render_with_ink(canvas, camera, rect, ctx.theme, images, ink)?;
         let layout = element.layout(rect, ctx, &self.metrics)?;
         Ok(c::paint(&layout, ctx))
     }

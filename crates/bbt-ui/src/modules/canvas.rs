@@ -41,6 +41,18 @@ pub fn render_with_images(
     theme: Theme,
     images: &BTreeMap<String, ImageAsset>,
 ) -> Result<c::Element, &'static str> {
+    render_with_ink(canvas, camera, viewport, theme, images, None)
+}
+
+/// Only paths tagged ink participate. Diagram colors and embedded artifacts stay intact.
+pub fn render_with_ink(
+    canvas: &Canvas,
+    camera: &Camera,
+    viewport: Rect,
+    theme: Theme,
+    images: &BTreeMap<String, ImageAsset>,
+    ink: Option<(u32, u16)>,
+) -> Result<c::Element, &'static str> {
     camera.validate()?;
     if [viewport.x, viewport.y, viewport.w, viewport.h]
         .iter()
@@ -130,6 +142,14 @@ pub fn render_with_images(
                     smooth,
                     arrowheads,
                 } => {
+                    let mut look = look;
+                    if let Some((rgb, width)) = ink
+                        && e.tags.iter().any(|tag| tag == "ink")
+                    {
+                        let [_, r, g, b] = rgb.to_be_bytes();
+                        look.ink = Color([f32::from(r)/255., f32::from(g)/255., f32::from(b)/255., look.ink.0[3]]);
+                        look.width = (f32::from(width) * out.zoom).max(0.5);
+                    }
                     let path = Polyline {
                         points: points.clone(),
                         smooth: *smooth,

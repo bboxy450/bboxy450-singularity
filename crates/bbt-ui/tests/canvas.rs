@@ -555,3 +555,43 @@ fn canvas_styles_and_free_paths_reach_the_draw_list() {
             .any(|p| matches!(p, Prim::Text { .. }))
     );
 }
+
+#[test]
+fn first_stroke_preview_changes_only_opted_in_paths_and_preserves_source() {
+    let mut sheet = Canvas::default();
+    let path = |id: &str, tags: Vec<String>| Action::Add {
+        element: bboxy450_canvas::Element {
+            id: id.to_owned(), tags, kind: None, emphasis: false,
+            status: Default::default(), style: None,
+            content: Content::Path {
+                points: vec![[50., 30.], [100., 90.]],
+                smooth: false, closed: false, arrowheads: [false; 2],
+            },
+        },
+    };
+    sheet.apply_set(&[path("fixed", vec![]), path("brush", vec!["ink".into()])]).unwrap();
+    let original = sheet.clone();
+    let paint = |ink| {
+        let ctx = ui::Context::new(Theme::Dark, ui::Density::Cozy);
+        let elem = ui::modules::canvas::render_with_ink(
+            &sheet, &camera(), viewport(), Theme::Dark, &Default::default(), ink,
+        ).unwrap();
+        let mut list = bbt_ui_model::draw::DrawList::default();
+        for op in c::paint(&elem.layout(viewport(), ctx, &Metrics).unwrap(), ctx) {
+            if let c::Paint::Draw(draw) | c::Paint::Underlay(draw) = op {
+                list.primitives.extend(draw.primitives);
+            }
+        }
+        list.validate().unwrap();
+        list
+    };
+    let base = paint(None);
+    for ink in bboxy450_canvas::INKS {
+        let preview = paint(Some(ink));
+        assert_eq!(base.primitives.len(), preview.primitives.len());
+        let changed = preview.primitives.iter().zip(&base.primitives).filter(|(a,b)| a!=b).count();
+        assert_eq!(changed, 1);
+    }
+    assert_eq!(paint(None), base);
+    assert_eq!(sheet, original);
+}

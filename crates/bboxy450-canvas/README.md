@@ -1,5 +1,11 @@
 # bboxy450-canvas
 
+Tag a free path `ink` to let someone preview different brushes with **B** in
+a focused canvas pane. Three presses try the three presets. The fourth restores
+the saved style. The preview is local to the pane and leaves the log untouched.
+The website's First Stroke sample saves an `ops` array. Pass it to `canvas_draw`
+with the id of a fresh canvas to continue editing the individual paths.
+
 Semantic canvas records, JSONL operation logs, deterministic replay, SHA-256
 picture digests and f64 camera geometry. No GPU or terminal dependency.
 Origin: https://github.com/bboxy450/bboxy450-singularity

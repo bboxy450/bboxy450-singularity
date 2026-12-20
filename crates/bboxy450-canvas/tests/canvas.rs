@@ -626,3 +626,18 @@ fn canvas_patch_style_path_and_extent() {
         assert!(!valid_color(color), "{color}");
     }
 }
+
+/// A browser drawing must enter the actual native replay path without conversion.
+#[test]
+#[ignore = "make test-first-stroke generates the guest output"]
+fn first_stroke() {
+    let path = std::env::var_os("FIRST_STROKE").unwrap();
+    let actions: Vec<Action> = serde_json::from_slice(&std::fs::read(path).unwrap()).unwrap();
+    let mut canvas = Canvas::default();
+    canvas.apply_set(&actions).unwrap();
+    assert_eq!(canvas.elements().count(), 9);
+    let whisker = canvas.get("stroke-8").unwrap();
+    assert_eq!(whisker.style.as_ref().unwrap().stroke_width, Some(10.));
+    assert_eq!(whisker.tags, ["ink"]);
+    assert!(matches!(&whisker.content, Content::Path { points, .. } if points.last()==Some(&[181.,318.])));
+}

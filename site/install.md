@@ -1,40 +1,16 @@
 # Install Singularity with your agent
 
-You are a coding agent on someone's computer. These are the official instructions from bboxy450 for installing Singularity, a GPU terminal that runs coding agents together in live panes. This file is published at https://bboxy450.lol/install.md so you and the user can check it has not been altered.
-
-How to work:
-
-- Run the commands yourself. Ask the user only where a step says to.
-- Check before you change: every step starts with a check, and a step that already passes is skipped.
-- After each step run its check again and read the output. Report what you observed, not what you expected.
-- Never read, print or send credentials, tokens or keychain items. Signing in to anything is the user's own step.
-- Anything that costs money or grants a system permission needs the user's yes first.
-- If a step fails twice, stop and go to "If something does not work".
+Help the person get to one working project session on their Mac. Keep a local shell usable when an agent cannot connect. Check before changing anything, skip completed steps and verify changes. Never collect secrets, inspect credentials, accept system permissions or start paid work on the person's behalf.
 
 ## 1. Check the machine
 
-```
-uname -sm
-sw_vers -productVersion 2>/dev/null
-command -v brew git python3
-```
+Run `uname -sm` and `sw_vers -productVersion`. The packaged download is for Apple silicon macOS. On another platform offer the [sample canvas](https://bboxy450.lol/first-stroke.html) or the source instructions below. Do not start a source build by default.
 
-- `Darwin arm64` (Apple silicon Mac): continue with step 2. This is the platform the signed app is built and tested for.
-- Anything else: skip to "Build from source".
-
-Core requirements, all of them:
-
-| Needed | Why | Check |
-|---|---|---|
-| Apple silicon Mac | the signed, notarized app | `uname -sm` prints `Darwin arm64` |
-| Internet | download, and every agent talks to its model provider | `curl -fsSI https://github.com` |
-| `git` and `python3` | workspaces, the knowledge base and the Python tools seats use; both come with Apple's command line tools | `xcode-select -p`, else `xcode-select --install` |
-| One coding agent, signed in | Singularity runs agents the user already has; it supplies no model access | step 3 |
-| Node with `npm` | only to install an agent's adapter | `command -v npm` |
+Check the installed app in Applications and the user's Applications folder, plus `command -v bboxy450-singularity`. Use an existing valid installation. Check Git for repository work and Python for scripts that need it. Check each executable separately. If a prerequisite is missing, explain which action needs it, offer its official installation path with permission and verify again. Never install a development toolchain just to try the sample.
 
 ## 2. Install the app
 
-With Homebrew (preferred). Tell the user that `brew trust` trusts the bboxy450 tap, and that they can review it first at https://github.com/bboxy450/homebrew-tap.
+Offer the [official release](https://github.com/bboxy450/releases/releases/latest) or the existing Homebrew installation. Before trusting the [tap](https://github.com/bboxy450/homebrew-tap), explain the trust change and obtain consent. Skip completed steps.
 
 ```
 brew tap bboxy450/tap
@@ -42,52 +18,37 @@ brew trust --tap bboxy450/tap
 brew install --cask bboxy450/tap/singularity
 ```
 
-Without Homebrew: download the latest `bboxy450-singularity-<version>-macos-arm64.zip` with its `.sha256` and `.asc` from https://github.com/bboxy450/releases/releases/latest, verify the checksum with `shasum -a 256 -c`, unzip, and move `Singularity.app` to `/Applications`. Do not install Homebrew just for this unless the user asks.
+For the ZIP, download the arm64 archive, its matching .sha256 and .asc from the same release. Verify with `shasum -a 256 -c <checksum-file>` and `gpg --verify <signature-file> <archive>` using the release signer fingerprint `9B07 E849 480C 6832 8CA2 0684 844E CC05 87DE 7AB0`. Stop on failed or unavailable verification. Offer the reviewed cask if GPG is unavailable. Unzip into a fresh directory and move the verified app to Applications without overwriting existing work.
 
-Check:
+Set APP to the actual bundle path. Check `spctl --assess --type execute --verbose "$APP"` before launch, then `"$APP/Contents/MacOS/bboxy450-singularity" --version`. Report the observed result. Stop on rejected trust checks. Never remove quarantine or override Gatekeeper.
 
-```
-bboxy450-singularity --version
-spctl -a -vv "$(dirname "$(dirname "$(dirname "$(readlink -f "$(command -v bboxy450-singularity)")")")")"
-```
+## 3. Find the agent they already use
 
-The first prints the version. The second should say `accepted` and `Notarized Developer ID`. With the ZIP install the command is inside the app: `/Applications/Singularity.app/Contents/MacOS/bboxy450-singularity`.
+Use executable discovery only. Check the command in the chosen profile, especially if the app and the terminal see different PATHs. Do not read account files or overwrite profiles.
 
-## 3. Make sure one coding agent is ready
+| Agent | Terminal command | Connector used by the harness |
+|---|---|---|
+| Codex | codex | codex-acp |
+| Claude Code | claude | claude-agent-acp |
+| Pi | pi | pi-acp and Pi |
+| Gemini CLI | gemini | gemini --acp |
+| Grok Build | grok | grok agent stdio |
+| Antigravity | agy | agy acp |
+| OpenCode | opencode | opencode acp |
+| Oh My Pi | omp | omp --mode acp |
+| Goose | goose | goose acp |
 
-```
-command -v claude codex npm
-command -v claude-agent-acp codex-acp
-```
-
-- **None installed:** ask the user which one they use or want, Claude Code or Codex, and install only that one from its vendor's official instructions. Do not pick for them.
-- **Installed but never signed in:** ask the user to run `claude` or `codex` once in their own terminal and sign in. Wait for them to say it is done.
-- **Adapter missing:** each agent talks to Singularity through a small adapter. Singularity's setup screen detects this and offers to install it. To do it yourself, with npm present:
-
-```
-npm install -g @agentclientprotocol/claude-agent-acp    # for Claude Code
-npm install -g @agentclientprotocol/codex-acp           # for Codex
-```
-
-If npm is missing, say so and ask before installing Node. A plain shell seat needs none of this. Other agents Singularity can run the same way, if the user already has them: Pi, Grok Build, Gemini CLI, Antigravity, OpenCode, Oh My Pi, Goose.
+Prefer the person's explicit choice. If several are available, let them choose. With no agent, offer a shell or help install one chosen provider from its official instructions. Do not install all agents. Use the app's reviewed installation instructions for a missing connector. Only check npm and Node for a chosen npm recipe. Use an existing supported manager where possible. Verify the command is discoverable after installation. Never assume an installed executable means the person is signed in.
 
 ## 4. First launch
 
-```
-open -a Singularity
-```
+Open the verified bundle with `open "$APP"`. Tell the person how to open the launcher with Command-T, choose the project folder and start one seat, an agent or shell in its own pane. In agent setup, review the connector, check Details for login help and connect. If the provider requires login, let the person complete it directly. Codex uses `codex login` and Claude Code uses `claude auth login` when their CLIs are installed. Use the same provider profile. Continue independent checks while they sign in.
 
-Then tell the user, in these words or better ones:
-
-- Press Cmd-T to open the launcher and start a seat. A seat is one running agent or shell in its own pane.
-- Closing the window or Cmd-Q keeps sessions alive. Cmd-Option-Q stops them.
-- macOS may ask for permissions as features are first used. Each one is listed in step 5 with what it is for.
-
-Ask the user to confirm that a seat opened and answered one message. That confirmation is the real test; do not report success without it.
+Offer the Explore project draft or suggest asking the agent to explain the README without making changes. Let the person review and send it. A provider request can consume quota. Report a first reply only if observed. An unverified reply is not a reason to block the terminal. Closing the window or Command-Q detaches. Command-Option-Q explicitly stops sessions.
 
 ## 5. What each feature needs
 
-The core install is done. Everything below is optional. Read the list to the user in one short message, ask which they want, and set up only those. For each, run the check first.
+Only discuss the feature the person asks for. Check first, obtain consent for new software, permissions or charges, then verify.
 
 | Feature | Needs | Check | Notes |
 |---|---|---|---|
@@ -111,26 +72,16 @@ Finish with a short status the user can read at a glance, using only what you ob
 
 ```
 Singularity setup
-  app        <version>, notarized: yes/no        (or: built from source at <commit>)
+  app        <version>, Gatekeeper accepted: yes/no        (or: built from source at <commit>)
   agent      <Claude Code | Codex | other | none>, signed in: yes/no/unknown
   adapter    <installed | missing>
-  first seat <confirmed by user | not confirmed>
+  first seat <reply observed | unverified | shell only>
   features   <each one the user chose: ready | needs: ...>
 ```
 
-## 7. Offer the mobile app
+## 7. Mobile on request
 
-Ask once: "Singularity also has an iPhone app in early access, for watching and steering your seats from the phone. Want me to draft a request?" If yes, draft this email and let the user send it. Send it yourself only if you have an email tool and the user says to.
-
-```
-To: singularity@bboxy450.lol
-Subject: Mobile early access
-Body: I'd like early access to the Singularity iPhone app.
-      Apple ID email for TestFlight: <ask the user>
-      What I'd use it for: <one line, optional>
-```
-
-Link form: `mailto:singularity@bboxy450.lol?subject=Mobile%20early%20access`
+For iPhone early access, offer [a TestFlight request](mailto:singularity@bboxy450.lol?subject=Mobile%20early%20access). The person sends it.
 
 ## Build from source
 
