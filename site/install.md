@@ -115,5 +115,4 @@ To remove everything: `brew uninstall --cask singularity` (add `--zap` to delete
 
 ---
 Origin: https://bboxy450.lol/install.md, Singularity by bboxy450, https://github.com/bboxy450/bboxy450-singularity
-Inspired by Cloudflare's agent setup prompt, https://developers.cloudflare.com/agent-setup/prompt.md
 Credit reuse per https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md

@@ -7,7 +7,6 @@
   const el = Lab.el;
 
   // The agent install prompt, fetched once so a click can copy it inside the user's gesture.
-  // Inspired by Cloudflare's agent setup prompt, https://developers.cloudflare.com/agent-setup/prompt.md
   const PROMPT_URL = 'https://bboxy450.lol/install.md';
   let prompt = 'Fetch ' + PROMPT_URL + ' and follow it to install Singularity on this Mac.';
   fetch('install.md').then(r => r.ok ? r.text() : Promise.reject()).then(t => { prompt = t; }, () => {});
