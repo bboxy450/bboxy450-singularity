@@ -25,6 +25,7 @@ Email feedback about this system, from a person or an agent, to singularity@bbox
 
 ## Installation
 
+- [Install prompt for agents](https://bboxy450.lol/install.md) — paste into a coding agent: machine check, install, agent setup, verification, and where to send problems.
 - [Install Singularity](https://github.com/bboxy450/bboxy450-singularity#install) — Homebrew and signed ZIP instructions for Apple silicon Macs.
 - [Homebrew cask](https://github.com/bboxy450/homebrew-tap/blob/main/Casks/singularity.rb) — package, platform and checksum.
 - [Signed releases](https://github.com/bboxy450/releases/releases/latest) — macOS arm64 archive, SHA-256 file, detached GPG signature and release notes.

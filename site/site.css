@@ -18,6 +18,8 @@
 .dl .what { display: flex; flex-direction: column; gap: 2px; flex: 1; min-width: 0; }
 .dl code { font-family: var(--font-mono); font-size: var(--t-small); opacity: .85; overflow-wrap: anywhere; }
 .dl .note { font-size: var(--t-small); color: var(--fg-dim); }
+.dl .what small { font-size: var(--t-small); color: var(--fg-dim); line-height: 1.4; }
+.dl .sig + .sig { border-top: 0; padding-top: 0; }
 .dl .sig { margin: 0; padding: var(--s5) var(--s7) var(--s6); border-top: var(--hair-w) solid var(--line); color: var(--fg-dim); font-size: var(--t-small); line-height: 1.5; }
 .dl .sig a { color: var(--fg); }
 
