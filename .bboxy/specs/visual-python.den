@@ -1,0 +1,72 @@
+module specs.`visual-python`
+
+spec VisualPython {
+  title "Living Python results in Singularity"
+  intent "Show what each Python run produced in the conversation, with source and evidence one action away"
+  status draft
+  acceptance "One execution owns a compact notebook cell with visible data and its generated images",
+             "A raw disclosure retains the original result and logs without executing anything",
+             "The five-row witness selects run four in both views and survives sorting",
+             "Replay, retries, failure and late updates preserve provenance without duplicate visuals",
+             "Live views can be frozen or dismissed without losing historical evidence"
+  body """
+    # Living Python results
+
+    The conversation is the notebook. Look at a run and see the answer. Open the code to understand it, inspect the data to challenge it, pin a useful result to keep it. Asking the agent to reformat a value costs another turn and can change the answer. Rendering is the host's job.
+
+    Operator direction, 2026-12-20. Python already produces data and artifacts and the host tracks execution. Show these together automatically. Compress plumbing and long logs. Preserve ordinary prose. This is a target contract and backlog, not a claim that every phase ships together.
+
+    ## Grounding and reuse
+
+    See [[specs/python-charts]], [[specs/svg-renderer]], [[specs/philosophy]], [[decisions/d1794292861628161-live-composable-wasm-artifacts]] and local [[reports/2026-12-20-tern-swot]]. Inspired by [Tern](https://github.com/stencil-hq/tern) command lenses and surfaces. No upstream code required.
+
+    At harness b5fa55c, src/python_execute/worker.py emit serializes JSON and spills oversize values. The last expression emits unless already displayed. display sends a stored SVG or PNG reference. Chart export captures inputs and definition and uses expected revisions. src/frontends/gui/rich.rs python_displayed and face_rows.rs already associate references with Python cells. Singularity crates/bbt-mux/src/mcp/artifact_source.rs checks execution identity, artifact_images.rs resolves images, and crates/bboxy450-term/src/artifact_pane.rs handles changed revisions and completion tickets. Reuse native artifact custody, Markdown, status indicators, SQL, Mermaid, canvas and WASM. No second result store, kernel, notebook app, UI protocol, plugin language or agent-authored layout requirement.
+
+    ## Tern SWOT, with Tern as the subject
+
+    - Strengths. [Feature inventory](https://github.com/stencil-hq/tern/blob/main/FEATURES.md) describes 73 automatic command lenses, native GPU surfaces, host layout, motion and themes, scriptable headless scenarios, agent edits and job cards, movable blocks, math, diagrams, callouts, galleries and rich documents. SQLite and data-file browsing brings CSV, Parquet, XLSX, JSON and Arrow to SQL. [Notebooks](https://github.com/stencil-hq/tern/blob/main/lib/notebook/src/lib.rs) support Jupyter files, completion, inspection, export and updating displays. [Surfaces](https://github.com/stencil-hq/tern/blob/main/docs/src/protocol/index.md) keep semantic output portable and raw text available.
+    - Weaknesses. [Lens capture](https://github.com/stencil-hq/tern/blob/main/docs/src/guides/lenses.md) falls back for interactive output and beyond 16 MiB. [Restart](https://github.com/stencil-hq/tern/blob/main/docs/src/protocol/operations.md) restores inline views read-only, loses screen surfaces and omits window-local controls. Reattachment differs. Maintaining CSS, native rendering, protocol, SDKs, Luau, a kernel and command parsers is costly.
+    - Opportunities, inferred. Connect remote sessions, visual agent work and notebooks. Make plots reproducible, expose underlying rows and preserve selections between tools.
+    - Threats, inferred. CLI output drift can silently mislead. IPython and widget expectations can exceed a custom kernel. Platform coverage multiplies accessibility and interaction checks.
+    - Our decision. Adopt automatic views and raw inspection. Start from typed producers we own. Avoid parser-per-command maintenance. Source review only, no Tern runtime benchmark.
+
+    ## First interaction and ownership
+
+    A compact row shows run state, duration and a useful result. Put the visual answer immediately below, visible when implementation detail is folded. Expand for exact source, stdout, stderr, original result, tool steps and provenance. Keep a failure summary visible even with successful earlier output. No automatic Python rerun on expand, resize, replay or selection. No duplicate wall of JSON beneath its preview. Copy raw returns unchanged content. Preserve assistant prose and ordinary non-Python tools.
+
+    Python runtime owns execution ID, typed result and ordered display references. The artifact owner owns ID, revision, media type, authorization and source evidence. GUI owns view, focus, selection and folds. Only consume host-confirmed data for the matching run. Never parse stdout, user strings, nested arbitrary JSON or guessed paths as display instructions. Reuse successful store/update receipts for PNG and SVG even without explicit display. Merge with explicit displays, including saved references, in production order. Collapse repeated delivery of the same pinned image within one execution. Distinct images remain distinct. A saved reference displayed elsewhere is a view, never a new authorship claim. Inputs, source and chart definitions stay behind Inspect. No filesystem sweep or global history query. Never execute a WASM file based only on its presence in output.
+
+    Keep raw values intact. Fail soft for unsupported content, deleted images or unavailable producers. Render partial output plus diagnostic, never a fake chart. A spill descriptor identifies a truncated preview, never rows. Bound preview work by visible rows, columns, bytes and cell width. Label truncation and sampling. Never claim a global statistic from a sample. Apply the same protections to labels, Unicode, long strings, nulls, nonfinite values, empty and mixed inputs. A DataFrame needs a bounded preview before default stringification. Do not call arbitrary rich HTML hooks.
+
+    ## Six delivery phases
+
+    1. Automatic visual results. Lists of flat records, query results and DataFrames become tables with aligned numbers, null counts and data bars. Ordered numeric samples get a sparkline and distribution. Named measurements with units get metric cards. Plain scalars remain simple. Dictionaries fold into trees. Boolean checks become labeled status indicators. Images form a gallery. Exceptions show source-linked diagnostics. Keep ambiguous values raw. Prioritize generated artifacts, compact summaries and raw disclosure.
+    2. Exploration. Table, Chart, Statistics, Inspector and Raw are views on one value. Choose axes explicitly if ambiguous. Category/count gives bars, time/value gives a line, one measurement gives a histogram, paired numbers give scatter, a matrix gives heatmap. Never infer time from IDs or geography from arbitrary pairs. Sort and filter without mutation. Select a point and focus the same source row after sorting, using original row identity within the execution. Linked highlights, zoom, interactive legend, hover, touch and keyboard inspection expose exact values. Export underlying data or a frozen visual. Small multiples and column distributions compare groups.
+    3. Live results. One stable output for progress, elapsed time, throughput, training curves, incremental rows, build phases, background work and streaming samples. Coalesce intermediate frames, hold scroll position, mark freshness and stale producers. Pause presentation independently of the producer. Resume at latest. Freeze pins the visible revision. Preserve explicit historical artifacts. Avoid storing a revision per animation frame. Use subtle transitions only to show change. Reduced motion gets static equivalents. Color always has a text or shape cue.
+    4. Agent work. Git status becomes a file tree with badges, diffs get addition/deletion bars, tests a matrix with failure drill-down, builds a phase timeline, benchmarks comparison plots and deltas, compilers source diagnostics. SQL gets a grid, agent work an execution timeline, dependencies a graph, disk a treemap, CPU and memory sparklines, search a grouped source explorer, images a contact sheet and before/after slider, formal verification a state graph with counterexample trace, profiles a flamegraph, JSON an inspector and tools compact expandable results. Prefer structured evidence over CLI guessing.
+    5. Durable visual work. Pin exact revisions or follow latest explicitly on canvas, desktop and phone. Inspect source, dataset, definition, run and revision. Compare two runs with common scales, changed rows and numeric deltas. Distinguish changed filters from changed data. Reproduce only on explicit request. A live build monitor servitor observes latency, shows a chart and last update, survives its maker and stops via explicit Stop. Closing a view detaches. Moving split, tab or window preserves state. No new runtime.
+    6. Linked exploration. A live SQL result feeds grid, latency plot and failure distribution. Brushing a build opens its source diff, test evidence and analysis. Add parameter sliders for explicitly bound computations, geographic plots with identified coordinates, 3D scientific views, graph relationships and revision playback. Keep saved evidence immutable. Consider notebook export only after demonstrated demand.
+
+    ## State and verification
+
+    Model runs A and B, epochs 0 through 2, two artifact IDs with revisions 1 through 3, visible or folded, pinned or following, pending, running, succeeded, failed or cancelled. Initially empty. Atomic actions start, emit, commit image, display, refresh, fold, select, detach, attach, cancel, complete and reconnect. Accept only matching owner and generation. A late completion cannot replace a newer revision or retarget a pin. Keep durable history distinct from an updating view. Deduplicate by run and revision, not content alone. A → B → A still distinguishes generations. No visual failure blocks delivery of text. With fair GUI scheduling and an available resolver the newest accepted output eventually paints. Otherwise show unavailable or stale and keep input responsive.
+
+    For state changes extend repository Yarn/TLC contracts, compare native and reference exploration and require broken controls dropping identity, revision or deduplication checks to fail. Verify geometry, formatting and performance separately. Exercise actual private headless processes, never the operator desktop.
+
+    - Run one expression returning records with run 1 through 5 and ms 88, 92, 84, 176, 89. Show five rows, median 89, peak 176 on run 4. After sorting, selecting the peak selects run 4. Raw round trips unchanged. Count one execution across all views.
+    - Produce two images, explicitly redisplay one, return a table, then fail. Verify two images, one table and the failure. Try forged stdout and wrong-run data. Neither may paint. Reconnect, reorder, duplicate, cancel, remove an artifact, switch identities and compare pinned vs latest.
+    - Check empty, huge, wide, mixed and spilled results, keyboard-only operation, narrow phone, high contrast and reduced motion. Expand and collapse without losing the selected item. Gate on assertions and captured views, never a model saying it looks right.
+    - A stream of many progress events keeps a single updating view and bounded pending work. Stop the producer, verify stale state, freeze a revision and reopen without executing source. Save the visual regression captures and measure preview cost against raw display before increasing limits.
+  """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"ba7+nzvHhzbkq9sxgK+U0wtadPy1lIl9tuBc/BfqIg0=\",\"signer\":\"seat:01MAA5499KP52GFG5TR7VPJF0V\"}"
+    created = json"\"2026-12-20T16:47:41.081Z\""
+    created_by = json"\"seat:01MAA5499KP52GFG5TR7VPJF0V\""
+    id = json"\"01MAA5M4RVHFAGSYMZA5VYC8WP\""
+    number = json"1794292861628464"
+    updated = json"\"2026-12-20T16:47:41.081Z\""
+    updated_by = json"\"seat:01MAA5499KP52GFG5TR7VPJF0V\""
+    provenance = json"{\"digest\":\"sha256:9ba4bfea2c1021a5bfbaf98c4a0a172da31fcec6c7b7b629b82970fb23336d1c\",\"frontmatter_digest\":\"sha256:d34de2b61281d98309b85ba62e699790a13173d29bbd30ab03a9039d9b6f17cf\",\"signer\":\"seat:01MAA5499KP52GFG5TR7VPJF0V\",\"sig\":\"ruBK6sFtIBch+6v779ehM/yC/Kp8b0XKtlbutY18a72NvWGL2ZK4h0By0js/GDhA8BxFdT17FhmLmy2oKZm5Ag==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/7088\",\"event\":{\"id\":\"01MAA5M540Q0Q1EZMAABCS58T7\",\"sequence\":7088,\"hash\":\"176463505e16397535bbe923a43e3f3fc073a472a2a9c55c73f06cc411f1ddb0\"}}"
+  }
+}
