@@ -321,3 +321,20 @@ fn selected_wasm_cartridge_models() -> Result<(), Box<dyn std::error::Error>> {
     std::fs::write(root.join("manifest.tsv"), manifest)?;
     Ok(())
 }
+
+#[test]
+fn focused_wake_circuit_parity_export() {
+    let temp = tempfile::tempdir().unwrap();
+    let dir = std::env::var_os("BBOXY_WAKE_FORMAL_OUT");
+    let root = dir.as_ref().map_or(temp.path(),Path::new);
+    std::fs::create_dir_all(root).unwrap();
+    let mut manifest = String::new();
+    for (model, expected) in models::cases()
+        .into_iter()
+        .filter(|(m, _)| m.name.contains("WakeCircuit"))
+    {
+        export(model, expected, root, &mut manifest).unwrap();
+    }
+    assert_eq!(manifest.lines().count(), 8);
+    std::fs::write(root.join("manifest.tsv"), manifest).unwrap();
+}

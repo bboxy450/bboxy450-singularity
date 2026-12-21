@@ -289,3 +289,47 @@ fn circuit_reset_does_not_replay_a_large_tripped_backlog() {
     assert!(m.ready(1200).unwrap().is_empty());
     assert_eq!(status(&m, &b)["admissions"], 0);
 }
+
+#[test]
+fn circuit_autonomous_turn_budget_crosses_windows_and_restart() {
+    if std::env::var_os("BBOXY_BUDGET_FIXTURE").is_none() {
+        assert!(
+            std::process::Command::new(std::env::current_exe().unwrap())
+                .args(["--exact", std::thread::current().name().unwrap()])
+                .env("BBOXY_BUDGET_FIXTURE", "1")
+                .env("BBOXY_AUTONOMOUS_TURNS", "2")
+                .status()
+                .unwrap()
+                .success()
+        );
+        return;
+    }
+    let (root, mut m, a, b) = fixture();
+    for now in [1000, 70000] {
+        send(&mut m, &a, &b, now);
+        let work = m.prepare(a.swarm, b.id, now).unwrap().unwrap();
+        finish(&mut m, &a, &work, Evidence::NativeQueued, now);
+    }
+    drop(m);
+    let mut m = Messaging::open(
+        root.path(),
+        Arc::new(LocalSeatKeys::new(SigningKey::from_bytes(&[79; 32]))),
+    )
+    .unwrap();
+    assert_eq!(status(&m, &b)["autonomous_used"], 2);
+    send(&mut m, &a, &b, 150000);
+    assert!(m.prepare(a.swarm, b.id, 150000).unwrap().is_none());
+    assert_eq!(status(&m, &b)["open"], true);
+    m.request_operator_pending(
+        None,
+        &crate::mcp::Origin::default(),
+        a.swarm,
+        super::super::api::Request::Send {
+            message: SendRequest::text(format!("seats/{}/inbox", b.id), "continue"),
+        },
+        160000,
+    )
+    .unwrap();
+    assert_eq!(status(&m, &b)["autonomous_used"], 0);
+    assert_eq!(status(&m, &b)["open"], false);
+}

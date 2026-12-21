@@ -10,7 +10,7 @@ use super::*;
 pub(crate) const LIMIT: u64 = 8;
 pub(crate) const WINDOW_MS: u64 = 60_000;
 const SELF_NOTE: &str = "self-authored message retained in inbox; no automatic wake";
-const OPEN_NOTE: &str = "automatic wake circuit open: eight admissions within 60 seconds; messages remain in inbox; a new direct operator message resets the circuit";
+const OPEN_NOTE: &str = "automatic wake circuit open: automatic wake budget reached; messages remain in inbox; a new direct operator message resets the circuit";
 
 #[derive(Debug, Serialize)]
 pub(crate) struct Status {
@@ -19,11 +19,14 @@ pub(crate) struct Status {
     pub window_started_ms: u64,
     pub retained_through_sequence: u64,
     pub limit: u64,
+    pub autonomous_limit: Option<u64>,
+    pub autonomous_used: u64,
     pub window_ms: u64,
 }
 
 pub(super) fn install(db: &rusqlite::Connection) -> Result<()> {
     db.execute_batch("CREATE TABLE IF NOT EXISTS msg_wake_circuits(recipient TEXT PRIMARY KEY,epoch TEXT NOT NULL,started_ms INTEGER NOT NULL,admissions INTEGER NOT NULL,open INTEGER NOT NULL,retained_through INTEGER NOT NULL);
+        CREATE TABLE IF NOT EXISTS msg_wake_budget(recipient TEXT PRIMARY KEY,used INTEGER NOT NULL);
         CREATE TABLE IF NOT EXISTS msg_wake_reservations(attempt TEXT PRIMARY KEY,recipient TEXT NOT NULL,epoch TEXT NOT NULL);")?;
     Ok(())
 }
@@ -37,7 +40,23 @@ pub(super) fn status(db: &rusqlite::Connection, recipient: Recipient) -> Result<
         )
         .optional()?
         .unwrap_or((false, 0, 0, 0));
+    let autonomous_limit = std::env::var("BBOXY_AUTONOMOUS_TURNS")
+        .ok()
+        .and_then(|s| s.parse::<u64>().ok());
+    let autonomous_used = if autonomous_limit.is_some() {
+        db.query_row(
+            "SELECT used FROM msg_wake_budget WHERE recipient=?1",
+            [recipient.to_string()],
+            |r| u64_at(r, 0),
+        )
+        .optional()?
+        .unwrap_or(0)
+    } else {
+        0
+    };
     Ok(Status {
+        autonomous_used,
+        autonomous_limit,
         open,
         admissions,
         window_started_ms,
@@ -65,6 +84,15 @@ pub(super) fn admission(
                 .seat()
                 .is_some_and(|seat| destination == format!("seats/{seat}/inbox"))
         {
+            // Retire prior reservations too. A late failure must never refund a new budget.
+            db.execute(
+                "DELETE FROM msg_wake_reservations WHERE recipient=?1",
+                [recipient.to_string()],
+            )?;
+            db.execute(
+                "DELETE FROM msg_wake_budget WHERE recipient=?1",
+                [recipient.to_string()],
+            )?;
             db.execute(
                 "UPDATE msg_wake_circuits SET epoch=?2,started_ms=0,admissions=0,open=0 WHERE recipient=?1",
                 params![recipient.to_string(), Ulid::new().to_string()],
@@ -113,12 +141,18 @@ pub(super) fn reserve(db: &rusqlite::Connection, work: &Work, now: u64) -> Resul
         [recipient.to_string()],
         |row| u64_at(row, 0),
     )?;
-    if count >= LIMIT {
+    if count >= LIMIT
+        || s.autonomous_limit
+            .is_some_and(|limit| s.autonomous_used >= limit)
+    {
         db.execute(
             "UPDATE msg_wake_circuits SET open=1,retained_through=(SELECT COALESCE(MAX(message),0) FROM msg_deliveries WHERE recipient=?1 AND evidence!='sender-stored') WHERE recipient=?1",
             [recipient.to_string()],
         )?;
         return Ok(false);
+    }
+    if s.autonomous_limit.is_some() {
+        db.execute("INSERT INTO msg_wake_budget VALUES(?1,1) ON CONFLICT(recipient) DO UPDATE SET used=used+1",[recipient.to_string()])?;
     }
     db.execute(
         "UPDATE msg_wake_circuits SET admissions=admissions+1 WHERE recipient=?1",
@@ -130,6 +164,7 @@ pub(super) fn reserve(db: &rusqlite::Connection, work: &Work, now: u64) -> Resul
 
 pub(super) fn finish(db: &rusqlite::Connection, attempt: Ulid, no_effect: bool) -> Result<()> {
     if no_effect {
+        db.execute("UPDATE msg_wake_budget SET used=used-1 WHERE used>0 AND recipient=(SELECT recipient FROM msg_wake_reservations WHERE attempt=?1)",[attempt.to_string()])?;
         db.execute("UPDATE msg_wake_circuits SET admissions=admissions-1 WHERE admissions>0 AND EXISTS(SELECT 1 FROM msg_wake_reservations r WHERE r.attempt=?1 AND r.recipient=msg_wake_circuits.recipient AND r.epoch=msg_wake_circuits.epoch)", [attempt.to_string()])?;
     }
     db.execute(

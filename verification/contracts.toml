@@ -40,13 +40,13 @@ title = "Self-notification suppression and durable recipient-local wake circuit 
 models = ["WakeCircuitSelf", "BrokenWakeCircuitSelf"]
 sources = ["crates/bbt-mux/src/messaging/ledger/circuit.rs", "crates/bbt-mux/src/messaging/ledger.rs", "crates/bbt-mux/src/messaging/service.rs", "crates/bboxy450-term/tests/formal_contracts/wake_circuit_model.rs"]
 implementation_tests = ["crates/bbt-mux/src/messaging/service/circuit_tests.rs"]
-assumptions = "One recipient, limit two (production eight), two operator-reset epochs, one native call in flight. Admission/reservation/journaling, completion and operator reset are separate atomic actions. A reservation survives restart or native-unknown; only a proven pre-effect failure can refund its own epoch. No fairness is needed for safety. Time is abstracted to an expired nonlatched window versus a latched window; wall-clock and SQLite/native transport behavior use the real API witnesses. The model does not prove arbitrary Rust, token/dollar bounds, cancellation of already admitted native work, or model-internal loops without messaging."
+assumptions = "One recipient, both abstract limits two (production eight per minute plus optional BBOXY_AUTONOMOUS_TURNS), two operator-reset epochs, one native call in flight. Admission/reservation/journaling, completion and operator reset are separate atomic actions. A reservation survives restart or native-unknown; only a proven pre-effect failure can refund its own epoch. No fairness is needed for safety. Time is abstracted to an expired nonlatched window versus a latched window; wall-clock and SQLite/native transport behavior use the real API witnesses. The model does not prove arbitrary Rust, token/dollar bounds, cancellation of already admitted native work, or model-internal loops without messaging."
 property = "Self messages never wake their sender; automatic reservations cannot exceed the bound; elapsed time, restart, ACK, policy edit and replay cannot rearm a latched loop; unknown native outcomes cannot release credit; stale completions preserve reset epochs. Direct operator conversation remains deliverable. Correct models pass and independent self/budget/latch/refund controls fail safety. API witnesses cover retained messages, private reopen, unknown/no-effect results, duplicate reset, zero-time/window rollover and independent recipients."
 checks = ["make test-formal", "make test"]
 
 [[contract]]
 name = "WakeCircuitBudget"
-title = "Self-notification suppression and durable recipient-local wake circuit breaker"
+title = "Per-window and optional cross-window reservation bounds until direct operator reset"
 models = ["WakeCircuitBudget", "BrokenWakeCircuitBudget"]
 sources = ["crates/bbt-mux/src/messaging/ledger/circuit.rs", "crates/bbt-mux/src/messaging/ledger.rs", "crates/bbt-mux/src/messaging/service.rs", "crates/bboxy450-term/tests/formal_contracts/wake_circuit_model.rs"]
 implementation_tests = ["crates/bbt-mux/src/messaging/service/circuit_tests.rs"]

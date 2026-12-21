@@ -898,9 +898,32 @@ fn opted_in_event_wake_obeys_live_mute_and_carries_structured_content() {
         "structured status must have content when explicitly requested"
     );
     f.finish(&work, 3_002);
+    f.reopen();
+    // Repeating the same transition produces no duplicate turn.
+    let repeated = f.messaging
+        .set_mute(Actor::Operator, f.sender.id, true, State::Idle, 3_003)
+        .unwrap();
+    assert!(repeated.is_none_or(|id| id == notice));
+    assert!(f.messaging.prepare(f.receiver.swarm, f.receiver.id, 3_003).unwrap().is_none());
+    set_attention(
+        &f.registry,
+        &f.receiver,
+        MessageClass::Event,
+        format!("swarms/{}", f.receiver.swarm),
+        WakeMode::Inbox,
+    );
+    let second = f
+        .messaging
+        .set_mute(Actor::Operator, f.sender.id, false, State::Idle, 3_004)
+        .unwrap()
+        .unwrap();
+    assert!(matches!(
+        f.receipt(second).wake,
+        Some(ReceiptWake::None { .. })
+    ));
     assert!(
         f.messaging
-            .prepare(f.receiver.swarm, f.receiver.id, 3_003)
+            .prepare(f.receiver.swarm, f.receiver.id, 4_000)
             .unwrap()
             .is_none()
     );

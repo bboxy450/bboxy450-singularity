@@ -3252,3 +3252,13 @@ test-data-migration-models: init-submodules
 	cargo clippy --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --lib --tests -- -D warnings; \
 	cargo clippy --locked -p $(APP_PACKAGE) --target-dir '$(TARGET_DIR)' --test it -- -D warnings; \
 	sh scripts/qos.sh utility python3 -B -c 'import pathlib,sys; sys.path.insert(0,"scripts"); import formal; target=pathlib.Path(sys.argv[1]).resolve(); root=target/"models"; java,jar,pins=formal.tools(target); rows=[line.split("\t") for line in (root/"manifest.tsv").read_text().splitlines()]; assert {r[0]:r[1] for r in rows} == {"DataMigration":"pass","BrokenDataMigration":"safety","EventLogCheckpoint":"pass","BrokenEventLogCheckpoint":"safety"}; results=[formal.check_model(root,row,set(),java,jar,pins,target) for row in rows]; import json,hashlib; files=["crates/bbt-mux/src/store/sqlite.rs","crates/bbt-mux/src/store/events.rs","crates/bbt-mux/Cargo.toml","crates/bboxy450-term/tests/formal_contracts/event_log_model.rs"]; (target/"evidence.json").write_text(json.dumps({"models":results,"source_hashes":{f:hashlib.sha256(pathlib.Path(f).read_bytes()).hexdigest() for f in files},"tool_pins":pins},indent=2)+"\n")' '$(abspath $(TARGET_DIR))/data-migration'
+
+.PHONY: test-acp-runtime test-wake-runtime
+test-acp-runtime:
+	$(MAKE) -C crates/bboxy450-harness test-acp-runtime
+	$(MAKE) test-wake-runtime
+	python3 -I scripts/check-acp-runtime.py
+test-wake-runtime:
+	@set -eu; . ./scripts/cache-env.sh; \
+	cargo nextest run --locked -j2 --target-dir crates/bboxy450-harness/target -p bboxy450-term-mux --test it --lib -E 'test(circuit_) | test(attention_policy) | test(messaging_flow)'; \
+	BBOXY_WAKE_FORMAL_OUT="$(CURDIR)/target/wake-formal" cargo nextest run --locked -j2 --target-dir crates/bboxy450-harness/target -p bboxy450-term --test it -E 'test(focused_wake_circuit_parity_export)'
