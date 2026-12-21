@@ -1,0 +1,76 @@
+module specs.`neverending-playground`
+
+spec NeverendingPlayground {
+  title "Neverending Playground"
+  intent "I can think aloud, see what we mean, and change the tools as we go without losing my place."
+  status draft
+  acceptance "Listen keeps the intended reference through a pause or a change on screen.",
+             "Speak can continue, adapt or yield without disturbing the work.",
+             "Show distinguishes a thing, a changing question and a saved moment.",
+             "A conversation can leave behind a useful tool that remains open to change.",
+             "Replacing any one ability preserves the shared work and the other two abilities."
+  body """
+    # Neverending Playground
+
+    Open the harness and find a familiar fox. Ask a question, point at a result or bring something you made. As soon as there is something to look at, it takes center stage. The fox can look at it with you. Silence is a perfectly good way to spend time here.
+
+    The lasting part of a conversation is what you can do afterwards. Yesterday's question can become today's instrument. Tomorrow you can change the instrument while you use it.
+
+    ## Listen
+
+    **Let me finish. Know what I mean by “that.”**
+
+    Listen brings words, pauses, pointing, drawing and typing into one request. I can point before I start speaking, change my mind halfway through, or take time to find a word. I can tell when I am being heard and turn listening off.
+
+    Show me what you think I meant while it is still easy to correct. Keep the thing I indicated in the moment I indicated it. If two things fit, let me choose between them. A hesitation, a stray voice or a tentative interpretation must never commit an action.
+
+    ## Speak
+
+    **Give me the floor when I want it. Stay with me when I help.**
+
+    Speak offers the part of an answer worth hearing now. It can draw attention to a detail, say what changed or admit what remains unknown. It leaves room to look. A routine update can arrive quietly.
+
+    “Mm-hmm” can let the explanation continue. “The other run” can change its direction mid-sentence. “Wait” gives me the floor. If we resume, pick up from what I actually heard. I can quiet the fox without stopping the work or losing the explanation.
+
+    ## Show
+
+    **Give us something we can both point at.**
+
+    Show makes the answer visible, inspectable and changeable. When the fox mentions a difference, I can see both things and the difference between them. When I disagree with an assumption, I can change it where it appears. The picture remains useful with sound off.
+
+    “Watch this run” follows one thing through a rearrangement. “Watch the slowest” follows a question whose answer may change. “Keep this” preserves exactly what I saw. I can tell which is live, which is saved and when the last observation is out of date.
+
+    ## Together
+
+    The fox is explaining run four. I say “hold that” as run six takes the lead. I can still see the moment we meant, alongside what is happening now. I point at both and ask “what changed?” The fox shows the difference. I say “just the tests,” and the comparison narrows in place. The build keeps running.
+
+    Then I say “give me this comparison for every build.” I can keep it, give it a name, bring it into another workspace I control, change what it compares or put it away. I can return tomorrow without replaying the conversation. Trying a different view leaves the original within reach.
+
+    I can stop listening, silence speech, hold a picture or stop a named job independently. If the call drops, the work continues. On return I can see what changed while I was away. A lost connection never repeats an action or silently moves the conversation to another seat.
+
+    ## Replacement
+
+    The promise belongs to the person using the playground. Each ability can improve on its own. A new voice recognizer can understand more accents. A better VoIP connection can make interruptions feel more natural. A new voice can explain more clearly. A new visualization can reveal a pattern we missed.
+
+    Try each change against the same moment above. Can I still interrupt at run four, correct the comparison, recover the saved view and use yesterday's instrument? Can I switch back without rebuilding anything I made? Did the improvement preserve my privacy, my choices about what is shared and my ability to work by hand?
+
+    If speech is unavailable, I can point and type. If the picture is unavailable, I can ask about the same evidence in words. If the agent is quiet, the instrument remains mine to use. The playground is never finished. Any particular conversation can be.
+
+    ## Scope
+
+    This is a product direction. It leaves the choice of voice, transport, models, rendering and window layout open. Existing dictation and the decision to defer continuous speech remain in force.
+
+    See [[specs/visual-python]], [[specs/voice-research]], [[decisions/d1794292861628249-voice-conversation-parked]] and [[decisions/d1794292861628161-live-composable-wasm-artifacts]]. The [interruption rehearsal](https://github.com/bboxy450/bboxy450-singularity/blob/main/docs/voice-visual.md) illustrates one moment.
+  """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"h6thtyFI2oy0jaQKLhso40G98PsfwYocs46WaDCvaBc=\",\"signer\":\"seat:01MACW21Y738Y07H7QKATXAF6Q\"}"
+    created = json"\"2026-12-21T20:19:47.342Z\""
+    created_by = json"\"seat:01MACW21Y738Y07H7QKATXAF6Q\""
+    id = json"\"01MAD457MYDG8A08Z8AKM883VR\""
+    number = json"1794292861628643"
+    updated = json"\"2026-12-21T20:19:47.342Z\""
+    updated_by = json"\"seat:01MACW21Y738Y07H7QKATXAF6Q\""
+    provenance = json"{\"digest\":\"sha256:1f66e98e69af85ff7036801a4feb09f49b171e78853d10b9f630e37bfd6b87f3\",\"frontmatter_digest\":\"sha256:422b2e12908e89fa8e95eb7c74407bd4e54065b951fd52a666860bd173d92bcb\",\"signer\":\"seat:01MACW21Y738Y07H7QKATXAF6Q\",\"sig\":\"ox5zeMmEbdkrvlD42Ca3KaQsoBfFNOpYokoT06BdsDYVg5gHGJWFemFBcTwAmrntkVXBIm5rd5685mNq2MlIBw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/8112\",\"event\":{\"id\":\"01MAD4584KB6NJXQDEPZFRX1G2\",\"sequence\":8112,\"hash\":\"9e86722a5c5b43c2a6239316d5e6fd2350d2f23b8419522d3d5ee995dddf42f4\"}}"
+  }
+}
