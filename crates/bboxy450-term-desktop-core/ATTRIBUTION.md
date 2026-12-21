@@ -8,6 +8,9 @@ Copyright 2026 Boxy (bboxy450) and contributors, for their respective contributi
 Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 License: https://github.com/bboxy450/bboxy450-singularity/blob/main/LICENSE
 
+The offline interruption fixture in docs/voice_mock.py was inspired by
+[Lu et al.](https://arxiv.org/abs/2609.13117) and [Sindarin Persona](https://www.npmjs.com/package/@sindarin/persona/v/0.6.0).
+
 The voice and visual example in docs/voice_visual.py uses the project’s own
 five-run data. The idea of sending a view to an agent was inspired by
 [Pi Roam](https://github.com/earendil-works/pi/tree/dadd95045c6902b9c05c4f19a0e35bd7c788c553/apps/roam/plugins/canvas).

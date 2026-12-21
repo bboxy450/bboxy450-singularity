@@ -30,6 +30,38 @@ Expect 176 ms for run 4, median 89 ms, difference +87 ms. For “Actually, run t
 
 This exercise updates once per submitted turn. The seat supplies the focus explicitly. Automatic pointing, continuous redraw, spoken replies and interruption are future work.
 
+## Rehearse an interruption without a voice engine
+
+Run `python3 docs/voice_mock.py` offline. The [Python SDK fixture](voice_mock.py) prints five JSON drafts. Nothing listens, sends, cancels work or needs credentials. No service to dismiss.
+
+Imagine a harness window with just the familiar fox and the thing we are looking at. The fox is prominent on arrival. As soon as there is evidence, the picture takes the space. The fox moves to its edge. A brief blink could make the welcome feel alive, but only an explicit indicator should ever mean the mic is on. A still portrait and captions should work equally well. Keep the existing setup and error screens reachable. Try this as a presentation of one existing conversation before adding a window type.
+
+**The revealing moment is the interruption.** The fox points to run 4. You begin “hold that” at 450 ms. At 700 ms run 6 becomes the slowest. Recognition completes at 1100 ms. Leave the live build running. Offer a small pinned view of run 4 as it looked when you spoke, with the live result beside it. “Actually this one” can move the reference to run 6. If the object is gone, keep its historical label and ask what to use.
+
+```python
+from docs.voice_mock import View, Utterance, describe
+
+seen = [View(0, "build", 1, "run-4"), View(700, "build", 2, "run-6")]
+draft = describe(seen, Utterance("hold that", 450, final=True), now_ms=1100)
+assert draft["target"] == {"artifact": "build", "revision": 1, "object": "run-4"}
+```
+
+The host supplies presentation times and speech on the same monotonic clock. Use word time if known, otherwise onset. Record what was actually shown, including a clear with no pointers. Use the active seat generation only, discard old turns on reconnect and never mix clock domains. A deliberate selection wins over the fox's pointer. Equal conflicting timestamps ask for clarification. This pure lookup has no queue or concealed global state. Repeating it repeats the draft. A real host must verify access, check the exact revision, review and deduplicate submissions.
+
+| Scripted cue | Voice suggestion | Visual effect |
+|---|---|---|
+| Background voice or “mm-hmm” | Continue | Leave focus alone |
+| Unfinished utterance | Preview only | No new target |
+| “Wait, what is that?” | Yield | Offer the historical target |
+| “Actually, this one” | Adapt | Offer the corrected target |
+| “Stop talking” | Yield | Leave the job and picture alone |
+
+The fixture takes cue labels as input. It cannot infer intention from words or sound. Recognition finality and an invitation to act are different. Keep background results free to update a picture silently. If a listener takes the floor, resume from the last audible phrase, never from text that was generated but unheard.
+
+**Experiment.** Replay the same visible history with different recognition delays and reversed delivery order. A lookup at delivery time should fail the run-4 case. Compare a small pinned reference against freezing the whole screen. Count wrong targets, unnecessary stops and how often the person has to repeat themselves. Measure time to silence separately from time to the first correct frame. The fox earns its place if people can tell what it means and interrupt it more easily.
+
+Inspired by [Brian Atwood on timing](https://www.linkedin.com/posts/batwood011_most-people-remark-on-the-low-latency-when-activity-7279526647043694592-42l3), [Sindarin Persona](https://www.npmjs.com/package/@sindarin/persona/v/0.6.0), [Continue, Adapt, or Yield](https://arxiv.org/abs/2609.13117) and [Full-Duplex-Bench](https://arxiv.org/abs/2507.23159). These are design influences. No vendor code or model runs here.
+
 ## How to evolve it
 
 ```mermaid
