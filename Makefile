@@ -74,6 +74,10 @@ svg-loop: svg-reference svg-exporters svg-native
 	@PYTHONDONTWRITEBYTECODE=1 '$(TARGET_DIR)/svg-loop/venv/bin/python' -m unittest discover -s crates/bboxy450-svg -p 'test_corpus.py'
 	@PYTHONDONTWRITEBYTECODE=1 CORPUS_ONLY='$(CORPUS_ONLY)' UPDATE_CORPUS='$(UPDATE_CORPUS)' CASES='$(CASES)' UPDATE_REFERENCES='$(UPDATE_REFERENCES)' '$(TARGET_DIR)/svg-loop/venv/bin/python' crates/bboxy450-svg/corpus.py --out '$(TARGET_DIR)/svg-loop'
 
+.PHONY: test-voice-visual
+test-voice-visual: svg-exporters
+	@PYTHONPATH=crates/bboxy450-svg PYTHONDONTWRITEBYTECODE=1 '$(TARGET_DIR)/svg-loop/venv/bin/python' docs/test_voice_visual.py
+
 .PHONY: svg-exporters
 svg-exporters:
 	@python3 -I -c 'import platform,sys; sys.exit(0 if sys.platform == "darwin" and platform.machine() == "arm64" else "chart export unavailable: macOS arm64 required")'
