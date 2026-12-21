@@ -16,6 +16,7 @@ import os
 import re
 import shlex
 import time
+from pathlib import Path
 
 PUNCTUATION = ";&|()`"
 PREFIXES = {"env", "nohup", "time", "command", "exec", "sudo", "nice", "timeout"}
@@ -78,26 +79,110 @@ def recent_files(root, pattern, since):
             continue
 
 
-def python_usage(root, since):
+MCP = re.compile(r"(?:mcp__|mcp\.)?(bboxy(?:_code|_python)?)(?:__|: *|\.)([a-z][a-z0-9_]*)")
+
+
+class Review:
+    """One session votes once for reach, even across direct and nested calls."""
+
+    def __init__(self, now):
+        self.now = now
+        self.counts = collections.defaultdict(collections.Counter)
+        self.sessions = collections.defaultdict(set)
+        self.last = {}
+        self.skipped = 0
+
+    def add(self, name, session, stamp, status):
+        if not MCP.fullmatch(name):
+            return
+        outcome = ("ok" if status in ("succeeded", "completed") else
+                   "failed" if status == "failed" else "unknown")
+        counts = self.counts[name]
+        counts[outcome] += 1
+        counts["recent"] += stamp >= self.now - 7 * 86400
+        self.sessions[name].add(session)
+        self.last[name] = max(stamp, self.last.get(name, 0))
+
+    def direct(self, root, since):
+        for path in recent_files(root, "*.jsonl", since):
+            try:
+                with open(path, "rb") as stream:
+                    for line in stream:
+                        if b"item_completed" not in line or b"tool_call" not in line:
+                            continue
+                        try:
+                            row = json.loads(line)
+                        except ValueError:
+                            self.skipped += 1
+                            continue
+                        event = row.get("event") if isinstance(row, dict) else None
+                        if not isinstance(event, dict) or event.get("type") != "item_completed":
+                            continue
+                        body = event.get("body")
+                        if not isinstance(body, dict) or body.get("kind") != "tool_call":
+                            continue
+                        match = MCP.fullmatch(str(body.get("name")))
+                        if not match:
+                            continue
+                        stamp = row.get("ts_ms")
+                        if type(stamp) is not int:
+                            self.skipped += 1
+                            continue
+                        if stamp / 1000 >= since:
+                            status = event.get("status")
+                            if isinstance(status, dict):
+                                status = status.get("status")
+                            self.add(".".join(match.groups()), Path(path).stem, stamp / 1000, status)
+            except OSError:
+                self.skipped += 1
+
+    def rows(self, catalog, literals):
+        for name in sorted(self.counts.keys() | catalog | literals.keys()):
+            c = self.counts[name]
+            reach = len(self.sessions[name])
+            calls = c["ok"] + c["failed"] + c["unknown"]
+            if not calls:
+                action = "source" if literals[name] else "unseen"
+            elif not c["recent"]:
+                action = "dormant"
+            elif c["failed"] >= 2 and c["failed"] * 4 >= c["ok"] + c["failed"]:
+                action = "adjust"
+            elif reach >= 2:
+                action = "repeated"
+            else:
+                action = "trial"
+            yield dict(tool=name, codex_literals=literals[name], review=action, sessions=reach, calls=calls,
+                       recent=c["recent"], ok=c["ok"], failed=c["failed"], unknown=c["unknown"],
+                       days_ago=int((self.now - self.last[name]) / 86400) if calls else None,
+                       listed=name in catalog if catalog else None)
+
+
+def python_usage(root, since, review=None):
     calls, reading = collections.Counter(), collections.Counter()
     sessions, records = set(), 0
     for path in recent_files(root, "*/python/*.json", since):
         try:
             with open(path, encoding="utf-8") as handle:
                 record = json.load(handle)
+                stamp = os.fstat(handle.fileno()).st_mtime
         except (OSError, ValueError):
+            if review:
+                review.skipped += 1
             continue
         # cron.json shares this directory with execution records.
         if not isinstance(record, dict) or not isinstance(record.get("children"), list):
             continue
         records += 1
-        sessions.add(path.split(os.sep)[-3])
+        session = Path(path).parent.parent.name
+        sessions.add(session)
         for child in record["children"]:
             if not isinstance(child, dict):
                 continue
             if child.get("kind") == "call":
                 key = f"{child.get('server')}.{child.get('tool')}"
                 calls[key] += 1
+                if review:
+                    review.add(key, session, stamp, child.get("status"))
                 if key.startswith("bboxy_code."):
                     reading[key] += 1
             elif child.get("kind", "command") == "command" and isinstance(child.get("label"), str):
@@ -171,14 +256,27 @@ def main():
     parser.add_argument("--days", type=float, default=0, help="only records modified in the last N days (0: all)")
     parser.add_argument("--top", type=int, default=25)
     parser.add_argument("--json", action="store_true")
+    parser.add_argument("--catalog", type=Path, help="one current server.tool per line")
     args = parser.parse_args()
-    since = time.time() - args.days * 86400 if args.days else 0
-    python = python_usage(args.root, since)
+    catalog = set(args.catalog.read_text().split()) if args.catalog else set()
+    if args.catalog and (not catalog or not all(re.fullmatch(r"bboxy(?:_code|_python)?\.[a-z]\w*", k)
+                                                for k in catalog)):
+        parser.error("expected bboxy, bboxy_code or bboxy_python server.tool names")
+    now = time.time()
+    review = Review(now)
+    since = now - args.days * 86400 if args.days else 0
+    python = python_usage(args.root, since, review)
+    review.direct(args.root, since)
     codex = codex_usage(args.codex_root, since)
     total = tuple(a + b for a, b in zip(python, codex))
     result = summarize(*total, args.top)
     result["days"] = args.days or None
     result["sources"] = {"bboxy python": summarize(*python, args.top), "codex": summarize(*codex, args.top)}
+    literals = collections.Counter({k: v for k, v in codex[0].items() if k.startswith("bboxy_code.")})
+    result["review"] = list(review.rows(catalog, literals))
+    result["review_skipped"] = review.skipped
+    result["review_scope"] = ("Harness MCP outcomes. Codex literals counted separately. Direct completion time and nested Python file mtime. "
+                              "Recent = last 7 days within selection. Completion does not prove benefit.")
     if args.json:
         print(json.dumps(result, indent=2))
         return
@@ -193,6 +291,31 @@ def main():
         print(f"\n{name} code reading: shell {reading['shell']}, bboxy_code {reading['bboxy_code']}{share_text}")
         for key, n in reading["by_tool"]:
             print(f"{n:8d}  {key}")
+
+    print("\nExpansion / culling —", result["review_scope"])
+    print(f"Skipped files or malformed records: {review.skipped}. * = outside supplied catalogue.")
+    if not catalog:
+        print("Supply CATALOG=path (one server.tool per line) to see never-observed tools.")
+    for action, label in [
+        ("adjust", "Adjust — at least two failures and ≥25% of known outcomes"),
+        ("dormant", "Cull review — earlier calls only"),
+        ("source", "Codex source only — literals lack completion evidence"),
+        ("unseen", "Cull review — no observed calls, check exposure and age"),
+        ("trial", "Trial — one session"),
+        ("repeated", "Repeated — multiple sessions"),
+    ]:
+        rows = [r for r in result["review"] if r["review"] == action]
+        if not rows:
+            continue
+        print(f"\n{label} ({len(rows)})")
+        if action in ("unseen", "source"):
+            for row in rows:
+                print(" ", row["tool"], row["codex_literals"] or "")
+            continue
+        print("sessions   calls  recent      ok  failed unknown age(d)  tool")
+        for r in sorted(rows, key=lambda r: (-r["sessions"], -r["calls"])):
+            print("{sessions:8} {calls:7} {recent:7} {ok:7} {failed:7} {unknown:7} {days_ago:6}  {tool}".format(**r)
+                  + (" *" if r["listed"] is False else ""))
 
 
 if __name__ == "__main__":

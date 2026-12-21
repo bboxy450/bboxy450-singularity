@@ -246,7 +246,7 @@ test-tool-usage:
 	@python3 -I scripts/test-tool-usage.py
 
 tool-usage:
-	@python3 -I scripts/tool-usage.py --days '$(or $(DAYS),0)'
+	@python3 -I scripts/tool-usage.py --days '$(or $(DAYS),0)' $(if $(CATALOG),--catalog '$(CATALOG)') $(if $(filter 1,$(JSON)),--json)
 
 # What each role on each harness produced, from the task records' produced_by stamp.
 .PHONY: role-outcomes
@@ -259,7 +259,7 @@ help:
 	  'make test-servitor [SERVITOR_CART=x.wasm] Run a cartridge on Cranelift in a process, a hardened macOS helper, a Linux VM and a UEFI image; worlds must match' \
 	  'make tool-analysis [DAYS=7]     ACP session statistics (END_MS, JSON=1)' \
 	  'make test-tool-usage            Test local usage reports' \
-	  'make tool-usage [DAYS=n]        Shell programs and MCP tools from bboxy Python and Codex' \
+	  'make tool-usage [DAYS=n]        Shell counts and MCP adoption, failures, cull review (CATALOG, JSON=1)' \
 	  'make role-outcomes [SINCE=date] Tasks accepted, finished by another, rejected and live per role and harness' \
 	  'make test-python-execute         Real CPython/MCP/command, cancellation and recovery checks' \
 	  'make test-chart-artifacts        Private installed chart runtime, artifact pins and native painting' \

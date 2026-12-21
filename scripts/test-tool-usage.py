@@ -26,6 +26,40 @@ class Usage(unittest.TestCase):
             self.assertEqual(reading, calls)
 
 
+    def test_review(self):
+        from collections import Counter
+        usage = runpy.run_path(str(Path(__file__).with_name("tool-usage.py")))
+        now = int(usage["time"].time())
+        review = usage["Review"](now)
+        with tempfile.TemporaryDirectory() as tmp:
+            folder = Path(tmp) / "one" / "python"
+            folder.mkdir(parents=True)
+            (folder / "run.json").write_text(json.dumps({"children": [
+                dict(kind="call", server="bboxy", tool="sample", status="failed")]}))
+            usage["python_usage"](tmp, 0, review)
+            with (Path(tmp) / "one.jsonl").open("w") as log:
+                for name, age, status in [
+                    ("mcp.bboxy.sample", 0, "failed"),
+                    ("mcp__bboxy__sample", 0, "completed"),
+                    ("bboxy: sample", 0, None),
+                    ("mcp.bboxy.old", 9, "completed"),
+                    ("mcp.bboxy.outside", 12, "completed"),
+                    ("search", 0, "completed"),
+                ]:
+                    event = dict(type="item_completed", status=dict(status=status),
+                                 body=dict(kind="tool_call", name=name))
+                    print(json.dumps(dict(ts_ms=(now - age * 86400) * 1000, event=event)), file=log)
+            review.direct(tmp, now - 10 * 86400)
+        review.add("bboxy.old", "two", now - 8 * 86400, "completed")
+        rows = {r["tool"]: r for r in review.rows({"bboxy.new"}, Counter({"bboxy_code.read": 2}))}
+        self.assertEqual({k: r["review"] for k, r in rows.items()},
+                         {"bboxy.sample": "adjust", "bboxy.old": "dormant",
+                          "bboxy.new": "unseen", "bboxy_code.read": "source"})
+        self.assertEqual(rows["bboxy.old"]["sessions"], 2)
+        row = rows["bboxy.sample"]
+        self.assertEqual((row["sessions"], row["ok"], row["failed"], row["unknown"]), (1, 1, 2, 1))
+
+
 class Analysis(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
