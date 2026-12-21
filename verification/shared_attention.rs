@@ -99,3 +99,74 @@ attention!(SharedAttention, pending, held, [#[fair(weak)]]);
 attention!(BrokenAttentionTarget, Some(live), held, [#[fair(weak)]]);
 attention!(BrokenAttentionLate, pending, Some(live), [#[fair(weak)]]);
 attention!(BrokenAttentionProgress, pending, held, []);
+
+// Explicit selection is a (seat, generation) pair. A reading is a replacement,
+// never a change to the held copy. Absence projects to an unavailable row.
+macro_rules! room {
+    ($name:ident, $matches:expr, $pin:expr) => {
+        bbt_yarn::protocol! {
+            pub mod $name {
+                domain Generation { First, Second }
+                state {
+                    current: Generation = Generation::First;
+                    selected: Option<Generation> = None;
+                    visible: Option<Generation> = Some(Generation::First);
+                    held: Option<Generation> = None;
+                    saved: Option<Generation> = None;
+                }
+                events { Publish(next: Generation); Pick; Hold; Follow; }
+                effects {}
+                on Publish(next) {
+                    case track when selected.is_none() || $matches => {
+                        set current = next;
+                        set visible = Some(next);
+                        set held = $pin;
+                        preserve selected, saved;
+                    }
+                    case gone when !(selected.is_none() || $matches) => {
+                        set current = next;
+                        set visible = None;
+                        set held = $pin;
+                        preserve selected, saved;
+                    }
+                }
+                on Pick {
+                    case select when true => {
+                        set selected = Some(current);
+                        set visible = Some(current);
+                        preserve current, held, saved;
+                    }
+                }
+                on Hold {
+                    case pin when !visible.is_none() => {
+                        set held = visible;
+                        set saved = visible;
+                        preserve current, selected, visible;
+                    }
+                    case missing when visible.is_none() => {
+                        preserve current, selected, visible, held, saved;
+                        ignore Missing;
+                    }
+                }
+                on Follow {
+                    case release when true => {
+                        set visible = Some(current);
+                        set selected = None;
+                        set held = None;
+                        set saved = None;
+                        preserve current;
+                    }
+                }
+                #[invariant(id = "ROOM-001")]
+                fn same_generation() { visible.is_none() || selected.is_none() || visible == selected }
+                #[invariant(id = "ROOM-002")]
+                fn pin_is_independent() { held == saved }
+                #[invariant(id = "ROOM-003")]
+                fn follow_is_current() { !selected.is_none() || visible == Some(current) }
+            }
+        }
+    };
+}
+room!(RoomSelection, selected == Some(next), held);
+room!(BrokenRoomGeneration, true, held);
+room!(BrokenRoomPin, selected == Some(next), None);

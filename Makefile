@@ -74,6 +74,19 @@ svg-loop: svg-reference svg-exporters svg-native
 	@PYTHONDONTWRITEBYTECODE=1 '$(TARGET_DIR)/svg-loop/venv/bin/python' -m unittest discover -s crates/bboxy450-svg -p 'test_corpus.py'
 	@PYTHONDONTWRITEBYTECODE=1 CORPUS_ONLY='$(CORPUS_ONLY)' UPDATE_CORPUS='$(UPDATE_CORPUS)' CASES='$(CASES)' UPDATE_REFERENCES='$(UPDATE_REFERENCES)' '$(TARGET_DIR)/svg-loop/venv/bin/python' crates/bboxy450-svg/corpus.py --out '$(TARGET_DIR)/svg-loop'
 
+.PHONY: playground-room test-native-playground
+playground-room: svg-exporters
+	@mkdir -p '$(TARGET_DIR)/room'
+	@'$(TARGET_DIR)/svg-loop/venv/bin/python' -I -c 'from PIL import Image; import sys; open(sys.argv[1], "wb").write(Image.open("lab/web/bboxy.png").convert("RGBA").resize((64,64)).tobytes())' '$(TARGET_DIR)/room/fox.rgba'
+	rustc --edition=2024 --target wasm32-unknown-unknown --crate-name bboxy450_servitor --crate-type rlib -O crates/bboxy450-servitor/src/lib.rs -o '$(TARGET_DIR)/room/libbboxy450_servitor.rlib'
+	@python3 -B lab/playground/voice.py --write-rehearsal '$(TARGET_DIR)/room/replay.bin'
+	ROOM_REPLAY='$(abspath $(TARGET_DIR))/room/replay.bin' ROOM_FOX='$(abspath $(TARGET_DIR))/room/fox.rgba' rustc --edition=2024 --target wasm32-unknown-unknown --crate-type cdylib -O -C panic=abort --extern 'bboxy450_servitor=$(TARGET_DIR)/room/libbboxy450_servitor.rlib' lab/playground/room.rs -o '$(TARGET_DIR)/room/room.wasm'
+
+test-native-playground: playground-room test-playground
+	@python3 -B lab/playground/test_room.py '$(TARGET_DIR)/room'
+	@set -eu; . ./scripts/cache-env.sh; \
+	ROOM_DIR='$(abspath $(TARGET_DIR))/room' cargo test --locked -p bboxy450-wasm --features render --test playground --target-dir '$(TARGET_DIR)' -- --ignored --exact native_room
+
 .PHONY: test-playground test-playground-formal
 test-playground: test-voice-visual test-playground-formal
 
@@ -294,6 +307,7 @@ help:
 	  'make test-formal-contracts      Project contracts and real API witnesses (native)' \
 	  'make test-lean                  Den and Yarn theorems proved for every domain size (pinned Lean 4)' \
 	  'make test-anneal                Prove the remote frame length guard with Anneal on x86-64 Linux' \
+	  'make test-native-playground     Build and replay the fox room, voice scenarios and formal controls' \
 	  'make test-playground            Voice and visual SDK, Yarn/TLC and Python transition replay' \
 	  'make test-yarn-model            Native checker, exporter and strict Rust lint' \
 	  'make build-remote               Build the remote supervisor CLI' \

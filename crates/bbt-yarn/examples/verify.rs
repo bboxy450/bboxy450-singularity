@@ -54,6 +54,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     yield_reactor.name = "YarnBufferedYield".into();
     for (model, expected) in [
+        (attention::RoomSelection::model(), "pass"),
+        (attention::BrokenRoomGeneration::model(), "safety"),
+        (attention::BrokenRoomPin::model(), "safety"),
         (attention::SharedAttention::model(), "pass"),
         (attention::BrokenAttentionTarget::model(), "safety"),
         (attention::BrokenAttentionLate::model(), "safety"),

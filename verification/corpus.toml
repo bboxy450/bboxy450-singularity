@@ -81,6 +81,21 @@ expected = "pass"
 frontend = "yarn"
 
 [[model]]
+name = "RoomSelection"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenRoomGeneration"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenRoomPin"
+expected = "safety"
+frontend = "project"
+
+[[model]]
 name = "SharedAttention"
 expected = "pass"
 frontend = "project"

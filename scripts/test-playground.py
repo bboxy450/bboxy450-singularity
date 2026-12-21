@@ -11,7 +11,8 @@ import formal
 
 target, tools = map(Path, sys.argv[1:])
 models = target / "models"
-family = {"SharedAttention": "pass", "BrokenAttentionTarget": "safety",
+family = {"RoomSelection": "pass", "BrokenRoomGeneration": "safety", "BrokenRoomPin": "safety",
+          "SharedAttention": "pass", "BrokenAttentionTarget": "safety",
           "BrokenAttentionLate": "safety", "BrokenAttentionProgress": "liveness"}
 rows = [line.split("\t") for line in (models / "manifest.tsv").read_text().splitlines()]
 rows = [row for row in rows if row[0] in family]
@@ -20,7 +21,7 @@ if len(rows) != len(family) or {r[0]: r[1] for r in rows} != family:
 inventory = {r["name"]: r["expected"] for r in formal.corpus(ROOT)}
 if any(inventory.get(k) != v for k, v in family.items()):
     raise ValueError("Playground corpus disagrees with exporter")
-if not any(r["name"] == "SharedAttention" for r in formal.contracts(ROOT, set(inventory))):
+if not {"SharedAttention", "RoomSelection"} <= {r["name"] for r in formal.contracts(ROOT, set(inventory))}:
     raise ValueError("Missing SharedAttention contract")
 java, jar, pins = formal.tools(tools)
 for row in rows:

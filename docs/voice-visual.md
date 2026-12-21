@@ -4,6 +4,10 @@ Singularity should let you point at work, say what you want to understand and se
 
 Imagine a build in flight. Five timings appear. “Show me the slowest run.” One bar lights up. “How far from normal?” A median line appears in the same chart. “Actually, the second one.” The highlight moves. “Keep this.” The current revision becomes a reference you can return to while the live chart follows the next build.
 
+## Open the native room
+
+[Swarm Room](../lab/playground/README.md) puts a real seat reading in the harness player. Point at a seat, pin its current evidence, compare it with another reading and leave dictation in the composer. Run `make test-native-playground` for the compiled WASM, headless desktop and phone layouts, conversation replay, adapter scoring controls and the formal checks.
+
 ## Try the first two turns today
 
 Use the existing mic in the composer or type the same words. Check the transcript and submit it to a seat. The seat interprets ordinary language. The example is a Python recipe for that seat. It needs no phrase matcher, microphone API or speech model. The data is the [five-run example](../.bboxy/specs/visual-python.den), in milliseconds. These are illustrative values.

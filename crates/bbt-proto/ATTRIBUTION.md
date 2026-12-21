@@ -8,6 +8,9 @@ Copyright 2026 Boxy (bboxy450) and contributors, for their respective contributi
 Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 License: https://github.com/bboxy450/bboxy450-singularity/blob/main/LICENSE
 
+Swarm Room in lab/playground/ is a bboxy450-singularity servitor. It displays
+the original project portrait from lab/web/bboxy.png. Keep its credit attached.
+
 Neverending Playground in docs/playground.py and the shared attention model
 in verification/shared_attention.rs are project-owned contributions.
 

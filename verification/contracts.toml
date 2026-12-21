@@ -895,6 +895,17 @@ property = "A current live program receives mouse or alternate-scroll input unle
 checks = ["make test-formal", "make test"]
 
 [[contract]]
+name = "RoomSelection"
+title = "A held reading survives updates and a selected seat never follows a replacement generation"
+models = ["RoomSelection", "BrokenRoomGeneration", "BrokenRoomPin"]
+controls = [{name="BrokenRoomGeneration", expected="safety"}, {name="BrokenRoomPin", expected="safety"}]
+sources = ["lab/playground/room.rs", "lab/playground/feed.py", "verification/shared_attention.rs", "crates/bbt-yarn/examples/verify.rs"]
+implementation_tests = ["crates/bboxy450-wasm/tests/playground.rs", "lab/playground/test_room.py", "scripts/test-playground.py"]
+assumptions = "One viewer, one displayed seat at a time with two possible generations. Publish, pick, hold and follow are atomic. All steps are local, no fairness assumed. The initial reading is first and no user selection or hold exists. No claim about real time, taps during layout change, upstream completeness or remote data freshness."
+property = "ROOM-001 explicit picks survive by identity or show unavailable. ROOM-002 publication does not change a held reading. ROOM-003 follow renders current. Controls ignore the generation or erase a held value. Actual Stage replacement and taps are tested by make test-native-playground."
+checks = ["make test-formal", "make test"]
+
+[[contract]]
 name = "SharedAttention"
 title = "Neverending Playground keeps the spoken reference while live work advances"
 models = ["SharedAttention", "BrokenAttentionTarget", "BrokenAttentionLate", "BrokenAttentionProgress"]
