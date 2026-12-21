@@ -1,34 +1,34 @@
 ---
-id: 01M70ZZ9RB43H8ABQCN1Q530YJ
-type: spec
-number: 93377961366305
-title: 'philosophy — our stand: against bloat and die, stop building piano tops, DOS not Linux, recreational programming first'
-status: decided
-links:
-- to: '[[vision]]'
-  rel: direction
-- to: '[[mantras]]'
-  rel: governs
-created: 2026-11-09T20:28:39Z
-intent: 'Every brief, tool, prompt and spec answers to one stand: a system agents can take apart, understand, change and reassemble, with no layer that exists only to manage another layer.'
-updated: 2026-11-16T19:52:23.851Z
-created_by: seat:01M79HGAW321GYNK8468FYN4K9
-updated_by: seat:01M79HGAW321GYNK8468FYN4K9
 authorship:
-  signer: seat:01M79HGAW321GYNK8468FYN4K9
   kind: seat
-  public_key: O/GLv3wEDMQc2X2CJwZN8QH5avRWsmx3x4SdZZC6lKU=
   process_generation: '1'
+  public_key: XYra22qSwxRCW2flJvAjxm5WlTKDNY6LHIBqTI9yQ8E=
+  signer: seat:01MADF69NG2Z8SEKX0FNBWDNE5
+created: 2026-11-09T20:28:39Z
+created_by: seat:01M79HGAW321GYNK8468FYN4K9
+id: 01M70ZZ9RB43H8ABQCN1Q530YJ
+intent: 'Every brief, tool, prompt and spec answers to one stand: a system agents can take apart, understand, change and reassemble, with no layer that exists only to manage another layer.'
+links:
+- rel: direction
+  to: '[[vision]]'
+- rel: governs
+  to: '[[mantras]]'
+number: 93377961366305
+status: decided
+title: 'philosophy — our stand: against bloat and die, stop building piano tops, DOS not Linux, recreational programming first'
+type: spec
+updated: 2026-12-21T23:38:00.350Z
+updated_by: seat:01MADF69NG2Z8SEKX0FNBWDNE5
 provenance:
-  digest: sha256:193b17908005bc158749f2ad7a81b38beb7e913edba2a579dc252655341c165f
-  frontmatter_digest: sha256:c0d4f050d8038fa7f1ccb92bfb406d9d6a2cfcc6046cd96b6e4482bb797beb04
-  signer: seat:01M79HGAW321GYNK8468FYN4K9
-  sig: 3O6aeGIB0hcEby7QHZd0UCRK/U1L6rGiKKmQZvWbZl1Rr+hix3WROdoHfV5LT8cQBh71PszzouC+qakYyeRbDA==
-  log: bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/151806
+  digest: sha256:b0add886cacfa52eb38312084966f132ae1351054a1286e80c40ff5f7b46ce6b
+  frontmatter_digest: sha256:3bce844754789db0138b571c2c3a7d608c3d62d738efae512ac5477efe205979
+  signer: seat:01MADF69NG2Z8SEKX0FNBWDNE5
+  sig: JAe9I09v3a4UZlXOrSrDHTc+BR3CKEOrjWo99gG9nZsfXbtXQSwkd2wns0iX4smfxLbxBj2lODRDT5QTeMt4Cg==
+  log: bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/8301
   event:
-    id: 01M7JYNY5B184762YK8Z9B449H
-    sequence: 151806
-    hash: aea965a5472d25403c89c0a5ef3ca9d5ffac21d1a50f2cf3e35d8a7dcdae3e39
+    id: 01MADFG6C6VQ1EKRB0FQ08W2WE
+    sequence: 8301
+    hash: 14b1d5fda265587b2dd55ed69ab439dc0657a725bfd08bfa28c8680adefcc1a9
 ---
 # Philosophy: our stand
 
@@ -170,6 +170,17 @@ Fuller asks what we would build if we rediscovered the actual problem from first
 
 > Build agentic software like DOS, not Linux. We want a computer that belongs to its programmer: everything visible, everything approachable, the implementation not hidden behind interfaces designed to protect it from its own users. Programming is not merely producing software; it is a recreational, exploratory, creative act. Don't build another platform that agents must learn to operate. Build a world that agents can take apart, understand, change and put back together.
 
+### Endless playground
+
+**Curiosity is enough reason to make a tool. Keeping it in the shared toolbox takes evidence.**
+
+1. **Expand.** Let a harness wander through papers, GitHub projects and the odd things people do with our own software. Pass a promising idea to another harness. It can try the idea, change it or let it go.
+2. **Experiment.** Put the smallest working version within reach. Let agents invent uses we never imagined. Watch what they choose when they can also do the job another way.
+3. **Analyse.** Run `make tool-usage` over the history and compare a recent window. Who came back? What became possible? Did a hundred calls save work or repeat one mistake? Look at a real outcome. Check who could see the tool and what the logs missed before interpreting silence.
+4. **Cull.** Keep what helps, mend what people struggle with, fold duplicates together and remove tools that had a fair trial and found no use. A rarely needed recovery tool can earn its place in one rescue. Keep the experiment recoverable in history. Feed what surprised us back into the next round.
+
+The playground stays open because we can throw things away. See [[specs/neverending-playground]].
+
 ## Against bloat and die: the warning
 
 Terry A. Davis attacked an assumption, not just slow software: that software naturally grows by accumulation. More features, more abstractions, more compatibility, more code to manage the code that manages the code. Eventually nobody can understand the system as a whole. That is bloat and die.
@@ -197,7 +208,7 @@ Fuller gives the method: find the general principle beneath the accidental inven
 ## Six principles, applied here
 
 1. **Subtract before you add.** Every new feature first challenges the existing abstractions.
-   - Here: before a new tool, flag, role, record type or setting, show that no existing primitive expresses it. A change that adds a concept should retire one, or say why it cannot.
+   - Here: before keeping a tool, flag, role, record type or setting, show that no existing primitive expresses it. A change that adds a concept should retire one, or say why it cannot.
    - Smell: the seat skill repeated sixty lines of the knowledge skill word for word, and the two copies were drifting apart. Removed on 2026-11-09.
 2. **Minimize concepts, not lines.** Verbosity is welcome when it makes meaning and correctness explicit.
    - Here: one name per state; one representation per fact; explicit typed transitions.

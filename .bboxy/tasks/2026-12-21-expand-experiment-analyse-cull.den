@@ -1,0 +1,31 @@
+module tasks.`2026-12-21-expand-experiment-analyse-cull`
+
+task ExpandExperimentAnalyseCull {
+  title "Encode expand, experiment, analyse, cull in the design philosophy"
+  verify $ git diff --check HEAD^ HEAD
+  paths ".bboxy/specs/philosophy.md", ".bboxy/specs/philosophy.den"
+  brief """
+    ## Outcome
+    Record the operator’s tool lifecycle in our canonical philosophy.
+    ## Acceptance
+    Make creation cheap and continued support evidence-based. Connect the loop to make tool-usage and verify the saved text.
+    ## Verify
+    `git diff --check HEAD^ HEAD`
+    """
+
+  managed {
+    assignee = json"\"seat:01MADF69NG2Z8SEKX0FNBWDNE5\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"XYra22qSwxRCW2flJvAjxm5WlTKDNY6LHIBqTI9yQ8E=\",\"signer\":\"seat:01MADF69NG2Z8SEKX0FNBWDNE5\"}"
+    created = json"\"2026-12-21T23:37:12.630Z\""
+    created_by = json"\"seat:01MADF69NG2Z8SEKX0FNBWDNE5\""
+    delegated_by = json"\"seat:01MADF69NG2Z8SEKX0FNBWDNE5\""
+    id = json"\"01MADFEQ5K29KYM4MJ3BD4A5H0\""
+    number = json"1794292861628680"
+    role = json"\"solo\""
+    status = Claimed
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-21T23:37:13.654Z\""
+    updated_by = json"\"seat:01MADF69NG2Z8SEKX0FNBWDNE5\""
+    provenance = json"{\"digest\":\"sha256:71b3e4fa12ce7bf5776f78d3bdbdb95bcd883f1afc871afd6b5b4e34152a3705\",\"frontmatter_digest\":\"sha256:b3ae7aafe909e5cb309a2d131c55c26256c64bc79402b561cf5709806f710296\",\"signer\":\"seat:01MADF69NG2Z8SEKX0FNBWDNE5\",\"sig\":\"FsaBzmGU7RmkEzc620RPrXQf4cD/TbqooKklU8lXhVBFXO057LZekhU9xPzi/dhChWVdaZwaPxh4T6lMUenjBQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/8299\",\"event\":{\"id\":\"01MADFERSQMY6JMA7PY9B72SWG\",\"sequence\":8299,\"hash\":\"d0e036c47d28a9d102670ffd3049b7df12a9b68f8759df6913fcbe4815c06df7\"}}"
+  }
+}

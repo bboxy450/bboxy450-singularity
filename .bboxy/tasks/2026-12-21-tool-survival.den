@@ -1,0 +1,31 @@
+module tasks.`2026-12-21-tool-survival`
+
+task ToolSurvival {
+  title "Review tool survival from actual use"
+  verify $ make tool-usage
+  paths "Makefile", "scripts/", "ATTRIBUTION.md"
+  brief """
+    ## Outcome
+    Make tool-usage support expansion and culling from historical usage.
+    ## Acceptance
+    Preserve usage evidence, distinguish adoption, friction and unused tools with honest limits. Test and run on local logs. Review candidates and land the target.
+    ## Verify
+    `make tool-usage`
+    """
+
+  managed {
+    assignee = json"\"seat:01MADF69NG2Z8SEKX0FNBWDNE5\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"XYra22qSwxRCW2flJvAjxm5WlTKDNY6LHIBqTI9yQ8E=\",\"signer\":\"seat:01MADF69NG2Z8SEKX0FNBWDNE5\"}"
+    created = json"\"2026-12-21T23:34:25.016Z\""
+    created_by = json"\"seat:01MADF69NG2Z8SEKX0FNBWDNE5\""
+    delegated_by = json"\"seat:01MADF69NG2Z8SEKX0FNBWDNE5\""
+    id = json"\"01MADF9KP42AGJXJG5E5K8R6PY\""
+    number = json"1794292861628679"
+    role = json"\"solo\""
+    status = Claimed
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-21T23:34:26.019Z\""
+    updated_by = json"\"seat:01MADF69NG2Z8SEKX0FNBWDNE5\""
+    provenance = json"{\"digest\":\"sha256:605b2588aca7618b298d7fb7daacfc0cab5f4a5bd951edf971d4792a8a1fe650\",\"frontmatter_digest\":\"sha256:81ff1589f1efab6b519baf30d630ea9f17ed9b1d02fedf097133e467250bcafa\",\"signer\":\"seat:01MADF69NG2Z8SEKX0FNBWDNE5\",\"sig\":\"3jcssnwrwurusd14VLX6/lfbfTV418uQwtXdJitF/UEYV6IxMyEb2iSjVudhe7bzE3+iQ+nQqsPfr8YAo4pCDw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/8295\",\"event\":{\"id\":\"01MADF9N2JRSEN1YPZ2XDP7KDZ\",\"sequence\":8295,\"hash\":\"799fc9ad56ef57fb75ce6f0e87cb07dbf90f864dd44705b22a53e6ab3042f8d4\"}}"
+  }
+}
