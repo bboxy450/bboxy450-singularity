@@ -895,6 +895,17 @@ property = "A current live program receives mouse or alternate-scroll input unle
 checks = ["make test-formal", "make test"]
 
 [[contract]]
+name = "SharedAttention"
+title = "Neverending Playground keeps the spoken reference while live work advances"
+models = ["SharedAttention", "BrokenAttentionTarget", "BrokenAttentionLate", "BrokenAttentionProgress"]
+controls = [{name="BrokenAttentionTarget", expected="safety"}, {name="BrokenAttentionLate", expected="safety"}, {name="BrokenAttentionProgress", expected="liveness"}]
+sources = ["docs/playground.py", "docs/voice_mock.py", "verification/shared_attention.rs", "crates/bbt-yarn/examples/verify.rs"]
+implementation_tests = ["docs/test_voice_visual.py", "scripts/test-playground.py"]
+assumptions = "One viewer, two immutable pictures, one outstanding reference. Live starts A, pending and held empty, speech enabled. Atomic host actions. Late abstracts a foreign or expired token. Weak fairness only on finishing an enabled hold. No clock bound, speech inference, transport, authorization, renderer or arbitrary Python proof."
+property = "ATTENTION-001 holds the picture captured on Listen until another accepted Hold or Follow. Late replies cannot replace it. ATTENTION-002 pending eventually clears under weak fairness. Controls substitute delivery for capture, admit a late result or remove fairness. The focused check replays reachable edges against Python."
+checks = ["make test-formal", "make test"]
+
+[[contract]]
 name = "LatestResult"
 title = "Yarn protocol reducer and current-result freshness"
 models = ["LatestResult", "BrokenLatestResult"]

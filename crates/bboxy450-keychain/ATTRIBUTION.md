@@ -8,6 +8,9 @@ Copyright 2026 Boxy (bboxy450) and contributors, for their respective contributi
 Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 License: https://github.com/bboxy450/bboxy450-singularity/blob/main/LICENSE
 
+Neverending Playground in docs/playground.py and the shared attention model
+in verification/shared_attention.rs are project-owned contributions.
+
 The offline interruption fixture in docs/voice_mock.py was inspired by
 [Lu et al.](https://arxiv.org/abs/2609.13117) and [Sindarin Persona](https://www.npmjs.com/package/@sindarin/persona/v/0.6.0).
 

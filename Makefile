@@ -74,6 +74,15 @@ svg-loop: svg-reference svg-exporters svg-native
 	@PYTHONDONTWRITEBYTECODE=1 '$(TARGET_DIR)/svg-loop/venv/bin/python' -m unittest discover -s crates/bboxy450-svg -p 'test_corpus.py'
 	@PYTHONDONTWRITEBYTECODE=1 CORPUS_ONLY='$(CORPUS_ONLY)' UPDATE_CORPUS='$(UPDATE_CORPUS)' CASES='$(CASES)' UPDATE_REFERENCES='$(UPDATE_REFERENCES)' '$(TARGET_DIR)/svg-loop/venv/bin/python' crates/bboxy450-svg/corpus.py --out '$(TARGET_DIR)/svg-loop'
 
+.PHONY: test-playground test-playground-formal
+test-playground: test-voice-visual test-playground-formal
+
+test-playground-formal:
+	@set -eu; . ./scripts/cache-env.sh; \
+	out='$(TARGET_ABS)/playground'; mkdir -p "$$out/models"; : > "$$out/models/manifest.tsv"; \
+	cargo run --locked -p bboxy450-yarn --features model --example verify --target-dir '$(TARGET_DIR)' -- "$$out/models"; \
+	python3 -I -B scripts/test-playground.py "$$out" '$(FORMAL_DIR)'
+
 .PHONY: test-voice-visual
 test-voice-visual: svg-exporters
 	@PYTHONPATH=crates/bboxy450-svg PYTHONDONTWRITEBYTECODE=1 '$(TARGET_DIR)/svg-loop/venv/bin/python' docs/test_voice_visual.py
@@ -285,6 +294,7 @@ help:
 	  'make test-formal-contracts      Project contracts and real API witnesses (native)' \
 	  'make test-lean                  Den and Yarn theorems proved for every domain size (pinned Lean 4)' \
 	  'make test-anneal                Prove the remote frame length guard with Anneal on x86-64 Linux' \
+	  'make test-playground            Voice and visual SDK, Yarn/TLC and Python transition replay' \
 	  'make test-yarn-model            Native checker, exporter and strict Rust lint' \
 	  'make build-remote               Build the remote supervisor CLI' \
 	  'make build-remote-linux         Linux payloads a machine seat installs (container build; the bundle carries them)' \

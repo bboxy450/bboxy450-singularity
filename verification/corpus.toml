@@ -81,6 +81,26 @@ expected = "pass"
 frontend = "yarn"
 
 [[model]]
+name = "SharedAttention"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenAttentionTarget"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenAttentionLate"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenAttentionProgress"
+expected = "liveness"
+frontend = "project"
+
+[[model]]
 # Project-owned protocol contract, exported by the Yarn example.
 name = "LatestResult"
 expected = "pass"

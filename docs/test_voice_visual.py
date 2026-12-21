@@ -5,8 +5,65 @@ from itertools import permutations
 from xml.etree import ElementTree
 
 from chart_export import FONT_DIR, prepare_plot
+from playground import Picture, Playground
 from voice_mock import View, Utterance, describe, rehearsal
 from voice_visual import SAMPLE, timings
+
+
+class PlaygroundTest(unittest.TestCase):
+    def setUp(self):
+        self.first = Picture.capture("build", 1, SAMPLE)
+        self.next = Picture.capture("build", 2, {**SAMPLE, 6: 240})
+        self.room = Playground(self.first)
+
+    def test_delayed_hold_then_correction(self):
+        ack, partial, held, corrected, quiet = rehearsal()
+        room = self.room
+        self.assertFalse(room.answer(room.listen(), ack))
+        token = room.listen()
+        self.assertFalse(room.answer(token, partial))
+        room.show(self.next)
+        self.assertTrue(room.answer(token, held))
+        self.assertFalse(room.answer(token, held))
+        self.assertEqual((room.held, room.live), (self.first, self.next))
+        room.answer(room.listen(), quiet)
+        self.assertTrue(room.quiet)
+        self.assertEqual(room.narration(), "")
+        self.assertIn("Run 4 took 176", room.caption())
+        self.assertIn("Run 6 took 240", room.caption())
+        svg, _, _ = prepare_plot(room.chart(timings), FONT_DIR)
+        labels = " ".join("".join(ElementTree.fromstring(svg).itertext()).split())
+        for text in ("Held / build / revision 1", "Live / build / revision 2",
+                     "Run 4 / 176 ms", "Run 6 / 240 ms"):
+            self.assertIn(text, labels)
+        self.assertTrue(room.answer(room.listen(), corrected))
+        self.assertEqual(room.held, self.next)
+        self.assertTrue(room.quiet)
+        room.follow()
+        self.assertIsNone(room.held)
+        room.speak()
+        self.assertFalse(room.quiet)
+        self.assertEqual(room.narration(), 'Run 6 took 240 milliseconds.')
+
+    def test_cancel_return_and_restart(self):
+        old = self.room.listen()
+        self.room.cancel()
+        self.room.show(self.next)
+        self.room.show(self.first)
+        for room in (self.room, Playground(self.first)):
+            turn = room.listen()
+            self.assertIsNone(room.listen())
+            self.assertFalse(room.hold(old))
+            self.assertTrue(room.hold(turn))
+            room.follow()
+            self.assertFalse(room.answer(room.listen(), rehearsal()[3]))
+            self.assertIsNone(room.held)
+
+    def test_no_alias_to_mutable_input(self):
+        rows = SAMPLE.copy()
+        saved = Picture.capture("build", 1, rows)
+        rows[4] = 1000
+        self.assertEqual(saved, self.first)
 
 
 class VoiceMock(unittest.TestCase):

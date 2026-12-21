@@ -30,6 +30,32 @@ Expect 176 ms for run 4, median 89 ms, difference +87 ms. For “Actually, run t
 
 This exercise updates once per submitted turn. The seat supplies the focus explicitly. Automatic pointing, continuous redraw, spoken replies and interruption are future work.
 
+## Keep the moment while the work continues
+
+[The Playground SDK](playground.py) runs in local Python. The example below uses Singularity's existing `display` to compare two snapshots of a build. A user points at run 4, run 6 finishes and a delayed answer arrives. Both charts share a time scale. The held panel retains the old median. Each panel identifies its source and revision.
+
+```python
+from docs.playground import Picture, Playground
+from docs.voice_mock import Utterance, View, describe
+from docs.voice_visual import SAMPLE, timings
+
+room = Playground(Picture.capture("build", 1, SAMPLE))
+turn = room.listen()
+room.show(Picture.capture("build", 2, {**SAMPLE, 6: 240}))
+views = [View(0, "build", 1, "run-4"), View(700, "build", 2, "run-6")]
+reply = describe(views, Utterance("hold that", 450, final=True), now_ms=1100)
+room.answer(turn, reply)
+room.silence()
+saved = display(room.chart(timings))
+room.caption()
+```
+
+The first picture stays available until another confirmed hold or `room.follow()`. Use `room.cancel()` to abandon just the pending question. Call `room.speak()` to make `room.narration()` available again. Refresh the saved picture with `display(room.chart(timings), update=saved)`. No microphone, audio engine or build control is connected. Close the Python session to discard its in-memory references. Stored pictures remain ordinary Singularity artifacts.
+
+**Boundary.** One viewer owns a room in one Python process. Capture at the intended word or speech onset. A second listen while busy returns None. A correction can cancel and start a fresh turn. Late or duplicate answers cannot use that turn. Create a fresh room on a seat change. The host supplies ordered presentations, unique immutable revisions, access checks and reviewed intent. No token crosses a process boundary.
+
+**Verification.** Run `make test-playground`. The [Yarn model](../verification/shared_attention.rs) explores two pictures, a pending reference, a held reference, an independent expected value and speech availability. Pinned Java TLC and native Yarn must agree on every state, transition and verdict. Python replays every reachable transition from its constructor. Two controls accept the wrong picture or an obsolete reply. A third removes the weak fairness assumption that a continuously enabled hold eventually completes. Progress has no time bound. SVG and transcript tests cover details outside this model. This is a finite check of the SDK, with no claim about recognition accuracy or a real device.
+
 ## Rehearse an interruption without a voice engine
 
 Run `python3 docs/voice_mock.py` offline. The [Python SDK fixture](voice_mock.py) prints five JSON drafts. Nothing listens, sends, cancels work or needs credentials. No service to dismiss.

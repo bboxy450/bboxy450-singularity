@@ -10,6 +10,8 @@
 use bbt_yarn::model::corpus::export;
 use std::path::Path;
 
+#[path = "../../../verification/shared_attention.rs"]
+mod attention;
 #[path = "../tests/protocol_runtime.rs"]
 mod protocol_language;
 #[path = "../tests/protocol.rs"]
@@ -52,6 +54,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     };
     yield_reactor.name = "YarnBufferedYield".into();
     for (model, expected) in [
+        (attention::SharedAttention::model(), "pass"),
+        (attention::BrokenAttentionTarget::model(), "safety"),
+        (attention::BrokenAttentionLate::model(), "safety"),
+        (attention::BrokenAttentionProgress::model(), "liveness"),
         (reactor, "pass"),
         (yield_reactor, "pass"),
         (protocols::LatestResult::model(), "pass"),
