@@ -47,8 +47,6 @@ pub(crate) fn handles(tool: &str) -> bool {
             | "canvas_draw"
             | "canvas_read"
             | "canvas_close"
-            | "canvas_archived_list"
-            | "canvas_restore"
     )
 }
 pub(crate) fn op_count(call: &Call) -> usize {
@@ -110,12 +108,10 @@ pub(crate) fn catalogue() -> Vec<Value> {
     );
     open["oneOf"] = json!([{"required":["title"]},{"required":["number"]},{"required":["id"]}]);
     [
-        ("canvas_open", "Create or open a swarm canvas by title, number or id. Enqueues presentation beside the calling seat when a GUI is attached; shown:false names a detached or busy reason. Retry a busy presentation with the same operation ID. Never waits for the GUI. Default drawing authority is creator plus Oracle; explicit grants are a later step.", open, false),
-        ("canvas_list", "List this swarm's canvases, newest activity first, in bounded pages. Filter by tag; pass next as cursor.", object(json!({"tag":{"type":"string","minLength":1},"cursor":{"type":"string","maxLength":256}}),json!([])), true),
-        ("canvas_draw", "Append a batch of ops: add, change, patch (bounds, label, style, status or emphasis of one element), remove, tag. A batch is one set: a frame may list members added later in the same batch. Elements: shape (box, rounded, ellipse, diamond, cylinder, actor, hexagon, triangle, parallelogram, star, cloud), text, frame, connector (route straight, orthogonal or curved; from_side/to_side ports; waypoints; label_at 0..1) path (free world points, closed, smooth, arrowheads; tag ink for local brush preview with B) and image (bounds and an artifact ID, optionally :N). Meaning (kind, emphasis, status) sets the house look; an optional style overrides it: fill, stroke, stroke_width, opacity, glow, shadow, radius, text, font_size, weight, italic, mono, align, with colours as theme tokens, named hues or hex. Store assigns seq; op_id dedupes delivery across restart. Stale expect_seq is recorded, not refused. MAX_ELEMENTS, MAX_BATCH_OPS, MAX_POINTS and MAX_OPS_PER_MINUTE bound drawing. Read the canvas skill for the full reference.", object(json!({"id":id,"ops":{"type":"array","items":action_schema(),"minItems":1,"maxItems":bboxy450_canvas::store::MAX_BATCH_OPS},"expect_seq":{"type":"integer","minimum":0}}),json!(["id","ops"])), false),
+        ("canvas_open", "Create or open a swarm canvas by title, number or id. Enqueues presentation beside the calling seat when a GUI is attached; shown:false names a detached or busy reason. Retry a busy presentation with the same operation ID. Never waits for the GUI. Opening a closed canvas by id or number restores it with its drawing (creator and Oracle class). Default drawing authority is creator plus Oracle; explicit grants are a later step.", open, false),
+        ("canvas_list", "List this swarm's canvases, newest activity first, in bounded pages. Filter by tag; pass next as cursor. closed:true lists the closed canvases instead, newest first; canvas_open by id brings one back.", object(json!({"tag":{"type":"string","minLength":1},"closed":{"type":"boolean"},"cursor":{"type":"string","maxLength":256}}),json!([])), true),
+        ("canvas_draw", "Append a batch of ops to a canvas: add, change, patch (bounds, label, style, status or emphasis of one element), remove, tag. Elements: shape, text, frame, connector, path and image (bounds and an artifact ID, optionally :N). A frame may list members added later in the same batch. Meaning (kind, emphasis, status) sets the house look; an optional style overrides it. Stale expect_seq is recorded, not refused. Read the canvas skill for shapes, routes, style keys and limits.", object(json!({"id":id,"ops":{"type":"array","items":action_schema(),"minItems":1,"maxItems":bboxy450_canvas::store::MAX_BATCH_OPS},"expect_seq":{"type":"integer","minimum":0}}),json!(["id","ops"])), false),
         ("canvas_close", "Retire a canvas: it leaves canvas_list and the GUI; its record and log are kept under closed/, nothing is deleted. Granted to the creator and Oracle class. Closing an already closed canvas is a no-op.", object(json!({"id":id}),json!(["id"])), false),
-        ("canvas_archived_list", "List this swarm's closed canvases, newest first, so one can be restored.", object(json!({}),json!([])), true),
-        ("canvas_restore", "Bring a closed canvas back: it returns to canvas_list and the GUI with its drawing. Granted to the creator and Oracle class. Restoring an open canvas is a no-op.", object(json!({"id":id}),json!(["id"])), false),
         ("canvas_read", "Read seq, digest, the fitted extent of the canvas and of every frame's members, and the elements; elements:false leaves the element list out for a cheap look. On render-enabled hosts, image:true adds a PNG fitted to the same extent as the GUI, with FIT_PADDING around it. Optional frame restricts both to that frame.", object(json!({"id":id,"frame":{"type":"string","minLength":1},"image":{"type":"boolean"},"elements":{"type":"boolean"}}),json!(["id"])), true)
     ].into_iter().map(|(name, description, input, read)|json!({"name":name,"description":description,"inputSchema":input,
         "outputSchema":{"type":"object","additionalProperties":true},"annotations":{"readOnlyHint":read,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}})).collect()
@@ -133,6 +129,10 @@ struct Open {
 struct List {
     tag: Option<String>,
     cursor: Option<String>,
+    /// Read by the match guard; kept here so the argument is accepted.
+    #[serde(default)]
+    #[allow(dead_code)]
+    closed: bool,
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -239,7 +239,7 @@ pub(crate) fn present(
                 }
             }
         }
-        "canvas_draw" | "canvas_close" | "canvas_restore" => {
+        "canvas_draw" | "canvas_close" => {
             let _ = captures.canvas(
                 call.op_id,
                 bbt_proto::gui::UiRequest::CanvasRefresh { swarm },
@@ -365,6 +365,7 @@ pub(crate) fn execute(
                         || args.number == Some(r.number)
                         || args.title.as_ref().is_some_and(|t| *t == r.title))
             });
+            let mut restored = false;
             let s = if let Some(record) = existing {
                 store.load(&record).map_err(io)?
             } else if let Some(title) = args.title {
@@ -381,12 +382,43 @@ pub(crate) fn execute(
                     )
                     .map_err(io)?
             } else {
-                return Err(error(
-                    "canvas_not_found",
-                    "canvas is not in the current swarm",
-                ));
+                // Opening a closed canvas by id or number brings it back.
+                let record = store
+                    .closed_records()
+                    .map_err(io)?
+                    .into_iter()
+                    .find(|r| {
+                        r.swarm == swarm
+                            && (args.id.as_ref().is_some_and(|id| *id == r.id)
+                                || args.number == Some(r.number))
+                    })
+                    .ok_or_else(|| error("canvas_not_found", "canvas is not in the current swarm"))?;
+                if actor.class() != Class::Oracle && actor.reference() != record.creator {
+                    return Err(error(
+                        "canvas_restore_denied",
+                        "restoring a closed canvas is granted to the creator and Oracle class",
+                    ));
+                }
+                store.restore(&record).map_err(io)?;
+                restored = true;
+                store.load(&find(&store, swarm, &record.id)?).map_err(io)?
             };
-            summary(&s)
+            let mut value = summary(&s);
+            if restored {
+                value["restored"] = json!(true);
+            }
+            value
+        }
+        "canvas_list" if call.args["closed"] == true => {
+            let args: List = parse(&call.args)?;
+            let mut records: Vec<Record> = store
+                .closed_records()
+                .map_err(io)?
+                .into_iter()
+                .filter(|r| r.swarm == swarm && args.tag.as_ref().is_none_or(|t| r.tags.contains(t)))
+                .collect();
+            records.sort_by_key(|r| std::cmp::Reverse(r.number));
+            json!({"closed":true,"canvases": records.iter().map(|r| json!({"id":r.id,"number":r.number,"slug":r.slug,"title":r.title,"tags":r.tags,"creator":r.creator})).collect::<Vec<_>>()})
         }
         "canvas_list" => {
             let args: List = parse(&call.args)?;
@@ -479,42 +511,6 @@ pub(crate) fn execute(
                     json!({"id":args.id,"closed":true,"already":true})
                 }
                 Err(e) => return Err(e),
-            }
-        }
-        "canvas_archived_list" => {
-            let mut records: Vec<Record> = store
-                .closed_records()
-                .map_err(io)?
-                .into_iter()
-                .filter(|r| r.swarm == swarm)
-                .collect();
-            records.sort_by_key(|r| std::cmp::Reverse(r.number));
-            json!({"canvases": records.iter().map(|r| json!({"id":r.id,"number":r.number,"slug":r.slug,"title":r.title,"tags":r.tags,"creator":r.creator})).collect::<Vec<_>>()})
-        }
-        "canvas_restore" => {
-            let args: Close = parse(&call.args)?;
-            if let Ok(record) = find(&store, swarm, &args.id) {
-                json!({"id":record.id,"number":record.number,"slug":record.slug,"restored":true,"already":true})
-            } else {
-                let record = store
-                    .closed_records()
-                    .map_err(io)?
-                    .into_iter()
-                    .find(|r| r.swarm == swarm && r.id == args.id)
-                    .ok_or_else(|| {
-                        error(
-                            "canvas_not_found",
-                            "no closed canvas with this id in the current swarm",
-                        )
-                    })?;
-                if actor.class() != Class::Oracle && actor.reference() != record.creator {
-                    return Err(error(
-                        "canvas_restore_denied",
-                        "restoring is granted to the creator and Oracle class",
-                    ));
-                }
-                store.restore(&record).map_err(io)?;
-                json!({"id":record.id,"number":record.number,"slug":record.slug,"restored":true})
             }
         }
         "canvas_read" => {

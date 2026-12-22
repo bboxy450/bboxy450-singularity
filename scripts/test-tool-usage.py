@@ -51,10 +51,11 @@ class Usage(unittest.TestCase):
                     print(json.dumps(dict(ts_ms=(now - age * 86400) * 1000, event=event)), file=log)
             review.direct(tmp, now - 10 * 86400)
         review.add("bboxy.old", "two", now - 8 * 86400, "completed")
-        rows = {r["tool"]: r for r in review.rows({"bboxy.new"}, Counter({"bboxy_code.read": 2}))}
+        rows = {r["tool"]: r for r in review.rows({"bboxy.new", "bboxy.mail_raw"}, Counter({"bboxy_code.read": 2}),
+                                                  [("bboxy.mail_*", "keep"), ("bboxy.sample", "keep")])}
         self.assertEqual({k: r["review"] for k, r in rows.items()},
                          {"bboxy.sample": "adjust", "bboxy.old": "dormant",
-                          "bboxy.new": "unseen", "bboxy_code.read": "source"})
+                          "bboxy.new": "unseen", "bboxy_code.read": "source", "bboxy.mail_raw": "decided"})
         self.assertEqual(rows["bboxy.old"]["sessions"], 2)
         row = rows["bboxy.sample"]
         self.assertEqual((row["sessions"], row["ok"], row["failed"], row["unknown"]), (1, 1, 2, 1))

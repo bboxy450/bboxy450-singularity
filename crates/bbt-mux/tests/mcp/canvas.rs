@@ -407,22 +407,22 @@ fn canvas_close_retires_the_canvas_for_creator_or_oracle_and_retries_safely() {
         data(f.call(f.oracle.id, Ulid::new(), "canvas_close", json!({"id":id})))["already"],
         true
     );
-    // The archive lists it; restore brings it back for the creator or Oracle.
-    let archived = data(f.call(f.own.id, Ulid::new(), "canvas_archived_list", json!({})));
+    // canvas_list closed:true lists it; canvas_open by id brings it back for the creator or Oracle.
+    let archived = data(f.call(f.own.id, Ulid::new(), "canvas_list", json!({"closed":true})));
     assert_eq!(archived["canvases"][0]["id"], id);
     assert_eq!(
-        f.call(f.peer.id, Ulid::new(), "canvas_restore", json!({"id":id}))["structuredContent"]["error"]
+        f.call(f.peer.id, Ulid::new(), "canvas_open", json!({"id":id}))["structuredContent"]["error"]
             ["code"],
         "canvas_restore_denied"
     );
-    let restored = data(f.call(f.oracle.id, Ulid::new(), "canvas_restore", json!({"id":id})));
+    let restored = data(f.call(f.oracle.id, Ulid::new(), "canvas_open", json!({"id":id})));
     assert_eq!(restored["restored"], true);
     assert_eq!(
         data(f.call(f.own.id, Ulid::new(), "canvas_read", json!({"id":id})))["id"],
         id
     );
     assert!(
-        data(f.call(f.own.id, Ulid::new(), "canvas_archived_list", json!({})))["canvases"]
+        data(f.call(f.own.id, Ulid::new(), "canvas_list", json!({"closed":true})))["canvases"]
             .as_array()
             .unwrap()
             .is_empty()
@@ -561,7 +561,7 @@ fn canvas_moves_nested_records_and_archives_before_serving_mcp() {
     let before = read(&f);
     assert_eq!(before["seq"], 1);
     assert_eq!(before["elements"][0]["id"], "node-0");
-    let closed = data(f.call(f.own.id, Ulid::new(), "canvas_archived_list", json!({})));
+    let closed = data(f.call(f.own.id, Ulid::new(), "canvas_list", json!({"closed":true})));
     assert_eq!(closed["canvases"][0]["id"], archived);
     f.restart();
     assert_eq!(read(&f)["digest"], before["digest"]);

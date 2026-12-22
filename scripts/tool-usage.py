@@ -10,6 +10,7 @@ Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.m
 """
 import argparse
 import collections
+import fnmatch
 import glob
 import json
 import os
@@ -136,7 +137,7 @@ class Review:
             except OSError:
                 self.skipped += 1
 
-    def rows(self, catalog, literals):
+    def rows(self, catalog, literals, verdicts=()):
         for name in sorted(self.counts.keys() | catalog | literals.keys()):
             c = self.counts[name]
             reach = len(self.sessions[name])
@@ -151,7 +152,11 @@ class Review:
                 action = "repeated"
             else:
                 action = "trial"
-            yield dict(tool=name, codex_literals=literals[name], review=action, sessions=reach, calls=calls,
+            # A recorded verdict ends the review of a quiet tool; failures still show.
+            verdict = next((text for pattern, text in verdicts if fnmatch.fnmatchcase(name, pattern)), None)
+            if verdict and action in ("dormant", "unseen"):
+                action = "decided"
+            yield dict(tool=name, verdict=verdict, codex_literals=literals[name], review=action, sessions=reach, calls=calls,
                        recent=c["recent"], ok=c["ok"], failed=c["failed"], unknown=c["unknown"],
                        days_ago=int((self.now - self.last[name]) / 86400) if calls else None,
                        listed=name in catalog if catalog else None)
@@ -257,11 +262,15 @@ def main():
     parser.add_argument("--top", type=int, default=25)
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--catalog", type=Path, help="one current server.tool per line")
+    parser.add_argument("--verdicts", type=Path, default=Path(__file__).with_name("tool-verdicts.txt"),
+                        help="pattern, verdict and reason per line; a quiet tool with a verdict leaves the cull review")
     args = parser.parse_args()
     catalog = set(args.catalog.read_text().split()) if args.catalog else set()
     if args.catalog and (not catalog or not all(re.fullmatch(r"bboxy(?:_code|_python)?\.[a-z]\w*", k)
                                                 for k in catalog)):
         parser.error("expected bboxy, bboxy_code or bboxy_python server.tool names")
+    verdicts = [tuple(line.split(None, 1)) for line in args.verdicts.read_text().splitlines()
+                if len(line.split(None, 1)) == 2 and not line.startswith("#")] if args.verdicts.is_file() else []
     now = time.time()
     review = Review(now)
     since = now - args.days * 86400 if args.days else 0
@@ -273,7 +282,7 @@ def main():
     result["days"] = args.days or None
     result["sources"] = {"bboxy python": summarize(*python, args.top), "codex": summarize(*codex, args.top)}
     literals = collections.Counter({k: v for k, v in codex[0].items() if k.startswith("bboxy_code.")})
-    result["review"] = list(review.rows(catalog, literals))
+    result["review"] = list(review.rows(catalog, literals, verdicts))
     result["review_skipped"] = review.skipped
     result["review_scope"] = ("Harness MCP outcomes. Codex literals counted separately. Direct completion time and nested Python file mtime. "
                               "Recent = last 7 days within selection. Completion does not prove benefit.")
@@ -301,6 +310,7 @@ def main():
         ("dormant", "Cull review — earlier calls only"),
         ("source", "Codex source only — literals lack completion evidence"),
         ("unseen", "Cull review — no observed calls, check exposure and age"),
+        ("decided", f"Decided — quiet, with a verdict in {args.verdicts.name}"),
         ("trial", "Trial — one session"),
         ("repeated", "Repeated — multiple sessions"),
     ]:
@@ -308,9 +318,9 @@ def main():
         if not rows:
             continue
         print(f"\n{label} ({len(rows)})")
-        if action in ("unseen", "source"):
+        if action in ("unseen", "source", "decided"):
             for row in rows:
-                print(" ", row["tool"], row["codex_literals"] or "")
+                print(" ", row["tool"], row["verdict"] if action == "decided" else row["codex_literals"] or "")
             continue
         print("sessions   calls  recent      ok  failed unknown age(d)  tool")
         for r in sorted(rows, key=lambda r: (-r["sessions"], -r["calls"])):

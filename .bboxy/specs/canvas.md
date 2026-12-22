@@ -137,7 +137,7 @@ Every element has a stable id so a harness can change or remove exactly what it 
 | `canvas_list` | list the swarm's canvases (title, last change, tags) |
 | `canvas_draw` | append a batch: add, change, patch, remove, tag; a batch is one set and animates in order |
 | `canvas_read` | seq, digest, extent, frames' member boxes, elements (optional) and a rendered image, for canvas or frame |
-| `canvas_close` / `canvas_archived_list` / `canvas_restore` | retire a canvas, list retired ones, bring one back |
+| `canvas_close` / `canvas_list closed:true` / `canvas_open` by id | retire a canvas, list retired ones, bring one back |
 | `canvas_focus` | move the operator's view; ignored once the operator took the view |
 | `canvas_checkpoint` | name the current moment |
 

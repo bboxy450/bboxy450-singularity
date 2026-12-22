@@ -45,7 +45,7 @@ pub(crate) fn catalogue(actor: &SeatActor) -> Vec<Value> {
     )];
     if actor.role.class == Class::Oracle {
         rows.extend([
-            ("workspace_prepare","Prepare an isolated local Git worktree for a task. repository is current or an absolute Git root beneath the selected knowledge repository; base defaults to origin/main. Returns preparing promptly; inspect workspace_get. Keeps the swarm's canonical KB. Remote providers are explicitly unavailable. Never shell out to the retired dispatch script.",json!({"task_path":{"type":"string","minLength":1,"maxLength":4096},"repository":{"type":"string","minLength":1,"maxLength":4096},"base":{"type":"string","minLength":1,"maxLength":256},"provider":{"enum":["git"]},"profile":{"enum":["git"]},"attempt":{"type":"integer","minimum":1},"integration_ref":{"type":"string","minLength":1,"maxLength":256}}),vec!["task_path","repository","provider"]),
+            ("workspace_prepare","Prepare an isolated local Git worktree for a task. Only task_path is needed: repository defaults to current (or pass an absolute Git root beneath the selected knowledge repository), provider to git and base to origin/main. Returns preparing promptly; inspect workspace_get. Keeps the swarm's canonical KB. Remote providers are explicitly unavailable. Never shell out to the retired dispatch script.",json!({"task_path":{"type":"string","minLength":1,"maxLength":4096},"repository":{"type":"string","minLength":1,"maxLength":4096},"base":{"type":"string","minLength":1,"maxLength":256},"provider":{"enum":["git"]},"profile":{"enum":["git"]},"attempt":{"type":"integer","minimum":1},"integration_ref":{"type":"string","minLength":1,"maxLength":256}}),vec!["task_path"]),
             ("workspace_list","List managed workspaces in your swarm, including partial/unknown resources. Bounded opaque cursor; no filesystem scan.",json!({"cursor":id,"limit":{"type":"integer","minimum":1,"maximum":128},"state":{"enum":["preparing","ready","in_use","failed","unknown","releasing","released"]},"task_id":{"type":"string"}}),vec![]),
             ("workspace_audit","Audit worktrees against managed records and task status: release_due (task accepted/done, worktree not released), release_failed, missing_worktree, multiple_live_attempts, and unmanaged Git worktrees with no record. Read-only; each release-ready workspace comes back as a workspace_release hint. Optional task_path narrows to one task.",json!({"task_path":{"type":"string","minLength":1,"maxLength":4096}}),vec![]),
             ("workspace_release","Release only this service's exact owned resources. Requires a closed/dead writer, preserved commits and no tracked edits, untracked files, ignored private data or open processes. Git removes ignored build directories declared by tracked ignore rules. Never force-removes or stashes. Returns releasing; inspect workspace_get.",json!({"workspace_id":id,"expected_revision":{"type":"integer","minimum":1}}),vec!["workspace_id","expected_revision"]),
@@ -131,14 +131,22 @@ impl Record {
 #[serde(deny_unknown_fields)]
 pub(crate) struct Prepare {
     pub task_path: String,
+    #[serde(default = "current")]
     pub repository: String,
     #[serde(default = "base")]
     pub base: String,
+    #[serde(default = "git")]
     pub provider: String,
     pub profile: Option<String>,
     #[serde(default = "attempt")]
     pub attempt: u64,
     pub integration_ref: Option<String>,
+}
+fn current() -> String {
+    "current".into()
+}
+fn git() -> String {
+    "git".into()
 }
 fn base() -> String {
     "origin/main".into()

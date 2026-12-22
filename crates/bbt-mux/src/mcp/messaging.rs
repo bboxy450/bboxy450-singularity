@@ -53,7 +53,7 @@ pub(crate) fn catalogue(actor: &Actor) -> Vec<Value> {
     let mut definitions = vec![
         (
             "message_send",
-            "Send within your current W2.4 destination grants as this seat. @name names a unique open seat in your swarm by display name or first word (case-insensitive); use @{Full Display Name} for spaces. Names resolve to signed seat IDs at send time; unknown/ambiguous names refuse with valid names in the hint. To answer a message, pass reply_to and omit destination: the reply goes to its sender (the operator is operator/inbox). A DM is for questions and feedback; work arrives only as a delegated task. Set supersedes to one of your own message ids to replace it; kind withdrawn requires empty text/attachments and supersedes. Stored/held means durable acceptance, not model receipt; use message_receipts for delivery evidence.",
+            "Send a message as this seat. @name addresses an open seat in your swarm by display name or first word; use @{Full Display Name} for spaces; an unknown name is refused with the valid names. To answer, pass reply_to and omit destination (the operator is operator/inbox). A DM carries questions and feedback; work arrives as a delegated task. supersedes replaces one of your own messages; kind withdrawn needs empty text and supersedes. Stored means durably accepted, not read: message_receipts shows delivery.",
             json!({"destination":path,"text":{"type":"string","maxLength":16384},"thread_id":id,"reply_to":id,"supersedes":id,
              "priority":{"type":"integer","minimum":0,"maximum":9},"kind":{"enum":["text","chunk","decision","withdrawn"]},
              "attachments":{"type":"array","maxItems":32,"items":{"type":"string","maxLength":512}}}),

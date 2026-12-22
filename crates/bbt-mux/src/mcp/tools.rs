@@ -123,7 +123,7 @@ pub(crate) fn catalogue(actor: &Actor, plugins: Vec<Value>) -> Value {
 
 pub(crate) fn parse<T: DeserializeOwned>(value: &Value) -> std::result::Result<T, String> {
     serde_json::from_value(value.clone())
-        .map_err(|_| "arguments do not match the tool schema".into())
+        .map_err(|error| format!("arguments do not match the tool schema: {error}"))
 }
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]

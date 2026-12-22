@@ -1,0 +1,7 @@
+# Verdicts from the cull step of make tool-usage: pattern, verdict, reason and date.
+# A quiet tool that matches leaves the cull review. A failing tool still shows under Adjust.
+bboxy.mail_*                keep     the operator uses mail daily; few seats see these tools (2026-12-22)
+bboxy.ch_*                  keep     channel plumbing for swarms: crucial, quiet only because swarms are used little (operator, 2026-12-22)
+bboxy.sudo_*                removed  off the seat catalogue; history only (2026-12-22)
+bboxy.canvas_archived_list  removed  folded into canvas_list closed:true (2026-12-22)
+bboxy.canvas_restore        removed  folded into canvas_open by id (2026-12-22)

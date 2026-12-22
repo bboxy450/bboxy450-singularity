@@ -36,7 +36,7 @@ Use a canvas for system sketches, explanations, plans, comparisons and anything 
 1. `canvas_open` with a title (and tags) to create, or a number/id to reopen. Keep the returned id.
 2. `canvas_draw` in **small batches** while you reason, so the operator watches it build. Give every element a **stable id** you choose (`supervisor`, `link-cockpit-supervisor`); `patch`, `change` or `remove` by that id later. A batch is one set: list a frame before the members it groups if you like.
 3. `canvas_read` with `elements: false` for the fitted `extent` and each frame's `members` box, so you place the next element without guessing. `image: true` renders the same fit the GUI shows. Look at it; fix overlaps and unreadable labels with `patch`.
-4. `canvas_list` finds existing canvases; reuse one rather than making a near-duplicate. `canvas_close` retires one; `canvas_restore` brings it back.
+4. `canvas_list` finds existing canvases; reuse one rather than making a near-duplicate. `canvas_close` retires one; `canvas_list` with `closed: true` lists retired ones and `canvas_open` by id brings one back.
 
 ## Elements
 

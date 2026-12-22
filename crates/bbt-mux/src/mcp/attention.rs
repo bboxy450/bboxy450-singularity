@@ -100,7 +100,7 @@ pub(crate) fn catalogue() -> Vec<Value> {
     [
         (
             "attention_get",
-            "Focus is what you are working on right now; attention is everything you are accountable for: your live tasks. Read your focus, live tasks, receiver-owned wake overrides, role defaults and durable automatic wake circuit state. A wake carries your focus, the tasks in your attention and what is due on them when you have not heard them: when they changed, when something due waited past its cooldown, and at least every half hour. Self-authored messages never wake you; a tripped circuit retains peer messages in your inbox until a fresh direct operator conversation resets it.",
+            "Read your focus (what you are working on now), your live tasks (everything you are accountable for), your wake overrides, the role defaults and the automatic wake circuit state. A wake carries focus, tasks and what is due on them. Your own messages never wake you; a tripped circuit holds peer messages in your inbox until the operator talks to you.",
             json!({"wake":{"type":"boolean","description":"Ask as a wake does: reminder.brief is null when a wake already said it."},
                 "result":{"type":"boolean","description":"Ask as a python result does: reminder.brief is null when a result already said it. A result never silences a wake."}}),
             json!([]),
@@ -108,7 +108,7 @@ pub(crate) fn catalogue() -> Vec<Value> {
         ),
         (
             "attention_set",
-            "Set your focus ({focus: what you are working on right now}, or null to clear; it never changes what you are accountable for), or set one destination and class to wake, inbox or digest for your own seat only. Use default to remove that override. Operator conversation always wakes. Peer delegation and own-thread replies override receiver policy, subject to the automatic wake circuit breaker. Self-authored messages stay in the inbox. Policy edits cannot reset the breaker. This never mutes traffic or changes channel grants.",
+            "Set your focus ({focus: text}, or null to clear; it never changes what you are accountable for), or set one destination and class to wake, inbox or digest for your own seat; default removes the override. Operator conversation, peer delegation and own-thread replies always wake, within the automatic wake circuit breaker. This never mutes traffic or changes channel grants.",
             json!({
                 "focus":{"type":["string","null"],"maxLength":200},
                 "destination":{"type":"string","minLength":1,"maxLength":230},
