@@ -25,3 +25,10 @@ runner. Anything else is ignored.
 Copy a `.wasm` into `cartridges/`, overwrite it, or delete it. The directory is read at
 every event, so the change holds from the next event on. A cartridge that traps or runs too
 long is set aside until its file changes.
+
+## Watching and debugging
+
+Settings, Plugins shows the runner like any plugin: calls in the last minute, p50, max,
+failures and a timeline. Each cartridge is a span inside the delivery it ran in, so a slow
+cartridge shows as its own bar. What a cartridge logs (`bboxy.log`), and why one was set
+aside, goes to the runner's log, prefixed with the cartridge's name.

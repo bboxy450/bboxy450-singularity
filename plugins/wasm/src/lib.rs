@@ -68,14 +68,16 @@ impl Carts {
         let mut found = BTreeMap::new();
         for entry in std::fs::read_dir(&self.dir).into_iter().flatten().flatten() {
             let path = entry.path();
-            let (Some(stem), Ok(meta)) = (
-                path.file_stem().and_then(|s| s.to_str()),
-                entry.metadata(),
-            ) else {
+            let (Some(stem), Ok(meta)) =
+                (path.file_stem().and_then(|s| s.to_str()), entry.metadata())
+            else {
                 continue;
             };
             if path.extension().is_some_and(|e| e == "wasm") && meta.is_file() {
-                let stamp = (meta.modified().unwrap_or(SystemTime::UNIX_EPOCH), meta.len());
+                let stamp = (
+                    meta.modified().unwrap_or(SystemTime::UNIX_EPOCH),
+                    meta.len(),
+                );
                 found.insert(stem.to_owned(), (path, stamp));
             }
         }
@@ -107,6 +109,13 @@ impl Carts {
 
     /// Give `event` to every cartridge and collect what each answers, in name order.
     pub fn offer(&mut self, event: &Value) -> Vec<Said> {
+        self.offer_with(event, |_| ())
+    }
+
+    /// [`Carts::offer`], holding what `span` returns for a cartridge while that cartridge
+    /// runs: the runner passes a trace span, so each cartridge has its own bar in the
+    /// Plugins page timeline. What a cartridge logs comes back as `{"log": …}`.
+    pub fn offer_with<G>(&mut self, event: &Value, mut span: impl FnMut(&str) -> G) -> Vec<Said> {
         let mut said = Vec::new();
         self.sync(&mut said);
         let bytes = event.to_string().into_bytes();
@@ -115,7 +124,15 @@ impl Carts {
             if let Some(port) = cart.port(PORT) {
                 port.inbox.push_back(bytes.clone());
             }
+            let held = span(name);
             let fault = cart.frame(0., &Input::default()).err();
+            drop(held);
+            for line in cart.take_log() {
+                said.push(Said {
+                    plugin: name.clone(),
+                    action: json!({"log": line}),
+                });
+            }
             let out: Vec<Vec<u8>> = cart
                 .port(PORT)
                 .map(|port| port.outbox.drain(..).collect())
@@ -162,7 +179,8 @@ mod tests {
         .unwrap()
     }
 
-    const TAP: &str = r#"{"call":"events.publish","params":{"subject":"plugin/tap","payload":{"saw":true}}}"#;
+    const TAP: &str =
+        r#"{"call":"events.publish","params":{"subject":"plugin/tap","payload":{"saw":true}}}"#;
 
     #[test]
     fn a_cartridge_gets_the_event_and_its_answer_is_an_action() {
@@ -177,6 +195,17 @@ mod tests {
                 action: serde_json::from_str(TAP).unwrap()
             }]
         );
+    }
+
+    #[test]
+    fn each_cartridge_runs_inside_its_own_span() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("a.wasm"), answering(r#"{"n":1}"#)).unwrap();
+        std::fs::write(dir.path().join("b.wasm"), answering(r#"{"n":2}"#)).unwrap();
+        let mut seen = Vec::new();
+        Carts::new(dir.path())
+            .offer_with(&json!({"event": "bus"}), |name| seen.push(name.to_owned()));
+        assert_eq!(seen, ["a", "b"]);
     }
 
     #[test]
@@ -215,7 +244,13 @@ mod tests {
         std::fs::write(dir.path().join("c-broken.wasm"), b"not wasm").unwrap();
         let mut carts = Carts::new(dir.path());
         let said = carts.offer(&json!({"event": "bus"}));
-        let of = |name: &str| said.iter().find(|s| s.plugin == name).unwrap().action.clone();
+        let of = |name: &str| {
+            said.iter()
+                .find(|s| s.plugin == name)
+                .unwrap()
+                .action
+                .clone()
+        };
         assert!(of("a-spin")["fault"].is_string());
         assert!(of("c-broken")["fault"].is_string());
         assert_eq!(of("b-tap"), json!({"ok": true}));

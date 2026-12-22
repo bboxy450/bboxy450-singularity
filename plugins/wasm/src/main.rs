@@ -30,14 +30,18 @@ struct Runner {
 
 impl Base for Runner {
     fn manifest() -> Manifest {
-        HOST_API.iter().fold(
-            Manifest::new(
-                "bboxy450-term-event_sink-wasm",
-                "WASM plugins",
-                "Runs the WASM cartridges in its cartridges directory on every delivered event",
-            ),
-            |manifest, method| manifest.host_api(method),
-        )
+        HOST_API
+            .iter()
+            .fold(
+                Manifest::new(
+                    "bboxy450-term-event_sink-wasm",
+                    "WASM plugins",
+                    "Runs the WASM cartridges in its cartridges directory on every delivered event",
+                ),
+                |manifest, method| manifest.host_api(method),
+            )
+            // Each cartridge is a span of the delivery it ran in (Settings, Plugins, timeline).
+            .trace()
     }
     fn initialize(_init: Init, _ctx: &Ctx) -> Result<Self, Refusal> {
         let dir = std::env::current_dir()
@@ -67,17 +71,16 @@ impl EventSink for Runner {
             });
         }
         let event = json!({"event": "bus", "subject": req.subject, "envelope": req.envelope});
-        for said in self.carts.offer(&event) {
+        for said in self.carts.offer_with(&event, |name| ctx.span(name)) {
             if let Some(method) = said.action["call"].as_str() {
                 // A refused call is the host's answer to that cartridge, not a failed delivery.
-                if let Err(refusal) = ctx
-                    .host()
-                    .request(method, said.action["params"].clone())
-                {
+                if let Err(refusal) = ctx.host().request(method, said.action["params"].clone()) {
                     eprintln!("{}: {method}: {}", said.plugin, refusal.value());
                 }
             } else if let Some(fault) = said.action["fault"].as_str() {
                 eprintln!("{}: set aside: {fault}", said.plugin);
+            } else if let Some(line) = said.action["log"].as_str() {
+                eprintln!("{}: {line}", said.plugin);
             }
         }
         Ok(es::DeliverResult {
