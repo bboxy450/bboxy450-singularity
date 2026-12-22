@@ -15,16 +15,39 @@ The same one the harness uses for its turn-end plugins: the bboxy450-wasm port A
 | step | host to cartridge (port `event`) | cartridge to host |
 |---|---|---|
 | an event | `{"event":"bus","subject":…,"envelope":…}` | zero or more actions |
+| after a call | `{"event":"result","method":…,"id":…,"result":…}` or `…"error":…` | zero or more actions |
 
-An action is JSON. `{"call": METHOD, "params": {…}}` calls the host (`events.publish`,
-`messages.send`, `records.search`, `records.fetch`), within what the operator granted the
-runner. Anything else is ignored.
+An action is JSON. `{"call": METHOD, "params": {…}, "id": …}` calls the host
+(`events.publish`, `messages.send`, `records.search`, `records.fetch`). The answer, or the
+refusal, comes back into the port with the same `id`. One event gives a cartridge at most
+four rounds of answers. Anything else is ignored.
+
+## What a cartridge may call
+
+Two grants, both required: the operator's grant to the runner (Settings, Plugins), and the
+cartridge's own grant, `NAME.grant` beside `NAME.wasm`:
+
+```json
+{"sha256": "<SHA-256 of NAME.wasm>", "calls": ["records.search"]}
+```
+
+A cartridge with no grant, or with a grant that names other bytes, still runs: it gets
+every event and may log, and each call it makes is answered `not_granted`. Replacing the
+file therefore drops its calls until the grant names the new bytes.
 
 ## Add, replace, remove while running
 
-Copy a `.wasm` into `cartridges/`, overwrite it, or delete it. The directory is read at
-every event, so the change holds from the next event on. A cartridge that traps or runs too
-long is set aside until its file changes.
+Seats do it with the runner's tools, which write the file and its grant together:
+
+| Tool | Who | Does |
+|---|---|---|
+| `plugin_tool_wasm_cartridge_add` `{path, name?, calls?}` | Oracle | copies an absolute `.wasm` in and grants it `calls` (none by default) |
+| `plugin_tool_wasm_cartridge_list` | every seat | name, SHA-256, granted calls, running or set aside |
+| `plugin_tool_wasm_cartridge_remove` `{name}` | Oracle | removes the file and its grant |
+
+By hand: copy a `.wasm` into `cartridges/`, overwrite it, or delete it. The directory is
+read at every event, so the change holds from the next event on. A cartridge that traps or
+runs too long is set aside until its file changes.
 
 ## Watching and debugging
 
@@ -35,45 +58,6 @@ aside, goes to the runner's log, prefixed with the cartridge's name.
 
 ## Contract plugins
 
-A plugin that answers a contract (`data_source`, `event_sink`, any other) is the same
-program whether it is built as a native executable or as WASM: it speaks the plugin protocol
-on stdio and is discovered, trusted by digest, checked, budgeted and measured by the same
-host. Three layers, kept apart:
-
-| Layer | Where | Knows |
-|---|---|---|
-| Runtime | `src/wasi.rs`, started as `bboxy450-term-event_sink-wasm run FILE.wasm` | how to host a `wasm32-wasip1` module: WASI for files, clock, environment and stdio, and one import, `bboxy.call`, for what WASI lacks |
-| Shims | `bboxy450-term-plugin-sdk`, module `os` | which runtime the plugin is on; the only `cfg(target…)` |
-| Plugin | for example `plugins/gitkb` | its contract; it calls `os::run`, `os::canonicalize`, `os::MetadataExt` and builds for both |
-
-The host finds `bboxy450-term-<contract>-<name>.wasm` beside native plugins and starts it
-inside the runtime, which ships beside the app (`BBOXY_WASM_RUNTIME` names another). The
-first start compiles the module and keeps the result under
-`~/Library/Caches/bboxy450-wasm/<sha256>.cwasm`; later starts load it in milliseconds.
-
-What a WASM plugin can do that WASI does not give it goes through `bboxy.call`. Today that
-is `process.run`, and the runtime starts only the programs the module names in its own
-`bboxy:run` section (`bbt_plugin_sdk::may_run!(PATH)`), so what a plugin may start is
-readable from its file and covered by the digest the operator trusts:
-
-The plugins' source, CI builds and releases live in
-[bboxy450-plugins](https://github.com/bboxy450/bboxy450-plugins). From this repository:
-
-```sh
-make build-gitkb-wasm          # target/plugins/bboxy450-term-data_source-gitkb.wasm
-```
-
-What carried over from the native plugin system, and what did not:
-
-| From the native system | In a WASM plugin |
-|---|---|
-| Contracts, shape, skills, host API, hooks, trace spans | the same code: the SDK serves them |
-| Discovery, trust by digest, pinned copy, conformance check, budgets, Plugins page | the same host path; the digest is the `.wasm` file's |
-| Any syscall, any child process, the network | WASI files only, no network, child processes only from `bboxy:run` |
-| One worker thread plus a reader: a cancellation interrupts a call | one thread: a call ends at its deadline, not at a cancellation |
-| Background threads (GitKB's index build) | no threads: GitKB answers from the backend path |
-| Device, inode and change time in file identity | size and modification time |
-| `O_NOFOLLOW`, file modes | not available; the plugin's own link checks remain |
-
-The runtime gives a plugin the whole filesystem, as the native process had. Narrowing that
-to the plugin's root and data directory needs the root before the module starts.
+A plugin that answers a whole contract (`data_source`, `event_sink`, any other) is not a
+cartridge: it is the plugin program itself built for `wasm32-wasip1`, hosted by the WASM
+plugin runtime, [bboxy450-term-wasm](../../crates/bboxy450-term-wasm/README.md).

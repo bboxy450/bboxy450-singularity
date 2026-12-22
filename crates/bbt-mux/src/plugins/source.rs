@@ -364,6 +364,7 @@ impl DataSourceProvider {
                     false,
                     initialize_limit,
                     self.registry.private_home.as_deref(),
+                    Some(&self.root),
                 )
                 .map_err(refused)?;
                 client.configure_deadlines(initialize_limit);

@@ -1,0 +1,22 @@
+[package]
+readme = "README.md"
+name = "bboxy450-term-wasm"
+version.workspace = true
+edition.workspace = true
+license-file = "LICENSE"
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+description = "The Singularity WASM plugin runtime: run a contract plugin built for wasm32-wasip1 as sandboxed native machine code compiled ahead of its start"
+
+[dependencies]
+bbt-plugin-sdk = { package = "bboxy450-term-plugin-sdk", version = "0.2.0", path = "../bbt-plugin-sdk" }
+bboxy450-wasm = { version = "0.2.0", path = "../bboxy450-wasm" }
+serde_json = "1"
+sha2 = "0.10"
+wasmtime = { version = "=51.0.1", default-features = false, features = ["runtime", "cranelift", "std"] }
+wasmtime-wasi = { version = "=51.0.1", default-features = false, features = ["p1"] }
+
+[dev-dependencies]
+tempfile = "3"
+wat = "1"

@@ -56,6 +56,9 @@ pub(super) struct Stderr {
 
 pub(super) struct Client {
     child: Child,
+    /// A plugin running in the WASM runtime: one thread, so a cancellation cannot
+    /// interrupt a call that overran its deadline.
+    one_thread: bool,
     input: Option<ChildStdin>,
     /// Taken by [`Client::into_shared`]; the demultiplexer then owns stdout.
     output: Option<BufReader<ChildStdout>>,
@@ -82,6 +85,8 @@ impl Client {
             shape,
             fixed(HANDSHAKE),
             Some(&home),
+            // The checker's root lies inside the data directory.
+            None,
         )
     }
 
@@ -92,8 +97,10 @@ impl Client {
         shape: bool,
         shape_timeout: Duration,
         home: Option<&std::path::Path>,
+        root: Option<&std::path::Path>,
     ) -> Result<Self, Refusal> {
-        let (program, leading) = super::launch(&executable)?;
+        let one_thread = super::is_wasm(&executable);
+        let (program, leading) = super::launch(&executable, root)?;
         let mut command = Command::new(program);
         command.args(leading);
         command
@@ -142,6 +149,7 @@ impl Client {
         });
         Ok(Self {
             child,
+            one_thread,
             input,
             output: Some(output),
             stderr: Some(capture),
@@ -489,6 +497,8 @@ type Writer = Arc<tokio::sync::Mutex<Option<ChildStdin>>>;
 /// waiting caller by ID, so several requests can be in flight. The owner
 /// bounds how many; this type never queues behind a busy plugin.
 pub(super) struct Shared {
+    /// See [`Client::one_thread`]: such a connection is closed by its first overrun.
+    one_thread: bool,
     client: tokio::sync::Mutex<Option<Client>>,
     writer: Writer,
     routes: Arc<StdMutex<Routes>>,
@@ -709,6 +719,7 @@ impl Client {
         }));
         let reader = tokio::spawn(demultiplex(output, writer.clone(), routes.clone(), handler));
         Shared {
+            one_thread: self.one_thread,
             client: tokio::sync::Mutex::new(Some(self)),
             writer,
             routes,
@@ -765,6 +776,18 @@ impl Shared {
             Ok(Err(_)) => Err(self.failed()),
             Err(_) => {
                 forget();
+                if self.one_thread {
+                    // The plugin is still inside that call and reads nothing until it ends:
+                    // no longer alive, so the next use starts a new process.
+                    self.routes
+                        .lock()
+                        .unwrap_or_else(|e| e.into_inner())
+                        .failed
+                        .get_or_insert(failure(
+                            "deadline_exceeded",
+                            "a WASM plugin overran its deadline and is restarted",
+                        ));
+                }
                 let cancel = json!({"jsonrpc":"2.0","method":"notifications/cancelled","params":{"requestId":id,"reason":"fixed deadline exceeded"}});
                 let _ = timeout(
                     Duration::from_millis(100),
@@ -997,7 +1020,7 @@ mod tests {
         let files = tempfile::tempdir().unwrap();
         let source = Knobs::of(Kind::Demux).install(&files.path().join("demux-server"));
         let client =
-            Client::spawn_with_home(source, files.path(), false, CALL_BUDGET, None).unwrap();
+            Client::spawn_with_home(source, files.path(), false, CALL_BUDGET, None, None).unwrap();
         let shared = client.into_shared(None);
         let call = |name: &'static str| {
             shared.request(
@@ -1037,7 +1060,7 @@ mod tests {
         let files = tempfile::tempdir().unwrap();
         let source = Knobs::of(Kind::Callback).install(&files.path().join("callback-server"));
         let client =
-            Client::spawn_with_home(source, files.path(), false, CALL_BUDGET, None).unwrap();
+            Client::spawn_with_home(source, files.path(), false, CALL_BUDGET, None, None).unwrap();
         let handler: HostHandler = Arc::new(|method, params, _deadline| match method {
             "host/records.search" => {
                 std::thread::sleep(Duration::from_millis(100));

@@ -152,7 +152,7 @@ impl SetupJob {
     fn command(&self, word: &str) -> Command {
         // A copy the registry verified; a WASM one with no runtime installed fails at spawn.
         let (program, leading) =
-            crate::plugins::launch(&self.copy).unwrap_or_else(|_| (self.copy.clone(), vec![]));
+            crate::plugins::launch(&self.copy, None).unwrap_or_else(|_| (self.copy.clone(), vec![]));
         let mut command = Command::new(program);
         command
             .args(leading)

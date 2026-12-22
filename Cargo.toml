@@ -4,6 +4,7 @@ members = [
   "crates/bboxy450-canvas",
   "crates/bboxy450-svg",
   "crates/bboxy450-wasm",
+  "crates/bboxy450-term-wasm",
   "crates/bboxy450-servitor",
   "crates/bboxy450-servitor-kit",
   "crates/bboxy450-code",

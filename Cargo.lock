@@ -843,8 +843,6 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "tempfile",
- "wasmtime",
- "wasmtime-wasi",
  "wat",
 ]
 
@@ -960,6 +958,20 @@ dependencies = [
  "bboxy450-yarn",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "bboxy450-term-wasm"
+version = "0.2.0"
+dependencies = [
+ "bboxy450-term-plugin-sdk",
+ "bboxy450-wasm",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "wasmtime",
+ "wasmtime-wasi",
+ "wat",
 ]
 
 [[package]]

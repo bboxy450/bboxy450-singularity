@@ -489,6 +489,7 @@ help:
 	  'make check-settings-role-picker  Strict all-target Clippy for Settings picker crates and dependents' \
 	  'make build-gitkb-plugin          Build the Rust GitKB provider, pin the installed CLI' \
 	  'make build-gitkb-wasm            Build the GitKB provider as one WASM file for the plugin runtime' \
+	  'make check-gitkb-wasm            Run that WASM file in the runtime: its shape, and the plugin doctor when git-kb is installed' \
 	  'make check-gitkb-plugin          Unattended real GitKB private-fixture conformance, then plugin-doctor' \
 	  'make plugin-doctor PLUGIN=path   Offline smoke test of a plugin binary or package: lists gaps (JSON=1 for CI)' \
 	  'make plugin-doctor-test          Doctor red/green fixtures, SDK example doctor tests, model parser' \
@@ -576,7 +577,7 @@ compile-app: tools
 	. ./scripts/cache-env.sh; \
 	cargo build --locked -p $(APP_PACKAGE) -p bboxy450-term-remote --target-dir '$(TARGET_DIR)' $(profile_flag) $$features; \
 	cargo build --locked -p bboxy450-wasm --bin bboxy450-servitor --target-dir '$(TARGET_DIR)' $(profile_flag); \
-	cargo build --locked -p bboxy450-term-event_sink-wasm --target-dir '$(TARGET_DIR)' $(profile_flag)
+	cargo build --locked -p bboxy450-term-event_sink-wasm -p bboxy450-term-wasm --target-dir '$(TARGET_DIR)' $(profile_flag)
 
 compile: compile-app
 	@set -eu; . ./scripts/cache-env.sh; \
@@ -1006,6 +1007,7 @@ bundle-files: bundle-core compile bundle-svg-fonts
 	cp '$(TARGET_DIR)/release/bboxy450-harness' '$(BUNDLE)/Contents/MacOS/bboxy450-harness'; \
 	cp '$(TARGET_DIR)/$(PROFILE)/bboxy450-term-remote' '$(BUNDLE)/Contents/MacOS/bboxy450-term-remote'; \
 	cp '$(TARGET_DIR)/$(PROFILE)/bboxy450-term-event_sink-wasm' '$(BUNDLE)/Contents/MacOS/bboxy450-term-event_sink-wasm'; \
+	cp '$(TARGET_DIR)/$(PROFILE)/bboxy450-term-wasm' '$(BUNDLE)/Contents/MacOS/bboxy450-term-wasm'; \
 	sh scripts/bundle-mail.sh copy '$(BUNDLE)'; sh scripts/bundle-mail.sh check '$(BUNDLE)'; \
 	sh scripts/bundle-whisper.sh copy '$(BUNDLE)'; \
 	rm -rf '$(BUNDLE)/Contents/Resources/remote'; \
@@ -1024,6 +1026,7 @@ bundle: bundle-files
 	codesign --force --sign "$$identity" --options runtime --timestamp=none '$(BUNDLE)/Contents/MacOS/bboxy450-harness'; \
 	codesign --force --sign "$$identity" --options runtime --timestamp=none '$(BUNDLE)/Contents/MacOS/bboxy450-term-remote'; \
 	codesign --force --sign "$$identity" --options runtime --timestamp=none --entitlements packaging/macos/servitor.entitlements '$(BUNDLE)/Contents/MacOS/bboxy450-term-event_sink-wasm'; \
+	codesign --force --sign "$$identity" --options runtime --timestamp=none --entitlements packaging/macos/servitor.entitlements '$(BUNDLE)/Contents/MacOS/bboxy450-term-wasm'; \
 	codesign --force --sign "$$identity" --requirements '=designated => $(REQUIREMENT)' --options runtime --timestamp=none --entitlements packaging/macos/voice.entitlements '$(BUNDLE)'; \
 	codesign --verify --strict --verbose=2 '$(BUNDLE)'; printf '%s\n' '$(BUNDLE)'
 
@@ -2028,13 +2031,30 @@ build-gitkb-plugin:
 # The same provider as one WASM file, run by the plugin runtime (plugins/wasm, "Contract plugins").
 .PHONY: build-gitkb-wasm
 build-gitkb-wasm:
-	@set -eu; test -n '$(GITKB_BIN)' || { echo 'GITKB_BIN is required: git-kb is not on PATH' >&2; exit 2; }; \
+	@set -eu; test -n '$(GITKB_BIN)' || echo 'git-kb is not on PATH: the plugin pins no backend and refuses initialize' >&2; \
 	. ./scripts/cache-env.sh; \
 	BBOXY_GITKB_BIN='$(GITKB_BIN)' cargo build --locked --release -p $(GITKB_CRATE) --bin $(GITKB_CRATE) --target wasm32-wasip1 --target-dir '$(TARGET_DIR)'; \
 	mkdir -p '$(dir $(GITKB_PLUGIN))'; \
 	cp '$(TARGET_DIR)/wasm32-wasip1/release/$(GITKB_CRATE).wasm' '$(GITKB_PLUGIN).wasm.tmp'; chmod 0755 '$(GITKB_PLUGIN).wasm.tmp'; \
 	mv -f '$(GITKB_PLUGIN).wasm.tmp' '$(GITKB_PLUGIN).wasm'; \
 	{ shasum -a 256 '$(GITKB_PLUGIN).wasm' 2>/dev/null || sha256sum '$(GITKB_PLUGIN).wasm'; }
+
+# The WASM build runs: the runtime hosts it as compiled machine code and it answers its shape
+# with the data_source contract. With git-kb installed the plugin doctor also serves it.
+.PHONY: check-gitkb-wasm
+check-gitkb-wasm: build-gitkb-wasm
+	@set -eu; . ./scripts/cache-env.sh; \
+	cargo build --locked -p bboxy450-term-wasm --target-dir '$(TARGET_DIR)'; \
+	runtime='$(abspath $(TARGET_DIR))/debug/bboxy450-term-wasm'; wasm='$(abspath $(GITKB_PLUGIN)).wasm'; \
+	native='$(abspath $(TARGET_DIR))/plugins/native'; \
+	"$$runtime" compile "$$wasm" "$$native" >/dev/null; \
+	"$$runtime" run --native "$$native" "$$wasm" --shape </dev/null \
+	  | python3 -I -c 'import json,sys; s=json.load(sys.stdin); c=[x["contract"] for x in s["systems"]]; assert c==["data_source"], c; print("check-gitkb-wasm: shape", c)'; \
+	if [ -n '$(GITKB_BIN)' ]; then \
+	  wrapper='$(abspath $(TARGET_DIR))/plugins/wasm-run/$(GITKB_CRATE)'; mkdir -p "$$(dirname "$$wrapper")"; \
+	  printf '#!/bin/sh\nexec "%s" run --native "%s" "%s" "$$@"\n' "$$runtime" "$$native" "$$wasm" > "$$wrapper"; chmod 0755 "$$wrapper"; \
+	  $(MAKE) plugin-doctor PLUGIN="$$wrapper" DOCTOR_ARGS='--package plugins/gitkb --child git-kb'; \
+	else echo 'check-gitkb-wasm: git-kb is not installed; the plugin doctor was not run' >&2; fi
 
 check-gitkb-plugin: build-gitkb-plugin
 	@set -eu; . ./scripts/cache-env.sh; \

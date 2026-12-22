@@ -5,20 +5,32 @@
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 //! The runtime of a plugin built for `wasm32-wasip1`: the same plugin protocol on stdio as
-//! a native plugin process, inside a sandbox. See README.md, "Contract plugins".
+//! a native plugin process, inside a sandbox. See README.md.
+//!
+//! The plugin runs as native machine code. Cranelift compiles the module once, ahead of
+//! its first start ([`compile`], which the host runs when the operator trusts the plugin);
+//! every start after that maps the compiled code and runs it. Nothing is interpreted.
 //!
 //! The plugin gets WASI (files, clock, environment, stdio) and one more import,
 //! `bboxy.call`, for what WASI lacks. Today that is `process.run`, and only for the
 //! programs the module itself names in its `bboxy:run` section: what a plugin may start is
 //! readable from its file and covered by the digest the operator trusts.
+//!
+//! Of the filesystem it gets its working directory (the host makes that its data
+//! directory), `TMPDIR`, each directory the host names with `--dir` (the root it
+//! serves), and, read-only, the directory of each program it may start. Its memory is
+//! capped at [`MEMORY`].
+#![allow(clippy::disallowed_methods)] // A plugin process: no UI thread.
+
 use serde_json::{Value, json};
 use std::{
+    collections::BTreeMap,
     fs::{File, OpenOptions},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
-    time::{Duration, Instant},
+    time::{Duration, Instant, SystemTime},
 };
-use wasmtime::{Caller, Engine, Linker, Module, Store};
+use wasmtime::{Caller, Engine, Linker, Module, Store, StoreLimits, StoreLimitsBuilder};
 use wasmtime_wasi::{
     FsPerms, I32Exit, WasiCtxBuilder,
     p1::{self, WasiP1Ctx},
@@ -27,8 +39,25 @@ use wasmtime_wasi::{
 /// The custom section naming the programs a plugin may start, one path per line.
 pub const RUN_SECTION: &str = "bboxy:run";
 
+/// The most linear memory one plugin may grow to.
+pub const MEMORY: usize = 2 << 30;
+
+/// Compiled code nothing has started for this long is removed when another is compiled.
+const UNUSED: Duration = Duration::from_secs(30 * 24 * 60 * 60);
+
+/// What the host gives one plugin beyond its working directory.
+#[derive(Debug, Default, Clone)]
+pub struct Sandbox {
+    /// Where compiled code is kept (`<sha256>.cwasm`). Without it the module is compiled in
+    /// memory at every start.
+    pub native: Option<PathBuf>,
+    /// Directories the plugin may read and write, at their own paths.
+    pub dirs: Vec<PathBuf>,
+}
+
 struct Host {
     wasi: WasiP1Ctx,
+    limits: StoreLimits,
     may_run: Vec<String>,
 }
 
@@ -45,12 +74,40 @@ pub fn may_run(wasm: &[u8]) -> Vec<String> {
         .unwrap_or_default()
 }
 
+fn show(e: wasmtime::Error) -> String {
+    format!("{e:#}")
+}
+
+/// The directories a plugin with these programs and this sandbox may reach, and how.
+fn preopens(may_run: &[String], sandbox: &Sandbox) -> BTreeMap<PathBuf, FsPerms> {
+    let mut open = BTreeMap::new();
+    for program in may_run {
+        if let Some(dir) = Path::new(program).parent().filter(|d| d.is_absolute()) {
+            open.insert(dir.to_owned(), FsPerms::ReadOnly);
+        }
+    }
+    let own = std::env::var_os("TMPDIR")
+        .map(PathBuf::from)
+        .into_iter()
+        .chain(std::env::current_dir().ok())
+        .chain(sandbox.dirs.iter().cloned());
+    for dir in own {
+        if dir.is_absolute() && dir.is_dir() {
+            open.insert(dir, FsPerms::ReadWrite);
+        }
+    }
+    open
+}
+
 /// Run the plugin in `wasm` with `args` on this process's stdio, environment and working
 /// directory, to its exit code.
-pub fn run(wasm: &[u8], args: &[String]) -> Result<i32, String> {
-    let show = |e: wasmtime::Error| format!("{e:#}");
+pub fn run(wasm: &[u8], args: &[String], sandbox: &Sandbox) -> Result<i32, String> {
     let engine = Engine::default();
-    let module = compiled(&engine, wasm).map_err(show)?;
+    let module = match &sandbox.native {
+        Some(dir) => native(&engine, wasm, dir),
+        None => Module::new(&engine, wasm),
+    }
+    .map_err(show)?;
     let mut linker: Linker<Host> = Linker::new(&engine);
     p1::add_to_linker_sync(&mut linker, |host: &mut Host| &mut host.wasi).map_err(show)?;
     linker
@@ -85,12 +142,14 @@ pub fn run(wasm: &[u8], args: &[String]) -> Result<i32, String> {
             },
         )
         .map_err(show)?;
+    let may_run = may_run(wasm);
     let mut wasi = WasiCtxBuilder::new();
     wasi.inherit_stdio().inherit_env().arg("plugin").args(args);
-    // The whole filesystem, as the native plugin process had; no network, and no process
-    // but through `process.run`.
-    wasi.preopened_dir("/", "/", FsPerms::ReadWrite)
-        .map_err(show)?;
+    // No network, and no process but through `process.run`.
+    for (dir, perms) in preopens(&may_run, sandbox) {
+        let guest = dir.to_string_lossy().into_owned();
+        wasi.preopened_dir(&dir, guest, perms).map_err(show)?;
+    }
     if let Ok(cwd) = std::env::current_dir() {
         wasi.env("PWD", cwd.to_string_lossy());
     }
@@ -98,9 +157,11 @@ pub fn run(wasm: &[u8], args: &[String]) -> Result<i32, String> {
         &engine,
         Host {
             wasi: wasi.build_p1(),
-            may_run: may_run(wasm),
+            limits: StoreLimitsBuilder::new().memory_size(MEMORY).build(),
+            may_run,
         },
     );
+    store.limiter(|host| &mut host.limits);
     let start = linker
         .instantiate(&mut store, &module)
         .and_then(|instance| instance.get_typed_func::<(), ()>(&mut store, "_start"))
@@ -114,39 +175,59 @@ pub fn run(wasm: &[u8], args: &[String]) -> Result<i32, String> {
     }
 }
 
-/// The module compiled to machine code, kept beside this user's caches under the digest of
-/// its bytes: compiling a plugin takes seconds, loading it compiled takes milliseconds.
-fn compiled(engine: &Engine, wasm: &[u8]) -> wasmtime::Result<Module> {
+fn digest(wasm: &[u8]) -> String {
     use sha2::{Digest, Sha256};
-    let Some(dir) = std::env::var_os("BBOXY_WASM_CACHE")
-        .map(std::path::PathBuf::from)
-        .or_else(|| {
-            let home = std::path::PathBuf::from(std::env::var_os("HOME")?);
-            Some(home.join("Library/Caches/bboxy450-wasm"))
-        })
-    else {
-        return Module::new(engine, wasm);
-    };
-    let digest: String = Sha256::digest(wasm)
+    Sha256::digest(wasm)
         .iter()
         .map(|byte| format!("{byte:02x}"))
-        .collect();
-    let path = dir.join(format!("{digest}.cwasm"));
-    // SAFETY: the file is this runtime's own output for exactly these bytes, and wasmtime
-    // refuses one another engine version or configuration wrote. It is as trusted as the
-    // user's other caches of executable code.
+        .collect()
+}
+
+/// Compile `wasm` to machine code in `dir`, as `<sha256>.cwasm`, and remove compiled code
+/// there that nothing has started for [`UNUSED`]. Returns the file.
+pub fn compile(wasm: &[u8], dir: &Path) -> Result<PathBuf, String> {
+    let engine = Engine::default();
+    let path = dir.join(format!("{}.cwasm", digest(wasm)));
+    let bytes = engine.precompile_module(wasm).map_err(show)?;
+    let partial = dir.join(format!(".{}.{}", digest(wasm), std::process::id()));
+    std::fs::create_dir_all(dir)
+        .and_then(|()| std::fs::write(&partial, bytes))
+        .and_then(|()| std::fs::rename(&partial, &path))
+        .map_err(|e| format!("{}: {e}", dir.display()))?;
+    for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
+        let old = entry.path();
+        let unused = entry
+            .metadata()
+            .and_then(|meta| meta.modified())
+            .ok()
+            .and_then(|at| at.elapsed().ok())
+            .is_some_and(|age| age > UNUSED);
+        if unused && old != path && old.extension().is_some_and(|e| e == "cwasm") {
+            let _ = std::fs::remove_file(old);
+        }
+    }
+    Ok(path)
+}
+
+/// The machine code of `wasm` from `dir`, compiled there first when it is missing or was
+/// made by another engine. Loading marks it used.
+fn native(engine: &Engine, wasm: &[u8], dir: &Path) -> wasmtime::Result<Module> {
+    let path = dir.join(format!("{}.cwasm", digest(wasm)));
+    // SAFETY: the file is this runtime's own output for exactly these bytes, in a directory
+    // the host keeps beside the trusted copy of the plugin, and wasmtime refuses one another
+    // engine version or configuration wrote.
     if let Ok(module) = unsafe { Module::deserialize_file(engine, &path) } {
+        if let Ok(file) = File::options().write(true).open(&path) {
+            let _ = file.set_modified(SystemTime::now());
+        }
         return Ok(module);
     }
-    let module = Module::new(engine, wasm)?;
-    // Best effort: without the file the next start compiles again.
-    if let Ok(bytes) = module.serialize() {
-        let partial = dir.join(format!("{digest}.{}", std::process::id()));
-        let _ = std::fs::create_dir_all(&dir)
-            .and_then(|()| std::fs::write(&partial, bytes))
-            .and_then(|()| std::fs::rename(&partial, &path));
+    match compile(wasm, dir) {
+        // SAFETY: as above; this process wrote the file a moment ago.
+        Ok(path) => unsafe { Module::deserialize_file(engine, &path) },
+        // The directory cannot be written: run from memory, compiled this once.
+        Err(_) => Module::new(engine, wasm),
     }
-    Ok(module)
 }
 
 /// One `bboxy.call`.

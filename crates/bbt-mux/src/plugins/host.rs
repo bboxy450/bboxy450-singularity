@@ -245,6 +245,7 @@ impl Connection {
             false,
             limit,
             host.registry.private_home.as_deref(),
+            None,
         )
         .map_err(refused)?;
         client.configure_deadlines(limit);

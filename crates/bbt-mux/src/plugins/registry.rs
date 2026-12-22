@@ -652,6 +652,9 @@ impl Registry {
             shape: None,
         };
         self.verify_copy(&record)?;
+        // A WASM plugin becomes machine code here, once, so its inspection and every later
+        // start only load it.
+        super::precompile(&copy);
         let mut db = self
             .account
             .connection()
@@ -901,6 +904,7 @@ impl InspectionJob {
                 true,
                 self.registry.config.descriptor_timeout,
                 self.registry.private_home.as_deref(),
+                None,
             )?;
             pid = Some(child.pid);
             let value = child.shape().await;
