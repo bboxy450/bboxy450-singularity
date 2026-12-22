@@ -7,6 +7,11 @@ the optional explicit `commit` method. GitKB owns its storage, workspace trackin
 UUIDs, parsing, relationships, generation checks and native commits. The host
 owns signing, role policy, delegation and task acceptance.
 
+The same source builds as one WASM file, `make build-gitkb-wasm`, run by the plugin runtime
+(`plugins/wasm/README.md`, "Contract plugins"): every OS call goes through the SDK's `os`
+module, and the only program it may start is the pinned backend it names in its
+`bboxy:run` section.
+
 Build and check from the repository:
 
 ```sh

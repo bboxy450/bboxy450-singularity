@@ -23,6 +23,7 @@ mod store;
 
 use std::path::{Path, PathBuf};
 
+use bbt_plugin_sdk::os;
 use bbt_plugin_sdk::{Contract, Ctx, Init, Manifest, Plugin, Refusal, RoleClass, Skill};
 use serde_json::{Value, json};
 
@@ -34,6 +35,9 @@ const PIN_PATH: &str = env!("BBOXY_GITKB_PIN_PATH");
 const PIN_SHA256: &str = env!("BBOXY_GITKB_PIN_SHA256");
 const PIN_VERSION: &str = env!("BBOXY_GITKB_PIN_VERSION");
 const SKILL: &str = include_str!("../SKILL.md");
+
+// The one program this plugin starts: the pinned GitKB CLI.
+bbt_plugin_sdk::may_run!(PIN_PATH);
 
 /// The compile-time backend pin, as the shape and health report it.
 fn pin() -> Value {
@@ -77,8 +81,7 @@ impl GitKb {
         {
             return Err(invalid_root("symlinked roots are refused"));
         }
-        let mut root = supplied
-            .canonicalize()
+        let mut root = os::canonicalize(supplied)
             .map_err(|_| invalid_root("initialize.root must name an existing directory"))?;
         if root
             .file_name()
@@ -87,7 +90,7 @@ impl GitKb {
             root = root.parent().map(Path::to_path_buf).unwrap_or(root);
         }
         let cwd = std::env::current_dir()
-            .and_then(|d| d.canonicalize())
+            .and_then(|d| os::canonicalize(&d))
             .map_err(|_| Refusal::new("invalid_arguments", "plugin data directory unavailable"))?;
         let mut backend = Backend::new(PIN_PATH, PIN_SHA256, cwd)?;
         backend.set_env("GITKB_ROOT", &root.display().to_string());
@@ -95,9 +98,7 @@ impl GitKb {
         backend.verify(ctx)?;
         let mut kb = GitKb::new(backend, ctx.clone(), root.clone(), init.fixture);
         if init.fixture {
-            let temporary = std::env::temp_dir()
-                .canonicalize()
-                .unwrap_or_else(|_| std::env::temp_dir());
+            let temporary = os::canonicalize(&os::temp_dir()).unwrap_or_else(|_| os::temp_dir());
             if root.file_name().is_none_or(|n| n != "checker-knowledge")
                 || !root.starts_with(&temporary)
                 || !root.join(".bboxy/p0-fixture.md").is_file()
@@ -133,7 +134,7 @@ impl GitKb {
         let identity = kb.cli(&["workspace", "resolve", "--json"])?;
         let resolved = identity["kbRoot"]
             .as_str()
-            .and_then(|p| Path::new(p).canonicalize().ok());
+            .and_then(|p| os::canonicalize(Path::new(p)).ok());
         if resolved.as_deref() != Some(root.as_path()) {
             return Err(Refusal::new(
                 "root_mismatch",
@@ -164,7 +165,7 @@ impl GitKb {
         if self.catalog(&[])?.rows.contains_key("p0-fixture") {
             return Ok(());
         }
-        use std::os::unix::fs::MetadataExt;
+        use bbt_plugin_sdk::os::MetadataExt;
         let path = self.root.join(".bboxy/p0-fixture.md");
         let unsafe_seed = || {
             Refusal::new(

@@ -32,6 +32,9 @@ pub(crate) struct Link {
     output: Output,
     waiting: Mutex<HashMap<String, mpsc::Sender<Value>>>,
     next: std::sync::atomic::AtomicU64,
+    /// Requests that arrived while a plugin-to-host request waited for its answer.
+    #[cfg(target_family = "wasm")]
+    later: Mutex<std::collections::VecDeque<Value>>,
 }
 
 impl std::fmt::Debug for Link {
@@ -58,6 +61,21 @@ impl Link {
             &self.output,
             json!({"jsonrpc":"2.0","id":id,"method":format!("host/{method}"),"params":params}),
         );
+        // One thread: read on until the answer arrives, keeping what else comes for later.
+        #[cfg(target_family = "wasm")]
+        while let Some(frame) = inline::frame() {
+            match frame {
+                Ok(frame) if frame.get("method").is_none() => {
+                    let mine = frame["id"] == id.as_str();
+                    self.answer(frame);
+                    if mine {
+                        break;
+                    }
+                }
+                Ok(frame) => self.later.lock().unwrap().push_back(frame),
+                Err(_) => (),
+            }
+        }
         let answer =
             receiver.recv_timeout(deadline.saturating_duration_since(std::time::Instant::now()));
         self.waiting.lock().unwrap().remove(&key(&id.into()));
@@ -93,6 +111,11 @@ impl Link {
 /// inspection with no arguments and a closed stdin, and serving with no
 /// arguments and an open pipe.
 pub fn run<P: Plugin>() {
+    // WASI starts a module at `/`; the runtime names the plugin's data directory.
+    #[cfg(target_family = "wasm")]
+    if let Some(cwd) = std::env::var_os("PWD") {
+        let _ = std::env::set_current_dir(cwd);
+    }
     let args: Vec<String> = std::env::args().skip(1).collect();
     if let (Some((status, login)), [word]) = (P::manifest().auth, args.as_slice()) {
         if word == &status {
@@ -128,10 +151,15 @@ pub fn run<P: Plugin>() {
         .as_slice()
     {
         ["--shape"] => print_shape::<P>(),
-        [] if stdin_is_terminal_or_closed() => print_shape::<P>(),
+        // A WASM plugin's runtime makes this observation and says which it wants.
+        #[cfg(not(target_family = "wasm"))]
+        [] if crate::os::stdin_is_terminal_or_closed() => print_shape::<P>(),
+        #[cfg(not(target_family = "wasm"))]
         [] | ["--serve"] | ["serve"] | ["--stdio"] => {
             serve::<P>(std::io::stdin().lock(), std::io::stdout());
         }
+        #[cfg(target_family = "wasm")]
+        [] | ["--serve"] | ["serve"] | ["--stdio"] => inline::serve::<P>(),
         _ => {
             eprintln!("use --shape or --serve");
             std::process::exit(2);
@@ -143,38 +171,6 @@ fn print_shape<P: Plugin>() {
     println!("{}", encoded(&P::manifest().shape()));
 }
 
-fn stdin_is_terminal_or_closed() -> bool {
-    // SAFETY: isatty, a zero-timeout poll and FIONREAD only inspect descriptor 0.
-    unsafe {
-        if libc::isatty(0) == 1 {
-            return true;
-        }
-        let mut fd = libc::pollfd {
-            fd: 0,
-            events: libc::POLLIN,
-            revents: 0,
-        };
-        if libc::poll(&mut fd, 1, 0) <= 0 {
-            return false;
-        }
-        // macOS cannot poll devices such as /dev/null: nothing will arrive.
-        if fd.revents & libc::POLLNVAL != 0 {
-            return true;
-        }
-        if fd.revents & (libc::POLLIN | libc::POLLHUP) == 0 {
-            return false;
-        }
-        // Readable with zero pending bytes is EOF: a closed pipe. Pending
-        // bytes mean a client spoke first; nothing is consumed here. (recv
-        // with MSG_PEEK fails with ENOTSOCK on the pipes hosts use.)
-        let mut pending: libc::c_int = 0;
-        if libc::ioctl(0, libc::FIONREAD, &raw mut pending) == 0 {
-            return pending == 0;
-        }
-        fd.revents & libc::POLLHUP != 0 && fd.revents & libc::POLLIN == 0
-    }
-}
-
 /// Serve requests from `input` until EOF; replies go to `output`.
 pub fn serve<P: Plugin>(input: impl Read, output: impl Write + Send + 'static) {
     let output: Output = Arc::new(Mutex::new(Box::new(output)));
@@ -182,6 +178,8 @@ pub fn serve<P: Plugin>(input: impl Read, output: impl Write + Send + 'static) {
         output: output.clone(),
         waiting: Mutex::default(),
         next: Default::default(),
+        #[cfg(target_family = "wasm")]
+        later: Mutex::default(),
     });
     let pending: Pending = Arc::default();
     let (tx, rx) = mpsc::channel::<(Value, Arc<AtomicBool>)>();
@@ -280,6 +278,76 @@ pub fn serve<P: Plugin>(input: impl Read, output: impl Write + Send + 'static) {
     }
     drop(tx);
     let _ = worker.join();
+}
+
+/// The serve loop of a WASM plugin: one thread, so a request is answered before the next
+/// is read and a cancellation cannot interrupt it; its deadline still ends it.
+#[cfg(target_family = "wasm")]
+mod inline {
+    use super::*;
+
+    /// The next frame on stdin: `None` at its end, `Err` with the JSON-RPC code of a bad one.
+    pub(super) fn frame() -> Option<Result<Value, i32>> {
+        let mut line = Vec::new();
+        let read = std::io::stdin()
+            .lock()
+            .take(MAX_FRAME as u64 + 1)
+            .read_until(b'\n', &mut line);
+        match read {
+            Ok(0) | Err(_) => None,
+            Ok(_) if line.len() > MAX_FRAME => Some(Err(-32600)),
+            Ok(_) => Some(match serde_json::from_slice(&line) {
+                Ok(value @ Value::Object(_)) if value["jsonrpc"] == "2.0" => Ok(value),
+                _ => Err(-32700),
+            }),
+        }
+    }
+
+    pub(super) fn serve<P: Plugin>() {
+        let output: Output = Arc::new(Mutex::new(Box::new(std::io::stdout())));
+        let link = Arc::new(Link {
+            output: output.clone(),
+            waiting: Mutex::default(),
+            next: Default::default(),
+            later: Mutex::default(),
+        });
+        let mut state = Worker::<P> {
+            plugin: None,
+            manifest: P::manifest(),
+            link: link.clone(),
+            trace: false,
+        };
+        loop {
+            let waiting = link.later.lock().unwrap().pop_front();
+            let request = match waiting.map(Ok).or_else(frame) {
+                None => break,
+                Some(Ok(request)) => request,
+                Some(Err(code)) => {
+                    let message = if code == -32600 {
+                        "frame_too_large"
+                    } else {
+                        "parse error"
+                    };
+                    send(
+                        &output,
+                        json!({"jsonrpc":"2.0","id":null,"error":{"code":code,"message":message}}),
+                    );
+                    if code == -32600 {
+                        break;
+                    }
+                    continue;
+                }
+            };
+            let (Some(_), Some(id)) = (request.get("method"), request.get("id").cloned()) else {
+                continue;
+            };
+            let reply = state.process(&request, Arc::new(AtomicBool::new(false)));
+            send(
+                &output,
+                json!({"jsonrpc": "2.0", "id": id, &reply.0: reply.1}),
+            );
+        }
+    }
 }
 
 fn key(id: &Value) -> String {

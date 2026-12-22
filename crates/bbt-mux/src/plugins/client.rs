@@ -93,7 +93,9 @@ impl Client {
         shape_timeout: Duration,
         home: Option<&std::path::Path>,
     ) -> Result<Self, Refusal> {
-        let mut command = Command::new(executable);
+        let (program, leading) = super::launch(&executable)?;
+        let mut command = Command::new(program);
+        command.args(leading);
         command
             .current_dir(data_dir)
             .env_clear()
@@ -593,7 +595,10 @@ fn jsonrpc_error_text(error: &Value) -> String {
     fn field(v: &Value) -> Option<&str> {
         v.as_str().map(str::trim).filter(|s| !s.is_empty())
     }
-    let text = match (field(&error["data"]["code"]), field(&error["data"]["message"])) {
+    let text = match (
+        field(&error["data"]["code"]),
+        field(&error["data"]["message"]),
+    ) {
         (Some(code), Some(message)) => format!("{code}: {message}"),
         (Some(code), None) => code.to_owned(),
         _ => field(&error["message"])
@@ -871,11 +876,20 @@ mod tests {
             jsonrpc_error_text(&sdk),
             "backend_changed: the installed GitKB changed; rebuild and retrust this executable"
         );
-        assert_eq!(jsonrpc_error_text(&json!({"code": -32601, "message": "method not found"})), "method not found");
-        assert_eq!(jsonrpc_error_text(&json!({"code": -32000})), "server returned a JSON-RPC error");
+        assert_eq!(
+            jsonrpc_error_text(&json!({"code": -32601, "message": "method not found"})),
+            "method not found"
+        );
+        assert_eq!(
+            jsonrpc_error_text(&json!({"code": -32000})),
+            "server returned a JSON-RPC error"
+        );
         let long = json!({"message": "x\n".repeat(500)});
         let text = jsonrpc_error_text(&long);
-        assert!(text.chars().count() == 401 && text.ends_with('…') && !text.contains('\n'), "{text}");
+        assert!(
+            text.chars().count() == 401 && text.ends_with('…') && !text.contains('\n'),
+            "{text}"
+        );
     }
 
     use super::*;

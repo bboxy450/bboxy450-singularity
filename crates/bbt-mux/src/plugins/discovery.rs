@@ -140,7 +140,10 @@ fn observe(scope: Scope, path: &Path, only_digest: Option<&str>) -> Candidate {
         .file_name()
         .and_then(|name| name.to_str())
         .ok_or_else(|| failure("invalid_plugin_name", "filename must be UTF-8"))
-        .and_then(|name| PluginName::parse("bboxy450-term", name));
+        // A plugin built as WASM carries the same name with `.wasm` after it.
+        .and_then(|name| {
+            PluginName::parse("bboxy450-term", name.strip_suffix(".wasm").unwrap_or(name))
+        });
     let mut entry = Candidate {
         id,
         source,

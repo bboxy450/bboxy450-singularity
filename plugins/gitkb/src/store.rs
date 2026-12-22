@@ -10,11 +10,11 @@
 //! `workspace_stats`, `read`, `resources`, `token`); the batch path and cache
 //! are new. Uses (does not copy) GitKB's document.read.v1 CLI contract,
 //! https://github.com/gitkb/gitkb-core crates/gitkb-cli/src/commands/show.rs.
+use bbt_plugin_sdk::os::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use hashbrown::HashMap;
 use std::collections::VecDeque;
 use std::fs::OpenOptions;
 use std::io::{Read, Write};
-use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
 use std::time::{Duration, Instant};
@@ -1342,7 +1342,8 @@ impl GitKb {
 /// 1.0 prints `{"documents": [...], "total", "count", "offset", "limit", "has_more"}`.
 /// Every list here asks for no limit, so a truncated page is a protocol error.
 pub fn listed(value: Value) -> Result<Vec<Value>, Refusal> {
-    let protocol = |what: &str| Refusal::new("backend_protocol_error", format!("GitKB list {what}"));
+    let protocol =
+        |what: &str| Refusal::new("backend_protocol_error", format!("GitKB list {what}"));
     match value {
         Value::Array(rows) => Ok(rows),
         Value::Object(mut fields) => {

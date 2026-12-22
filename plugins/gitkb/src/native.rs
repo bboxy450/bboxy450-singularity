@@ -409,7 +409,7 @@ pub fn random_hex(bytes: usize) -> String {
 
 /// A `file://` URI, percent-encoding everything but unreserved bytes and `/`.
 pub fn file_uri(path: &Path) -> String {
-    use std::os::unix::ffi::OsStrExt;
+    use bbt_plugin_sdk::os::OsStrExt;
     let mut uri = String::from("file://");
     for &b in path.as_os_str().as_bytes() {
         if b.is_ascii_alphanumeric() || matches!(b, b'/' | b'-' | b'_' | b'.' | b'~') {

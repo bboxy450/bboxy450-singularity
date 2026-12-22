@@ -43,10 +43,14 @@
 #![allow(clippy::disallowed_methods)]
 
 pub mod contracts;
+// The doctor and test kit drive a plugin from outside; a plugin built as WASM has neither.
+#[cfg(not(target_family = "wasm"))]
 pub mod doctor;
 #[cfg(feature = "model")]
 pub mod models;
+pub mod os;
 mod runtime;
+#[cfg(not(target_family = "wasm"))]
 pub mod testkit;
 
 use std::sync::Arc;

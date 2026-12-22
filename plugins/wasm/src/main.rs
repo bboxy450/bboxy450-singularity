@@ -92,5 +92,25 @@ impl EventSink for Runner {
 }
 
 fn main() {
+    // `run FILE.wasm [ARGS]`: be the runtime of one contract plugin built as WASM. With no
+    // arguments the plugin is told what the host wants, as a native plugin sees for itself:
+    // its shape when nothing will arrive on stdin, serving otherwise.
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if let [word, file, rest @ ..] = args.as_slice()
+        && word == "run"
+    {
+        let asked = match rest {
+            [] if bbt_plugin_sdk::os::stdin_is_terminal_or_closed() => vec!["--shape".into()],
+            [] => vec!["--serve".into()],
+            rest => rest.to_vec(),
+        };
+        let ran = std::fs::read(file)
+            .map_err(|e| e.to_string())
+            .and_then(|wasm| bboxy450_term_plugin_wasm::wasi::run(&wasm, &asked));
+        std::process::exit(ran.unwrap_or_else(|fault| {
+            eprintln!("{file}: {fault}");
+            70
+        }));
+    }
     run::<AsEventSink<Runner>>();
 }

@@ -14,6 +14,10 @@ bbt-plugin = { package = "bboxy450-plugin", version = "0.2.0", path = "../../cra
 bbt-plugin-sdk = { package = "bboxy450-term-plugin-sdk", version = "0.2.0", path = "../../crates/bbt-plugin-sdk" }
 bboxy450-wasm = { version = "0.2.0", path = "../../crates/bboxy450-wasm" }
 serde_json = "1"
+sha2 = "0.10"
+# The WASI host of a plugin built for wasm32-wasip1 (src/wasi.rs).
+wasmtime = { version = "=51.0.1", default-features = false, features = ["runtime", "cranelift", "std"] }
+wasmtime-wasi = { version = "=51.0.1", default-features = false, features = ["p1"] }
 
 [lib]
 name = "bboxy450_term_plugin_wasm"

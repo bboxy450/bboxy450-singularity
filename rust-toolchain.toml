@@ -10,4 +10,6 @@ targets = [
     "aarch64-apple-ios-sim",
     "aarch64-linux-android",
     "x86_64-unknown-linux-gnu",
+    # Plugins built as WASM (plugins/wasm, "Contract plugins").
+    "wasm32-wasip1",
 ]

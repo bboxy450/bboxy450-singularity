@@ -11,11 +11,9 @@
 //! once and later calls compare cheap file identity before re-hashing.
 use std::fs::{File, OpenOptions};
 use std::io::{Read, Seek, SeekFrom, Write};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
-use std::process::{Command, ExitStatus, Stdio};
-use std::time::{Duration, Instant};
 
+use bbt_plugin_sdk::os::{self, MetadataExt, OpenOptionsExt};
 use bbt_plugin_sdk::{Ctx, Refusal};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
@@ -44,6 +42,19 @@ fn identity(path: &Path) -> std::io::Result<Identity> {
         m.ctime(),
         m.ctime_nsec(),
     ]))
+}
+
+/// How a backend run ended: its exit code, none when a signal ended it.
+#[derive(Debug, Clone, Copy)]
+pub struct ExitStatus(Option<i32>);
+
+impl ExitStatus {
+    pub fn success(self) -> bool {
+        self.0 == Some(0)
+    }
+    pub fn code(self) -> Option<i32> {
+        self.0
+    }
 }
 
 #[derive(Clone)]
@@ -241,44 +252,33 @@ impl Backend {
         // The calling seat's attribution (ATC session, activity export) applies
         // to this child only: every git-kb run is its own process, and index
         // builds use detached contexts, so one seat's never reaches another's.
-        let mut input = anonymous().map_err(io)?;
-        if let Some(text) = stdin {
-            input.write_all(text.as_bytes()).map_err(io)?;
-        }
-        input.seek(SeekFrom::Start(0)).map_err(io)?;
-        let out = anonymous().map_err(io)?;
-        let err = anonymous().map_err(io)?;
-        ctx.check()?;
-        let mut child = Command::new(&self.path)
-            .args(["--no-pager", "--color", "never"])
-            .args(args)
-            .current_dir(cwd)
-            .env_clear()
-            .envs(self.env.iter().cloned())
-            .envs(ctx.attribution())
-            .stdin(Stdio::from(input))
-            .stdout(Stdio::from(out.try_clone().map_err(io)?))
-            .stderr(Stdio::from(err.try_clone().map_err(io)?))
-            .spawn()
-            .map_err(io)?;
-        let size = |f: &File| f.metadata().map(|m| m.len()).unwrap_or(0);
-        let started = Instant::now();
-        let status = loop {
-            if let Some(status) = child.try_wait().map_err(io)? {
-                break status;
-            }
-            let failure = if ctx.is_cancelled() {
-                Some("cancelled")
-            } else if ctx.remaining().is_zero() {
-                Some("deadline_exceeded")
-            } else if size(&out).max(size(&err)) > cap {
-                Some("backend_response_too_large")
-            } else {
-                None
-            };
-            if let Some(code) = failure {
-                let _ = child.kill();
-                let _ = child.wait();
+        let mut env = self.env.clone();
+        env.extend(
+            ctx.attribution()
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone())),
+        );
+        let whole: Vec<&str> = ["--no-pager", "--color", "never"]
+            .into_iter()
+            .chain(args.iter().copied())
+            .collect();
+        let run = os::Run {
+            program: &self.path,
+            args: &whole,
+            cwd,
+            env: &env,
+            stdin,
+            cap,
+        };
+        let os::Ran { code, out, err } = match os::run(ctx, &run) {
+            Ok(ran) => ran,
+            Err(os::Stopped::Io(e)) => return Err(io(e)),
+            Err(stopped) => {
+                let code = match stopped {
+                    os::Stopped::Cancelled => "cancelled",
+                    os::Stopped::Deadline => "deadline_exceeded",
+                    _ => "backend_response_too_large",
+                };
                 let operation = if args[0] == "workspace" && args.len() > 1 {
                     format!("{} {}", args[0], args[1])
                 } else {
@@ -296,14 +296,9 @@ impl Backend {
                     format!("{operation} backend stopped{hint}"),
                 ));
             }
-            // Short polls first: most GitKB calls finish in tens of ms.
-            let pause = if started.elapsed() < Duration::from_millis(50) {
-                1
-            } else {
-                5
-            };
-            std::thread::sleep(Duration::from_millis(pause).min(ctx.remaining()));
         };
+        let status = ExitStatus(code);
+        let size = |f: &File| f.metadata().map(|m| m.len()).unwrap_or(0);
         if size(&out).max(size(&err)) > cap {
             return Err(Refusal::new(
                 "backend_response_too_large",
@@ -402,29 +397,6 @@ fn read_all(file: &mut File) -> std::io::Result<Vec<u8>> {
     Ok(bytes)
 }
 
-/// An unlinked private temporary file (Python `tempfile.TemporaryFile`).
-fn anonymous() -> std::io::Result<File> {
-    let dir = std::env::temp_dir();
-    loop {
-        let path = dir.join(format!(".bboxy-gitkb-{}", random_hex(12)));
-        match OpenOptions::new()
-            .read(true)
-            .write(true)
-            .create_new(true)
-            .mode(0o600)
-            .custom_flags(libc::O_NOFOLLOW)
-            .open(&path)
-        {
-            Ok(file) => {
-                std::fs::remove_file(&path)?;
-                return Ok(file);
-            }
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
-            Err(e) => return Err(e),
-        }
-    }
-}
-
 // Uses the native GitKB guard in crates/gitkb-core/src/kb/workspace_utils.rs:
 // https://github.com/gitkb/gitkb-core (protocol error recognition, no storage code copied).
 fn workspace_capacity_refusal(args: &[&str], value: Option<&Value>) -> Option<Refusal> {
@@ -445,6 +417,7 @@ mod tests {
     use super::*;
     use std::collections::BTreeMap;
     use std::os::unix::fs::PermissionsExt;
+    use std::time::Duration;
 
     #[test]
     fn capacity_refusal_is_definite_only_for_the_native_pre_write_error() {

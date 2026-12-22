@@ -11,15 +11,8 @@ description = "Build bboxy450-term plugins in Rust: stdio MCP runtime, shape, sk
 
 [dependencies]
 bbt-plugin = { package = "bboxy450-plugin", version = "0.2.0", path = "../bbt-plugin" }
-libc = "0.2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-# The plugin doctor checks a package's shipped models natively.
-bboxy450-tlc = { version = "0.2.0", path = "../bboxy450-tlc" }
-# The plugin doctor validates results and hashes the binary as the host does.
-jsonschema = { version = "=0.60.1", default-features = false }
-sha2 = "0.10"
-
 [features]
 # The shipped runtime model (models/PluginRuntime.tla) as a bboxy450-tlc builder.
 model = []
@@ -59,3 +52,12 @@ test = true
 [[example]]
 name = "bboxy450-term-transport-example"
 test = true
+
+# The doctor, the test kit and the native process shims; a WASM plugin has none of them.
+[target.'cfg(not(target_family = "wasm"))'.dependencies]
+libc = "0.2"
+# The plugin doctor checks a package's shipped models natively.
+bboxy450-tlc = { version = "0.2.0", path = "../bboxy450-tlc" }
+# The plugin doctor validates results and hashes the binary as the host does.
+jsonschema = { version = "=0.60.1", default-features = false }
+sha2 = "0.10"

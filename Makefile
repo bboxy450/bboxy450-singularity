@@ -488,6 +488,7 @@ help:
 	  'make test-settings-role-picker   Private complete-click Settings default role and launch regression' \
 	  'make check-settings-role-picker  Strict all-target Clippy for Settings picker crates and dependents' \
 	  'make build-gitkb-plugin          Build the Rust GitKB provider, pin the installed CLI' \
+	  'make build-gitkb-wasm            Build the GitKB provider as one WASM file for the plugin runtime' \
 	  'make check-gitkb-plugin          Unattended real GitKB private-fixture conformance, then plugin-doctor' \
 	  'make plugin-doctor PLUGIN=path   Offline smoke test of a plugin binary or package: lists gaps (JSON=1 for CI)' \
 	  'make plugin-doctor-test          Doctor red/green fixtures, SDK example doctor tests, model parser' \
@@ -574,7 +575,8 @@ compile-app: tools
 	  for tool in cmake ninja; do command -v $$tool >/dev/null || { echo "browser build needs $$tool: brew install cmake ninja (or BROWSER=0)" >&2; exit 2; }; done; fi; \
 	. ./scripts/cache-env.sh; \
 	cargo build --locked -p $(APP_PACKAGE) -p bboxy450-term-remote --target-dir '$(TARGET_DIR)' $(profile_flag) $$features; \
-	cargo build --locked -p bboxy450-wasm --bin bboxy450-servitor --target-dir '$(TARGET_DIR)' $(profile_flag)
+	cargo build --locked -p bboxy450-wasm --bin bboxy450-servitor --target-dir '$(TARGET_DIR)' $(profile_flag); \
+	cargo build --locked -p bboxy450-term-event_sink-wasm --target-dir '$(TARGET_DIR)' $(profile_flag)
 
 compile: compile-app
 	@set -eu; . ./scripts/cache-env.sh; \
@@ -1003,6 +1005,7 @@ bundle-files: bundle-core compile bundle-svg-fonts
 	  BBOXY_DREAM_BUILD_ENTRY=bundle-files CARGO_BUILD_JOBS=2 python3 -I scripts/test-dream-c1.py --target '$(TARGET_ABS)' --worker-only; \
 	cp '$(TARGET_DIR)/release/bboxy450-harness' '$(BUNDLE)/Contents/MacOS/bboxy450-harness'; \
 	cp '$(TARGET_DIR)/$(PROFILE)/bboxy450-term-remote' '$(BUNDLE)/Contents/MacOS/bboxy450-term-remote'; \
+	cp '$(TARGET_DIR)/$(PROFILE)/bboxy450-term-event_sink-wasm' '$(BUNDLE)/Contents/MacOS/bboxy450-term-event_sink-wasm'; \
 	sh scripts/bundle-mail.sh copy '$(BUNDLE)'; sh scripts/bundle-mail.sh check '$(BUNDLE)'; \
 	sh scripts/bundle-whisper.sh copy '$(BUNDLE)'; \
 	rm -rf '$(BUNDLE)/Contents/Resources/remote'; \
@@ -1020,6 +1023,7 @@ bundle: bundle-files
 	codesign --force --sign "$$identity" --options runtime --timestamp=none '$(BUNDLE)/Contents/MacOS/whisper-cli'; \
 	codesign --force --sign "$$identity" --options runtime --timestamp=none '$(BUNDLE)/Contents/MacOS/bboxy450-harness'; \
 	codesign --force --sign "$$identity" --options runtime --timestamp=none '$(BUNDLE)/Contents/MacOS/bboxy450-term-remote'; \
+	codesign --force --sign "$$identity" --options runtime --timestamp=none --entitlements packaging/macos/servitor.entitlements '$(BUNDLE)/Contents/MacOS/bboxy450-term-event_sink-wasm'; \
 	codesign --force --sign "$$identity" --requirements '=designated => $(REQUIREMENT)' --options runtime --timestamp=none --entitlements packaging/macos/voice.entitlements '$(BUNDLE)'; \
 	codesign --verify --strict --verbose=2 '$(BUNDLE)'; printf '%s\n' '$(BUNDLE)'
 
@@ -2020,6 +2024,17 @@ build-gitkb-plugin:
 	cp '$(TARGET_DIR)/$(PROFILE)/$(GITKB_CRATE)' '$(GITKB_PLUGIN).tmp'; chmod 0755 '$(GITKB_PLUGIN).tmp'; \
 	mv -f '$(GITKB_PLUGIN).tmp' '$(GITKB_PLUGIN)'; \
 	{ shasum -a 256 '$(GITKB_PLUGIN)' 2>/dev/null || sha256sum '$(GITKB_PLUGIN)'; }
+
+# The same provider as one WASM file, run by the plugin runtime (plugins/wasm, "Contract plugins").
+.PHONY: build-gitkb-wasm
+build-gitkb-wasm:
+	@set -eu; test -n '$(GITKB_BIN)' || { echo 'GITKB_BIN is required: git-kb is not on PATH' >&2; exit 2; }; \
+	. ./scripts/cache-env.sh; \
+	BBOXY_GITKB_BIN='$(GITKB_BIN)' cargo build --locked --release -p $(GITKB_CRATE) --bin $(GITKB_CRATE) --target wasm32-wasip1 --target-dir '$(TARGET_DIR)'; \
+	mkdir -p '$(dir $(GITKB_PLUGIN))'; \
+	cp '$(TARGET_DIR)/wasm32-wasip1/release/$(GITKB_CRATE).wasm' '$(GITKB_PLUGIN).wasm.tmp'; chmod 0755 '$(GITKB_PLUGIN).wasm.tmp'; \
+	mv -f '$(GITKB_PLUGIN).wasm.tmp' '$(GITKB_PLUGIN).wasm'; \
+	{ shasum -a 256 '$(GITKB_PLUGIN).wasm' 2>/dev/null || sha256sum '$(GITKB_PLUGIN).wasm'; }
 
 check-gitkb-plugin: build-gitkb-plugin
 	@set -eu; . ./scripts/cache-env.sh; \

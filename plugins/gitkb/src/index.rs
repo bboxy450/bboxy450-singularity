@@ -23,9 +23,9 @@
 //! applies the authoritative filter, so the index only ever narrows.
 // Local catalog lookups use hashbrown's fast default hasher; wire objects
 // remain ordered serde_json maps and retain their canonical fingerprints.
+use bbt_plugin_sdk::os::{MetadataExt, OpenOptionsExt};
 use hashbrown::HashMap;
 use std::io::{BufRead, BufReader, Read};
-use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::time::{Duration, Instant};
@@ -127,7 +127,12 @@ fn store_signal_1_0(root: &Path) -> Option<String> {
         .collect();
     segments.sort();
     for segment in segments {
-        parts.push(json!([segment.file_name().map(|n| n.to_string_lossy().into_owned()), stat(&segment)?]));
+        parts.push(json!([
+            segment
+                .file_name()
+                .map(|n| n.to_string_lossy().into_owned()),
+            stat(&segment)?
+        ]));
     }
     Some(digest(&encoded(&Value::Array(parts))))
 }
@@ -602,7 +607,15 @@ fn native_outgoing(
                 let shown = backend
                     .cli(
                         ctx,
-                        &["show", "--source", "workspace", "--raw-content", "--json", "--", other],
+                        &[
+                            "show",
+                            "--source",
+                            "workspace",
+                            "--raw-content",
+                            "--json",
+                            "--",
+                            other,
+                        ],
                         None,
                         false,
                     )

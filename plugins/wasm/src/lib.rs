@@ -14,6 +14,8 @@
 //! (bboxy450-harness `src/plugin.rs`); only the events differ.
 #![allow(clippy::disallowed_methods)] // A plugin process: no UI thread.
 
+pub mod wasi;
+
 use bboxy450_wasm::{Cart, Input, Limits};
 use serde_json::{Value, json};
 use std::{
