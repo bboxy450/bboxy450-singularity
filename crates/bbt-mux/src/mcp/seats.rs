@@ -93,6 +93,10 @@ pub(super) fn spawn_profile_properties(mut properties: Value) -> Value {
         "type": "string", "pattern": "^[A-Za-z0-9_-]{1,64}$",
         "description": "Profile for bboxy450-harness. Omit for the role's default. See harness_profiles."
     });
+    properties["fork"] = json!({
+        "type": "string", "minLength": 26, "maxLength": 26,
+        "description": "Start the seat as a fork of this bboxy450-harness session (a seat's harness_session_id): the same conversation up to its last finished turn, on harness_profile. The session forked from keeps running untouched."
+    });
     properties
 }
 
@@ -328,6 +332,8 @@ pub(crate) struct Spawn {
     pub resume: Option<String>,
     /// A bboxy450-harness profile name; the seat starts on it.
     pub harness_profile: Option<String>,
+    /// A bboxy450-harness session; the seat starts as a fork of it.
+    pub fork: Option<String>,
     /// A machine id from Settings; the seat's agent runs there.
     pub machine: Option<String>,
     seat_id: Option<Ulid>,
@@ -557,6 +563,19 @@ pub(crate) fn request(actor: &Actor, call: &Call) -> Result<Request, String> {
                 return Err(
                     "resume: bboxy450-harness requires a canonical nonzero session ULID".into(),
                 );
+            }
+            if let Some(id) = &a.fork {
+                if a.approved_profile != DEFAULT_APPROVED_PROFILE
+                    || a.resume.is_some()
+                    || a.machine.is_some()
+                {
+                    return Err(
+                        "fork applies to a local bboxy450-harness seat, without resume".into(),
+                    );
+                }
+                if !bboxy450_harness_wake_up::rich::valid_session(id) {
+                    return Err("fork: a bboxy450-harness session ULID".into());
+                }
             }
             if let Some(id) = &a.resume {
                 if !matches!(
@@ -1037,6 +1056,34 @@ mod tests {
             .unwrap(),
             "tool requires oracle-class authority"
         );
+    }
+
+    // A fork is a new local harness seat on another session's history; it is
+    // neither a resume nor a machine seat.
+    #[test]
+    fn spawn_forks_a_harness_session_into_a_new_local_seat() {
+        let oracle = fixture(Class::Oracle);
+        let session = "01M8ZR0F1E314QX0A2V5YX18HQ";
+        let spawn = |extra: Value| {
+            let mut args = json!({"swarm_id": oracle.swarm_id, "cwd": "/tmp", "fork": session});
+            args.as_object_mut()
+                .unwrap()
+                .extend(extra.as_object().unwrap().clone());
+            ask(&oracle, "seat_spawn", args)
+        };
+        let Ok(Request::Spawn(args)) = spawn(json!({"harness_profile": "codex"})) else {
+            panic!("a fork onto another profile is accepted");
+        };
+        assert_eq!(args.fork.as_deref(), Some(session));
+        for (extra, refused) in [
+            (json!({"resume": session}), "fork applies to a local"),
+            (json!({"approved_profile": "claude"}), "fork applies to a local"),
+            (json!({"machine": "box", "cwd": "~"}), "fork applies to a local"),
+            (json!({"fork": "not-a-session-ulid-at-all!"}), "fork: a bboxy450-harness session"),
+        ] {
+            let error = spawn(extra).err().unwrap();
+            assert!(error.contains(refused), "{error}");
+        }
     }
 }
 

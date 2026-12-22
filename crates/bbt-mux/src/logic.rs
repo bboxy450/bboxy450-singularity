@@ -5808,7 +5808,11 @@ impl Worker {
                             placement,
                             via,
                             command: None,
-                            args: vec![],
+                            // The harness forks on its first start; a restart resumes.
+                            args: args
+                                .fork
+                                .map(|session| vec!["--fork".into(), session])
+                                .unwrap_or_default(),
                             env: vec![],
                         },
                     )?;
