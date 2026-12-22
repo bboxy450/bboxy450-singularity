@@ -1,0 +1,27 @@
+[package]
+readme = "README.md"
+name = "bboxy450-term-event_sink-wasm"
+version.workspace = true
+edition.workspace = true
+license-file = "LICENSE"
+repository.workspace = true
+authors.workspace = true
+rust-version.workspace = true
+description = "Run WASM plugins on Singularity events: each event goes into a cartridge's port and its answer is a call into the host"
+
+[dependencies]
+bbt-plugin = { package = "bboxy450-plugin", version = "0.2.0", path = "../../crates/bbt-plugin" }
+bbt-plugin-sdk = { package = "bboxy450-term-plugin-sdk", version = "0.2.0", path = "../../crates/bbt-plugin-sdk" }
+bboxy450-wasm = { version = "0.2.0", path = "../../crates/bboxy450-wasm" }
+serde_json = "1"
+
+[lib]
+name = "bboxy450_term_plugin_wasm"
+
+[[bin]]
+name = "bboxy450-term-event_sink-wasm"
+path = "src/main.rs"
+
+[dev-dependencies]
+tempfile = "3"
+wat = "1"

@@ -29,6 +29,7 @@ members = [
   "crates/bbt-plugin-sdk",
   "crates/bbt-plugin-fixture",
   "plugins/gitkb",
+  "plugins/wasm",
   "crates/bboxy450-tlc",
   "crates/bboxy450-den",
   "crates/bbt-yarn-macros",

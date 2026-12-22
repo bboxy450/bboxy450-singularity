@@ -138,6 +138,13 @@ scope = "Private, unpublished host test fixtures (reference contract adversary, 
 sources = ["crates/bbt-plugin-fixture/src/lib.rs", "crates/bbt-plugin-fixture/src/main.rs", "crates/bbt-plugin-fixture/src/reference.rs", "crates/bbt-plugin-fixture/src/root.rs", "crates/bbt-plugin-fixture/src/raw.rs", "crates/bbt-plugin-fixture/src/sdk_hook.rs", "crates/bbt-plugin-fixture/tests/harmony_pages.rs", "crates/bbt-plugin-fixture/src/doctor.rs", "crates/bbt-plugin-fixture/tests/doctor.rs"]
 
 [[crate]]
+name = "bboxy450-term-event_sink-wasm"
+status = "implementation-tests"
+models = []
+scope = "The WASM plugin runner: one SDK event_sink plugin that gives each delivered envelope to the cartridges of its cartridges directory over the bboxy450-wasm port ABI and carries their host calls. The cartridge set (load, replace by file stamp, remove, set aside after a trap or timeout until the file changes) is one single-threaded map read at each event and is unit-tested with real cartridges in src/lib.rs, including a spinning and an unloadable cartridge beside a working one. Delivery, deduplication by envelope id, budgets, trust and host-call admission are the host's: PluginActivation, PluginHook and PluginHostApi model them and the SDK's PluginRuntime models the plugin side; the runner adds no concurrency or persistence of its own. The cartridge sandbox (memory, call time, port queues) is bboxy450-wasm's. Filesystem stamp granularity (a same-size rewrite within one clock tick is not seen) is implementation-only."
+sources = ["plugins/wasm/src/lib.rs", "plugins/wasm/src/main.rs"]
+
+[[crate]]
 name = "bboxy450-term-data_source-gitkb"
 status = "contract-model"
 models = ["GitKbIndexFreshness", "GitKbPaging", "GitKbAttribution"]

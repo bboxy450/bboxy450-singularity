@@ -834,6 +834,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "bboxy450-term-event_sink-wasm"
+version = "0.2.0"
+dependencies = [
+ "bboxy450-plugin",
+ "bboxy450-term-plugin-sdk",
+ "bboxy450-wasm",
+ "serde_json",
+ "tempfile",
+ "wat",
+]
+
+[[package]]
 name = "bboxy450-term-firehose"
 version = "0.2.0"
 dependencies = [
