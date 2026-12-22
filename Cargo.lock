@@ -550,6 +550,7 @@ dependencies = [
  "tokio",
  "tokio-util",
  "ulid",
+ "wasmtime",
  "wgpu",
  "winit",
  "zeroize",
