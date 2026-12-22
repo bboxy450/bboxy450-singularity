@@ -71,12 +71,15 @@ pub fn role_preset(name: &str) -> Result<Role> {
 }
 
 /// The app bundle ships bboxy450-harness beside its own executable; prefer it to PATH.
-fn bundled_harness() -> Option<String> {
+pub fn bundled_harness() -> Option<String> {
+    use std::os::unix::fs::PermissionsExt;
     let path = std::env::current_exe()
         .ok()?
         .parent()?
         .join("bboxy450-harness");
-    path.is_file().then(|| path.to_string_lossy().into_owned())
+    std::fs::metadata(&path)
+        .is_ok_and(|meta| meta.is_file() && meta.permissions().mode() & 0o111 != 0)
+        .then(|| path.to_string_lossy().into_owned())
 }
 
 impl HarnessRecord {

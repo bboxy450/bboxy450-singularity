@@ -1153,6 +1153,52 @@ impl Store {
             .map_err(|e| format!("Settings saved; directory sync failed: {e}"))?;
         Ok(preferences)
     }
+    /// `load`, after moving a `bboxy450-harness` command that still names a retired default
+    /// bundle to `bundled`, the executable harness beside the running app. An upgrade from
+    /// bboxy450-term kept launching the old bundle's harness. Custom commands are kept, and
+    /// a second run finds nothing to change.
+    pub fn load_migrated(&self, home: &str, bundled: Option<&str>) -> Result<Preferences, String> {
+        const KIND: &str = "bboxy450-harness";
+        let mut preferences = self.load()?;
+        let (Some(bundled), Some(defaults)) = (bundled, preferences.harnesses.get(KIND)) else {
+            return Ok(preferences);
+        };
+        if !defaults
+            .command
+            .as_deref()
+            .is_some_and(|command| retired_harness(command, home, bundled))
+        {
+            return Ok(preferences);
+        }
+        let patch = Patch::HarnessLaunch {
+            harness: KIND.into(),
+            command: bundled.into(),
+            arguments: defaults
+                .arguments
+                .clone()
+                .unwrap_or_else(|| vec!["seat".into()]),
+        };
+        // The launch must not use the old bundle even when the file cannot be rewritten.
+        preferences.apply(&patch)?;
+        Ok(self.save(&[patch]).unwrap_or(preferences))
+    }
+}
+
+/// True for the default harness path of a bundle the running app replaced: the
+/// bboxy450-term bundle, or a Singularity bundle in the other install folder that is gone.
+fn retired_harness(command: &str, home: &str, bundled: &str) -> bool {
+    const HARNESS: &str = "Contents/MacOS/bboxy450-harness";
+    let command = command
+        .strip_prefix("~/")
+        .map_or_else(|| command.to_owned(), |rest| format!("{home}/{rest}"));
+    command != bundled
+        && ["/Applications".to_owned(), format!("{home}/Applications")]
+            .iter()
+            .any(|folder| {
+                command == format!("{folder}/bboxy450-term.app/{HARNESS}")
+                    || (command == format!("{folder}/Singularity.app/{HARNESS}")
+                        && !Path::new(&command).is_file())
+            })
 }
 
 /// One coalesced request and one blocking file operation; terminal IO never awaits it.
@@ -1172,7 +1218,12 @@ impl Io {
         let task = handle.spawn(async move {
             let store = Store::new(path);
             let initial = store.clone();
-            let result = tokio::task::spawn_blocking(move || initial.load())
+            let result = tokio::task::spawn_blocking(move || {
+                initial.load_migrated(
+                    &std::env::var("HOME").unwrap_or_default(),
+                    bbt_mux::adapters::bundled_harness().as_deref(),
+                )
+            })
                 .await
                 .unwrap_or_else(|e| Err(format!("Settings IO stopped: {e}")));
             let mut snapshot = match result {
@@ -1405,6 +1456,64 @@ mod tests {
         let prefs = Store::new(path).load().unwrap();
         assert_eq!(prefs.appearance.theme, "light");
         assert!(!prefs.notifications.enabled);
+    }
+    #[test]
+    fn legacy_harness_path_moves_to_the_running_bundle_once_and_keeps_the_rest() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().join("home");
+        let home = home.to_str().unwrap();
+        let bundled = format!("{home}/Applications/Singularity.app/Contents/MacOS/bboxy450-harness");
+        let path = dir.path().join("config.toml");
+        for old in [
+            "~/Applications/bboxy450-term.app/Contents/MacOS/bboxy450-harness".to_owned(),
+            format!("{home}/Applications/bboxy450-term.app/Contents/MacOS/bboxy450-harness"),
+            "/Applications/bboxy450-term.app/Contents/MacOS/bboxy450-harness".to_owned(),
+            // A Singularity bundle that moved between install folders and is gone.
+            "/Applications/Singularity.app/Contents/MacOS/bboxy450-harness".to_owned(),
+        ] {
+            if Path::new(&old).is_file() {
+                continue;
+            }
+            let original = format!("# keep me\nharnesses = {{ codex = {{ command = \"codex\", arguments = [] }} , bboxy450-harness = {{ command = \"{old}\", arguments = [\"seat\", \"--x\"] }} }}\nappearance = {{ theme = \"auto\" }} # note\ncustom = 7\n");
+            fs::write(&path, &original).unwrap();
+            let store = Store::new(path.clone());
+            let migrated = store.load_migrated(home, Some(&bundled)).unwrap();
+            let harness = &migrated.harnesses["bboxy450-harness"];
+            assert_eq!(harness.command.as_deref(), Some(bundled.as_str()), "{old}");
+            assert_eq!(harness.arguments.as_deref().unwrap(), ["seat", "--x"]);
+            assert_eq!(migrated.harnesses["codex"].command.as_deref(), Some("codex"));
+            let text = fs::read_to_string(&path).unwrap();
+            assert_eq!(text, original.replace(&old, &bundled), "only the command changed");
+            assert_eq!(store.load_migrated(home, Some(&bundled)).unwrap(), migrated);
+            assert_eq!(fs::read_to_string(&path).unwrap(), text, "second run is a no-op");
+        }
+    }
+    #[test]
+    fn legacy_harness_migration_leaves_custom_commands_and_unresolved_bundles_alone() {
+        let dir = tempfile::tempdir().unwrap();
+        let home = dir.path().to_str().unwrap();
+        let bundled = format!("{home}/Applications/Singularity.app/Contents/MacOS/bboxy450-harness");
+        let old = "~/Applications/bboxy450-term.app/Contents/MacOS/bboxy450-harness";
+        let path = dir.path().join("config.toml");
+        let store = Store::new(path.clone());
+        for (command, bundle) in [
+            ("/opt/mine/bboxy450-harness", Some(bundled.as_str())),
+            ("bboxy450-harness", Some(bundled.as_str())),
+            ("~/dev/bboxy450-term.app/Contents/MacOS/bboxy450-harness", Some(bundled.as_str())),
+            (bundled.as_str(), Some(bundled.as_str())),
+            // No executable harness beside the running app: nothing to move to.
+            (old, None),
+        ] {
+            let original = format!("[harnesses.bboxy450-harness]\ncommand = \"{command}\" # mine\n");
+            fs::write(&path, &original).unwrap();
+            let loaded = store.load_migrated(home, bundle).unwrap();
+            assert_eq!(loaded.harnesses["bboxy450-harness"].command.as_deref(), Some(command));
+            assert_eq!(fs::read_to_string(&path).unwrap(), original, "{command}");
+        }
+        // No harness setting at all: the builtin default applies and no file is written.
+        fs::remove_file(&path).unwrap();
+        assert!(store.load_migrated(home, Some(&bundled)).unwrap().harnesses.is_empty());
+        assert!(!path.exists());
     }
     #[test]
     fn terminal_font_preferences_keep_legacy_default_and_persist_only_the_requested_value() {
