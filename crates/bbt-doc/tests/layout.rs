@@ -674,8 +674,10 @@ fn long_paths_and_emoji_wrap_at_grapheme_boundaries_without_rewriting_source() {
     assert!(doc.source.contains(&token));
 }
 
+// A picture wider than its column is scaled down, aspect kept: a transcript has no inner
+// horizontal scroll, so true size would cut it off on the right.
 #[test]
-fn resolved_images_keep_aspect_and_true_size_inside_horizontal_clips() {
+fn resolved_images_keep_aspect_and_fit_the_column() {
     let mut doc = parse("![[proof.png]]\n");
     let bbt_doc::BlockKind::Paragraph(values) = &mut doc.blocks[0].kind else {
         panic!("image paragraph")
@@ -704,7 +706,7 @@ fn resolved_images_keep_aspect_and_true_size_inside_horizontal_clips() {
     }
     let mut sizes = vec![];
     images(&layout, &mut sizes);
-    assert_eq!(sizes, [[800., 300.]]);
+    assert_eq!(sizes, [[400., 150.]]);
     assert_eq!(doc.source, "![[proof.png]]\n");
 }
 

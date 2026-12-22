@@ -1237,9 +1237,8 @@ impl Render<'_> {
                     }
                     let name = format!("{key}/image{i}");
                     let mut size = asset.size();
-                    if asset.retained.as_ref().is_some_and(|picture| picture.fits_width())
-                        && size[0] > self.width && self.width > 0.
-                    {
+                    // A picture wider than its column is scaled to fit, never cut off.
+                    if size[0] > self.width && self.width > 0. {
                         size = [self.width, size[1] * self.width / size[0]];
                     }
                     let image = c::Element::ImageRect {
