@@ -284,6 +284,7 @@ def ignored_integration_suite(root, build, filters, api):
     parser.add_argument("--test", action="append")
     parser.add_argument("--target-dir")
     parser.add_argument("--profile")
+    parser.add_argument("--features", action="append")
     parser.add_argument("-E", "--filterset", action="append")
     parser.add_argument("--locked", action="store_true")
     parser.add_argument("--no-fail-fast", action="store_true")

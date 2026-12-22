@@ -51,3 +51,8 @@ required-features = ["host"]
 name = "render"
 path = "tests/render.rs"
 required-features = ["render"]
+
+[[test]]
+name = "playground"
+path = "tests/playground.rs"
+required-features = ["render"]
