@@ -112,6 +112,25 @@ fn next(call: &Call, result: &Value) -> Vec<Value> {
     if result["isError"] == true {
         let code = data["error"]["code"].as_str().unwrap_or_default();
         let message = data["error"]["message"].as_str().unwrap_or_default();
+        if call.tool == "task_close" && code == "rejected" {
+            if matches!(
+                message,
+                "task outside caller swarm" | "task swarm is ambiguous"
+            ) {
+                return vec![tool(
+                    "task_list",
+                    json!({"status":"accepted"}),
+                    "Skip this task. List accepted work in your own swarm before closing more tasks.",
+                )];
+            }
+            if message.starts_with("only an accepted task can be closed") {
+                return vec![tool(
+                    "task_status",
+                    json!({"task_path":call.args["task_path"]}),
+                    "Check the current state before acting. Skip tasks already done.",
+                )];
+            }
+        }
         if code == "artifact_image_refused" && call.args["media_type"] == "application/wasm" {
             return vec![tool("servitor_orient", json!({}), "Check what a servitor may import and export; the refusal above names the import or trap.")];
         }

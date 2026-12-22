@@ -1,0 +1,33 @@
+module tasks.`2026-12-21-task-close-friction`
+
+task TaskCloseFriction {
+  title "Reduce task_close failures and fast-land on main"
+  verify $ make test-tool-usage
+  paths "crates/bbt-mux/", "scripts/", "verification/", "Makefile"
+  brief """
+    ## Outcome
+    Diagnose observed task_close failures and adjust the tool to reduce friction. Fast signed push to main without a full land.
+    ## Acceptance
+    Use real failure evidence, preserve verification and authority, test affected behavior, verify main including prior work.
+    ## Verify
+    `cargo nextest run --locked -p bboxy450-term-mux --lib -E 'test(work_items::inventory_tests)'` plus the targeted task-close regression.
+    """
+
+  managed {
+    assignee = json"\"seat:01MADF69NG2Z8SEKX0FNBWDNE5\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"XYra22qSwxRCW2flJvAjxm5WlTKDNY6LHIBqTI9yQ8E=\",\"signer\":\"seat:01MADF69NG2Z8SEKX0FNBWDNE5\"}"
+    created = json"\"2026-12-22T00:00:48.845Z\""
+    created_by = json"\"seat:01MADF69NG2Z8SEKX0FNBWDNE5\""
+    delegated_by = json"\"seat:01MADF69NG2Z8SEKX0FNBWDNE5\""
+    id = json"\"01MADGSY9QSJG8J7QGHWDNFPV0\""
+    number = json"1794292861628684"
+    role = json"\"solo\""
+    status = Claimed
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-22T00:02:11.203Z\""
+    updated_by = json"\"seat:01MADF69NG2Z8SEKX0FNBWDNE5\""
+    verify = json"\"cargo nextest run --locked -p bboxy450-term-mux --lib -E 'test(work_items::inventory_tests)'\""
+    verify_revision = json"1"
+    provenance = json"{\"digest\":\"sha256:137964e2e99dc1a2f067d16fc53d7067372d41c38a7b1e1b981167050e680f20\",\"frontmatter_digest\":\"sha256:cbc49d3c9f0a4505086789cc5c2af32171f48702eb77636f2521e58acd1c21cd\",\"signer\":\"seat:01MADF69NG2Z8SEKX0FNBWDNE5\",\"sig\":\"RF3IUZ2y3OFM3rmZNUAZ6wjlNq+xd7vAiSfGRKBq1kxcBvTbgTPWp27L8w4zI2uhRfxu9d3g0PCYSnae7E0FAQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/8322\",\"event\":{\"id\":\"01MADGWF7DDCF73K5HB6YY2AQ9\",\"sequence\":8322,\"hash\":\"2da491ec96e07d814aed156ea7a878a00ff7e010e09e3003e933dc2d5566b555\"}}"
+  }
+}

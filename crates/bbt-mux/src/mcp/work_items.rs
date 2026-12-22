@@ -612,7 +612,7 @@ pub(crate) fn catalogue(actor: &Actor) -> Vec<Value> {
             ("task_delegate", "Assign a scoped task and send its signed brief. Omit role to use the target’s current role; an explicit role must be that exact role or an authorized legacy executor/oracle/creativity override.", json!({"task_path":path,"seat_id":id,"role":{"type":"string","minLength":1,"maxLength":128,"description":"The target's exact current role, or an authorized legacy executor/oracle/creativity override."}}), vec!["task_path","seat_id"]),
             ("task_reassign", "Move responsibility to an existing seat, releasing the old assignee and waking the new one.", json!({"task_path":path,"seat_id":id}), vec!["task_path","seat_id"]),
             ("task_accept", "Accept only a reported task with matching verify command, recorded exit zero, evidence for every declared criterion and a valid matching report when linked.", json!({"task_path":path}), vec!["task_path"]),
-            ("task_close", "Close an accepted task as done. The task's report commits must be on origin/main. Then follow the returned hints: close the assignee's seat and release its worktree.", json!({"task_path":path}), vec!["task_path"]),
+            ("task_close", "Close an accepted task in your swarm. For reported work, verify and task_accept first. Skip done tasks. Report commits must be on origin/main. Follow the seat and worktree hints.", json!({"task_path":path}), vec!["task_path"]),
             ("task_reject", "Reject a scoped task with a recorded reason and wake its assignee.", json!({"task_path":path,"reason":text}), vec!["task_path","reason"]),
             ("task_reconcile", "Record an evidenced historical disposition as done, without fresh acceptance or historical wakes.", json!({"task_path":path,"disposition":{"enum":["implemented","superseded","cancelled"]},"reason":text,"evidence":{"type":"array","minItems":1,"maxItems":128,"items":text}}), vec!["task_path","disposition","reason","evidence"]),
             ("task_import", "Atomically import pinned local source records and audited dispositions into the exact selected knowledge root; no historical wakes.", json!({"expected_root":path,"manifest_path":path,"audit_path":path,"source_dir":path,"bundle_sha256":{"type":"string","pattern":"^[a-f0-9]{64}$"},"owner_seat":id}), vec!["expected_root","manifest_path","audit_path","source_dir","bundle_sha256","owner_seat"]),
@@ -1110,6 +1110,7 @@ pub(crate) fn prepare(
         "task_close" => {
             let args: TaskPath = tools::parse(&call.args)?;
             let document = task(&args.task_path)?;
+            require_accepted(document.metadata["status"].as_str().unwrap_or_default())?;
             integrated(index, &document)?;
             Effect::Task {
                 document,
@@ -1495,6 +1496,21 @@ fn list_page(docs: &[(Recency, Document)], limit: usize, byte_bound: usize) -> C
     let next = (items.len() < docs.len()).then(|| docs[items.len() - 1].0.cursor());
     Ok(json!({"items":items,"next":next}))
 }
+fn require_accepted(status: &str) -> Checked<()> {
+    let next = match status {
+        "accepted" => return Ok(()),
+        "done" => "already closed, skip this task",
+        "reported" => "verify the report and run task_accept before task_close",
+        "rejected" => "address the rejection and submit a new task_report",
+        "open" => "assign the task with task_delegate first",
+        "claimed" | "running" | "blocked" => "the assignee must finish and submit task_report first",
+        _ => "inspect the task with task_status",
+    };
+    Err(format!(
+        "only an accepted task can be closed (status is {status}). {next}"
+    ))
+}
+
 fn task_state(state: &str) -> Checked<()> {
     if matches!(
         state,
@@ -1689,11 +1705,7 @@ fn transition(mut doc: Document, action: Action, actor: &Actor, call: &Call) -> 
             ));
         }
         Action::Close => {
-            if current != "accepted" {
-                return Err(format!(
-                    "only an accepted task can be closed (status is {current}); task_accept it first, or record history with task_reconcile"
-                ));
-            }
+            require_accepted(current)?;
             doc.metadata["status"] = json!("done");
             doc.metadata["closed"] = json!({"by":actor.reference(),"op_id":call.op_id});
         }

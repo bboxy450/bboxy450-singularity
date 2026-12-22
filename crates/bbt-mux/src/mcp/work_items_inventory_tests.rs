@@ -967,6 +967,45 @@ fn task_list_include_unassigned_merges_one_recent_first_operator_view() {
 }
 
 #[test]
+fn close_checks_scope_then_state_before_planning_a_write() {
+    let mut f = Fixture::new();
+    let actor = Fixture::actor(&f.oracle);
+    let mut row = record(1, "task", Some(json!(format!("seat:{}", f.worker.id))));
+    let call = Call {
+        op_id: Ulid::new(),
+        tool: "task_close".into(),
+        args: json!({"task_path":row.reference.path}),
+    };
+    let hint = |message: &str| {
+        let result = crate::mcp::error(call.op_id, "rejected", message);
+        crate::mcp::hints::attach(&call, result)["structuredContent"]["hints"][0]["params"].clone()
+    };
+    for (status, next) in [
+        ("reported", "task_accept"),
+        ("done", "already closed"),
+        ("rejected", "new task_report"),
+        ("running", "submit task_report"),
+        ("open", "task_delegate"),
+    ] {
+        row.frontmatter["status"] = json!(status);
+        f.source.rows = vec![row.clone()];
+        let tasks = ProviderTasks(&f.source, Some(f.oracle.swarm));
+        let error = prepare(&tasks, &f.registry, &actor, &call).err().unwrap();
+        assert!(error.contains(next), "{error}");
+        assert!(!error.contains("task_reconcile"));
+        assert_eq!(hint(&error)["name"], "task_status");
+    }
+    row.frontmatter["assignee"] = json!(format!("seat:{}", Ulid::new()));
+    row.frontmatter["swarm"] = json!(Ulid::new());
+    f.source.rows = vec![row];
+    let tasks = ProviderTasks(&f.source, Some(f.oracle.swarm));
+    let error = prepare(&tasks, &f.registry, &actor, &call).err().unwrap();
+    assert_eq!(error, "task outside caller swarm");
+    assert_eq!(hint(&error)["name"], "task_list");
+    assert_eq!(hint(&error)["arguments"]["status"], "accepted");
+}
+
+#[test]
 fn signed_operator_can_plan_close_for_an_unscoped_orphan() {
     let mut f = Fixture::new();
     let mut orphan = record(1, "task", Some(json!(format!("seat:{}", Ulid::new()))));
