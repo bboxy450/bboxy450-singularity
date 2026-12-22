@@ -5,6 +5,8 @@
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 #![cfg(feature = "render")]
+// The playground test writes its room and captures to disk directly; bbt-rt is for UI code.
+#![allow(clippy::disallowed_methods)]
 
 use bboxy450_wasm::{Draw, Input, render::Renderer, stage::Stage};
 
@@ -55,7 +57,7 @@ fn native_room() {
     let mut renderer = Renderer::headless().expect("headless room renderer");
     let rgba = renderer.snapshot(720, 480, &both, 1.).unwrap();
     assert_eq!(rgba.len(), 720 * 480 * 4);
-    assert!(rgba.chunks_exact(4).any(|c| c[1] > 170 && c[2] > 190));
+    assert!(rgba.as_chunks::<4>().0.iter().any(|c| c[1] > 170 && c[2] > 190));
     std::fs::write(dir.join("desktop.rgba"), rgba).unwrap();
     let intro = step(1, 720., 480., 38., 35., 13.1);
     assert!(labels(&intro).contains("mm-hmm"));
