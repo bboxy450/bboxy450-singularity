@@ -56,6 +56,9 @@ is `process.run`, and the runtime starts only the programs the module names in i
 `bboxy:run` section (`bbt_plugin_sdk::may_run!(PATH)`), so what a plugin may start is
 readable from its file and covered by the digest the operator trusts:
 
+The plugins' source, CI builds and releases live in
+[bboxy450-plugins](https://github.com/bboxy450/bboxy450-plugins). From this repository:
+
 ```sh
 make build-gitkb-wasm          # target/plugins/bboxy450-term-data_source-gitkb.wasm
 ```
