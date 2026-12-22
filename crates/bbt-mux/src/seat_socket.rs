@@ -1570,7 +1570,11 @@ async fn gui_session(
                             GuiAction::ScheduleClose {seat,id,position}=> {
                                 let seat=Ulid::from(seat.0.0);
                                 let record=client.record(seat).await?;
-                                client.close(seat,record.generation,id,position,60_000).await?;
+                                // A seat with no process left closes at once, as `ctl seat close` does:
+                                // no exit receipt is still to come to end a grace.
+                                if !client.operator_close_orphan(id,seat,crate::mcp::Origin {door,issued_by:issued_by.clone()}).await? {
+                                    client.close(seat,record.generation,id,position,60_000).await?;
+                                }
                                 Ok(GuiReply::Seat(client.gui_seat(seat).await?))
                             }
                             GuiAction::UndoClose {seat,close_id,layout_revision}=> {

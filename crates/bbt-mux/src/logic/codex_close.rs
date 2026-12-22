@@ -47,11 +47,6 @@ impl Worker {
         {
             return Ok(());
         }
-        if shared_codex && view.info.exited.is_some() {
-            let record = self.registry.get(id)?;
-            self.archive_on_exit(&record);
-            return self.registry.exited(id, generation);
-        }
         // The original deadline still ends undo. Give the bounded native RPC
         // a head start while the supervisor retains an independent stop deadline.
         let deadline_ms = if shared_codex {

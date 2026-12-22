@@ -540,6 +540,7 @@ enum Command {
         oneshot::Sender<Result<()>>,
     ),
     CodexCloseDue(Ulid, u64, Ulid),
+    ExitedCloseDue(Ulid, u64, Ulid),
     Undo(Ulid, u64, u64, u64, oneshot::Sender<Result<Position>>),
     Record(Ulid, oneshot::Sender<Result<SeatRecord>>),
     Endpoint(Ulid, oneshot::Sender<Result<EndpointInfo>>),
@@ -569,6 +570,7 @@ impl Command {
                 | Self::Endpoint(..)
                 | Self::Status(..)
                 | Self::CodexCloseDue(..)
+                | Self::ExitedCloseDue(..)
                 | Self::NativeHookFailure(..)
                 | Self::GuiWatchInterest { .. }
                 | Self::GuiDebug(..)
@@ -13447,8 +13449,11 @@ impl Worker {
                             let _ = reply.send(Err(invalid("stale close generation")));
                             continue;
                         };
+                        // An exited process writes nothing more and sends no further exit
+                        // receipt: its close waits for no checkpoint, and logic ends its grace.
+                        let exited = view.info.exited.is_some();
                         let target = target.unwrap_or(view.sequence);
-                        if view.checkpoint_sequence < target {
+                        if !exited && view.checkpoint_sequence < target {
                             if let Err(error) = self.save(id) {
                                 let _ = reply.send(Err(error));
                             } else {
@@ -13469,6 +13474,20 @@ impl Worker {
                             continue;
                         }
                         let result = (|| {
+                            let record = self.registry.get(id)?;
+                            if exited
+                                && record.lifecycle == Lifecycle::ClosedGrace
+                                && record
+                                    .close
+                                    .as_ref()
+                                    .is_none_or(|close| close.deadline_ms <= now_ms())
+                            {
+                                // A grace an earlier close left behind, already past its undo.
+                                self.archive_on_exit(&record);
+                                self.registry.exited(id, generation)?;
+                                return self
+                                    .publish_adapter(id, self.views[&id].adapter.status.clone());
+                            }
                             let close = self.registry.close(
                                 id,
                                 generation,
@@ -13477,12 +13496,25 @@ impl Worker {
                                 now_ms(),
                                 grace,
                             )?;
-                            let attachment = self
-                                .attachments
-                                .get(&id)
-                                .ok_or_else(|| invalid("seat not attached"))?
-                                .clone();
-                            self.schedule_seat_close(attachment, &close)?;
+                            if exited {
+                                self.retire_browser(id, generation);
+                                let tx = self.client.tx.clone();
+                                let sleep =
+                                    Duration::from_millis(close.deadline_ms.saturating_sub(now_ms()));
+                                self.handle.spawn(async move {
+                                    tokio::time::sleep(sleep).await;
+                                    let _ = tx
+                                        .send(Command::ExitedCloseDue(id, generation, close.operation))
+                                        .await;
+                                });
+                            } else {
+                                let attachment = self
+                                    .attachments
+                                    .get(&id)
+                                    .ok_or_else(|| invalid("seat not attached"))?
+                                    .clone();
+                                self.schedule_seat_close(attachment, &close)?;
+                            }
                             self.publish_adapter(id, self.views[&id].adapter.status.clone())?;
                             Ok(())
                         })();
@@ -13490,6 +13522,26 @@ impl Worker {
                     }
                     Command::CodexCloseDue(id, generation, operation) => {
                         self.archive_due(id, generation, operation);
+                    }
+                    Command::ExitedCloseDue(id, generation, operation) => {
+                        // The undo period of an exited seat's close ended; an undo or a
+                        // newer close in between leaves a different record, untouched.
+                        if let Ok(record) = self.registry.get(id)
+                            && record.generation == generation
+                            && record.lifecycle == Lifecycle::ClosedGrace
+                            && record
+                                .close
+                                .as_ref()
+                                .is_some_and(|close| close.operation == operation)
+                        {
+                            self.archive_on_exit(&record);
+                            let _ = self.registry.exited(id, generation);
+                            if let Some(status) =
+                                self.views.get(&id).map(|view| view.adapter.status.clone())
+                            {
+                                let _ = self.publish_adapter(id, status);
+                            }
+                        }
                     }
                     Command::Undo(id, generation, revision, layout_revision, reply) => {
                         let result = (|| {
@@ -13506,11 +13558,21 @@ impl Worker {
                                 return Ok(position);
                             }
                             let close = record.close.as_ref().expect("validated close record");
-                            let attachment = self
-                                .attachments
+                            // The supervisor holds no scheduled close for an exited process.
+                            let attachment = if self
+                                .views
                                 .get(&id)
-                                .ok_or_else(|| invalid("seat not attached"))?
-                                .clone();
+                                .is_some_and(|view| view.info.exited.is_some())
+                            {
+                                None
+                            } else {
+                                Some(
+                                    self.attachments
+                                        .get(&id)
+                                        .ok_or_else(|| invalid("seat not attached"))?
+                                        .clone(),
+                                )
+                            };
                             let accepted_at = now_ms();
                             if accepted_at >= close.deadline_ms
                                 || self.views.get(&id)
@@ -13519,13 +13581,15 @@ impl Worker {
                             {
                                 return Err(invalid("close window expired"));
                             }
-                            self.request_for_seat(
-                                id,
-                                Action::UndoClose {
-                                    attachment,
-                                    close_id: close.operation,
-                                },
-                            )?;
+                            if let Some(attachment) = attachment {
+                                self.request_for_seat(
+                                    id,
+                                    Action::UndoClose {
+                                        attachment,
+                                        close_id: close.operation,
+                                    },
+                                )?;
+                            }
                             let position = self.registry.undo(
                                 id,
                                 generation,

@@ -374,6 +374,87 @@ fn supervisor_expires_grace_after_logic_stops_and_undo_preserves_process() {
     }
 }
 
+// keeps: a window close of a seat whose process already exited ends at once;
+// no exit receipt is still to come, so a grace would never finish.
+#[test]
+fn closing_an_exited_seat_keeps_its_undo_and_ends_without_an_exit_receipt() {
+    let temp = tempfile::tempdir().unwrap();
+    let runtime = runtime();
+    let supervisor = Supervisor::start(common::capture_config(temp.path())).unwrap();
+    let logic = Logic::start(
+        supervisor.connect().unwrap(),
+        fixture(temp.path()),
+        SigningKey::from_bytes(&[22; 32]),
+        runtime.handle(),
+    )
+    .unwrap();
+    let mut spec = launch();
+    spec.args[2] = r"printf 'HELLO\n'; exit 1".into();
+    let record = SeatRecord::new(spec.seat, Ulid::new(), "fixture", "zsh");
+    let (seat, swarm) = (spec.seat, record.swarm);
+    runtime.block_on(logic.client.spawn(record, spec)).unwrap();
+    settled(&runtime, &logic, seat);
+    let client = supervisor.connect().unwrap();
+    let until = Instant::now() + Duration::from_secs(10);
+    loop {
+        let Reply::Seats { seats } = client.request(Action::ListOwnedSeats).unwrap() else {
+            panic!()
+        };
+        if seats[0].exited.is_some() {
+            break;
+        }
+        assert!(Instant::now() < until, "fixture did not exit");
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    // Let logic ingest the exit event the supervisor already holds.
+    std::thread::sleep(Duration::from_millis(500));
+    let position = Position {
+        swarm,
+        tab: Ulid::new(),
+        split_path: vec![0],
+        ratios: vec![0.5],
+        layout_revision: 1,
+    };
+    let lifecycle = || {
+        let record = runtime.block_on(logic.client.record(seat)).unwrap();
+        (format!("{:?}", record.lifecycle), record.lifecycle_revision)
+    };
+    // The usual grace, a repeat of the same request, and an undo back to the exited row.
+    let first = Ulid::new();
+    for _ in 0..2 {
+        runtime
+            .block_on(logic.client.close(seat, 1, first, position.clone(), 60_000))
+            .unwrap();
+        assert_eq!(lifecycle().0, "ClosedGrace");
+    }
+    assert!(
+        runtime
+            .block_on(logic.client.close(seat, 2, Ulid::new(), position.clone(), 60_000))
+            .is_err(),
+        "a stale generation closes nothing"
+    );
+    runtime
+        .block_on(logic.client.undo(seat, 1, lifecycle().1, 1))
+        .unwrap();
+    assert_eq!(lifecycle().0, "Open");
+    // No exit receipt is still to come: logic itself ends the grace at its deadline.
+    runtime
+        .block_on(logic.client.close(seat, 1, Ulid::new(), position.clone(), 200))
+        .unwrap();
+    let until = Instant::now() + Duration::from_secs(5);
+    while lifecycle().0 != "ClosedRetained" {
+        assert!(Instant::now() < until, "grace never ended: {:?}", lifecycle());
+        std::thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        runtime
+            .block_on(logic.client.close(seat, 1, Ulid::new(), position, 60_000))
+            .is_err(),
+        "a retained seat is already closed"
+    );
+    logic.shutdown().unwrap();
+}
+
 async fn socket_request(path: &Path, request: &Request) -> serde_json::Value {
     let stream = tokio::net::UnixStream::connect(path).await.unwrap();
     let (read, mut write) = stream.into_split();
