@@ -2234,6 +2234,49 @@ fn mute_command(
     }
     mute_seat_command(Some(model), id)
 }
+/// A seat's "Fork session": a new bboxy450-harness seat beside it, on the same
+/// conversation up to its last finished turn. The seat forked from keeps running.
+fn fork_seat_command(
+    model: Option<&bboxy450_term::model::Model>,
+    id: SeatId,
+) -> Option<live::UiMsg> {
+    let model = model?;
+    let row = model.gui_seats.iter().find(|row| {
+        row.record.id.0 == id.0.0
+            && row.record.harness_kind == "bboxy450-harness"
+            && matches!(row.record.location, bbt_proto::registry::Location::Local)
+    })?;
+    let session = row.record.harness_session_id.clone()?;
+    let swarm = bbt_proto::SwarmId::from_u128(row.record.swarm.0);
+    let owner = model.ui.window.sidebar.swarms.iter().find(|s| s.id == swarm)?;
+    let tab = owner.tabs.iter().find(|tab| tab.seats.contains(&id))?.id;
+    Some(live::UiMsg::SpawnSpec {
+        id: bbt_mux::Ulid::new(),
+        spec: Box::new(bbt_proto::SpawnSpec {
+            via: None,
+            // The harness forks on its first start; a restart resumes its own session.
+            args: vec!["--fork".into(), session],
+            env: Vec::new(),
+            command: None,
+            swarm,
+            harness_kind: row.record.harness_kind.clone(),
+            name: Some(format!("{} fork", row.record.name)),
+            role: Some(row.record.role.name.clone()),
+            cwd: owner
+                .workdir
+                .clone()
+                .unwrap_or_else(|| model.launch_directory.clone()),
+            location: bbt_proto::Where::Local,
+            resume: None,
+            placement: Some(bbt_proto::seat_state::Placement::Split {
+                tab,
+                target: id,
+                target_generation: model.ui.seats.get(&id)?.process_generation,
+                side: bbt_proto::seat_state::Side::Right,
+            }),
+        }),
+    })
+}
 fn mute_seat_command(
     model: Option<&bboxy450_term::model::Model>,
     id: SeatId,
@@ -3504,6 +3547,12 @@ impl App {
             visible,
         );
         self.request_mute(message);
+    }
+    fn fork_seat(&mut self, seat: SeatId) {
+        if let Some(message) = fork_seat_command(self.live_state.as_deref(), seat) {
+            self.operation_backlog.push_back(message);
+            self.flush_operations();
+        }
     }
     fn mute_seat(&mut self, seat: SeatId) {
         self.request_mute(mute_seat_command(self.live_state.as_deref(), seat));

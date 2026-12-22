@@ -830,6 +830,9 @@ impl App {
                     {
                         items.insert(1, ("browser", "Open Browser Pane"));
                     }
+                    if fork_seat_command(self.live_state.as_deref(), id).is_some() {
+                        items.insert(3, ("fork", "Fork session"));
+                    }
                     items
                 }
             }
@@ -1112,6 +1115,7 @@ impl App {
                                 }
                             }
                             (Target::Seat(id), "mute") => self.mute_seat(id),
+                            (Target::Seat(id), "fork") => self.fork_seat(id),
                             (Target::Seat(id), "close") => {
                                 self.close_seat(id, bbt_mux::Ulid::new(), false)
                             }
