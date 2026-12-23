@@ -64,9 +64,10 @@ TARGET_DIR ?= target
 absolute_path = $(if $(filter /%,$(firstword $(1))),$(1),$(CURDIR)/$(1))
 TARGET_ABS = $(call absolute_path,$(TARGET_DIR))
 
-# kache rewrites registry paths. Give the approved worker its own uncached
-# intermediates so Cargo cannot reuse dependencies built through kache.
-dream_worker_env = export BBOXY_CACHE_MODE=off CARGO_BUILD_BUILD_DIR='$(TARGET_ABS)/dream-worker-build'; . ./scripts/cache-env.sh
+# Cranelift embeds OUT_DIR in the worker. Use the same uncached build path
+# per harness revision for staging, verification and packaging across checkouts.
+dream_worker_env = revision=$$(git -C crates/bboxy450-harness rev-parse --verify HEAD); \
+    export BBOXY_CACHE_MODE=off CARGO_BUILD_BUILD_DIR="$$HOME/Library/Caches/bboxy450-term/dream-worker/$$revision"; . ./scripts/cache-env.sh
 
 # Exact-source native pixels, geometry, fonts, resource ceilings and causal controls.
 .PHONY: svg-loop
