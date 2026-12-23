@@ -987,7 +987,6 @@ Path('chart-{revision}.json').write_text(json.dumps(saved))
     });
     println!("installed charts: matplotlib={line_id} altair={id}");
     capture("transcript-installed-charts", &[a, [23, 92, 203]]);
-    let pinned = format!("{id}:1");
     let document_label = |revision: u64| {
         let pin = format!("artifact:{id}:{revision}");
         wait(|| {
