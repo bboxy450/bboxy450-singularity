@@ -11,7 +11,8 @@
 //! knows which one it is; plugin code calls these names and carries no `cfg(target…)`.
 //!
 //! On WASM the filesystem, clock and environment are WASI's. What WASI lacks is asked of
-//! the runtime through one import, [`call`]: today `process.run`.
+//! the runtime through one import, [`call`]: `process.run`, and [`sql`] on the plugin's own
+//! database, which the runtime keeps.
 use std::fs::File;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -23,7 +24,9 @@ pub use std::os::unix::ffi::OsStrExt;
 #[cfg(unix)]
 pub use std::os::unix::fs::{DirBuilderExt, MetadataExt, OpenOptionsExt};
 #[cfg(target_family = "wasm")]
-pub use wasm::{DirBuilderExt, MetadataExt, OpenOptionsExt, OsStrExt, call};
+pub(crate) use wasm::settle;
+#[cfg(target_family = "wasm")]
+pub use wasm::{DirBuilderExt, MetadataExt, OpenOptionsExt, OsStrExt, call, sql, sql_batch};
 
 /// Declare a program this plugin may start with [`run`]. A WASM build records it in the
 /// module's `bboxy:run` section, and the runtime starts nothing else; a native plugin
@@ -288,6 +291,7 @@ pub fn stdin_is_terminal_or_closed() -> bool {
 /// path may reach.
 #[cfg(target_family = "wasm")]
 mod wasm {
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::time::UNIX_EPOCH;
 
     pub trait MetadataExt {
@@ -368,6 +372,39 @@ mod wasm {
         }
     }
 
+    const KEPT: &str = r#"{"call":"answer"}"#;
+
+    /// Whether the event being served has touched the database.
+    static WROTE: AtomicBool = AtomicBool::new(false);
+
+    /// Run one statement on this plugin's own SQLite database, which the runtime keeps in
+    /// the plugin's data directory: `{"columns", "rows", "changes", "last_insert_rowid"}`.
+    /// Parameters are null, booleans, numbers and text. Everything one event writes commits
+    /// together when its handler returns a result, and is undone when it returns a refusal,
+    /// traps or overruns its deadline.
+    pub fn sql(statement: &str, params: &[serde_json::Value]) -> Result<serde_json::Value, String> {
+        WROTE.store(true, Ordering::Relaxed);
+        call(
+            "sql.exec",
+            serde_json::json!({"sql": statement, "params": params}),
+        )
+    }
+
+    /// Run several statements, such as a schema, in the same transaction as [`sql`].
+    pub fn sql_batch(script: &str) -> Result<(), String> {
+        WROTE.store(true, Ordering::Relaxed);
+        call("sql.batch", serde_json::json!({"sql": script})).map(|_| ())
+    }
+
+    /// End the event's transaction: keep what it wrote, or undo it.
+    pub(crate) fn settle(keep: bool) -> Result<(), String> {
+        if !WROTE.swap(false, Ordering::Relaxed) {
+            return Ok(());
+        }
+        let end = if keep { "sql.commit" } else { "sql.rollback" };
+        call(end, serde_json::Value::Null).map(|_| ())
+    }
+
     /// Ask the runtime for `method`. The answer is its result, or the reason it refused.
     pub fn call(method: &str, params: serde_json::Value) -> Result<serde_json::Value, String> {
         #[link(wasm_import_module = "bboxy")]
@@ -384,6 +421,14 @@ mod wasm {
                 answer.as_mut_ptr(),
                 answer.len(),
             )
+        };
+        let n = if n < -1 {
+            // The call happened and its answer needs more room: the runtime kept it.
+            answer = vec![0u8; n.unsigned_abs() as usize];
+            // SAFETY: as above.
+            unsafe { call(KEPT.as_ptr(), KEPT.len(), answer.as_mut_ptr(), answer.len()) }
+        } else {
+            n
         };
         let n = usize::try_from(n).map_err(|_| format!("{method}: the runtime refused"))?;
         let answer: serde_json::Value =

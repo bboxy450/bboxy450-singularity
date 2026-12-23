@@ -341,7 +341,14 @@ mod inline {
             let (Some(_), Some(id)) = (request.get("method"), request.get("id").cloned()) else {
                 continue;
             };
-            let reply = state.process(&request, Arc::new(AtomicBool::new(false)));
+            let mut reply = state.process(&request, Arc::new(AtomicBool::new(false)));
+            // What the event wrote to the plugin's database is kept only with its result.
+            if let Err(why) = crate::os::settle(reply.0 == "result") {
+                reply = (
+                    "error".into(),
+                    json!({"code": -32000, "message": format!("storage: {why}")}),
+                );
+            }
             send(
                 &output,
                 json!({"jsonrpc": "2.0", "id": id, &reply.0: reply.1}),

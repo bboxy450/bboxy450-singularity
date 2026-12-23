@@ -12,9 +12,14 @@
 //! every start after that maps the compiled code and runs it. Nothing is interpreted.
 //!
 //! The plugin gets WASI (files, clock, environment, stdio) and one more import,
-//! `bboxy.call`, for what WASI lacks. Today that is `process.run`, and only for the
-//! programs the module itself names in its `bboxy:run` section: what a plugin may start is
-//! readable from its file and covered by the digest the operator trusts.
+//! `bboxy.call`, for what WASI lacks: every low-level resource is handed over by this host.
+//! `process.run` starts only the programs the module itself names in its `bboxy:run`
+//! section: what a plugin may start is readable from its file and covered by the digest
+//! the operator trusts. `sql.exec` and `sql.batch` run on the plugin's own database,
+//! [`STORAGE`] in its data directory, which this process opens: the plugin links no SQLite.
+//! What one event writes stays in one transaction until `sql.commit` or `sql.rollback`
+//! (the SDK sends one when the event's handler returns); a plugin that traps or is killed
+//! first leaves nothing behind.
 //!
 //! Of the filesystem it gets its working directory (the host makes that its data
 //! directory), `TMPDIR`, each directory the host names with `--dir` (the root it
@@ -22,6 +27,7 @@
 //! capped at [`MEMORY`].
 #![allow(clippy::disallowed_methods)] // A plugin process: no UI thread.
 
+use rusqlite::{Connection, limits::Limit};
 use serde_json::{Value, json};
 use std::{
     collections::BTreeMap,
@@ -42,6 +48,16 @@ pub const RUN_SECTION: &str = "bboxy:run";
 /// The most linear memory one plugin may grow to.
 pub const MEMORY: usize = 2 << 30;
 
+/// A plugin's own database, in its data directory (the working directory).
+pub const STORAGE: &str = "state.sqlite";
+
+/// The most a plugin's database may hold: this many 4 KiB pages, 1 GiB.
+const STORAGE_PAGES: u32 = 262_144;
+
+/// The largest answer to one call. One that does not fit the plugin's buffer is kept for
+/// its next call, `answer`.
+const ANSWER: usize = 16 << 20;
+
 /// Compiled code nothing has started for this long is removed when another is compiled.
 const UNUSED: Duration = Duration::from_secs(30 * 24 * 60 * 60);
 
@@ -58,7 +74,17 @@ pub struct Sandbox {
 struct Host {
     wasi: WasiP1Ctx,
     limits: StoreLimits,
+    state: State,
+}
+
+/// What `bboxy.call` works on for one plugin process.
+#[derive(Default)]
+struct State {
     may_run: Vec<String>,
+    /// The plugin's database, opened at its first statement.
+    storage: Option<Connection>,
+    /// An answer that did not fit the plugin's buffer, until it asks for it.
+    kept: Option<String>,
 }
 
 /// The programs `wasm` declares it may start.
@@ -126,15 +152,27 @@ pub fn run(wasm: &[u8], args: &[String], sandbox: &Sandbox) -> Result<i32, Strin
                 else {
                     return -1;
                 };
-                let said = match call(&caller.data().may_run, &asked) {
-                    Ok(result) => json!({"result": result}),
-                    Err(error) => json!({"error": error}),
+                let state = &mut caller.data_mut().state;
+                let said = match asked["call"].as_str() {
+                    Some("answer") => state.kept.take(),
+                    _ => None,
                 }
-                .to_string();
-                if said.len() > cap as usize
-                    || memory
-                        .write(&mut caller, answer as usize, said.as_bytes())
-                        .is_err()
+                .unwrap_or_else(|| {
+                    match call(state, &asked) {
+                        Ok(result) => json!({"result": result}),
+                        Err(error) => json!({"error": error}),
+                    }
+                    .to_string()
+                });
+                if said.len() > cap as usize {
+                    // The call has happened: keep its answer and say how much room it needs.
+                    let needs = -(said.len() as i32);
+                    state.kept = Some(said);
+                    return needs;
+                }
+                if memory
+                    .write(&mut caller, answer as usize, said.as_bytes())
+                    .is_err()
                 {
                     return -1;
                 }
@@ -158,7 +196,10 @@ pub fn run(wasm: &[u8], args: &[String], sandbox: &Sandbox) -> Result<i32, Strin
         Host {
             wasi: wasi.build_p1(),
             limits: StoreLimitsBuilder::new().memory_size(MEMORY).build(),
-            may_run,
+            state: State {
+                may_run,
+                ..State::default()
+            },
         },
     );
     store.limiter(|host| &mut host.limits);
@@ -231,11 +272,118 @@ fn native(engine: &Engine, wasm: &[u8], dir: &Path) -> wasmtime::Result<Module> 
 }
 
 /// One `bboxy.call`.
-fn call(may_run: &[String], asked: &Value) -> Result<Value, String> {
+fn call(state: &mut State, asked: &Value) -> Result<Value, String> {
+    let params = &asked["params"];
     match asked["call"].as_str() {
-        Some("process.run") => process_run(may_run, &asked["params"]),
+        Some("process.run") => process_run(&state.may_run, params),
+        Some("sql.exec") => sql_exec(storage(state)?, params),
+        Some("sql.batch") => {
+            let script = params["sql"].as_str().ok_or("sql.batch: sql")?;
+            let db = storage(state)?;
+            db.execute_batch(script).map_err(sql)?;
+            Ok(json!({"changes": db.changes()}))
+        }
+        Some(end @ ("sql.commit" | "sql.rollback")) => {
+            // Nothing open means nothing was written, or the plugin ended it itself.
+            if let Some(db) = state.storage.as_ref().filter(|db| !db.is_autocommit()) {
+                db.execute_batch(if end == "sql.commit" {
+                    "COMMIT"
+                } else {
+                    "ROLLBACK"
+                })
+                .map_err(sql)?;
+            }
+            Ok(Value::Null)
+        }
         other => Err(format!("unknown method {}", other.unwrap_or("(none)"))),
     }
+}
+
+fn sql(e: rusqlite::Error) -> String {
+    format!("sql: {e}")
+}
+
+/// The plugin's database inside the transaction of the event being served, opening both
+/// when needed. No other file can be attached, so `ATTACH` and `VACUUM` are refused: the
+/// database is the one file this plugin's SQL can reach.
+fn storage(state: &mut State) -> Result<&Connection, String> {
+    if state.storage.is_none() {
+        let db = Connection::open(STORAGE).map_err(sql)?;
+        db.set_limit(Limit::SQLITE_LIMIT_ATTACHED, 0).map_err(sql)?;
+        db.busy_timeout(Duration::from_secs(5)).map_err(sql)?;
+        db.execute_batch(&format!(
+            "PRAGMA journal_mode=WAL; PRAGMA max_page_count={STORAGE_PAGES};"
+        ))
+        .map_err(sql)?;
+        state.storage = Some(db);
+    }
+    let db = state.storage.as_ref().expect("opened above");
+    if db.is_autocommit() {
+        db.execute_batch("BEGIN IMMEDIATE").map_err(sql)?;
+    }
+    Ok(db)
+}
+
+/// One statement with its parameters: `{"columns", "rows", "changes", "last_insert_rowid"}`.
+/// A blob comes back as `{"blob": "<hex>"}`.
+fn sql_exec(db: &Connection, p: &Value) -> Result<Value, String> {
+    use rusqlite::types::{Value as Bound, ValueRef};
+    let text = p["sql"].as_str().ok_or("sql.exec: sql")?;
+    let bound = p["params"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .map(|value| match value {
+            Value::Null => Ok(Bound::Null),
+            Value::Bool(yes) => Ok(Bound::Integer(i64::from(*yes))),
+            Value::Number(n) => n
+                .as_i64()
+                .map(Bound::Integer)
+                .or_else(|| n.as_f64().map(Bound::Real))
+                .ok_or_else(|| format!("sql.exec: {n} is not a number SQLite holds")),
+            Value::String(s) => Ok(Bound::Text(s.clone())),
+            other => Err(format!("sql.exec: a parameter cannot be {other}")),
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    let mut statement = db.prepare(text).map_err(sql)?;
+    let columns: Vec<String> = statement
+        .column_names()
+        .into_iter()
+        .map(str::to_owned)
+        .collect();
+    let mut rows = statement
+        .query(rusqlite::params_from_iter(bound))
+        .map_err(sql)?;
+    let (mut found, mut size) = (Vec::new(), 0usize);
+    while let Some(row) = rows.next().map_err(sql)? {
+        let mut line = Vec::with_capacity(columns.len());
+        for i in 0..columns.len() {
+            line.push(match row.get_ref(i).map_err(sql)? {
+                ValueRef::Null => Value::Null,
+                ValueRef::Integer(n) => json!(n),
+                ValueRef::Real(n) => json!(n),
+                ValueRef::Text(bytes) => {
+                    size += bytes.len();
+                    json!(String::from_utf8_lossy(bytes))
+                }
+                ValueRef::Blob(bytes) => {
+                    size += bytes.len() * 2;
+                    json!({"blob": bytes.iter().map(|b| format!("{b:02x}")).collect::<String>()})
+                }
+            });
+            size += 8;
+        }
+        if size > ANSWER {
+            return Err("sql.exec: the result is over 16 MiB; select less".into());
+        }
+        found.push(Value::Array(line));
+    }
+    drop(rows);
+    drop(statement);
+    Ok(json!({
+        "columns": columns, "rows": found,
+        "changes": db.changes(), "last_insert_rowid": db.last_insert_rowid(),
+    }))
 }
 
 /// Start `program` with exactly `env`, its stdio on the three named files, and wait for

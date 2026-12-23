@@ -37,10 +37,18 @@ compiles it once and keeps it. Compiling also removes code nothing has started f
 | Memory | at most 2 GiB |
 | Network | none |
 | Processes | only the programs in its `bboxy:run` section, through `process.run` |
+| Storage | its own SQLite database, `state.sqlite` in its data directory, through `sql.exec` and `sql.batch`. The runtime opens it; the plugin links no SQLite. At most 1 GiB. No other file can be attached |
 | Time | the host's deadline for each call; a data-source call that overruns ends its process, and the next call starts a new one |
 
-What a WASM plugin can do that WASI does not give it goes through `bboxy.call`. Today that
-is `process.run`, and the runtime starts only the programs the module names in its own
+What a WASM plugin can do that WASI does not give it goes through `bboxy.call`: the host
+hands over each low-level resource.
+
+Everything one event writes with `os::sql` is one transaction. The SDK commits it when the
+event's handler returns a result and rolls it back on a refusal; a plugin that traps or is
+killed first leaves nothing. An answer larger than the plugin's buffer is kept by the
+runtime and fetched with the call `answer`, so no statement runs twice.
+
+`process.run` is the other resource: the runtime starts only the programs the module names in its own
 `bboxy:run` section (`bbt_plugin_sdk::may_run!(PATH)`), so what a plugin may start is
 readable from its file and covered by the digest the operator trusts:
 
