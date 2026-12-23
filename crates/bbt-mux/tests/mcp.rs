@@ -1571,6 +1571,9 @@ fn mcp_skills_and_resources_share_exact_root_bound_instructions_and_recheck_admi
         json!({"io.modelcontextprotocol/skills":{"directoryRead":true}})
     );
     let catalogue = rpc(&mut bridge, 3, "tools/list", json!({}));
+    for surface in [&initialized["result"]["instructions"], &catalogue["result"]["tools"]] {
+        assert!(!surface.to_string().to_ascii_lowercase().contains("canvas"));
+    }
     for name in ["skill_list", "skill_read"] {
         let tool = catalogue["result"]["tools"]
             .as_array()
