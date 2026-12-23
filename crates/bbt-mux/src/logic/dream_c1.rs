@@ -5162,6 +5162,7 @@ impl Publication {
         self.prechecked_identity = Some(identity);
         Ok(())
     }
+    #[cfg(debug_assertions)]
     fn link(&self) -> Result<(), Code> {
         std::fs::hard_link(&self.temporary, &self.target).map_err(|_| Code::StorageUnavailable)
     }
@@ -5177,6 +5178,7 @@ impl Publication {
         std::fs::remove_file(&self.temporary).map_err(|_| Code::StorageUnavailable)
     }
 }
+#[cfg(debug_assertions)]
 fn publish(dir: &Path, name: &str, nonce: &str, bytes: &[u8]) -> Result<(), Code> {
     let mut publication = Publication::new(dir, name, nonce)?;
     publication.write(bytes)?;
