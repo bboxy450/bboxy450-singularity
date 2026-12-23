@@ -24,7 +24,7 @@ mod transport_launch;
 mod workspace_ready;
 mod workspace_retention;
 
-pub fn families() -> [fn(bool) -> Model; 29] {
+pub fn families() -> [fn(bool) -> Model; 28] {
     [
         plugin_activation,
         plugin_connection,
