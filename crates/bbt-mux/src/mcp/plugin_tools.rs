@@ -6,6 +6,14 @@
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 //! Plugin-provided seat tools.
 //!
+//! A plugin is an object, not a row in the MCP catalogue: none of these names
+//! enter `tools/list`. `orient` carries them as `plugins` ([`objects`]) and
+//! Python exposes each as `plugins.<provider>.<method>(...)`; a method named
+//! `sql` is the query convention (`plugins.<provider>.sql(query)`), and what
+//! the query means is the plugin's own business. The catalogue holds one
+//! entry for all of them, `plugin_call {plugin, method, arguments}`; the names
+//! below are how a method is addressed inside the host.
+//!
 //! Every enabled, checked plugin of the seat's knowledge root contributes:
 //! - its contract methods as `plugin_<contract>_<provider>_<method>`, and
 //! - its declared `tools` as `plugin_tool_<provider>_<name>` (the plugin
@@ -27,11 +35,10 @@
 //!   every declared tool is an effect, admitted once per op_id and never
 //!   re-dispatched; an interrupted effect stays `unknown`.
 //! - A result is returned as `{"result": <plugin result>}`.
-//! - The catalogue is a per-root snapshot, refreshed when the workspace mounts
-//!   and after every plugin control mutation. `tools/list` reads it each time
-//!   against current authority. The bridge advertises `listChanged` and emits
-//!   a notification on authority or catalogue changes, including plugin changes.
-//!   A call rereads current authority, so a stale entry is refused, never served.
+//! - The object list is a per-root snapshot, refreshed when the workspace mounts
+//!   and after every plugin control mutation. `orient` reads it each time
+//!   against current authority. A call rereads current authority, so a stale
+//!   entry is refused, never served.
 use crate::{
     knowledge::{seat_reads::Completion, workspaces::RootBinding},
     mcp::{self, Call, SeatActor, journal::Journal},
@@ -44,6 +51,9 @@ use tokio::sync::{OwnedSemaphorePermit, oneshot};
 
 /// One overall budget under the seat bridge's 10 s socket timeout.
 const BUDGET: Duration = Duration::from_secs(8);
+
+/// The one catalogue entry for every plugin: `{plugin, method, arguments}`.
+pub(crate) const CALL: &str = "plugin_call";
 
 pub(crate) fn handles(tool: &str) -> bool {
     tool.starts_with("plugin_") && tool != "plugin_control"
@@ -87,30 +97,26 @@ fn input_schema(schema: &Value) -> Value {
     input
 }
 
-fn output_schema(schema: &Value) -> Value {
-    let (defs, body) = hoist(schema);
-    let mut output = json!({"type":"object","properties":{"result":body},"required":["result"]});
-    if !defs.is_empty() {
-        output["$defs"] = Value::Object(defs);
+/// The actor's plugins as objects: `[{name, methods: [{name, tool,
+/// description, inputSchema, read}]}]`. Python builds
+/// `plugins.<name>.<method>(...)` from it and calls through [`CALL`].
+pub(crate) fn objects(tools: &[SeatTool], actor: &SeatActor) -> Vec<Value> {
+    let mut objects: Vec<(&str, Vec<Value>)> = Vec::new();
+    for tool in tools.iter().filter(|tool| visible(tool, actor)) {
+        let method = json!({
+            "name": tool.method,
+            "description": tool.description,
+            "inputSchema": input_schema(&tool.input_schema),
+            "read": tool.read,
+        });
+        match objects.iter_mut().find(|(name, _)| *name == tool.object) {
+            Some((_, methods)) => methods.push(method),
+            None => objects.push((&tool.object, vec![method])),
+        }
     }
-    output
-}
-
-/// The actor's plugin tools, in the shape of the native catalogue entries.
-pub(crate) fn catalogue(tools: &[SeatTool], actor: &SeatActor) -> Vec<Value> {
-    tools
-        .iter()
-        .filter(|tool| visible(tool, actor))
-        .map(|tool| {
-            json!({
-                "name": tool.name,
-                "description": tool.description,
-                "inputSchema": input_schema(&tool.input_schema),
-                "outputSchema": output_schema(&tool.output_schema),
-                "annotations": {"readOnlyHint": tool.read, "destructiveHint": false,
-                    "idempotentHint": tool.read, "openWorldHint": true},
-            })
-        })
+    objects
+        .into_iter()
+        .map(|(name, methods)| json!({"name": name, "methods": methods}))
         .collect()
 }
 
@@ -139,11 +145,33 @@ impl Job {
             permit,
         } = self;
         let _permit = permit;
+        // `plugin_call` names the object and method; its `arguments` are the
+        // method's own. A direct name carries the method's arguments as is.
+        let through = call.tool == CALL;
+        let (object, method) = (
+            call.args["plugin"].as_str().unwrap_or_default(),
+            call.args["method"].as_str().unwrap_or_default(),
+        );
+        let args = if through {
+            match call.args.get("arguments") {
+                Some(Value::Object(arguments)) => Value::Object(arguments.clone()),
+                _ => json!({}),
+            }
+        } else {
+            call.args.clone()
+        };
         let current = || {
             plugins
                 .seat_tools()
                 .iter()
-                .find(|tool| tool.name == call.tool && visible(tool, &actor))
+                .find(|tool| {
+                    visible(tool, &actor)
+                        && if through {
+                            tool.object == object && tool.method == method
+                        } else {
+                            tool.name == call.tool
+                        }
+                })
                 .cloned()
         };
         let result = match current() {
@@ -153,13 +181,13 @@ impl Job {
                 mcp::error(
                     call.op_id,
                     "unknown_tool",
-                    "no enabled plugin offers this tool to your role",
+                    "no enabled plugin offers this method to your role; orient lists them under plugins",
                 ),
             ),
             Some(tool) => {
                 let dispatch = || match plugins.call_seat_tool(
                     &tool,
-                    call.args.clone(),
+                    args.clone(),
                     Instant::now() + BUDGET,
                 ) {
                     Ok(value) => mcp::success(call.op_id, json!({"result": value})),

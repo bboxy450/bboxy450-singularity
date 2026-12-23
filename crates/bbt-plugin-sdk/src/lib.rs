@@ -455,8 +455,12 @@ impl Manifest {
         self
     }
 
-    /// Declare a seat tool. Seats call it as `plugin_tool_<provider>_<name>`;
-    /// the runtime routes it to [`Plugin::call_tool`]. `role` is
+    /// Declare a method of this plugin's object. Seats call it in Python as
+    /// `plugins.<provider>.<name>(...)`; it adds nothing to the MCP catalogue.
+    /// A method named `sql` taking `{query, params?}` and returning
+    /// `{rows: [...]}` is the query convention: what the query means is the
+    /// plugin's own business. The runtime routes a call to
+    /// [`Plugin::call_tool`]. `role` is
     /// [`RoleClass::Worker`] (every seat) or [`RoleClass::Oracle`].
     pub fn tool(
         mut self,

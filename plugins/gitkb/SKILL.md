@@ -25,7 +25,7 @@ query when its cursor becomes stale; never reuse cursors across roots.
 
 ## Repository task names and numbered references
 
-After `knowledge_orient`, call `plugin_tool_gitkb_task_conventions` with `{}`.
+After `knowledge_orient`, call `plugins.gitkb.task_conventions()` in `python_execute`.
 It reads only `slug_authority` from this selected repository's `.kb/config.toml`
 through GitKB and returns its native TOML. Use the configured family `prefix`;
 do not guess it from the repository basename or apply another project's prefix.
@@ -33,7 +33,7 @@ For example, Harmony configures `tasks/harmony`, so an allocated task is
 `tasks/harmony-3096`, not `tasks/3096` or `tasks/harmony-#3096`.
 
 When creating a numbered GitKB task, an authorized Oracle uses
-`plugin_tool_gitkb_create_next` with that exact `family` and a `title`. GitKB
+`plugins.gitkb.create_next(family=..., title=...)` with that exact `family` and a `title`. GitKB
 allocates the number; retain its returned full slug, `authority`, `sync_required`
 and ref. With several task families, choose explicitly. Without configuration,
 choose a family explicitly; never scan tasks and calculate the next number.

@@ -37,13 +37,13 @@ file therefore drops its calls until the grant names the new bytes.
 
 ## Add, replace, remove while running
 
-Seats do it with the runner's tools, which write the file and its grant together:
+Seats do it with the runner's methods in `python_execute`, which write the file and its grant together:
 
-| Tool | Who | Does |
+| Method | Who | Does |
 |---|---|---|
-| `plugin_tool_wasm_cartridge_add` `{path, name?, calls?}` | Oracle | copies an absolute `.wasm` in and grants it `calls` (none by default) |
-| `plugin_tool_wasm_cartridge_list` | every seat | name, SHA-256, granted calls, running or set aside |
-| `plugin_tool_wasm_cartridge_remove` `{name}` | Oracle | removes the file and its grant |
+| `plugins.wasm.cartridge_add(path=, name=, calls=)` | Oracle | copies an absolute `.wasm` in and grants it `calls` (none by default) |
+| `plugins.wasm.cartridge_list()` | every seat | name, SHA-256, granted calls, running or set aside |
+| `plugins.wasm.cartridge_remove(name=)` | Oracle | removes the file and its grant |
 
 By hand: copy a `.wasm` into `cartridges/`, overwrite it, or delete it. The directory is
 read at every event, so the change holds from the next event on. A cartridge that traps or

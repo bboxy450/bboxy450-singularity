@@ -690,7 +690,7 @@ mod tests {
                 grant_epoch: 1,
                 issuer_kind: crate::messaging::wire::IssuerKind::LocalDev,
             };
-            let catalogue = super::super::tools::catalogue(&actor, vec![]);
+            let catalogue = super::super::tools::catalogue(&actor);
             let tools = catalogue["tools"].as_array().unwrap();
             for source in tools {
                 let call = Call {

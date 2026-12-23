@@ -959,7 +959,7 @@ fn managed_workspace_orientation_follows_capabilities_not_role_label() {
         args: json!({}),
     };
     for expected in [true, false] {
-        let catalogue = super::super::tools::catalogue(&actor, vec![]);
+        let catalogue = super::super::tools::catalogue(&actor);
         let result = super::super::hints::attach(
             &call,
             super::super::success(

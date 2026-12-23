@@ -164,8 +164,9 @@ pub const HOST_API: &[(&str, Tier)] = &[
     ("messages.send", Tier::Write),
 ];
 
-/// A plugin-declared seat tool beyond its contracts. Seats see it as
-/// `plugin_tool_<provider>_<name>`; the host calls the plugin's MCP tool
+/// A plugin-declared method beyond its contracts. Seats call it as
+/// `plugins.<provider>.<name>(...)`; inside the host it is addressed as
+/// `plugin_tool_<provider>_<name>`, and the host calls the plugin's MCP tool
 /// `tool_<name>`. Role is worker or oracle; host-only tools do not exist.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Tool {

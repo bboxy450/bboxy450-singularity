@@ -83,14 +83,25 @@ becomes an `internal_error` result.
 
 ### 3. Seat tools
 
-Seats see every contract method they may call as
-`plugin_<contract>_<provider>_<method>` (worker or oracle by contract; host-only
-`event_sink` and methods needing host fields are never seat tools). For
-anything beyond the contracts, declare `Manifest::tool(name, description,
-input_schema, output_schema, RoleClass::Worker | RoleClass::Oracle)` and
-serve it in `call_tool`; seats see `plugin_tool_<provider>_<name>` (at most 64
-bytes). The host validates arguments and results against the declared
-schemas and admits every declared tool once per op_id.
+A plugin is one object in a seat's Python: `plugins.<provider>`. It adds
+nothing to the MCP tool catalogue. Every contract method a seat may call is a
+method named `<contract>_<method>` (worker or oracle by contract; host-only
+`event_sink` and methods needing host fields are never offered). For anything
+beyond the contracts, declare `Manifest::tool(name, description, input_schema,
+output_schema, RoleClass::Worker | RoleClass::Oracle)` and serve it in
+`call_tool`; seats call `plugins.<provider>.<name>(...)`. The host validates
+arguments and results against the declared schemas and admits every declared
+method once per op_id.
+
+**`sql` is the query convention.** A plugin with something to query declares a
+tool named `sql` taking `{query, params?}` and returning `{rows: [...]}` (or a
+bare list). Seats call `plugins.<provider>.sql("select ...", *params)` and get
+rows as objects. The host passes the text through unchanged: what a query
+means, and whether there is any SQL engine behind it, is the plugin's business.
+A plugin with nothing to query leaves `sql` out.
+
+Outside Python one MCP tool carries every call: `plugin_call {plugin, method,
+arguments}`; `orient` lists the objects under `plugins`.
 
 ### 4. Hooks
 

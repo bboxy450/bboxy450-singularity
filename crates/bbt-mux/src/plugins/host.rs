@@ -114,6 +114,10 @@ pub struct SeatTool {
     pub oracle: bool,
     /// A journaled read; otherwise an effect admitted once per op_id.
     pub read: bool,
+    /// The plugin's object in Python (`plugins.<object>`): its provider name.
+    pub object: String,
+    /// The method on that object.
+    pub method: String,
     candidate: String,
     target: Target,
 }
@@ -153,6 +157,8 @@ fn seat_tools(entry: &Entry, record: &TrustRecord) -> Vec<SeatTool> {
                 output_schema: command.result.clone(),
                 oracle: role == RoleClass::Oracle,
                 read: READS.contains(&command.name.as_str()),
+                object: name.provider.to_string(),
+                method: format!("{}_{}", contract.name(), command.name),
                 candidate: candidate.clone(),
                 target: Target::Method(contract, command.name.clone()),
             });
@@ -169,6 +175,8 @@ fn seat_tools(entry: &Entry, record: &TrustRecord) -> Vec<SeatTool> {
             output_schema: tool.output_schema.clone(),
             oracle: tool.role == RoleClass::Oracle,
             read: false,
+            object: name.provider.to_string(),
+            method: tool.name.clone(),
             candidate: candidate.clone(),
             target: Target::Declared(tool.name.clone()),
         });

@@ -18,8 +18,9 @@ use crate::index::{Document, GraphKind, Index};
 use crate::knowledge::{DataSource, data_source, views};
 use crate::registry::{Class, SeatRecord};
 
-/// `plugins` are the actor's entries from `plugin_tools::catalogue`.
-pub(crate) fn catalogue(actor: &Actor, plugins: Vec<Value>) -> Value {
+/// The host's own tools. Plugins are not listed here: `orient` carries them as
+/// objects (`plugin_tools::objects`).
+pub(crate) fn catalogue(actor: &Actor) -> Value {
     let oracle = actor.role.class == Class::Oracle;
     let id = json!({"type":"string","pattern":"^[0-7][0-9A-HJKMNP-TV-Z]{25}$"});
     let scope = if oracle {
@@ -96,7 +97,18 @@ pub(crate) fn catalogue(actor: &Actor, plugins: Vec<Value>) -> Value {
     tools.extend(super::wallet::catalogue());
     tools.push(super::recovery::catalogue());
     tools.push(super::diagnostics::catalogue());
-    tools.extend(plugins);
+    // Every plugin method goes through this one entry; `orient` lists them.
+    tools.push(json!({
+        "name": super::plugin_tools::CALL,
+        "description": "Call one method of an enabled plugin. orient lists the plugins and their methods under `plugins`. In python_execute use plugins.<name>.<method>(...) instead; plugins.<name>.sql(query) where the plugin has it.",
+        "inputSchema": {"type":"object","properties":{
+            "plugin":{"type":"string","minLength":1,"maxLength":128},
+            "method":{"type":"string","minLength":1,"maxLength":128},
+            "arguments":{"type":"object"}},
+            "required":["plugin","method"],"additionalProperties":false},
+        "outputSchema": {"type":"object","properties":{"result":{}},"required":["result"]},
+        "annotations": {"readOnlyHint":false,"destructiveHint":false,"idempotentHint":false,"openWorldHint":true}
+    }));
     for tool in &mut tools {
         // Host advice stays outside a plugin's nested `result` schema.
         tool["outputSchema"]["properties"]["hints"] = super::hints::schema();

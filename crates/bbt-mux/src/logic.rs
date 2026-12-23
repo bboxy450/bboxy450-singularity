@@ -4756,13 +4756,13 @@ impl Worker {
             &self.handle,
         );
     }
-    /// The seat's plugin tools from its swarm root's snapshot; none while
+    /// The seat's plugins as objects from its swarm root's snapshot; none while
     /// that root is still mounting. Reads no plugin record, starts no process.
-    fn plugin_catalogue(&mut self, actor: &crate::mcp::SeatActor) -> Vec<serde_json::Value> {
+    fn plugin_objects(&mut self, actor: &crate::mcp::SeatActor) -> Vec<serde_json::Value> {
         self.workspaces
             .select(&self.registry, actor.swarm_id, None)
             .map(|port| {
-                crate::mcp::plugin_tools::catalogue(&port.host.plugin_host().seat_tools(), actor)
+                crate::mcp::plugin_tools::objects(&port.host.plugin_host().seat_tools(), actor)
             })
             .unwrap_or_default()
     }
@@ -6525,10 +6525,10 @@ impl Worker {
         use crate::mcp::tools;
         use crate::registry::Class;
         use serde_json::json;
-        // Tool discovery uses the mounted plugin snapshot, just like
-        // tools/list, even while the document scan is still pending.
+        // Plugin discovery uses the mounted plugin snapshot, even while the
+        // document scan is still pending.
         let plugins = if call.tool == "orient" {
-            self.plugin_catalogue(actor)
+            self.plugin_objects(actor)
         } else {
             Vec::new()
         };
@@ -6587,7 +6587,7 @@ impl Worker {
                     .messaging
                     .inbox_summary(record.id, record.generation)
                     .map_err(|_| "inbox counts are unavailable; no count was substituted")?;
-                let catalogue = tools::catalogue(actor, plugins);
+                let catalogue = tools::catalogue(actor);
                 let tools = catalogue["tools"]
                     .as_array()
                     .unwrap()
@@ -6598,7 +6598,7 @@ impl Worker {
                     .collect::<Vec<_>>();
                 let live = if port.is_some() { crate::knowledge::views::live_tasks(&source, record).map_err(|e| e.to_string()) } else { Err(crate::mcp::attention::SETTLING.to_owned()) };
                 let value = json!({
-                    "actor":actor,"seat":self.control_seat(record),"tasks":tasks,"tools":tools,
+                    "actor":actor,"seat":self.control_seat(record),"tasks":tasks,"tools":tools,"plugins":plugins,
                     "implementation_workspace":self.implementation_workspaces.own(actor).map_err(|e|e.to_string())?.map(|r|r.view()),
                     "destinations":destinations,
                     "closed_seat_destinations_omitted":closed_destinations,
@@ -12298,7 +12298,7 @@ impl Worker {
                     Command::ControlCatalogue(id, generation, reply) => {
                         let result = self.control_actor(id, generation).map(|(actor, _)| {
                             let mut catalogue =
-                                crate::mcp::tools::catalogue(&actor, self.plugin_catalogue(&actor));
+                                crate::mcp::tools::catalogue(&actor);
                             catalogue["_meta"]["bboxy450/authority"] = serde_json::json!({
                                 "grant_epoch":actor.grant_epoch,"role":actor.role
                             });

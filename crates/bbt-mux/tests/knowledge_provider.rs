@@ -622,7 +622,26 @@ async fn enabled_plugin_methods_and_declared_tools_reach_seats_by_role() {
         let client = logic.client.clone();
         async move { client.control_catalogue(seat, 1).await.unwrap() }
     };
-    assert!(plugin_tools(&catalogue(oracle).await).is_empty());
+    // A plugin is an object in `orient`, never a row in `tools/list`.
+    let methods = |orient: &Value| -> Vec<String> {
+        let mut names: Vec<String> = orient["structuredContent"]["plugins"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .flat_map(|object| {
+                let name = object["name"].as_str().unwrap().to_owned();
+                object["methods"]
+                    .as_array()
+                    .unwrap()
+                    .iter()
+                    .map(move |method| format!("{name}.{}", method["name"].as_str().unwrap()))
+                    .collect::<Vec<_>>()
+            })
+            .collect();
+        names.sort();
+        names
+    };
+    assert_eq!(plugin_tools(&catalogue(oracle).await), ["plugin_call"]);
 
     let trusted = plugin(
         &logic.client,
@@ -643,9 +662,10 @@ async fn enabled_plugin_methods_and_declared_tools_reach_seats_by_role() {
     )
     .await;
     assert!(checked[0].conformance.as_ref().unwrap().ok, "{checked:?}");
+    let orient = tool(&logic.client, oracle, "orient", json!({})).await;
     assert!(
-        plugin_tools(&catalogue(oracle).await).is_empty(),
-        "a checked but disabled plugin offered tools"
+        methods(&orient).is_empty(),
+        "a checked but disabled plugin offered methods"
     );
     plugin(
         &logic.client,
@@ -657,44 +677,65 @@ async fn enabled_plugin_methods_and_declared_tools_reach_seats_by_role() {
 
     // Signed transitions (delegate ... reject) require signed_record and stay
     // with the host; declared tools follow their own role.
-    let worker_catalogue = catalogue(worker).await;
+    let worker_orient = tool(&logic.client, worker, "orient", json!({})).await;
+    assert_eq!(worker_orient["isError"], false, "{worker_orient}");
     assert_eq!(
-        plugin_tools(&worker_catalogue),
+        methods(&worker_orient),
         [
-            "plugin_task_system_reference_changes_since",
-            "plugin_task_system_reference_list",
-            "plugin_task_system_reference_status",
-            "plugin_tool_reference_echo",
+            "reference.echo",
+            "reference.task_system_changes_since",
+            "reference.task_system_list",
+            "reference.task_system_status",
         ]
     );
-    let oracle_catalogue = catalogue(oracle).await;
+    let oracle_orient = tool(&logic.client, oracle, "orient", json!({})).await;
     assert_eq!(
-        plugin_tools(&oracle_catalogue),
+        methods(&oracle_orient),
         [
-            "plugin_task_system_reference_changes_since",
-            "plugin_task_system_reference_list",
-            "plugin_task_system_reference_status",
-            "plugin_tool_reference_audit",
-            "plugin_tool_reference_echo",
+            "reference.audit",
+            "reference.echo",
+            "reference.task_system_changes_since",
+            "reference.task_system_list",
+            "reference.task_system_status",
         ]
     );
-    let echo = worker_catalogue["tools"]
+    let echo = worker_orient["structuredContent"]["plugins"][0]["methods"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|tool| tool["name"] == "plugin_tool_reference_echo")
+        .find(|method| method["name"] == "echo")
         .unwrap();
     assert_eq!(echo["inputSchema"]["properties"]["text"]["type"], "string");
-    assert!(echo["inputSchema"]["properties"]["op_id"].is_object());
-    assert_eq!(echo["outputSchema"]["required"], json!(["result"]));
-    for (seat, expected) in [(worker, &worker_catalogue), (oracle, &oracle_catalogue)] {
-        let orient = tool(&logic.client, seat, "orient", json!({})).await;
-        assert_eq!(orient["isError"], false, "{orient}");
+    for seat in [worker, oracle] {
         assert_eq!(
-            plugin_tools(&orient["structuredContent"]),
-            plugin_tools(expected)
+            plugin_tools(&catalogue(seat).await),
+            ["plugin_call"],
+            "an enabled plugin added tools to the MCP catalogue"
         );
     }
+    let through = tool(
+        &logic.client,
+        worker,
+        "plugin_call",
+        json!({"plugin": "reference", "method": "echo", "arguments": {"text": "hi"}}),
+    )
+    .await;
+    assert_eq!(through["isError"], false, "{through}");
+    assert_eq!(
+        through["structuredContent"]["result"],
+        json!({"tool": "tool_echo", "args": {"text": "hi"}})
+    );
+    let hidden = tool(
+        &logic.client,
+        worker,
+        "plugin_call",
+        json!({"plugin": "reference", "method": "audit", "arguments": {"scope": "all"}}),
+    )
+    .await;
+    assert_eq!(
+        hidden["structuredContent"]["error"]["code"], "unknown_tool",
+        "an oracle method served a worker through plugin_call"
+    );
 
     let echoed = tool(
         &logic.client,
@@ -760,9 +801,8 @@ async fn enabled_plugin_methods_and_declared_tools_reach_seats_by_role() {
         },
     )
     .await;
-    assert!(plugin_tools(&catalogue(oracle).await).is_empty());
     let orient = tool(&logic.client, worker, "orient", json!({})).await;
-    assert!(plugin_tools(&orient["structuredContent"]).is_empty());
+    assert!(methods(&orient).is_empty());
     let after = tool(
         &logic.client,
         worker,
