@@ -19,7 +19,8 @@ use super::*;
 // Version 14: native wheel input and private shared HarnessView observations.
 // Version 15: explicit kept canvas panes and nonblocking refresh notices.
 // Version 16 adds artifact panes and their displayed revision receipts.
-pub const UI_CONTROL_VERSION: u16 = 16;
+// Version 17 removes drawing requests.
+pub const UI_CONTROL_VERSION: u16 = 17;
 pub const MAX_SECTION_WHEEL_DY: f32 = 32768.;
 
 /// The completed frame which acknowledged a focus command.
@@ -35,15 +36,6 @@ pub struct FocusFrame {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", content = "body", rename_all = "snake_case")]
 pub enum UiRequest {
-    /// Nonblocking canvas presentation from an admitted swarm writer.
-    Canvas {
-        source: UiCanvasSource,
-        beside: Option<Ulid>,
-    },
-    /// Re-read the swarm log after an append; no animation or frame-time IO.
-    CanvasRefresh {
-        swarm: Ulid,
-    },
     /// Verified test accounts only; normalized native input, never OS injection.
     Input(Vec<UiInput>),
     /// Set a swarm's default launch folder; None restores the app default.
@@ -130,14 +122,6 @@ impl UiRequest {
     /// Transport bounds; the window decides whether each chrome key is applicable.
     pub fn validate(&self) -> Result<(), &'static str> {
         match self {
-            Self::Canvas { source, .. }
-                if !valid_workdir(&source.root)
-                    || source.id.is_empty()
-                    || source.id.len() > 64
-                    || source.title.len() > 256 =>
-            {
-                Err("invalid_canvas_source")
-            }
             Self::Input(inputs) => {
                 if inputs.is_empty() || inputs.len() > 32 { return Err("invalid_ui_input: expected 1-32 events"); }
                 inputs.iter().try_for_each(UiInput::validate)
@@ -528,24 +512,6 @@ pub enum UiTarget {
     },
 }
 
-/// A canvas pane is content, never a process identity or an execution grant.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct UiCanvasSource {
-    pub root: String,
-    pub swarm: Ulid,
-    pub id: String,
-    pub title: String,
-}
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-pub struct UiCanvasView {
-    pub source: UiCanvasSource,
-    pub rect: [f32; 4],
-    pub camera: [f64; 3],
-    pub seq: u64,
-    pub digest: String,
-}
-
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UiArtifactView {
     pub id: Ulid,
@@ -575,9 +541,6 @@ pub struct UiRichObservation {
 /// The GUI's solved tree, not a reconstruction by logic or ctl.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct UiLayout {
-    /// Canvas facts sampled from the same snapshot and camera actually painted.
-    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
-    pub canvases: std::collections::BTreeMap<Ulid, UiCanvasView>,
     /// Artifact revisions sampled from the inputs to this produced frame.
     #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
     pub artifacts: std::collections::BTreeMap<Ulid, UiArtifactView>,

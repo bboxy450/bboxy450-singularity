@@ -322,4 +322,4 @@ The isolated Lean check in `scripts/lean.py` was inspired by the cache and concu
 edit limitations in [Anthropic Rattle's threat model](https://github.com/anthropics/rattle/blob/3237c1496bb7566637d2bacf51c67d8c984d4e56/rattle/docs/THREAT_MODEL.md).
 The implementation and tests are original to bboxy450-singularity.
 
-First Stroke, its browser view and onboarding changes are project-owned. The drawing uses the Singularity canvas action format and bboxy450-servitor ABI. The one-brush exercise was inspired by Vesper Greywind’s Singularity proposal of 2026-12-20.
+The retired First Stroke example was project-owned. Its drawing used the Singularity canvas action format and bboxy450-servitor ABI. The one-brush exercise was inspired by Vesper Greywind’s Singularity proposal of 2026-12-20.

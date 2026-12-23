@@ -4,27 +4,27 @@
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
-//! Shared preparation for document, transcript, and canvas images.
+//! Shared preparation for document and transcript images.
 use crate::{
     Ulid,
     store::{Result, invalid},
 };
-#[cfg(feature = "canvas-image")]
+#[cfg(feature = "artifact-image")]
 use bbt_render::chrome::icons::Image;
 use bbt_supervisor::store::{Blobs, blobs::LocalBlobs};
-#[cfg(feature = "canvas-image")]
+#[cfg(feature = "artifact-image")]
 use bbt_ui_model::draw::{ImageAsset, RetainedImage};
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
-#[cfg(feature = "canvas-image")]
+#[cfg(feature = "artifact-image")]
 use std::{
     collections::{BTreeMap, VecDeque},
     sync::{Arc, Mutex},
 };
 
-#[cfg(feature = "canvas-image")]
+#[cfg(feature = "artifact-image")]
 const MAX_PIXELS: u64 = 4_000_000;
-#[cfg(feature = "canvas-image")]
+#[cfg(feature = "artifact-image")]
 const MAX_ATTEMPTS: usize = 16;
 
 pub(crate) fn object_path(runtime: &Path, root: &str) -> PathBuf {
@@ -74,17 +74,17 @@ impl Resolved {
         payload(&object_path(runtime, &self.root), &self.digest, self.bytes)
     }
 }
-#[cfg(feature = "canvas-image")]
+#[cfg(feature = "artifact-image")]
 #[derive(Clone)]
 struct Geometry {
     picture: RetainedImage,
     png_pixels: u64,
 }
-#[cfg(feature = "canvas-image")]
+#[cfg(feature = "artifact-image")]
 #[derive(Default)]
 pub struct GeometryCache(Mutex<VecDeque<(String, Geometry)>>);
 
-#[cfg(feature = "canvas-image")]
+#[cfg(feature = "artifact-image")]
 impl GeometryCache {
     fn scene(
         &self,
@@ -123,14 +123,14 @@ impl GeometryCache {
     }
 }
 
-#[cfg(feature = "canvas-image")]
+#[cfg(feature = "artifact-image")]
 pub struct Prepared {
     asset: ImageAsset,
     raster: Option<Arc<Image>>,
     png_pixels: u64,
 }
 
-#[cfg(feature = "canvas-image")]
+#[cfg(feature = "artifact-image")]
 impl Prepared {
     pub fn asset_mut(&mut self) -> &mut ImageAsset {
         &mut self.asset
@@ -212,7 +212,7 @@ impl Prepared {
 
 /// How big a wasm artifact's still is: the size it asks for in its `bboxy` section, else 480x270
 /// points, at one pixel a point and within the caller's pixel budget.
-#[cfg(feature = "canvas-image")]
+#[cfg(feature = "artifact-image")]
 fn still_size(meta: &bboxy450_wasm::Meta, remaining: u64) -> Result<(u32, u32)> {
     let side = |v: Option<f32>, default: u32| v.map_or(default, |v| v.clamp(1., 4096.) as u32);
     let (width, height) = (side(meta.w, 480), side(meta.h, 270));
@@ -224,7 +224,7 @@ fn still_size(meta: &bboxy450_wasm::Meta, remaining: u64) -> Result<(u32, u32)> 
 
 /// The still a wasm artifact shows in a document: its frame after half a second, run with no
 /// ports. One headless renderer serves every still; it is made on first use.
-#[cfg(feature = "canvas-image")]
+#[cfg(feature = "artifact-image")]
 fn still(wasm: &[u8], width: u32, height: u32, frames: u32) -> Result<Vec<u8>> {
     static RENDERER: std::sync::Mutex<Option<bboxy450_wasm::render::Renderer>> =
         std::sync::Mutex::new(None);
@@ -238,14 +238,14 @@ fn still(wasm: &[u8], width: u32, height: u32, frames: u32) -> Result<Vec<u8>> {
     renderer.snapshot(width, height, &draws, 1.).map_err(invalid)
 }
 
-#[cfg(feature = "canvas-image")]
+#[cfg(feature = "artifact-image")]
 #[derive(Default)]
 pub struct Images {
     attempts: BTreeMap<String, Option<ImageAsset>>,
     rasters: BTreeMap<String, Arc<Image>>,
     pixels: u64,
 }
-#[cfg(feature = "canvas-image")]
+#[cfg(feature = "artifact-image")]
 impl Images {
     pub fn prepare(
         &mut self,
@@ -275,24 +275,6 @@ impl Images {
         self.attempts.insert(target.to_owned(), Some(asset.clone()));
         Some(asset)
     }
-    pub fn canvas(
-        &mut self,
-        canvas: &bboxy450_canvas::Canvas,
-        mut read: impl FnMut(&str, u64) -> Result<Prepared>,
-    ) {
-        for element in canvas.elements() {
-            if let bboxy450_canvas::Content::Image { artifact, .. } = &element.content {
-                self.prepare(artifact, |remaining| {
-                    let mut prepared = read(artifact, remaining)?;
-                    // A canvas image occupies only its authored bounds.
-                    // The export still returns the resolved pin as metadata.
-                    prepared.asset.revision = None;
-                    Ok(prepared)
-                });
-            }
-        }
-    }
-
     pub fn assets(&self) -> BTreeMap<String, ImageAsset> {
         self.attempts
             .iter()
@@ -304,7 +286,30 @@ impl Images {
     }
 }
 
-#[cfg(all(test, feature = "canvas-image"))]
+/// A canonical artifact ID with an optional exact retained revision. The
+/// caller supplies the root capability separately, never through this address.
+pub fn artifact_address(target: &str) -> Option<(ulid::Ulid, Option<u64>)> {
+    let (identity, revision) = target
+        .split_once(':')
+        .map_or((target, None), |(id, rev)| (id, Some(rev)));
+    let id: ulid::Ulid = identity.parse().ok()?;
+    if id.is_nil() || id.to_string() != identity {
+        return None;
+    }
+    let revision = match revision {
+        Some(text) => {
+            let parsed: u64 = text.parse().ok()?;
+            if parsed == 0 || parsed.to_string() != text {
+                return None;
+            }
+            Some(parsed)
+        }
+        None => None,
+    };
+    Some((id, revision))
+}
+
+#[cfg(all(test, feature = "artifact-image"))]
 mod wasm_still {
     use super::*;
 

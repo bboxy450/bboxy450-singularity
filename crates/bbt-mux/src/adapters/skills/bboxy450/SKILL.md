@@ -110,7 +110,7 @@ decision, and wait.
    later. Restore defaults with `attention.forget("#builds", kind="event")`.
    These rules change wakeups only. They grant no access and watch no files.
    **Focus** records what you are working on now, across Python calls in this session.
-   Use `focus.set("Fix canvas latency")`, `focus.get()`, then `focus.clear()`.
+   Use `focus.set("Fix input latency")`, `focus.get()`, then `focus.clear()`.
    Focus changes neither wakeups nor task ownership.
    **Your tasks are already in your attention.** The host wakes you for a task's
    brief and every amendment, and `attention.get()` lists your live tasks; write
@@ -259,7 +259,7 @@ exists; write `[label](url)` when the URL is long.
 
 Charts and images are becoming artifacts: `display(plot)` in `python_execute`
 stores the chart, and `![[artifact:ID]]` embeds it (`[[artifact:ID]]` links it,
-`:N` pins a revision) in a reply, document or canvas
+`:N` pins a revision) in a reply or document
 ([[specs/python-charts]]). Use them once the artifact tools appear in your
 catalogue; until then, keep a chart as a Mermaid block or a file path.
 

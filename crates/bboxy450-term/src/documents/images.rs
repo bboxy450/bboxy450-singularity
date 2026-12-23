@@ -149,7 +149,7 @@ pub(crate) fn load_for_host(
     let mut follows_artifact = false;
     load_targets(markdown, |target| {
         if let Some(address) = target.strip_prefix("artifact:") {
-            follows_artifact |= bboxy450_canvas::artifact_address(address)
+            follows_artifact |= bbt_mux::artifact_images::artifact_address(address)
                 .is_some_and(|(_, revision)| revision.is_none());
         }
         images.prepare(target, |remaining| {
@@ -195,7 +195,7 @@ impl Port {
         use bbt_mux::store::invalid;
         bbt_rt::assert_not_ui_thread();
         let (id, revision) =
-            bboxy450_canvas::artifact_address(target.strip_prefix("artifact:").unwrap_or(target))
+            bbt_mux::artifact_images::artifact_address(target.strip_prefix("artifact:").unwrap_or(target))
                 .ok_or_else(|| invalid("invalid artifact address"))?;
         let sender = self
             .sender

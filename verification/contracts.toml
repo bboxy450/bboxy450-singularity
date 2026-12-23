@@ -2176,38 +2176,6 @@ focused_checks = ["make test-dream-mcp", "make test-formal-contracts"]
 
 
 [[contract]]
-name = "CanvasStoreMigration"
-title = "Startup moves the legacy canvas store as a directory and preserves an existing home"
-models = ["CanvasStoreMigration", "BrokenCanvasStoreMigration"]
-controls = [{ name = "BrokenCanvasStoreMigration", expected = "safety" }]
-sources = ["crates/bbt-mux/src/mcp/canvas.rs", "crates/bbt-mux/src/knowledge/workspaces.rs"]
-implementation_tests = ["crates/bbt-mux/tests/mcp/canvas.rs"]
-assumptions = "One legacy directory, one possible preexisting canonical directory and one mount owner. Rename is atomic on the same filesystem. The owner can stop or retry before or after a rename. The nonempty destination is also protected by filesystem rename semantics if another process populates it. Concurrent creation of an empty directory between the preflight check and rename, external edits, filesystem failures and power-loss behavior are outside the model."
-property = "Exactly one directory holds the legacy store, and an existing canonical store survives startup. Removing the destination check permits replacing an empty canonical directory and violates safety. Native MCP fixtures check replay of a moved log, listing of a moved archive, retry on restart and refusal when both directories exist."
-checks = ["make test-formal", "make test"]
-
-[[contract]]
-name = "CanvasConvergence"
-title = "A durable canvas batch log owns sequence, dedupe and restart replay"
-models = ["CanvasConvergence", "BrokenCanvasConvergence"]
-sources = ["crates/bboxy450-canvas/src/lib.rs", "crates/bboxy450-canvas/src/store.rs", "crates/bboxy450-term/tests/formal_contracts/canvas_model.rs"]
-implementation_tests = ["crates/bboxy450-canvas/tests/store.rs"]
-assumptions = "One canvas, three immutable batch ids owned by seat A, seat B and the operator; each delivered at most twice. A adds element A, B adds B and changes A, operator removes A. Expectation values are respectively 0, 0 and 1; stale expectations never gate append. Unknown-id change/remove refuses before append; a known removed identity remains a no-op. Append validation, sequence assignment, one JSONL batch write and fsync are one exclusive per-canvas atomic action, with acknowledgement separate and after durability. Arbitrary delivery delays, duplicates and reordered valid operations interleave with zero through two restarts; the durable log survives and volatile picture is rebuilt from it. Recovery and replies for already durable batches are weakly fair; delivery, live writers and filesystem success are not assumed fair. Actual partial writes, lock contention/process death, fsync guarantees, disk corruption, digest collision resistance, authorization and rate/element caps are implementation coverage, not Rust/OS refinement."
-property = "PictureIsFunctionOfAppendedLog; Batch1/2/3AppliedAtMostOnce; AcknowledgedBatch1/2/3SurvivesRestart; StoreSequenceCountsAppendedOperations; LateChangeNeverResurrectsRemovedElement. Already durable batches eventually receive acknowledgement under the stated internal fairness. Removing only batch-id dedupe enables a duplicate apply and must fail safety. Conflicting operations follow canonical log order; arbitrary delivery orders need not produce identical pictures. canvas_store_restart_and_three_batches and canvas_store_duplicate_and_late_batches are real store witnesses for retained digest, sequence, stale expectations, no-op tombstones and persistent duplicate suppression."
-checks = ["make test-formal", "make test"]
-
-[[contract]]
-name = "CanvasRefreshGeneration"
-title = "Only the current per-swarm/root canvas catalog read may publish"
-models = ["CanvasRefreshGeneration", "BrokenCanvasRefreshGeneration"]
-controls = [{ name = "BrokenCanvasRefreshGeneration", expected = "safety" }]
-sources = ["crates/bboxy450-term/src/canvas_host.rs", "crates/bboxy450-term/src/model.rs", "crates/bboxy450-term/src/live.rs", "crates/bboxy450-term/tests/formal_contracts/canvas_model.rs"]
-implementation_tests = ["crates/bboxy450-term/tests/formal_contracts/canvas_model.rs"]
-assumptions = "Two roots in one swarm independently begin three catalog reads each. Each read has zero through two completions, delivered in arbitrary order after its begin. Begin increments that swarm/root generation atomically; a completion checks the captured swarm/root/generation and publishes or discards atomically. Each root retains its own snapshot while a newer read is pending. No arrival, filesystem, renderer or scheduling fairness is assumed; a current successful completion publishes in its own action. This finite model does not prove arbitrary Rust semantics, integer exhaustion, filesystem consistency, GPU/frame latency or process delivery. The real Reads API witness checks unknown scope, per-root/per-swarm independence, every permutation of three delayed completions, duplicate completions and the A-to-B-to-A generation fence. The catalog API witness checks that repository and .bboxy paths share a key, delayed A cannot replace newer A, retained B remains renderable and the sidebar follows explicit workspace A-to-B-to-A without falling back to stale rows. Headless capture and restart tests cover rendering and durable data separately."
-property = "Root0/1OnlyLatestReadPublishes. Published generation equals that root's current generation captured at its publication. Removing only the completion generation guard admits a stale publication and must fail safety. canvas_refresh_generation_model_and_broken_control exports/checks both models; canvas_refresh_reads_api_rejects_late_aba_and_keeps_swarms_independent exercises canvas_host::Reads directly; canvas_refresh_catalog_retains_roots_and_sidebar_follows_workspace_aba checks catalog and sidebar lookup isolation."
-checks = ["make test-formal", "make test"]
-
-[[contract]]
 name = "RemoteRouting"
 title = "Independent remote session links retain their events and MCP channels"
 models = ["RemoteRouting", "BrokenRemoteRoutingOutput", "BrokenRemoteRoutingCleanup"]
@@ -2278,7 +2246,7 @@ name = "ArtifactViewRevision"
 title = "Current retained image labels and exact pinned history"
 models = ["ArtifactViewRevision", "BrokenArtifactViewRevision", "BrokenArtifactViewDropsContention"]
 controls = [{ name = "BrokenArtifactViewRevision", expected = "safety" }, { name = "BrokenArtifactViewDropsContention", expected = "safety" }]
-sources = ["crates/bbt-mux/src/models/artifacts.rs", "crates/bbt-mux/src/artifact_images.rs", "crates/bboxy450-term/src/live.rs", "crates/bboxy450-term/src/documents/images.rs", "crates/bboxy450-term/src/documents.rs", "crates/bboxy450-term/src/rich_pane.rs", "crates/bboxy450-term/src/canvas_host.rs"]
+sources = ["crates/bbt-mux/src/models/artifacts.rs", "crates/bbt-mux/src/artifact_images.rs", "crates/bboxy450-term/src/live.rs", "crates/bboxy450-term/src/documents/images.rs", "crates/bboxy450-term/src/documents.rs", "crates/bboxy450-term/src/rich_pane.rs"]
 implementation_tests = ["crates/bbt-mux/tests/mcp/artifacts.rs", "crates/bboxy450-term/tests/swarm_workdir/rich_detach.rs", "crates/bboxy450-term/src/documents/images.rs"]
 property = "A live completion can present only its current view generation and resolved revision. Equal pixels across A to B to A preserve the new label. The other view stays at its exact first-revision pin. Temporary capacity defers the read and preserves its pending request. Current preparation terminates when capacity returns under fair resolution, presentation and stale-discard actions."
 assumptions = "Two views, three revisions and three monotonic view generations with at most one pending result in each and one modeled capacity deferral. The bounded runtime deadline and retry spacing remain implementation checks. Pixel equality is represented by revision one and three using the same geometry. Actual GPU pixels, cache keys, root selection, Markdown parsing and streamed UI event delivery use native fixtures."

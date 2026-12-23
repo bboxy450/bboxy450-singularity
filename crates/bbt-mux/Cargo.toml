@@ -14,7 +14,6 @@ description = "Local terminal sessions, durable messaging and knowledge-provider
 bboxy450-cef = { version = "0.2.0", path = "../bboxy450-cef", optional = true }
 shell-words = "1.1.0"
 toml = "0.9"
-bboxy450-canvas = { version = "0.2.0", path = "../bboxy450-canvas" }
 # Templates only: no cartridge host in every mux build.
 bboxy450-servitor-kit = { version = "0.2.0", path = "../bboxy450-servitor-kit", default-features = false }
 bboxy450-audio = { version = "0.2.0", path = "../bboxy450-audio" }
@@ -57,8 +56,8 @@ zeroize = "1"
 
 [features]
 browser = ["dep:bboxy450-cef"]
-default = ["canvas-image"]
-canvas-image = ["dep:bboxy450-svg", "dep:bboxy450-wasm", "dep:bbt-ui", "dep:bbt-render", "dep:png"]
+default = ["artifact-image"]
+artifact-image = ["dep:bboxy450-svg", "dep:bboxy450-wasm", "dep:bbt-ui", "dep:bbt-render", "dep:png"]
 # The shipped TLA+ host plugin models (models/*.tla) as bboxy450-tlc builders.
 model = ["dep:bboxy450-tlc"]
 

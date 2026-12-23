@@ -75,9 +75,6 @@ pub enum UiMsg {
         op_id: bbt_mux::Ulid,
         reply: serde_json::Value,
     },
-    CloseCanvas {
-        pane: bbt_proto::SeatId,
-    },
     OpenArtifact {
         pane: bbt_proto::SeatId,
         source: crate::artifact_pane::Source,
@@ -85,18 +82,6 @@ pub enum UiMsg {
     },
     CloseArtifact {
         pane: bbt_proto::SeatId,
-    },
-    /// Undo of a canvas close within its grace: the pane returns and the
-    /// store brings the record back from `closed/`.
-    RestoreCanvas {
-        pane: bbt_proto::SeatId,
-    },
-    Canvas {
-        source: bbt_proto::gui::UiCanvasSource,
-        beside: Option<bbt_mux::Ulid>,
-    },
-    CanvasRefresh {
-        swarm: Option<bbt_mux::Ulid>,
     },
     ConfigureRoles {
         id: bbt_mux::Ulid,

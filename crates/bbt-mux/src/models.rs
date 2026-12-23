@@ -36,7 +36,6 @@ pub fn families() -> [fn(bool) -> Model; 29] {
         transport_launch::plugin_transport_progress,
         workspace_ready::workspace_ready,
         workspace_retention::workspace_retention,
-        crate::mcp::canvas::store_migration_model,
         crate::mcp::live_models::live_catalogue,
         crate::mcp::live_models::delegation_pointer,
         crate::mcp::live_models::absent_seat_close,

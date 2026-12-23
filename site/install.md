@@ -4,7 +4,7 @@ Help the person get to one working project session on their Mac. Keep a local sh
 
 ## 1. Check the machine
 
-Run `uname -sm` and `sw_vers -productVersion`. The packaged download is for Apple silicon macOS. On another platform offer the [sample canvas](https://bboxy450.lol/first-stroke.html) or the source instructions below. Do not start a source build by default.
+Run `uname -sm` and `sw_vers -productVersion`. The packaged download is for Apple silicon macOS. On another platform offer the source instructions below. Do not start a source build by default.
 
 Check the installed app in Applications and the user's Applications folder, plus `command -v bboxy450-singularity`. Use an existing valid installation. Check Git for repository work and Python for scripts that need it. Check each executable separately. If a prerequisite is missing, explain which action needs it, offer its official installation path with permission and verify again. Never install a development toolchain just to try the sample.
 

@@ -66,6 +66,22 @@ impl App {
         Ok(())
     }
 
+    pub(super) fn pane_rasters(&self) -> Vec<std::sync::Arc<bbt_render::chrome::icons::Image>> {
+        let Some(model) = &self.live_state else {
+            return Vec::new();
+        };
+        let mut images = std::collections::BTreeMap::new();
+        for (pane, _) in &self.pane_bounds {
+            if let Some(artifact) = model.artifact_panes.get(pane)
+                && model.swarm_scope(bbt_ui_model::SwarmId::from_u128(artifact.source.scope.swarm.0)) == Ok(artifact.source.scope)
+                && let Some(picture) = &artifact.view.picture
+            {
+                images.extend(picture.rasters.iter().map(|image| (image.name.clone(), image.clone())));
+            }
+        }
+        images.into_values().collect()
+    }
+
     pub(super) fn artifact_paints(&self) -> Vec<Paint> {
         let Some(model) = self.live_state.as_ref() else {
             return Vec::new();

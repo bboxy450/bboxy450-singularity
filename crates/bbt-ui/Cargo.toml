@@ -10,7 +10,6 @@ rust-version.workspace = true
 description = "bboxy450-singularity: token-resolved UI styles and components"
 
 [dependencies]
-bboxy450-canvas = { version = "0.2.0", path = "../bboxy450-canvas" }
 bbt-ui-model = { package = "bboxy450-ui-core", version = "0.2.0", path = "../bbt-ui-model" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

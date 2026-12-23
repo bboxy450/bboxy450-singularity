@@ -27,7 +27,6 @@
     return el('div', { class: 'dl', role: 'dialog', 'aria-label': 'Download Singularity' },
       el('div', { class: 'head' }, C.logo(40), el('div', {}, el('b', {}, 'Singularity'), el('small', {}, 'macOS · Apple silicon')), close),
       el('a', { class: 'opt sel', href: REL + ZIP }, el('span', { class: 'what' }, el('b', {}, 'Download for macOS'), el('code', {}, ZIP)), C.kbd('↵')),
-      el('a', { class: 'opt', href: 'first-stroke.html' }, el('span', {class: 'what'}, el('b', {}, 'Try a canvas'), el('small', {}, 'Change a brush and draw. No account or installation.'))),
       copyRow('Homebrew', 'brew tap bboxy450/tap && brew trust --tap bboxy450/tap && brew install --cask bboxy450/tap/singularity'),
       copyRow('Copy install prompt', 'Paste into your coding agent. It checks this Mac and helps connect one agent. You handle sign-in.', () => prompt),
       el('a', { class: 'opt', href: 'mailto:' + MAIL + '?subject=Mobile%20early%20access&body=I%27d%20like%20early%20access%20to%20the%20Singularity%20iPhone%20app.%0A%0AApple%20ID%20email%20for%20TestFlight%3A%20' },
@@ -58,7 +57,6 @@
   setPaused(matchMedia('(prefers-reduced-motion: reduce)').matches);
   pause.onclick = () => setPaused(!app.classList.contains('paused'));
   bar.querySelector('.spacer').after(pause,
-    el('a', { class: 'source', href: 'first-stroke.html' }, 'Try canvas'),
     el('a', { class: 'source', href: 'https://github.com/bboxy450/bboxy450-singularity#install' }, 'GitHub'),
     el('button', { class: 'dl-btn', type: 'button', onclick: show }, 'Download'));
   if (location.hash === '#download') show();

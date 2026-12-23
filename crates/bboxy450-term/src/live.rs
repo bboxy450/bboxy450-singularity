@@ -1182,52 +1182,6 @@ fn schedule_artifact_read(
     });
 }
 
-fn schedule_canvas_read(
-    model: &Model,
-    reads: &mut bboxy450_term::canvas_host::Reads,
-    jobs: &mut tokio::task::JoinSet<bboxy450_term::canvas_host::Completion>,
-    swarm: Ulid,
-    root: String,
-) {
-    use bboxy450_term::{canvas_host, documents::images::Binding};
-    let generation = reads.begin(swarm, &root);
-    let key = bbt_ui_model::SwarmId::from_u128(swarm.0);
-    let selected_root = model
-        .ui
-        .window
-        .sidebar
-        .swarms
-        .iter()
-        .find(|row| row.id == key)
-        .and_then(|row| row.workdir.as_deref())
-        .or_else(|| {
-            let scope = model.knowledge_scope?;
-            if scope.swarm != swarm { return None; }
-            let root = model.knowledge_roots.as_ref()?.roots.first()?;
-            (root.refusal.is_none()).then_some(root.path.as_str())
-        });
-    let binding = selected_root
-        .filter(|selected| canvas_host::normalize_root(selected) == root)
-        .and_then(|_| model.swarm_scope(key).ok())
-        .zip(model.artifact_images.as_ref())
-        .map(|(scope, port)| Binding {
-            scope,
-            port: port.clone(),
-            epoch: model.artifact_epoch,
-        });
-    let open = model
-        .canvas_sources
-        .values()
-        .filter(|source| source.swarm == swarm && canvas_host::normalize_root(&source.root) == root)
-        .map(|source| source.id.clone())
-        .collect();
-    jobs.spawn_blocking(move || {
-        let stamp = binding.as_ref().map(Binding::stamp);
-        let rows = canvas_host::load_scoped(&root, swarm, binding.as_ref(), &open);
-        (swarm, root, generation, stamp, rows)
-    });
-}
-
 #[allow(clippy::too_many_arguments)] // Both GUI entry points share these independent runtime callbacks.
 async fn run_with_control(
     updates: Arc<Latest<Arc<Model>>>,
@@ -1341,9 +1295,6 @@ async fn run_with_control(
     let mut swarm_mutations = SwarmMutations::default();
     let mut seat_drops: BTreeMap<SeatId, Option<SeatId>> = BTreeMap::new();
     let mut artifact_jobs = tokio::task::JoinSet::<ArtifactCompletion>::new();
-    let mut canvas_reads = bboxy450_term::canvas_host::Reads::default();
-    let mut canvas_jobs: tokio::task::JoinSet<bboxy450_term::canvas_host::Completion> =
-        tokio::task::JoinSet::new();
     let mut document_reader = documents::Reader::default();
     let mut artifact_reads = BTreeMap::<
         Ulid,
@@ -1547,33 +1498,6 @@ async fn run_with_control(
                         }
                     }
                 },
-                canvas=canvas_jobs.join_next(), if !canvas_jobs.is_empty()=> {
-                    if let Some(Ok((swarm,root,generation,stamp,result)))=canvas
-                        && canvas_reads.current(swarm,&root,generation)
-                        && stamp.is_none_or(|(scope,epoch)| epoch == model.artifact_epoch
-                            && model.swarm_scope(bbt_ui_model::SwarmId::from_u128(swarm.0)) == Ok(scope)) { match result {
-                            Ok(rows)=> {
-                                let current=Arc::make_mut(&mut model);
-                                // A pane whose canvas a seat closed (canvas_close) leaves with it;
-                                // a pane in its own close grace stays until the grace ends.
-                                let gone: Vec<bbt_proto::SeatId>=current.canvas_sources.iter()
-                                    .filter(|(pane,source)| source.swarm==swarm && source.root==root
-                                        && !rows.iter().any(|row| row.source.id==source.id)
-                                        && current.ui.seats.get(pane).is_some_and(|seat| seat.lifecycle==bbt_ui_model::Lifecycle::Open))
-                                    .map(|(pane,_)| *pane).collect();
-                                for pane in gone {
-                                    current.canvas_sources.remove(&pane);current.ui.seats.remove(&pane);
-                                    for swarm in &mut current.ui.window.sidebar.swarms {
-                                        swarm.tabs.retain_mut(|tab| {let Some(tree)=bbt_ui_model::prune(&tab.tree,pane) else {return false;};tab.tree=tree;tab.seats.retain(|id|id!=&pane);true});
-                                    }
-                                }
-                                current.canvas_catalog.insert((bbt_ui_model::SwarmId::from_u128(swarm.0),root),Arc::new(rows));
-                                publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?;
-                            },
-                            Err(reason)=>logger.write(format!("canvas refresh: {reason}")),
-                        }
-                    }
-                },
                 prepared=async {(&mut document_preparation.as_mut().expect("guarded document worker").1).await}, if document_preparation.is_some()=> {
                     let (id,_)=document_preparation.take().expect("completed document worker");
                     let reply=prepared.unwrap_or_else(|error|Arc::new(documents::Reply {id,response:documents::Response::Failed(format!("document_preparation_failed: {error}"))}));
@@ -1695,67 +1619,7 @@ async fn run_with_control(
                         Arc::make_mut(&mut model).close_artifact(*pane);
                         publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?;
                     },
-                    UiMsg::CloseCanvas {pane}=> {
-                        // Archive with a grace, like a seat close: the record moves to
-                        // closed/ at once and the pane waits in the closed strip for an undo.
-                        let current=Arc::make_mut(&mut model);
-                        bboxy450_term::canvas_host::expire_closed(current, Instant::now());
-                        if let Some(source)=current.canvas_sources.get(pane).cloned() {
-                            if let Err(reason)=bboxy450_term::canvas_host::archive(&source) {
-                                logger.write(format!("canvas close {pane} refused: {reason}"));
-                            } else {
-                                match bbt_ui_model::close(&current.ui,*pane,Instant::now(),bboxy450_term::close::GRACE) {
-                                    Ok(next)=>current.ui=next,
-                                    Err(_)=> { current.canvas_sources.remove(pane);current.ui.seats.remove(pane); }
-                                }
-                            }
-                        }
-                        publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?;
-                        let swarm=model.canvas_sources.get(pane).map(|s|s.swarm);
-                        if let Some(swarm)=swarm {
-                            let root=model.canvas_sources[pane].root.clone();
-                            schedule_canvas_read(&model,&mut canvas_reads,&mut canvas_jobs,swarm,root);
-                        }
-                    },
-                    UiMsg::RestoreCanvas {pane}=> {
-                        let current=Arc::make_mut(&mut model);
-                        if let Some(source)=current.canvas_sources.get(pane).cloned() {
-                            match bboxy450_term::canvas_host::restore(&source) {
-                                Err(reason)=>logger.write(format!("canvas restore {pane} refused: {reason}")),
-                                Ok(())=>{ if let Ok(next)=bbt_ui_model::undo(&current.ui,*pane,Instant::now()) {current.ui=next;} }
-                            }
-                        }
-                        publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?;
-                        let swarm=model.canvas_sources.get(pane).map(|s|s.swarm);
-                        if let Some(swarm)=swarm {
-                            let root=model.canvas_sources[pane].root.clone();
-                            schedule_canvas_read(&model,&mut canvas_reads,&mut canvas_jobs,swarm,root);
-                        }
-                    },
                     UiMsg::BrowserWindow(request)=>queue_action(&mut outgoing,GuiAction::BrowserWindow { id:Ulid::new(), request:request.clone() }),
-                    UiMsg::Canvas {source,beside}=> {
-                        Arc::make_mut(&mut model).open_canvas(source.clone(),*beside);
-                        publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?;
-                        let source=source.clone();let root=bboxy450_term::canvas_host::normalize_root(&source.root);
-                        schedule_canvas_read(&model,&mut canvas_reads,&mut canvas_jobs,source.swarm,root);
-                    },
-                    UiMsg::CanvasRefresh {swarm}=> {
-                        let mut roots=std::collections::BTreeSet::new();
-                        for row in &model.ui.window.sidebar.swarms {
-                            let id=Ulid(row.id.0.0);
-                            if swarm.is_none_or(|s|s==id) && let Some(root)=&row.workdir {roots.insert((id,bboxy450_term::canvas_host::normalize_root(root)));}
-                        }
-                        for source in model.canvas_sources.values() {
-                            if swarm.is_none_or(|s|s==source.swarm) {roots.insert((source.swarm,bboxy450_term::canvas_host::normalize_root(&source.root)));}
-                        }
-                        for (id,root) in model.canvas_catalog.keys() {
-                            let id=Ulid(id.0.0);
-                            if swarm.is_none_or(|s|s==id) {roots.insert((id,root.clone()));}
-                        }
-                        for (swarm,root) in roots {
-                            schedule_canvas_read(&model,&mut canvas_reads,&mut canvas_jobs,swarm,root);
-                        }
-                    },
                     UiMsg::NewSwarm(id) => {
                         let ui = &mut Arc::make_mut(&mut model).ui;
                         if !ui.window.sidebar.swarms.iter().any(|s|s.id==*id) {
@@ -1924,12 +1788,6 @@ async fn run_with_control(
                                     }
                                 }
                                 updates.publish(model.clone());
-                                let open: std::collections::BTreeSet<_> = model.canvas_sources.values()
-                                    .map(|source| (source.swarm, bboxy450_term::canvas_host::normalize_root(&source.root)))
-                                    .collect();
-                                for (swarm,root) in open {
-                                    schedule_canvas_read(&model,&mut canvas_reads,&mut canvas_jobs,swarm,root);
-                                }
                             }
                             if subject=="activity/knowledge-provider" {
                                 knowledge_watch.source_changed();

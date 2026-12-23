@@ -17,77 +17,6 @@ use bbt_ui::{
 const FIELD: &str = "app-dialog:input";
 const SUBMIT: &str = "app-dialog:submit";
 const CANCEL: &str = "app-dialog:cancel";
-/// Native events have one decoder; each surface retains its own camera and
-/// contacts. Canvas gestures use the same input path as expanded diagrams.
-trait GestureSurface {
-    fn zoom_at(&mut self, factor: f32, at: [f32; 2]);
-    fn pan(&mut self, delta: [f32; 2]);
-    fn smart_zoom(&mut self, at: [f32; 2]);
-    fn touch(&mut self, id: u64, phase: viewer::TouchPhase, at: [f32; 2]) -> bool;
-    fn touching(&self) -> bool;
-    fn begin_pan(&mut self, at: [f32; 2]);
-    fn drag(&mut self, at: [f32; 2]) -> bool;
-    fn release(&mut self);
-    fn cancel_gestures(&mut self);
-}
-impl GestureSurface for viewer::Viewer {
-    fn zoom_at(&mut self, factor: f32, at: [f32; 2]) {
-        Self::zoom_at(self, factor, at);
-    }
-    fn pan(&mut self, delta: [f32; 2]) {
-        Self::pan(self, delta);
-    }
-    fn smart_zoom(&mut self, at: [f32; 2]) {
-        Self::smart_zoom(self, at);
-    }
-    fn touch(&mut self, id: u64, phase: viewer::TouchPhase, at: [f32; 2]) -> bool {
-        Self::touch(self, id, phase, at)
-    }
-    fn touching(&self) -> bool {
-        Self::touching(self)
-    }
-    fn begin_pan(&mut self, at: [f32; 2]) {
-        Self::begin_pan(self, at);
-    }
-    fn drag(&mut self, at: [f32; 2]) -> bool {
-        Self::drag(self, at)
-    }
-    fn release(&mut self) {
-        Self::release(self);
-    }
-    fn cancel_gestures(&mut self) {
-        Self::cancel_gestures(self);
-    }
-}
-impl GestureSurface for crate::app_canvas::View {
-    fn zoom_at(&mut self, factor: f32, at: [f32; 2]) {
-        Self::zoom_at(self, factor, at);
-    }
-    fn pan(&mut self, delta: [f32; 2]) {
-        Self::pan(self, delta);
-    }
-    fn smart_zoom(&mut self, at: [f32; 2]) {
-        Self::smart_zoom(self, at);
-    }
-    fn touch(&mut self, id: u64, phase: viewer::TouchPhase, at: [f32; 2]) -> bool {
-        Self::touch(self, id, phase, at)
-    }
-    fn touching(&self) -> bool {
-        Self::touching(self)
-    }
-    fn begin_pan(&mut self, at: [f32; 2]) {
-        Self::begin_pan(self, at);
-    }
-    fn drag(&mut self, at: [f32; 2]) -> bool {
-        Self::drag(self, at)
-    }
-    fn release(&mut self) {
-        Self::release(self);
-    }
-    fn cancel_gestures(&mut self) {
-        Self::cancel_gestures(self);
-    }
-}
 #[derive(Clone, Copy)]
 pub(super) enum Target {
     Swarm(bbt_proto::SwarmId),
@@ -903,26 +832,7 @@ impl App {
     pub(super) fn diagram_gesture(&mut self, event: &WindowEvent) -> bool {
         use winit::event::TouchPhase as Native;
         let scale = self.window.as_ref().map_or(1., |w| w.scale_factor() as f32);
-        let diagram_open = self.app_overlays.diagram.is_some();
-        let canvas = if !self.app_overlays.open() && self.local_tab.is_none() {
-            self.canvas_target()
-        } else {
-            None
-        };
-        for (id, view) in &mut self.canvas_views {
-            if Some(*id) != canvas {
-                view.cancel_gestures();
-            }
-        }
-        let pan_here = diagram_open || canvas
-            .and_then(|id| self.canvas_views.get(&id))
-            .is_some_and(|view| view.contains(self.pointer));
-        let surface: &mut dyn GestureSurface = if let Some(diagram) = &mut self.app_overlays.diagram
-        {
-            diagram
-        } else if let Some(view) = canvas.and_then(|id| self.canvas_views.get_mut(&id)) {
-            view
-        } else { return false; };
+        let Some(surface) = &mut self.app_overlays.diagram else { return false; };
         let close = match event {
             WindowEvent::PinchGesture { delta, phase, .. } => {
                 if *phase == Native::Cancelled {
@@ -933,7 +843,6 @@ impl App {
             WindowEvent::PanGesture { delta, phase, .. } => {
                 if *phase == Native::Cancelled {
                     surface.cancel_gestures(); }
-                else if !pan_here { return false; }
                 else if !surface.touching() {
                     surface.pan([-delta.x / scale, -delta.y / scale]); } false
             }
@@ -965,7 +874,7 @@ impl App {
                 surface.release(); return false; }
             _ => return false,
         };
-        if close && diagram_open { self.close_app_overlay(); }
+        if close { self.close_app_overlay(); }
         else { self.app_overlays.layout = None; self.request_redraw(); }
         true
     }

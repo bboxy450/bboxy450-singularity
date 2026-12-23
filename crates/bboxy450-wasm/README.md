@@ -51,7 +51,7 @@ talks over the ports its host grants; the host owns its state bytes.
 - **One picture everywhere.** Feature `render` adds `render::Renderer`: wgpu draws a frame's
   `Draw`s in one pass (lit, fogged boxes with depth; rectangles and 5x7 text on top; 4x
   multisampled) into a window, a texture or an RGBA picture. Inline players prepare one frame
-  to establish their size. Static canvas exports sample half a second of frames.
+  to establish their size.
 
 The ABI is the table at the top of `src/lib.rs`. A Rust cartridge depends on this crate with
 `default-features = false`, builds for `wasm32-unknown-unknown`, and uses `bboxy450_wasm::guest`.
@@ -73,6 +73,5 @@ The ABI is the table at the top of `src/lib.rs`. A Rust cartridge depends on thi
   waits for the prepared frame or fallback.
 - **Unattended verification.** `make test-wasm-artifacts` sends a real assistant reply
   through a scripted harness in a private account, then exercises a document. It checks
-  press and release by pixels, live and pinned revisions, failed cartridges and canvas
-  export. The separate LanternDelve 2 run checked the title, hero picker, gameplay
+  press and release by pixels, live and pinned revisions and failed cartridges. The separate LanternDelve 2 run checked the title, hero picker, gameplay
   and movement in both views, with zero separate artifact panes.

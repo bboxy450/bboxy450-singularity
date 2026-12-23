@@ -90,7 +90,6 @@ pub(crate) fn catalogue(actor: &Actor) -> Value {
     tools.extend(super::artifacts::catalogue());
     tools.extend(super::browser::catalogue());
     tools.extend(super::skills::catalogue());
-    tools.extend(super::canvas::catalogue());
     if oracle {
         tools.extend(super::mail::catalogue());
     }

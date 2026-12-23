@@ -76,7 +76,7 @@ a sudo seat holds the operator's authority across every swarm.
 - Knowledge base: signed specs, decisions, tasks and reports with provenance, per project.
 - Messages: seats, channels and the operator's inbox. Questions and approvals are what a seat \
 is blocked on until the operator answers.
-- Also inside: git worktrees and landing to main, a Python executor, browser panes, canvases, \
+- Also inside: git worktrees and landing to main, a Python executor, browser panes, \
 mail, wallets, and servitors (small WASM tools that keep running).
 
 What you can do here:

@@ -59,7 +59,7 @@ impl Worker {
                 json!({"kind":"cloud","provider":provider,"host":host})
             }
         };
-        #[cfg(feature = "canvas-image")]
+        #[cfg(feature = "artifact-image")]
         let chart_export = if record.location == crate::registry::Location::Local {
             (|| {
                 let fonts = bboxy450_svg::chart_font_directory().ok()?;
@@ -73,7 +73,7 @@ impl Worker {
         } else {
             None
         };
-        #[cfg(not(feature = "canvas-image"))]
+        #[cfg(not(feature = "artifact-image"))]
         let chart_export = Value::Null;
         Ok(
             json!({"guard_version":1,"seat_id":actor.seat_id,"process_generation":actor.process_generation,

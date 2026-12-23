@@ -608,7 +608,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                         foreground.splice(0..0, app.rich_paints());
                         app.embeds.finish();
                         let cartridge_frames = app.cartridge_frames();
-                        foreground.splice(0..0, app.canvas_paints().into_iter().chain(app.artifact_paints()));
+                        foreground.splice(0..0, app.artifact_paints());
                         #[cfg(all(feature = "browser", target_os = "macos"))]
                         let browser_frames = {
                             let (toolbar, frames) = app.browser_present(1.);
@@ -630,7 +630,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                             .pane_bounds
                             .iter()
                             .filter(|(id, _)| {
-                                !app.rich_face(*id) && !model.canvas_sources.contains_key(id) && !model.browser_panes.contains_key(id) && !model.artifact_panes.contains_key(id)
+                                !app.rich_face(*id) && !model.browser_panes.contains_key(id) && !model.artifact_panes.contains_key(id)
                             })
                             .copied()
                             .collect();

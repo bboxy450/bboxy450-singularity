@@ -2349,36 +2349,6 @@ expected = "safety"
 frontend = "project"
 
 [[model]]
-name = "CanvasStoreMigration"
-expected = "pass"
-frontend = "project"
-
-[[model]]
-name = "BrokenCanvasStoreMigration"
-expected = "safety"
-frontend = "project"
-
-[[model]]
-name = "CanvasConvergence"
-expected = "pass"
-frontend = "project"
-
-[[model]]
-name = "BrokenCanvasConvergence"
-expected = "safety"
-frontend = "project"
-
-[[model]]
-name = "CanvasRefreshGeneration"
-expected = "pass"
-frontend = "project"
-
-[[model]]
-name = "BrokenCanvasRefreshGeneration"
-expected = "safety"
-frontend = "project"
-
-[[model]]
 name = "RemoteRouting"
 expected = "pass"
 frontend = "project"

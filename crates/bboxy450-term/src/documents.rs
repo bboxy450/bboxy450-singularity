@@ -34,7 +34,7 @@ impl Read {
     fn target(target: String, preview: bool) -> Self {
         if let Some((id, revision)) = target
             .strip_prefix("artifact:")
-            .and_then(bboxy450_canvas::artifact_address)
+            .and_then(bbt_mux::artifact_images::artifact_address)
         {
             Self::Artifact {
                 id,

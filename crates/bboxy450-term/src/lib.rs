@@ -10,7 +10,6 @@ pub mod attention;
 #[cfg(feature = "desktop")]
 pub mod artifact_pane;
 #[cfg(feature = "desktop")]
-pub mod canvas_host;
 pub mod chat_scroll;
 #[cfg(feature = "desktop")]
 pub mod close;

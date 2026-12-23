@@ -281,7 +281,7 @@ pub(super) fn parse(words: &[&str], cx: &super::ParseCx) -> Result<Option<Comman
         ["ui", "open", "artifact", address, ref placement @ ..] => {
             use bbt_proto::gui::{SpawnPlace, UiRequest, UiTarget};
             let address = address.strip_prefix("artifact:").unwrap_or(address);
-            let (id, revision) = bboxy450_canvas::artifact_address(address)
+            let (id, revision) = bbt_mux::artifact_images::artifact_address(address)
                 .ok_or_else(|| format!("{USAGE_PREFIX}ui open artifact <id[:revision]> [tab|right|down]"))?;
             let place = match placement {
                 [] | ["tab"] => SpawnPlace::Tab,

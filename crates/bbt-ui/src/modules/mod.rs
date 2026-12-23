@@ -6,7 +6,6 @@
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 //! L7 modules compose retained components; they never emit draw primitives.
 pub mod accordion;
-pub mod canvas;
 pub mod closed_strip;
 pub mod composer;
 pub mod e2e_checklist;
@@ -36,7 +35,6 @@ pub mod tool_call;
 pub mod approval;
 pub mod question_form;
 
-// Moved from document_modal/diagram.rs::arrow; shared by document and canvas.
 // bboxy450-term — https://github.com/bboxy450/bboxy450-term
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 pub(crate) fn arrow_points(

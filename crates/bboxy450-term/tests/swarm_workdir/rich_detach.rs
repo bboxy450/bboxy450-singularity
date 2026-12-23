@@ -1007,21 +1007,6 @@ Path('chart-{revision}.json').write_text(json.dumps(saved))
     document_label(1);
     capture("document-one", &[a]);
     f.ctl(&["ui", "key", "esc"]);
-    let canvas = |verb: &str, arguments: &Value| {
-        f.ctl(&["canvas", verb, &arguments.to_string(), "--swarm", &swarm])
-    };
-    let drawing = canvas("open", &json!({"title":"Private image placements"}));
-    let drawing_id = &drawing["id"];
-    let placement = |id, artifact, x| {
-        json!({"op":"add","element":{"id":id,"tags":[],"kind":null,
-        "content":{"type":"image","bounds":{"origin":[x,0],"size":[300,200]},"artifact":artifact}}})
-    };
-    canvas(
-        "draw",
-        &json!({"id":drawing_id,"ops":[placement("live",id,0),placement("pinned",&pinned,330)]}),
-    );
-    capture("canvas-one", &[a]);
-
     submit_chart(1, "Update the chart to B.");
     f.ctl(&["ui", "open", "docs", "notes/live-chart.md"]);
     capture("document-before-update", &[a]);
@@ -1033,71 +1018,12 @@ Path('chart-{revision}.json').write_text(json.dumps(saved))
     document_label(1);
     capture("document-two-unchanged-text", &[a, b]);
     f.ctl(&["ui", "key", "esc"]);
-    canvas("open", &json!({"id":drawing_id}));
-    capture("canvas-two", &[a, b]);
-    let zoom = || {
-        let frame = f.ctl(&["ui", "layout"]);
-        frame["canvases"]
-            .as_object()?
-            .values()
-            .find(|row| row["source"]["id"] == *drawing_id)?["camera"][2]
-            .as_f64()
-    };
-    let fitted = wait(&zoom);
-    f.ctl(&["ui", "key", "=", "="]);
-    wait(|| zoom().filter(|scale| *scale > fitted));
-    capture("canvas-two-zoomed", &[a, b]);
-    f.ctl(&["ui", "key", "f"]);
-    let exported = canvas("read", &json!({"id":drawing_id,"image":true}));
-    assert_eq!(
-        exported["image"]["artifacts"][id]["pin"],
-        format!("artifact:{id}:2")
-    );
-    assert_eq!(
-        exported["image"]["artifacts"][&pinned]["pin"],
-        format!("artifact:{id}:1")
-    );
-    assert!(
-        exported["image"]["artifacts"][id]["resource"]["uri"]
-            .as_str()
-            .unwrap()
-            .ends_with("/2")
-    );
-    assert!(
-        exported["image"]["font_set"]
-            .as_str()
-            .unwrap()
-            .starts_with("sha256:")
-    );
-    assert!(exported["image"]["renderer"].is_string());
-
     submit_chart(2, "Return to the first chart pixels.");
     fs::write(root.join("publish-3"), b"publish").unwrap();
     let three = saved(3);
     assert_eq!(three["revision"], 3);
     assert_eq!(three["digest"], one["digest"]);
-    canvas("open", &json!({"id":drawing_id}));
-    // The pinned green chart is visible even while the live chart still shows B.
-    // Require green on both sides of the fixed private window before capturing A again.
-    capture_regions("canvas-three", &[(a, 25..50), (a, 75..100)]);
-    let finished = canvas("read", &json!({"id":drawing_id,"image":true}));
-    assert_eq!(
-        finished["image"]["artifacts"][id]["pin"],
-        format!("artifact:{id}:3")
-    );
-    assert_eq!(finished["image"]["artifacts"][id]["digest"], one["digest"]);
-    assert_eq!(
-        finished["image"]["artifacts"][&pinned]["pin"],
-        format!("artifact:{id}:1")
-    );
-    if let Some(dir) = &evidence {
-        fs::write(
-            dir.join("chart-canvas-revisions.json"),
-            serde_json::to_vec_pretty(
-                &json!({"before":exported["image"],"after":finished["image"]}),
-            )
-            .unwrap(),
-        )
-        .unwrap();
-    }
+    f.ctl(&["ui", "open", "docs", "notes/live-chart.md"]);
+    document_label(3);
+    capture("document-three", &[a]);
 }

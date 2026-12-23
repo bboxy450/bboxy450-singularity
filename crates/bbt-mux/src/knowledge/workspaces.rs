@@ -123,9 +123,6 @@ impl Workspace {
                     "workspace root changed during preparation",
                 ));
             }
-            if let Err(error) = crate::mcp::canvas::move_legacy_store(index.knowledge_root()) {
-                eprintln!("CanvasStoreMigration [{}]: {error}", root.display());
-            }
             index.set_issued_by(config.issued_by.clone());
             if let Some(bus) = &config.activity {
                 if store == "index" {

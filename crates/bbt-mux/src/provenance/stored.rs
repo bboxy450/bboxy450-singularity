@@ -48,7 +48,7 @@ impl Address {
     }
 
     pub(crate) fn target(target: &str) -> Result<(Ulid, Option<u64>)> {
-        bboxy450_canvas::artifact_address(target.strip_prefix("artifact:").unwrap_or(target))
+        crate::artifact_images::artifact_address(target.strip_prefix("artifact:").unwrap_or(target))
             .ok_or_else(|| invalid("invalid stored artifact address"))
     }
 }

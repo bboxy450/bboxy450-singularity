@@ -5,7 +5,7 @@
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 
-//! Unattended native app witness for WASM artifact storage, images and export.
+//! Unattended native app witness for WASM artifact storage, images and panes.
 use super::rich_detach::wait;
 use super::*;
 use serde_json::json;
@@ -77,7 +77,7 @@ fn frame_point(path: &Path, color: [u8; 3]) -> Option<[u32; 2]> {
 
 #[test]
 #[ignore = "real offscreen App and GPU; make test-wasm-artifacts"]
-fn wasm_artifacts_paint_documents_canvases_and_exports() {
+fn wasm_artifacts_paint_documents_and_panes() {
     let mut f = Fixture::with_directory(
         tempfile::Builder::new()
             .prefix("wasm-app-")
@@ -152,10 +152,6 @@ fn wasm_artifacts_paint_documents_canvases_and_exports() {
             Some(())
         });
     };
-    let canvas = |verb: &str, arguments: &Value| {
-        f.ctl(&["canvas", verb, &arguments.to_string(), "--swarm", swarm])
-    };
-
     let document = "# Document feed witness\n\nOne UTF-8 message π.\n\nAnother paragraph 日本語.\n";
     fs::write(f.root.join("feed-source.txt"), document).unwrap();
     fs::write(f.root.join("wasm-start"), "").unwrap();
@@ -163,7 +159,7 @@ fn wasm_artifacts_paint_documents_canvases_and_exports() {
     let live = stored["one"]["id"].as_str().unwrap();
     let pinned = format!("{live}:1");
     // Native input is debug-only. A supplied release app still exercises storage,
-    // revision tracking, document pixels, pane rendering and export below.
+    // revision tracking, document pixels and pane rendering below.
     let scripted_input = if f.binary.is_none() {
         true
     } else {
@@ -373,47 +369,6 @@ fn wasm_artifacts_paint_documents_canvases_and_exports() {
         });
     }
     f.ctl(&["ui", "key", "esc"]);
-
-    let drawing = canvas("open", &json!({"title":"Private WASM images"}));
-    let id = &drawing["id"];
-    let placement = |key: &str, target: &str, x: u32, y: u32| {
-        json!({"op":"add","element":{"id":key,"tags":[],"kind":null,
-            "content":{"type":"image","bounds":{"origin":[x,y],"size":[180,90]},
-            "artifact":target}}})
-    };
-    let failures = stored["failed"].as_array().unwrap();
-    let mut placements = vec![
-        placement("live", live, 0, 0),
-        placement("pin", &pinned, 200, 0),
-    ];
-    for (index, failure) in failures.iter().enumerate() {
-        placements.push(placement(
-            ["trap", "loop", "oversized"][index],
-            failure["id"].as_str().unwrap(),
-            u32::try_from(index).unwrap() * 200,
-            125,
-        ));
-    }
-    canvas("draw", &json!({"id":id,"ops":placements}));
-    capture("wasm-canvas-live-and-pinned", &[RED, BLUE]);
-
-    fs::write(f.root.join("wasm-export.tmp"), json!({"id":id}).to_string()).unwrap();
-    fs::rename(
-        f.root.join("wasm-export.tmp"),
-        f.root.join("wasm-export.json"),
-    )
-    .unwrap();
-    let exported = receipt("wasm-exported.json");
-    let png = f.root.join("wasm-export.png");
-    let ([width, height], counts) = paint_counts(&png, &[RED, BLUE]).expect("canvas PNG");
-    assert_eq!(exported["width"], width);
-    assert_eq!(exported["height"], height);
-    assert!(
-        counts.iter().all(|count| *count > 250),
-        "PNG colors: {counts:?}"
-    );
-    save(&png);
-    println!("canvas_read PNG: {width}x{height} with {counts:?} matching pixels");
 
     let before = f.ctl(&["ui", "open", "artifact", live, "tab"]);
     let active = before["focused"].as_str().unwrap();

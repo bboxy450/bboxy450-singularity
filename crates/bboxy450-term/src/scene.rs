@@ -247,8 +247,6 @@ fn named_suffix<'a>(layout: &'a c::Layout, name: &str) -> Option<&'a c::Layout> 
 }
 
 pub struct Scene {
-    canvas_rows: BTreeMap<bbt_ui_model::SwarmId, Vec<ui::modules::sidebar::CanvasRow>>,
-    pub canvas_closed: BTreeSet<bbt_ui_model::SwarmId>,
     pub usage: bbt_ui_model::usage::UsageStrip,
     /// The title bar's update button (`updater.rs`).
     pub update: Option<ui::modules::title_bar::Update>,
@@ -495,8 +493,6 @@ impl Scene {
             sidebar_width: TOKENS.sidebar.width as f32,
             sidebar_layout: Default::default(),
             open_swarms: BTreeSet::new(),
-            canvas_rows: BTreeMap::new(),
-            canvas_closed: BTreeSet::new(),
             sidebar_sections_closed: BTreeSet::new(),
             sidebar_reveals: BTreeMap::new(),
             sidebar_motion_now: Instant::now(),
@@ -851,8 +847,6 @@ impl Scene {
             sidebar_width: TOKENS.sidebar.width as f32,
             sidebar_layout: Default::default(),
             open_swarms: BTreeSet::new(),
-            canvas_rows: BTreeMap::new(),
-            canvas_closed: BTreeSet::new(),
             sidebar_sections_closed: BTreeSet::new(),
             sidebar_reveals: BTreeMap::new(),
             sidebar_motion_now: Instant::now(),
@@ -897,26 +891,6 @@ impl Scene {
     pub fn set_model(&mut self, model: &bboxy450_term::model::Model, stage: &Stage) {
         self.set_model_at(model, stage, None);
     }
-    pub fn toggle_canvases(&mut self, swarm: bbt_ui_model::SwarmId) {
-        if !self.canvas_closed.remove(&swarm) {
-            self.canvas_closed.insert(swarm);
-        }
-        self.layout_cache.borrow_mut().take();
-    }
-    pub fn canvas_paint(
-        &self,
-        canvas: &bboxy450_canvas::Canvas,
-        images: &BTreeMap<String, bbt_ui_model::draw::ImageAsset>,
-        camera: &bboxy450_canvas::Camera,
-        rect: Rect,
-        ink: Option<(u32, u16)>,
-    ) -> Result<Vec<c::Paint>, &'static str> {
-        let ctx = self.ui_context();
-        let element =
-            ui::modules::canvas::render_with_ink(canvas, camera, rect, ctx.theme, images, ink)?;
-        let layout = element.layout(rect, ctx, &self.metrics)?;
-        Ok(c::paint(&layout, ctx))
-    }
     pub fn set_pane_views(&mut self, views: BTreeMap<SeatId, ui::modules::strip::ViewTarget>) {
         self.pane_views = views;
     }
@@ -943,21 +917,6 @@ impl Scene {
             bbt_rt::diagnostics::ProbeStage::LatestTaken,
             bbt_rt::diagnostics::ProbeStage::ProjectionStarted,
         );
-        let canvas_rows = model
-            .ui
-            .window
-            .sidebar
-            .swarms
-            .iter()
-            .filter_map(|swarm| {
-                model.canvas_rows(swarm.id)
-                    .map(|rows| (swarm.id, rows.iter().map(|r| r.sidebar()).collect()))
-            })
-            .collect();
-        if self.canvas_rows != canvas_rows {
-            self.canvas_rows = canvas_rows;
-            self.layout_cache.borrow_mut().take();
-        }
         self.starting = None;
         self.identity = model.identity.clone();
         self.hosts = model.hosts.clone();
@@ -1073,9 +1032,7 @@ impl Scene {
             .filter(|(_, s)| s.lifecycle == bbt_ui_model::Lifecycle::Open)
             .map(|(id, seat)| {
                 let mut row = SeatRow::new(id.to_string(), &seat.name, &seat.harness.0);
-                row.role = if model.canvas_sources.contains_key(id) {
-                    Some("canvas".into())
-                } else if model.artifact_panes.contains_key(id) {
+            row.role = if model.artifact_panes.contains_key(id) {
                     Some("artifact".into())
                 } else if model.browser_panes.contains_key(id) {
                     None
@@ -1095,7 +1052,7 @@ impl Scene {
                 row.grade = seat.grade;
                 row.stale = model.states.get(id).is_some_and(|state| state.stale);
                 row.muted = seat.muted;
-                row.may_mute = self.live && !model.canvas_sources.contains_key(id) && !model.browser_panes.contains_key(id) && !model.artifact_panes.contains_key(id);
+                row.may_mute = self.live && !model.browser_panes.contains_key(id) && !model.artifact_panes.contains_key(id);
                 // Only a harness seat asks questions a decision model can answer.
                 row.automation = (self.live && seat.harness.0 == "bboxy450-harness")
                     .then_some(seat.automation);

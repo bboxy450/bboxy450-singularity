@@ -10,8 +10,6 @@ use crate::common;
 use bbt_mux::messaging::wire::EnvelopeExt;
 #[path = "mcp/artifacts.rs"]
 mod artifacts;
-#[path = "mcp/canvas.rs"]
-mod canvas;
 #[path = "mcp/den_records.rs"]
 mod den_records;
 #[path = "mcp/harness_status.rs"]

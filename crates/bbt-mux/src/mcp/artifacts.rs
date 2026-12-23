@@ -14,13 +14,6 @@ use serde_json::{Value, json};
 
 pub(crate) mod staging;
 
-#[cfg(feature = "canvas-image")]
-pub(crate) struct CanvasReads<'a> {
-    pub(crate) store: crate::provenance::stored::Store<'a>,
-    pub(crate) caller: Option<Ulid>,
-    pub(crate) runtime: &'a std::path::Path,
-}
-
 const PAGE_BYTES: usize = 64 * 1024;
 const URI_PREFIX: &str = "bboxy://artifact/";
 

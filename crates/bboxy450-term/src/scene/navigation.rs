@@ -38,22 +38,6 @@ impl Scene {
         };
         for (i, swarm) in self.swarms.iter().enumerate() {
             let base = format!("swarm{i}");
-            if let Some(rows) = self.canvas_rows.get(&swarm.id) {
-                add(
-                    format!("canvas-toggle:{}", swarm.id),
-                    &format!("canvas/{}/toggle", swarm.id),
-                    viewport,
-                );
-                if !self.canvas_closed.contains(&swarm.id) {
-                    for row in rows {
-                        add(
-                            format!("canvas-open:{}/{}", swarm.id, row.id),
-                            &format!("canvas/{}/open/{}", swarm.id, row.id),
-                            viewport,
-                        );
-                    }
-                }
-            }
             for (j, tab) in swarm.tabs.iter().enumerate() {
                 let path = format!("{base}/body/tab{j}");
                 // Mini cells precede the encompassing header in pointer priority.

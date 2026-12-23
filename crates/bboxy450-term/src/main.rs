@@ -10,7 +10,6 @@ mod animation_clock;
 mod app_browser;
 mod app_artifact;
 mod app_cartridge;
-mod app_canvas;
 mod app_overlays;
 mod app_inbox;
 mod app_starting;
@@ -684,7 +683,7 @@ fn pane_controls(
     let mut watched: Vec<_> = bounds
         .iter()
         .filter_map(|(id, _)| {
-            if model.canvas_sources.contains_key(id) || model.browser_panes.contains_key(id) || model.artifact_panes.contains_key(id) {
+            if model.browser_panes.contains_key(id) || model.artifact_panes.contains_key(id) {
                 return None;
             }
             let generation = model.ui.seats.get(id)?.process_generation;
@@ -703,7 +702,7 @@ fn pane_controls(
     watched.sort_by_key(|(id, _)| Some(*id) != focused);
     let mut sizes = Vec::new();
     for (id, rect) in bounds {
-        if model.canvas_sources.contains_key(id) || model.browser_panes.contains_key(id) || model.artifact_panes.contains_key(id) {
+        if model.browser_panes.contains_key(id) || model.artifact_panes.contains_key(id) {
             continue;
         }
         let Some(metadata) = model.ui.seats.get(id) else {
@@ -2366,10 +2365,6 @@ impl UiProxy {
 struct App {
     #[cfg(all(feature = "browser", target_os = "macos"))]
     browser: app_browser::Browser,
-    canvas_views: BTreeMap<SeatId, app_canvas::View>,
-    canvas_observation: BTreeMap<bbt_mux::Ulid, bbt_proto::gui::UiCanvasView>,
-    canvas_roots: Vec<(bbt_ui_model::SwarmId, Option<String>)>,
-    canvas_pending: Option<bbt_proto::gui::UiCanvasSource>,
     artifact_pending: Option<SeatId>,
     embeds: app_cartridge::Embeds,
     cartridges: BTreeMap<SeatId, app_cartridge::Player>,
@@ -2612,10 +2607,6 @@ impl App {
         Self {
             #[cfg(all(feature = "browser", target_os = "macos"))]
             browser: app_browser::Browser::default(),
-            canvas_views: BTreeMap::new(),
-            canvas_observation: BTreeMap::new(),
-            canvas_roots: vec![],
-            canvas_pending: None,
             artifact_pending: None,
             embeds: Default::default(),
             cartridges: BTreeMap::new(),
@@ -5469,19 +5460,6 @@ impl App {
             }
             return;
         }
-        if self.live_state
-            .as_ref()
-            .is_some_and(|m| m.canvas_sources.contains_key(&seat))
-        {
-            // Cmd+W archives the canvas with the same grace as a seat; undo
-            // within it restores the record and the pane.
-            self.queue(if undo {
-                live::UiMsg::RestoreCanvas { pane: seat }
-            } else {
-                live::UiMsg::CloseCanvas { pane: seat }
-            });
-            return;
-        }
         if self.closing || self.live_commands.is_none() {
             if let Some(effects) = &mut self.ui_collect {
                 effects.push(UiEffect::Refused("ui_not_ready: no command sender".into()));
@@ -5506,27 +5484,7 @@ impl App {
     }
     fn undo_latest_close(&mut self) {
         let now = Instant::now();
-        let latest = self.live_state.as_ref().and_then(|m| {
-            // Seats and canvases share one undo: the most recent grace wins.
-            let seat = m
-                .closes
-                .latest(now)
-                .map(|seat| (seat, m.closes.until(seat).unwrap_or(now)));
-            let canvas =
-                m.ui.window
-                    .sidebar
-                    .swarms
-                    .iter()
-                    .flat_map(|s| &s.closed)
-                    .filter(|c| now < c.until && m.canvas_sources.contains_key(&c.seat))
-                    .max_by_key(|c| c.until)
-                    .map(|c| (c.seat, c.until));
-            [seat, canvas]
-                .into_iter()
-                .flatten()
-                .max_by_key(|(_, until)| *until)
-        });
-        if let Some((seat, _)) = latest {
+        if let Some(seat) = self.live_state.as_ref().and_then(|m| m.closes.latest(now)) {
             self.close_seat(seat, bbt_mux::Ulid::new(), true);
         }
     }
@@ -6321,36 +6279,10 @@ impl App {
             if let Some(seat) = new_browser {
                 self.focus_action_applied(FocusAction::Activate(seat, FocusOrigin::Row));
             }
-            let roots = self
-                .live_state
-                .as_ref()
-                .map(|m| {
-                    m.ui.window
-                        .sidebar
-                        .swarms
-                        .iter()
-                        .map(|s| (s.id, s.workdir.clone()))
-                        .collect::<Vec<_>>()
-                })
-                .unwrap_or_default();
-            if self.canvas_roots != roots {
-                self.canvas_roots = roots;
-                self.refresh_canvases(None);
-            }
             if let Some(pane) = self.artifact_pending
                 && self.live_state.as_ref().is_some_and(|m| m.artifact_panes.contains_key(&pane)) {
                 self.artifact_pending = None;
                 self.focus_action(FocusAction::Activate(pane, FocusOrigin::Row));
-            }
-            if let Some(id) = self.canvas_pending.as_ref().and_then(|source| {
-                self.live_state
-                    .as_ref()?
-                    .canvas_sources
-                    .iter()
-                    .find_map(|(id, s)| (s == source).then_some(*id))
-            }) {
-                self.canvas_pending = None;
-                self.focus_action(FocusAction::Activate(id, FocusOrigin::Row));
             }
             self.sync_role_settings();
             self.sync_workspace_knowledge();
@@ -7221,14 +7153,6 @@ impl App {
             self.answer_ui(id, Err(reason.into()));
             return false;
         }
-        if matches!(
-            request,
-            UiRequest::Canvas { .. } | UiRequest::CanvasRefresh { .. }
-        ) {
-            let _ = self.apply_ui(id, request);
-            self.request_redraw();
-            return false;
-        }
         if matches!(request, UiRequest::NotificationForeground { .. })
             && let Err(reason) = self.notification_foreground_allowed()
         {
@@ -7568,10 +7492,6 @@ impl App {
             self.keyboard.consumed(input.physical_key, input.state);
             return None;
         }
-        if self.canvas_key(input) {
-            self.keyboard.consumed(input.physical_key,input.state);
-            return None;
-        }
         if self.overlay_key(input) {
             self.keyboard.consumed(input.physical_key, input.state);
             return None;
@@ -7646,9 +7566,6 @@ impl App {
         None
     }
     fn send_terminal_bytes(&mut self, bytes: Vec<u8>) {
-        if self.canvas_target().is_some() {
-            return;
-        }
         if let Some(seat) = self.focus.stage.as_ref().and_then(|stage| stage.focused)
             && let Some(generation) = self
                 .live_state
@@ -7671,15 +7588,6 @@ impl App {
     ) -> Result<Option<UiSpawnCapture>, String> {
         use bbt_proto::gui::{UiRequest, UiTarget};
         match request {
-            UiRequest::Canvas { mut source, beside } => {
-                source.root=bboxy450_term::canvas_host::normalize_root(&source.root);
-                self.local_tab = None;
-                self.canvas_pending = Some(source.clone());
-                self.queue(live::UiMsg::Canvas { source, beside });
-            }
-            // Invalidation is coalesced: any queued canvas refresh covers every
-            // retained root, including other swarms whose notice met a full relay.
-            UiRequest::CanvasRefresh { .. } => self.refresh_canvases(None),
             UiRequest::Input(inputs) => {
                 if !self.test_account
                     || self
@@ -7887,7 +7795,6 @@ impl App {
             UiRequest::Key(keys) => {
                 for (applied, key) in keys.into_iter().enumerate() {
                     let input = chrome_input(&key)?;
-                    if self.canvas_key(&input) {self.keyboard.consumed(input.physical_key,input.state);continue;}
                     if self.overlay_key(&input) {
                         continue;
                     }
@@ -8108,7 +8015,6 @@ impl App {
             },
         );
         let layout = UiLayout {
-            canvases: self.canvas_observation.clone(),
             artifacts: self.artifact_observation(),
             sidebar_sections: self.sidebar_section_positions(),
             notification_frontmost: self
@@ -8432,7 +8338,7 @@ impl App {
     fn window_restore_waits(&self) -> bool {
         self.live_state.as_ref().is_some_and(|model| {
             self.pane_bounds.iter().any(|(id, _)| {
-                if model.canvas_sources.contains_key(id) || model.browser_panes.contains_key(id) || model.artifact_panes.contains_key(id) {return false;}
+                if model.browser_panes.contains_key(id) || model.artifact_panes.contains_key(id) {return false;}
                 model.window_waiting.contains(id)
                     || (self.window_first_frame && !model.frames.contains_key(id))
             })
@@ -8707,7 +8613,6 @@ impl App {
         pane_overlay.extend(self.paint_terminal_selection());
         self.embeds.begin();
         pane_overlay.extend(self.rich_paints());
-        pane_overlay.extend(self.canvas_paints());
         let cartridge_frames = self.cartridge_frames();
         pane_overlay.extend(self.artifact_paints());
         #[cfg(all(feature = "browser", target_os = "macos"))]
@@ -8768,7 +8673,7 @@ impl App {
                     && !self
                         .live_state
                         .as_ref()
-                        .is_some_and(|m| m.canvas_sources.contains_key(id) || m.browser_panes.contains_key(id) || m.artifact_panes.contains_key(id))
+                        .is_some_and(|m| m.browser_panes.contains_key(id) || m.artifact_panes.contains_key(id))
             })
             .copied()
             .collect();
@@ -9653,9 +9558,6 @@ impl ApplicationHandler<UiEvent> for App {
                     }
                 }
                 self.set_frontmost(focused);
-                if focused {
-                    self.refresh_canvases(None);
-                }
             }
             WindowEvent::ThemeChanged(theme) => {
                 self.system_theme = if theme == winit::window::Theme::Light {
@@ -12126,12 +12028,8 @@ mod input_tests {
                 | live::UiMsg::DocumentRead { .. }
                 | live::UiMsg::ConsumeDocument { .. } => {}
                 live::UiMsg::BrowserWindow(_)
-                | live::UiMsg::CloseCanvas { .. }
                 | live::UiMsg::OpenArtifact { .. }
                 | live::UiMsg::CloseArtifact { .. }
-                | live::UiMsg::RestoreCanvas { .. }
-                | live::UiMsg::Canvas { .. }
-                | live::UiMsg::CanvasRefresh { .. }
                 | live::UiMsg::NewSwarm(_)
                 | live::UiMsg::SidebarMove(_)
                 | live::UiMsg::ConfigureRoles { .. }

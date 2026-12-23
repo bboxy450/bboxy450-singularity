@@ -4,7 +4,7 @@
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
-//! Artifact panes share the scoped image reader used by documents and canvases.
+//! Artifact panes share the scoped image reader used by documents.
 use crate::documents::images::Port;
 use bbt_mux::artifact_images::Images;
 use bbt_proto::gui::SwarmScope;

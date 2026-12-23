@@ -68,13 +68,13 @@ pub(crate) fn read(root: &Path, path: &str) -> Result<Vec<u8>> {
 }
 
 #[cfg(any(
-    feature = "canvas-image",
+    feature = "artifact-image",
     all(feature = "browser", target_os = "macos")
 ))]
 pub(crate) const MAX_IMAGE_PIXELS: u64 = 4_000_000;
 
 /// A displayed revision reaches the same bounded preparation as a viewed image.
-#[cfg(feature = "canvas-image")]
+#[cfg(feature = "artifact-image")]
 pub(crate) fn validate_image(media_type: &str, bytes: &[u8]) -> Result<()> {
     match media_type {
         SVG => bboxy450_svg::prepare_image(bytes, MAX_IMAGE_PIXELS)
@@ -90,7 +90,7 @@ pub(crate) fn validate_image(media_type: &str, bytes: &[u8]) -> Result<()> {
     }
 }
 
-#[cfg(not(feature = "canvas-image"))]
+#[cfg(not(feature = "artifact-image"))]
 pub(crate) fn validate_image(media_type: &str, _bytes: &[u8]) -> Result<()> {
     match media_type {
         PNG | SVG | WASM => Err(invalid(

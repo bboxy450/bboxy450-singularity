@@ -7,7 +7,6 @@
 # Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 
 """Private Claude fixture that feeds cartridges through admitted seat MCP."""
-import base64
 import json
 import os
 from pathlib import Path
@@ -180,18 +179,6 @@ def exercise(client):
         "id": one["id"], "expected_revision": 1, "source_path": "original.wasm",
     }, "artifact_conflict")
     publish(root / "wasm-updated.json", updated)
-
-    wait_for(root / "wasm-export.json")
-    export = json.loads((root / "wasm-export.json").read_text())
-    reply = call("canvas_read", {"id": export["id"], "image": True})
-    entries = reply["structuredContent"]["image"]["artifacts"]
-    live, pinned = one["id"], f'{one["id"]}:1'
-    assert set(entries) == {live, pinned}, reply["structuredContent"]["image"]
-    assert entries[live]["pin"] == f'artifact:{one["id"]}:2', entries
-    assert entries[pinned]["pin"] == f'artifact:{one["id"]}:1', entries
-    png = next(item["data"] for item in reply["content"] if item["type"] == "image")
-    (root / "wasm-export.png").write_bytes(base64.b64decode(png, validate=True))
-    publish(root / "wasm-exported.json", reply["structuredContent"]["image"])
 
     # A new registration can contain identical bytes to a previous revision.
     for expected, source, checkpoint in [(2, "original.wasm", "return"), (3, "trap.wasm", "trap")]:
