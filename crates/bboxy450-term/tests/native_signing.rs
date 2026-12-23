@@ -295,6 +295,11 @@ echo cranelift
     );
     fs::write(p.join("target/debug/bboxy450-harness"), "fixture harness").unwrap();
     write_code(
+        &p.join("target/debug/bboxy450-term-event_sink-wasm"),
+        b"fixture event sink",
+    );
+    write_code(&p.join("target/debug/bboxy450-term-wasm"), b"fixture wasm");
+    write_code(
         &p.join("target/debug/bboxy450-term-remote"),
         b"fixture remote",
     );
@@ -417,7 +422,7 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    assert_eq!(calls.len(), 7);
+    assert_eq!(calls.len(), 9);
     let child = &calls[0];
     assert_eq!(
         p.join(child.last().unwrap()),
@@ -442,7 +447,21 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
         assert!(call.windows(2).any(|args| args == ["--sign", "fixture-only-identity"]));
         assert!(call.windows(2).any(|args| args == ["--options", "runtime"]));
     }
-    let signed = &calls[5];
+    // The WASM runners compile to native code at run time, as the servitor does.
+    for (call, name) in calls[5..7]
+        .iter()
+        .zip(["bboxy450-term-event_sink-wasm", "bboxy450-term-wasm"])
+    {
+        assert_eq!(p.join(call.last().unwrap()), macos.join(name));
+        for pair in [
+            ["--sign", "fixture-only-identity"],
+            ["--options", "runtime"],
+            ["--entitlements", "packaging/macos/servitor.entitlements"],
+        ] {
+            assert!(call.windows(2).any(|args| args == pair), "{call:?}");
+        }
+    }
+    let signed = &calls[7];
     let entitlements: Vec<_> = signed
         .windows(2)
         .filter(|pair| pair[0] == "--entitlements")
@@ -459,7 +478,7 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
         .position(|arg| arg == "--requirements")
         .unwrap();
     assert_eq!(signed[at + 1], format!("=designated => {REQUIREMENT}"));
-    assert!(calls[6].iter().any(|arg| arg == "--verify"));
+    assert!(calls[8].iter().any(|arg| arg == "--verify"));
     assert!(
         p.join("target/debug/Singularity.app/Contents/MacOS/bboxy450-singularity")
             .is_file()
@@ -531,7 +550,9 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
             "bboxy450-harness",
             "bboxy450-servitor",
             "bboxy450-singularity",
+            "bboxy450-term-event_sink-wasm",
             "bboxy450-term-remote",
+            "bboxy450-term-wasm",
             "whisper-cli"
         ]
     );
@@ -616,7 +637,7 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     );
     assert_eq!(
         fs::read_to_string(p.join("calls")).unwrap().lines().count(),
-        7,
+        9,
         "failed signed build must not fall back to ad-hoc signing"
     );
     let lookups = fs::read_to_string(p.join("lookups")).unwrap();
@@ -644,9 +665,9 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
         .lines()
         .map(|line| serde_json::from_str(line).unwrap())
         .collect();
-    assert_eq!(calls.len(), 9);
-    let at = calls[7].iter().position(|arg| arg == "--sign").unwrap();
-    assert_eq!(calls[7][at + 1], "-");
+    assert_eq!(calls.len(), 11);
+    let at = calls[9].iter().position(|arg| arg == "--sign").unwrap();
+    assert_eq!(calls[9][at + 1], "-");
     assert_eq!(
         fs::read(&packaged_worker).unwrap(),
         fs::read(&fake_worker).unwrap()
@@ -659,7 +680,7 @@ with (pathlib.Path(os.environ['FIXTURE_ROOT'])/'calls').open('a') as f:f.write(j
     assert_eq!(preparation.len(), 3);
     assert_eq!(preparation[2]["exit_code"], 0);
     assert_eq!(preparation[2]["proof_present"], false);
-    for args in &calls[5..] {
+    for args in &calls[7..] {
         assert_eq!(
             p.join(args.last().unwrap()),
             p.join("target/debug/Singularity.app"),
