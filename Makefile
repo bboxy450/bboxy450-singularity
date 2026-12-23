@@ -279,7 +279,8 @@ help:
 	  'make convert-kb KIND=dir [ROOT=.bboxy] [DRY_RUN=1]  Markdown records of one kind to Den, same metadata/body/signature' \
 	  'make lock                       Refresh workspace lock metadata offline' \
 	  'make lock-online                Resolve added dependencies with the registry' \
-	  'make bump-harness [REV=sha]      Stage the harness pin, lock change and measured Dream worker tuple for review' \
+	  'make bump-harness [REV=sha]      Stage the harness pin and lock change; builds nothing' \
+	  'make stage-dream-worker         Rebuild the Dream worker at the staged harness pin and stage its tuple' \
 	  'make tools                      Install the Rust workflow tools (cargo-nextest, kache) once per machine' \
 	  'make land / make push           Diff-scoped gate (affected crates + dependents, nextest), then push' \
 	  'make land-full                  Full signed gate (make test in a warm, queued gate slot)' \
@@ -553,9 +554,18 @@ lock:
 lock-online:
 	@set -eu; . ./scripts/cache-env.sh; cargo update --workspace
 
+# Moving the pin builds nothing. The Dream worker tuple names the harness commit
+# it was measured at, so it goes stale on a bump: stage-dream-worker rebuilds the
+# worker without the cache and stages the new tuple. Only the Dream C1 gate
+# (make test, a release) reads the tuple; run it before one of those.
 .PHONY: bump-harness
 bump-harness:
-	@set -eu; $(dream_worker_env); python3 -I scripts/bump-harness.py '$(REV)'; \
+	@set -eu; . ./scripts/cache-env.sh; python3 -I scripts/bump-harness.py '$(REV)'; \
+	echo 'bump-harness: Dream worker tuple not re-measured; make stage-dream-worker does it before make test or a release' >&2
+
+.PHONY: stage-dream-worker
+stage-dream-worker:
+	@set -eu; $(dream_worker_env); \
 	BBOXY_DREAM_BUILD_ENTRY=bump-harness CARGO_BUILD_JOBS=2 python3 -I scripts/test-dream-c1.py --target '$(TARGET_DIR)' --stage-worker-build
 
 # The harness builds alone: built with the app in one invocation, Cargo unifies
