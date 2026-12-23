@@ -622,25 +622,6 @@ async fn enabled_plugin_methods_and_declared_tools_reach_seats_by_role() {
         let client = logic.client.clone();
         async move { client.control_catalogue(seat, 1).await.unwrap() }
     };
-    // A plugin is an object in `orient`, never a row in `tools/list`.
-    let methods = |orient: &Value| -> Vec<String> {
-        let mut names: Vec<String> = orient["structuredContent"]["plugins"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .flat_map(|object| {
-                let name = object["name"].as_str().unwrap().to_owned();
-                object["methods"]
-                    .as_array()
-                    .unwrap()
-                    .iter()
-                    .map(move |method| format!("{name}.{}", method["name"].as_str().unwrap()))
-                    .collect::<Vec<_>>()
-            })
-            .collect();
-        names.sort();
-        names
-    };
     assert_eq!(plugin_tools(&catalogue(oracle).await), ["plugin_call"]);
 
     let trusted = plugin(
@@ -886,28 +867,20 @@ async fn oracle_only_decision_model_choose_reaches_only_oracle_seats() {
     .await;
     assert!(checked[0].conformance.as_ref().unwrap().ok, "{checked:?}");
     plugin(&logic.client, PluginRequest::Enable { candidate }).await;
-    let name = "plugin_decision_model_reference_choose";
-    let offered = |catalogue: Value| {
-        catalogue["tools"]
-            .as_array()
-            .unwrap()
-            .iter()
-            .any(|tool| tool["name"] == name)
-    };
-    assert!(!offered(
-        logic.client.control_catalogue(worker, 1).await.unwrap()
-    ));
-    assert!(offered(
-        logic.client.control_catalogue(oracle, 1).await.unwrap()
-    ));
+    let worker_orient = tool(&logic.client, worker, "orient", json!({})).await;
+    let oracle_orient = tool(&logic.client, oracle, "orient", json!({})).await;
+    let choose = "reference.decision_model_choose";
+    assert!(!methods(&worker_orient).iter().any(|method| method == choose));
+    assert!(methods(&oracle_orient).iter().any(|method| method == choose));
     let request = json!({"state": {"queue": 2}, "instructions": "Pick the next step.",
         "criteria": {"ship": "ready to ship", "wait": "needs review"}});
-    let refused = tool(&logic.client, worker, name, request.clone()).await;
+    let call = json!({"plugin": "reference", "method": "decision_model_choose", "arguments": request});
+    let refused = tool(&logic.client, worker, "plugin_call", call.clone()).await;
     assert_eq!(
         refused["structuredContent"]["error"]["code"], "unknown_tool",
         "a worker reached an oracle-only method: {refused}"
     );
-    let chosen = tool(&logic.client, oracle, name, request).await;
+    let chosen = tool(&logic.client, oracle, "plugin_call", call).await;
     assert_eq!(chosen["isError"], false, "{chosen}");
     let result = &chosen["structuredContent"]["result"];
     assert!(
@@ -926,4 +899,24 @@ async fn oracle_only_decision_model_choose_reaches_only_oracle_seats() {
     assert_eq!(measured[0].outcome, bbt_plugin::registry::Outcome::Ok);
     logic.shutdown().unwrap();
     supervisor.shutdown().unwrap();
+}
+
+// A plugin is an object in `orient`, never a row in `tools/list`.
+fn methods(orient: &Value) -> Vec<String> {
+    let mut names: Vec<String> = orient["structuredContent"]["plugins"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .flat_map(|object| {
+            let name = object["name"].as_str().unwrap().to_owned();
+            object["methods"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(move |method| format!("{name}.{}", method["name"].as_str().unwrap()))
+                .collect::<Vec<_>>()
+        })
+        .collect();
+    names.sort();
+    names
 }
