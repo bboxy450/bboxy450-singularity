@@ -10,24 +10,26 @@ id: 01MAJTH2FGHD9MR1717VEW99A2
 number: 1794292861628929
 title: Twelve futures for software people can question
 type: research
-updated: 2026-12-24T01:26:56.918Z
+updated: 2026-12-24T01:35:11.332Z
 updated_by: seat:01MAJS9P2JKHPQMGPAJXTTXGP3
 provenance:
-  digest: sha256:881fcd329fb428d8542540b29770adc0cec44f53dedcd4195b9037ae98948987
-  frontmatter_digest: sha256:c7cf9af710bcf3b5aa310f9b9bc9d1648ee61cb6005207896854bce1b6b92706
+  digest: sha256:3e48b74137796c85591e5dd2beb89bcba602c587d50126f2deae04405ae6783b
+  frontmatter_digest: sha256:5f60dc0cf5bb8531dfa7a89b87b961e063bf512ca6e09608320497be3cdaaa87
   signer: seat:01MAJS9P2JKHPQMGPAJXTTXGP3
-  sig: LnWIws00PVkBLJMaAWZ/8LdSdTY+RfHNSIhCUDYG96TCbN8jRcpznmd+EdW9+4cbLe45X6lkS2dlxIwK+tDiCQ==
-  log: bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/9681
+  sig: 2TetoOXcy340QmsdpN61oEjz5GaMh/zvLCE2/wORtxBx7xmxmYoDwcSEo2GOF5aLRp9+W/P2OXYmfRS1MhCBCA==
+  log: bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/9766
   event:
-    id: 01MAJTH3RJGP7PZRP3GNFEPY2H
-    sequence: 9681
-    hash: 1e4a0d2d096ab4455d1fddd4c931e7c1294597b83ca3dc0087533ce49244b349
+    id: 01MAJV06JHJ5SRBXNY5B9RMCR6
+    sequence: 9766
+    hash: a21f3bd6d70c2dcd4323be5e21e72c5bff12ca52de57be523aeb1236b11154a2
 ---
 # A field of experiments
 
 [[specs/human-correctness]] · [[research/human-correctness-language]] · [[research/human-correctness-market]] · [[research/human-correctness-games]]
 
 The second independent pass changed the question. Suppose the interface can be a sentence, a gesture, a refusal, a toy, a price or a repair. What would remain after the human walks away? The following are design sketches and counterproposals. Each local report preserves the originating seat's version.
+
+**Shared-world branch.** [[research/human-correctness-worlds]] turns the toy, undo seam and competing house rules into a parade friends can remix. The same ghost can be a defect or a deliberate quotation.
 
 ## Expression becomes source
 
