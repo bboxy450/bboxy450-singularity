@@ -809,14 +809,27 @@ impl Render<'_> {
                 }
             }
             BlockKind::List { start, items } => {
-                let indent = STYLE.spacing.s9 as f32;
+                let mut indent = STYLE.spacing.s9 as f32;
+                let style = measure_style(body);
+                let markers = (0..items.len())
+                    .map(|i| {
+                        if let Some(start) = start {
+                            let label = format!("{}.", start.saturating_add(i as u64));
+                            let offset = self.m.width(&label, &style).ceil() + 6.;
+                            indent = indent.max(offset);
+                            (label, offset)
+                        } else {
+                            ("•".into(), 12.)
+                        }
+                    })
+                    .collect::<Vec<_>>();
                 let inner = Render {
                     width: (self.width - indent).max(0.),
                     table_width: (self.width - indent).max(0.),
                     ..*self
                 };
                 let mut rows = vec![];
-                for (i, blocks) in items.iter().enumerate() {
+                for (i, (blocks, (label, offset))) in items.iter().zip(markers).enumerate() {
                     let item_key = format!("{key}/li{i}");
                     let child = if let [
                         Block {
@@ -830,9 +843,6 @@ impl Render<'_> {
                         inner.blocks(blocks, &item_key)
                     };
                     let h = size(&child, inner.width, self.ctx, self.m)[1];
-                    let label = start
-                        .map(|start| format!("{}.", start.saturating_add(i as u64)))
-                        .unwrap_or_else(|| "•".into());
                     let marker = nowrap(format!("{key}/bullet{i}"), label, body);
                     let lh = (body.step.pixels() * body.line_height * 64.).floor() / 64.;
                     rows.push(
@@ -840,7 +850,7 @@ impl Render<'_> {
                             base: Box::new(child),
                             overlays: vec![c::Placed {
                                 content: marker,
-                                left: -12.,
+                                left: -offset,
                                 bottom: h - lh,
                             }],
                         }

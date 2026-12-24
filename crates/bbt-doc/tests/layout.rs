@@ -830,3 +830,27 @@ fn transcript_code_keeps_its_plain_panel_and_the_viewer_keeps_its_frame() {
     assert!(named(&viewer, "block0/frame").is_some());
     assert!(texts(&viewer).contains("[ PYTHON ]"));
 }
+
+// keeps: ordered markers clear the text even when the digit count changes.
+#[test]
+fn ordered_markers_leave_room_for_wrapped_text() {
+    for start in [9, 99] {
+        let source =
+            format!("{start}. **First** chapter with a long description\n1. **Next** chapter\n");
+        let layout = parse(&source)
+            .body_element(ctx(), &Fonts, 180., &[])
+            .layout(Rect::new(0., 0., 180., 0.), ctx(), &Fonts)
+            .unwrap();
+        let first = named(&layout, "block0/li0").unwrap().rect;
+        assert!(first.h > named(&layout, "block0/li1").unwrap().rect.h);
+        for i in 0..2 {
+            let marker = named(&layout, &format!("block0/bullet{i}")).unwrap().rect;
+            let item = named(&layout, &format!("block0/li{i}")).unwrap().rect;
+            assert_eq!(item.x, first.x);
+            assert!(
+                marker.x >= 0. && marker.x + marker.w + 4. <= item.x,
+                "{marker:?} {item:?}"
+            );
+        }
+    }
+}
