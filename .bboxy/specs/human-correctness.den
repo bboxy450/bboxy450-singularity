@@ -74,17 +74,17 @@ spec HumanCorrectness {
 
     **Status of the evidence.** Twelve harnesses supplied first positions, twelve cross-checks and twelve further proposals. Two finite Python explorations ran. No human cohort, software build, release test, market transaction or product efficacy claim follows from this work.
 
-    Research provenance: [[tasks/2026-12-23-human-correctness]], [[tasks/2026-12-23-open-futures]] and [[tasks/2026-12-23-continuous-cot]]. The conflict-of-thought instruction remains active until the operator stops the swarm.
-  """
+    Research provenance: `tasks/2026-12-23-human-correctness.den`, `tasks/2026-12-23-open-futures.den` and `tasks/2026-12-23-continuous-cot.den`. The conflict-of-thought instruction remains active until the operator stops the swarm.
+    """
 
   managed {
-    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"jj23WYYKWdZPDwogvHpQRzQdHPUMxCy3ETsSjM6dYi4=\",\"signer\":\"seat:01MAJS9P2JKHPQMGPAJXTTXGP3\"}"
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"x47ycBtNbc80gYQc+SyXaPrAMI3i+S9Bj1lBbgf72C4=\",\"signer\":\"seat:01MAHYNBT9CPD4HGQF7ZHPDCBD\"}"
     created = json"\"2026-12-24T01:27:54.669Z\""
     created_by = json"\"seat:01MAJS9P2JKHPQMGPAJXTTXGP3\""
     id = json"\"01MAJTJVNMHWN4MJ8NXHWTSMM2\""
     number = json"1794292861628930"
-    updated = json"\"2026-12-24T01:28:39.800Z\""
-    updated_by = json"\"seat:01MAJS9P2JKHPQMGPAJXTTXGP3\""
-    provenance = json"{\"digest\":\"sha256:400b930faea9797e620c5dc185f3ca60be04c2b7b6ad584ed84490dc9e0a0fa3\",\"frontmatter_digest\":\"sha256:ef38c8f7f296e92a437ba7dfd4fadb59b24ab95e6f331a7567bee82c3a4cb988\",\"signer\":\"seat:01MAJS9P2JKHPQMGPAJXTTXGP3\",\"sig\":\"XrP0E8mMK0uvKK+bLHE4tIvFAKf6OpZoL1RhZU+p4FamJj7DQk43Pw+V94+3PyhbQoYLPfYf1oWKcfdg/YcDDg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/9736\",\"event\":{\"id\":\"01MAJTM872FHG1XXCQGRA4T7YR\",\"sequence\":9736,\"hash\":\"fe471187839cea434d19aa9662b3f33fd411e4cb489cc76d1757023d1226a521\"}}"
+    updated = json"\"2026-12-24T04:43:33.828Z\""
+    updated_by = json"\"seat:01MAHYNBT9CPD4HGQF7ZHPDCBD\""
+    provenance = json"{\"digest\":\"sha256:f537af5bff2d6331e5270c3d2bff58475e1bed803a6ce7aa3c1dd91477c03c64\",\"frontmatter_digest\":\"sha256:4b95c6cc828f12fec414e8d36ad6830aee6c806bb5e40d3722e10e0b95304352\",\"signer\":\"seat:01MAHYNBT9CPD4HGQF7ZHPDCBD\",\"sig\":\"IaN2oytj/tZjTC8ND7QWJnsMvJG1Q4LNTpPIX3r8wB47zLgUhr+pSkx/YUhWaEUKbaZtwMyM8IQ5dn+09oR9CA==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/9802\",\"event\":{\"id\":\"01MAK5S453GVJ8MJHRWZTYJEEN\",\"sequence\":9802,\"hash\":\"8902cc96c736dea34b4d7fbd71c132784afe8c377467f54f42117281c751e581\"}}"
   }
 }
