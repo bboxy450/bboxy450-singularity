@@ -1,0 +1,90 @@
+module specs.`human-correctness`
+
+spec HumanCorrectness {
+  title "The playable specification"
+  intent "Let ordinary people shape and test LLM software through observable choices, preserving competing interpretations and checking each claim independently."
+  acceptance "Link eight research records and distinguish replayable evidence from preferences. Keep all twelve alternatives accessible and record falsifiers."
+  body """
+    # The playable specification
+
+    A person moves one piano lesson to Thursday and pins the next lesson to Wednesday. An agent writes two programs that respect both gestures. They disagree about week three. The person can point at the first day that looks wrong without ever reading code. Or the family can keep two calendars.
+
+    **Research specification, 23 December 2026.** No implementation selected. The design question is how someone can express a consequential distinction in a few seconds, and how that distinction can become durable evidence for the next program an LLM writes.
+
+    ## Read the graph
+
+    ```mermaid
+    flowchart TD
+      P["The playable specification"] --> H["History • reCAPTCHA and verification games"]
+      P --> D["Debate • 12 independent challenges"]
+      H --> G["Games • Last Ferry and eight alternatives"]
+      D --> E["Experiment • invisible episode changes"]
+      E --> T["Trial • act vs watch, playful vs plain"]
+      G --> T
+      G --> M["Market • fees and royalties"]
+      P --> L["Language • six rules in three gestures"]
+      L --> A["Atlas • twelve possible futures"]
+      M --> A
+      A -->|new counterexamples| P
+    ```
+
+    | Start here | Follow this question |
+    | --- | --- |
+    | [[research/human-correctness-atlas]] | What if the result is an ad that vanishes, a physical seam or a right to repair? |
+    | [[research/human-correctness-language]] | Can someone edit a program by protecting one example and changing another? |
+    | [[research/human-correctness-games]] | What makes the gesture worth doing for its own sake? |
+    | [[research/human-correctness-market]] | Who would pay for the problem to disappear? |
+    | [[research/human-correctness-experiment]] | What can nobody infer from the screen? |
+    | [[research/human-correctness-trial]] | Can we separate the value of agency from the value of play? |
+    | [[research/human-correctness-history]] | What have people and machines already solved together? |
+    | [[research/human-correctness-debate]] | Which arguments changed on contact with an objection? |
+
+    ## What can become evidence
+
+    | Contribution | Check that earns a stronger claim | Honest limit |
+    | --- | --- | --- |
+    | A move sequence | An independent replay violates a previously agreed property. | One witness for one revision and environment. |
+    | A candidate invariant | Check initiation, preservation and the intended consequence, including a deliberately broken case. | A proof is relative to the model, assumptions and mapping. |
+    | A prediction before reveal | Compare with actual behavior and a matched cue intervention. | Evidence of understanding or surprise in that context. |
+    | A preference or exception | Repeat in a different framing and let affected people review the proposed rule. | A scoped design choice. Several may coexist. |
+    | A repair | Rehearse the failure and inspect who is restored, who bears cost and who can object. | Acceptable repair can differ across affected parties. |
+
+    ## A common protocol for many possible products
+
+    1. **Start with a promise.** Record its author, scope and exceptions, the synthetic initial state, and the revision. Include at least two plausible behaviors or one independently checkable challenge. Run cheap automation first.
+    2. **Expose the distinction.** Choose the smallest visible scene where branches differ. Audit what the person can see. If the same presentation requires opposite answers, record a projection problem. Permit “unsure”, a third ending and exit.
+    3. **Keep the move.** For a replay keep a seed, permitted actions, ordering, observed outcome and promised projection. For an expectation retain only consented aggregate responses and fixture identifiers where possible. Never silently turn a private production history into a public level.
+    4. **Challenge it.** A second agent attempts to explain the observation by a different rule, a slip, missing information, framing or automation. Preserve the alternative and the cheapest observation that separates the two.
+    5. **Promote only what survives.** An LLM can propose a reduced trace, test, patch or rule. A checker replays the candidate. An affected owner decides whether a new promise belongs in their context. Preserve earlier evidence and unresolved branches across revisions.
+    6. **Retire or reopen.** Retire solved examples from human queues and keep their regression value. Reopen when scope, software, population or assumptions change. A branch may go dormant without losing its history.
+
+    ## Connection to Singularity
+
+    A possible host is an existing WASM servitor with one job, presenting two futures from the same synthetic trace. Observe the first divergent frame, the player's move and the replay verdict. Dismiss it by closing the exercise, with no continuing recorder. Other branches work on paper. No renderer, runtime or new service is required for this research.
+
+    For a stateful proposal, name state, owners, initial values, bounds and atomic actions. Pair a correct Yarn or TLA+ model with a broken control, compare native checking with reference TLC, and bind the property to an implementation witness. A Lean theorem must state its premises. Never infer liveness from a short clip. [PresentGeneration](https://github.com/bboxy450/bboxy450-singularity/blob/01eb7f762b150f14cd427f8a58d9c621db669f2c/verification/README.md#L56-L67) illustrates why fairness can change the verdict on an unchanged graph.
+
+    ## Acceptance for future experiments
+
+    - Reproduce a claimed defect independently and show a nearby legal case that still passes. A vote never changes a release verdict.
+    - Freeze the best simpler competitor and count distinct additional results, cost, review burden and uncertainty. A plain question, machine search and a toy can each win on different measures.
+    - Demonstrate where the representation loses meaning. Supply an escape from both offered endings. Check transfer from fiction back to the application.
+    - Separate consent to play, contribution, publication and compensated reuse. No blocked access, covert labor, compulsory streaks or payment for agreeing. Use synthetic examples by default.
+    - Keep an explicit unresolved edge for incompatible values. A decision about one context cannot silently prescribe another.
+
+    **Status of the evidence.** Twelve harnesses supplied first positions, twelve cross-checks and twelve further proposals. Two finite Python explorations ran. No human cohort, software build, release test, market transaction or product efficacy claim follows from this work.
+
+    Research provenance: [[tasks/2026-12-23-human-correctness]], [[tasks/2026-12-23-open-futures]] and [[tasks/2026-12-23-continuous-cot]]. The conflict-of-thought instruction remains active until the operator stops the swarm.
+  """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"jj23WYYKWdZPDwogvHpQRzQdHPUMxCy3ETsSjM6dYi4=\",\"signer\":\"seat:01MAJS9P2JKHPQMGPAJXTTXGP3\"}"
+    created = json"\"2026-12-24T01:27:54.669Z\""
+    created_by = json"\"seat:01MAJS9P2JKHPQMGPAJXTTXGP3\""
+    id = json"\"01MAJTJVNMHWN4MJ8NXHWTSMM2\""
+    number = json"1794292861628930"
+    updated = json"\"2026-12-24T01:28:39.800Z\""
+    updated_by = json"\"seat:01MAJS9P2JKHPQMGPAJXTTXGP3\""
+    provenance = json"{\"digest\":\"sha256:400b930faea9797e620c5dc185f3ca60be04c2b7b6ad584ed84490dc9e0a0fa3\",\"frontmatter_digest\":\"sha256:ef38c8f7f296e92a437ba7dfd4fadb59b24ab95e6f331a7567bee82c3a4cb988\",\"signer\":\"seat:01MAJS9P2JKHPQMGPAJXTTXGP3\",\"sig\":\"XrP0E8mMK0uvKK+bLHE4tIvFAKf6OpZoL1RhZU+p4FamJj7DQk43Pw+V94+3PyhbQoYLPfYf1oWKcfdg/YcDDg==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/9736\",\"event\":{\"id\":\"01MAJTM872FHG1XXCQGRA4T7YR\",\"sequence\":9736,\"hash\":\"fe471187839cea434d19aa9662b3f33fd411e4cb489cc76d1757023d1226a521\"}}"
+  }
+}
