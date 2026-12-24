@@ -767,6 +767,18 @@ class ConsolidatedIntegrationTests(unittest.TestCase):
         self.assertEqual(run.call_args_list[0].args[0][5:], ["--no-tests=pass", "--lib"])
         self.assertEqual(run.call_count, 1)
 
+    def test_invariant_target_follows_the_complete_cargo_command(self):
+        self.repo.tooling()
+        source = SOURCE.with_name("invariants.sh").read_text().split("shell_check = r'''", 1)[1].split("'''", 1)[0]
+        target = str(self.repo.state / "target with spaces")
+        for prefix in (["test"], ["nextest", "run"]):
+            command = shlex.join(["cargo", *prefix, "--locked", "-p", "c"])
+            result = subprocess.run(["sh", "-c", source, "check", command], cwd=self.repo.root,
+                                    env=dict(self.repo.environment, BBOXY_CARGO_TARGET_DIR=target))
+            self.assertEqual(result.returncode, 0)
+            actual = json.loads((self.repo.state / "cargo.jsonl").read_text().splitlines()[-1])
+            self.assertEqual(actual, [*prefix, "--target-dir", target, "--locked", "-p", "c"])
+
     def test_invariant_selection_and_coverage_use_the_qualified_test(self):
         source = SOURCE.with_name("invariants.sh").read_text().split("<<'PY_INVARIANTS'\n", 1)[1]
         functions = [node for node in landing.ast.parse(source).body

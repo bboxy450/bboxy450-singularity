@@ -266,13 +266,17 @@ def run_batch(checks):
 # Keep explicit target forwarding for legacy/delegated checks as well as the batch.
 shell_check = r'''
 cargo() {
-    subcommand=$1
-    shift
     if [ -n "${BBOXY_CARGO_TARGET_DIR:-}" ]; then
-        command cargo "$subcommand" --target-dir "$BBOXY_CARGO_TARGET_DIR" "$@"
-    else
-        command cargo "$subcommand" "$@"
+        subcommand=$1
+        shift
+        if [ "$subcommand" = nextest ] && [ "${1:-}" = run ]; then
+            shift
+            set -- nextest run --target-dir "$BBOXY_CARGO_TARGET_DIR" "$@"
+        else
+            set -- "$subcommand" --target-dir "$BBOXY_CARGO_TARGET_DIR" "$@"
+        fi
     fi
+    command cargo "$@"
 }
 eval "$1"
 '''
