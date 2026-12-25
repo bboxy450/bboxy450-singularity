@@ -22,6 +22,7 @@ remote = binary.parent / "bboxy450-term-remote"
 count = int(sys.argv[2])
 assert 2 <= count <= 20
 cloud = len(sys.argv) == 4
+MIRROR_SWARM = "01ARZ3NDEKTSV4RRFFQ69G5FAV"
 
 
 def cli(*args):
@@ -84,18 +85,24 @@ class Client:
         path = self.base / "machines" / self.name
         self.key = cli("provision", issuer, "client", desktop, "view,answer,control", "-", path)
         config = self.home / (self.name + ".json")
-        config.write_text(json.dumps(configs[i]))
+        route = configs[i].copy()
+        if desktop == "desktop" and i == 0:
+            cli("provision", issuer, "client", "mirror", "view,answer", MIRROR_SWARM,
+                path / "groups" / MIRROR_SWARM)
+            route["mirrors"] = [MIRROR_SWARM]
+        config.write_text(json.dumps(route))
         cli("pair", self.home, self.name, self.pin, config)
         env = dict(PATH=os.environ["PATH"], HOME=os.environ["HOME"]) if cloud else dict(
             HOME=str(self.home), PATH="/usr/bin:/bin")
         self.proc = start([remote, "instance-client", "--run-dir", self.home,
                            "--machine", self.name], self.home, env)
 
-    def call(self, method, **kwargs):
+    def call(self, method, phone=False, **kwargs):
         cap = (self.base / "hosts" / (self.name + ".cap")).read_text()
         request = dict(local_cap=cap, method=method, node=self.pin)
         request.update(kwargs)
-        return exchange(self.base / "hosts" / (self.name + ".sock"), request)
+        folder = "phones" if phone else "hosts"
+        return exchange(self.base / folder / (self.name + ".sock"), request)
 
     def ready(self):
         deadline = time.monotonic() + (90 if cloud else 15)
@@ -133,6 +140,26 @@ with ExitStack() as stack:
     assert pages[0]["epoch"] == pages[-1]["epoch"]
     print("distinct authenticated nodes", count, "simultaneous clients", count + 1, flush=True)
     first = clients[0]
+    # One incomplete local frame must leave every other authenticated link responsive.
+    with socket.socket(socket.AF_UNIX) as stalled:
+        stalled.connect(str(first.base / "hosts/m0.sock"))
+        stalled.sendall(b'{')
+        started = time.monotonic()
+        healthy = clients[1:] + [laptop]
+        with ThreadPoolExecutor(max_workers=len(healthy)) as pool:
+            replies = list(pool.map(lambda c: c.call("summary"), healthy))
+        elapsed = time.monotonic() - started
+        assert [r["node"] for r in replies] == [c.pin for c in healthy]
+        assert cloud or elapsed < 2, elapsed
+        print("healthy links", len(healthy), "latency seconds", round(elapsed, 3))
+    mirror = dict(phone=True, swarm=MIRROR_SWARM, slot="01ARZ3NDEKTSV4RRFFQ69G5FAW",
+                  slot_epoch="01ARZ3NDEKTSV4RRFFQ69G5FAX")
+    scoped = first.call("summary", **mirror)
+    assert scoped["node"] == pins[0]
+    assert all(row["swarm"] == MIRROR_SWARM for row in scoped["seats"])
+    for method in ("take", "input", "resize", "harness", "steer", "spawn"):
+        assert first.call(method, **mirror).get("error")
+    assert first.call("summary", **dict(mirror, swarm=mirror["slot"])).get("error")
     for args in [dict(local_cap="invalid"), dict(node=pins[1])]:
         assert first.call("summary", **args).get("error")
     for verb in ["spawn", "harness", "claim_gui"]:
