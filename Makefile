@@ -255,6 +255,8 @@ help:
 	  'make test-wasm-artifacts         Private headless WASM previews, splits and panes' \
 	  'make build / build-release       Build the app (debug / optimized)' \
 	  'make build-node                  Build the headless node into TARGET_DIR/node/debug' \
+	  'make test-wormhole-e2e           Test private nodes and clients (WH_COUNT=2 or 20)' \
+	  'make test-wormhole-fly           Run paid disposable Fly machines using Linux exports' \
 	  'make test-node                   Build and smoke-test the host node' \
 	  'make test-linux-inside           Run the same gate as root in a disposable Rust 1.100.0 Bookworm builder' \
 	  'make test-linux                  Smoke-test Linux and build x86-64 in Dory (2 CPUs, 4 GB)' \

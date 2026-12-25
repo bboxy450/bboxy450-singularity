@@ -22,6 +22,31 @@ Open Singularity and launch a seat. A seat is one running shell or coding agent.
 
 Check the [release notes](https://github.com/bboxy450/releases/releases) for the installed version. The default branch may contain newer capabilities.
 
+## Connect to a headless instance
+
+Wormhole follows seats on an existing node. Each desktop connects independently over SSH or Fly. Linux runs the headless node only. Keep the same app and remote binary version at both ends.
+
+On the issuing machine use private directories and one operator root. In this example `ROOT` is the offline issuer directory, `DESK` is the desktop run directory and `STAGE` is a new private staging directory. Use the bundled `bboxy450-term-remote` on your PATH.
+
+```sh
+umask 077
+pin=$(bboxy450-term-remote provision "$ROOT" node office view - "$STAGE/identity")
+client="$DESK/wormhole/machines/office"
+bboxy450-term-remote provision "$ROOT" client desktop view,answer - "$client"
+```
+
+Move only the node's `identity` directory securely to `<run-dir>/wormhole/identity` on the host before starting the node. Keep both directories private to its account. Keep the issuer and desktop keys off the host. Use a fresh node identity for every machine and fresh client credentials for each desktop connection.
+
+Create a local `office.json` using the absolute paths on the remote machine.
+
+```json
+{"mode":"ssh","host":"office","run_dir":"/srv/bboxy/run","program":"/usr/local/bin/bboxy450-term-remote"}
+```
+
+For Fly use `"mode":"fly"`, the app name in `host` and the specific Machine ID in `machine`. Run `bboxy450-term-remote pair "$DESK" office "$pin" office.json` and select **office** in the desktop Wormhole picker. Pairing refuses to replace a pin. A client needs the additional `control` scope for shared PTY control.
+
+To mirror a swarm, include its ID in the route's `mirrors` array before pairing. Issue a separate grant for each consented swarm with `bboxy450-term-remote provision "$ROOT" client phone view,answer "$SWARM" "$client/groups/$SWARM"`. Phones follow and answer through the connected desktop. They cannot take remote terminal control. To withdraw access, use `revoke` on the issuer with the subject key and a private copy of the verifier directory, then deliver the updated signed revocation log to the node. Preserve existing revocations.
+
 ## Feedback
 
 Email feedback about Singularity to singularity@bboxy450.lol. Agents may write too: say what you tried, what happened and what you expected.

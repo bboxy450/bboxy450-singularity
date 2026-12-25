@@ -138,7 +138,7 @@ fn usage() -> ExitCode {
         "usage:\n  bboxy450-term-remote serve|daemon --state DIR [--build VERSION]\n  \
          bboxy450-term-remote attach (--ssh HOST|--fly APP|--via CMD|--local PROG) [--state DIR] --swarm ID [--session NAME] --cwd REMOTE_DIR [--profile NAME]\n  \
          bboxy450-term-remote profile (--ssh HOST|--fly APP|--via CMD) [--state DIR] --name NAME --swarm ID --cwd REMOTE_DIR\n  \
-         bboxy450-term-remote install (--ssh HOST|--fly APP|--via CMD) [--harness PATH]\n  bboxy450-term-remote stop --state DIR\n  bboxy450-term-remote pair DIR SAFEID PIN CONFIG_JSON_PATH\n  bboxy450-term-remote version"
+         bboxy450-term-remote install (--ssh HOST|--fly APP|--via CMD) [--harness PATH]\n  bboxy450-term-remote stop --state DIR\n  bboxy450-term-remote provision ROOT node|client NAME SCOPES SWARM_OR_DASH OUT\n  bboxy450-term-remote pair DIR SAFEID PIN CONFIG_JSON_PATH\n  bboxy450-term-remote revoke ROOT SUBJECT_KEY VERIFIER_DIR\n  bboxy450-term-remote instance-client --run-dir DIR --machine SAFEID\n  bboxy450-term-remote instance-bridge --run-dir DIR\n  bboxy450-term-remote version"
     );
     ExitCode::from(2)
 }
