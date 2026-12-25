@@ -102,13 +102,19 @@ python3 -I scripts/test-node.py "$CARGO_TARGET_DIR/debug/bboxy450-singularity"
 # Check the phase-one node boundaries. Plugin conformance, Dream and
 # signed-source fixtures are exercised by their own host gates.
 printf '[store]\ndir = "%s/nextest"\n' "$CARGO_TARGET_DIR" > /tmp/bboxy-nextest.toml
-filter='package(=bboxy450-harness-host) |
+filter='test(/wormhole|phone_door::mirror/) |
+        package(=bboxy450-harness-host) |
         package(=bboxy450-keychain-file) |
         package(=bboxy450-desktop-notifications-linux) |
         (package(=bboxy450-term) & test(/^(cockpit::(owners|shell_path)|ctl)::/)) |
         (package(=bboxy450-term-mux) & test(/^(ctl_door|gui_capture|identity::(keychain|test_account)|mcp::bridge|seat_socket)::/))'
 cargo nextest run --tool-config-file bboxy-linux:/tmp/bboxy-nextest.toml --locked --no-default-features --lib \
     -p bboxy450-term -p bboxy450-term-mux -p bboxy450-harness-host \
-    -p bboxy450-keychain-file -p bboxy450-desktop-notifications-linux -E "$filter"
+    -p bboxy450-seat-keys -p bboxy450-keychain-file -p bboxy450-desktop-notifications-linux -E "$filter"
 cargo nextest run --tool-config-file bboxy-linux:/tmp/bboxy-nextest.toml --locked -p bboxy450-harness --lib \
     -E "test(/^(backend|capability|gateway|mcp|protocol|runtime|store)::/)"
+
+cargo nextest run --tool-config-file bboxy-linux:/tmp/bboxy-nextest.toml --locked --no-default-features \
+    -p bboxy450-term-mux --test it -E 'test(wormhole_e2e_writer_and_answers)'
+cargo nextest run --tool-config-file bboxy-linux:/tmp/bboxy-nextest.toml --locked \
+    -p bboxy450-term-remote --bin bboxy450-term-remote -E 'test(instance::)'
