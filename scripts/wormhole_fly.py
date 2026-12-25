@@ -7,6 +7,7 @@
 
 import json
 import secrets
+import shlex
 import shutil
 import subprocess
 import tempfile
@@ -16,6 +17,23 @@ from pathlib import Path
 
 PROGRAMS = ("bboxy450-singularity", "bboxy450-harness", "bboxy450-term-remote")
 RUN = "/run/bboxy"
+IDENTITY = RUN + "/wormhole/identity"
+FILES = ("seed", "root", "grant.json", "revocations.jsonl")
+START = f"""
+umask 077
+mkdir /tmp/private
+git init -q /tmp/repo
+nohup /usr/local/bin/bboxy450-singularity node --no-ctl --unattended \
+    --test-account /tmp/private --repository /tmp/repo --run-dir {RUN} \
+    </dev/null >/dev/null 2>&1 &
+pid=$!
+for i in $(seq 1 60); do
+    kill -0 "$pid"
+    if test -S {RUN}/wormhole/instance.sock; then exit 0; fi
+    sleep 1
+done
+exit 1
+""".strip()
 
 
 def _fly(*args, cwd):
@@ -26,14 +44,34 @@ def _fly(*args, cwd):
     ).stdout.strip()
 
 
+def _check_identities(identities):
+    subjects = set()
+    seeds = set()
+    for identity in identities:
+        if identity.is_symlink() or not identity.is_dir():
+            raise ValueError(f"expected a node identity directory at {identity}")
+        for name in FILES:
+            path = identity / name
+            if path.is_symlink() or not path.is_file() or (
+                name != "revocations.jsonl" and not path.stat().st_size
+            ):
+                raise ValueError(f"invalid node identity file at {path}")
+        seed = (identity / "seed").read_bytes()
+        subject = json.loads((identity / "grant.json").read_bytes())["record"]["subject"]
+        if len(seed) != 32 or len(subject) != 64 or bytes.fromhex(subject).hex() != subject:
+            raise ValueError("invalid node key")
+        if seed in seeds or subject in subjects:
+            raise ValueError("duplicate node key")
+        seeds.add(seed)
+        subjects.add(subject)
+
+
 @contextmanager
 def fleet(directory: Path, binaries: Path, count: int):
     if type(count) is not int or not 2 <= count <= 20:
         raise ValueError("expected 2 to 20 Wormhole machines")
     identities = [directory.absolute() / str(i) / "wormhole/identity" for i in range(count)]
-    for path in identities:
-        if path.is_symlink() or not path.is_file() or not path.stat().st_size:
-            raise ValueError(f"expected a private node identity at {path}")
+    _check_identities(identities)
 
     # Only the three executables enter the build context. No services or volumes.
     with tempfile.TemporaryDirectory() as tmp:
@@ -42,8 +80,10 @@ def fleet(directory: Path, binaries: Path, count: int):
             shutil.copyfile(binaries / name, stage / name)
         (stage / "Dockerfile").write_text(
             "FROM debian:trixie-slim\n"
+            "RUN apt-get update && apt-get install -y --no-install-recommends git"
+            " && rm -rf /var/lib/apt/lists/*\n"
             "COPY --chmod=755 bboxy450-* /usr/local/bin/\n"
-            'CMD ["sh", "-ec", "umask 077 && mkdir -p /run/bboxy/wormhole && exec sleep infinity"]\n'
+            f'CMD ["sh", "-ec", "umask 077 && mkdir -p {IDENTITY} && exec sleep infinity"]\n'
         )
         app = "wh-test-" + secrets.token_hex(12)
         (stage / "fly.toml").write_text(f'app = "{app}"\nprimary_region = "ord"\n')
@@ -72,8 +112,11 @@ def fleet(directory: Path, binaries: Path, count: int):
 
             nodes = []
             for machine, identity in zip(sorted(ids), identities):
-                fly("ssh", "sftp", "put", str(identity), RUN + "/wormhole/identity",
-                    "--mode", "0600", "--app", app, "--machine", machine)
+                target = ("--app", app, "--machine", machine)
+                for name in FILES:
+                    fly("ssh", "sftp", "put", str(identity / name), f"{IDENTITY}/{name}",
+                        "--mode", "0600", *target)
+                fly("ssh", "console", *target, "-C", shlex.join(["sh", "-ec", START]))
                 nodes.append(dict(mode="fly", host=app, machine=machine, run_dir=RUN,
                                   program="/usr/local/bin/bboxy450-term-remote"))
             yield nodes
