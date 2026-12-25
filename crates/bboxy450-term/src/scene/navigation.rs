@@ -102,6 +102,20 @@ impl Scene {
                 viewport,
             );
         }
+        for host in self.hosts.iter().filter(|host| host.provider == "settings") {
+            let machine = match &host.location {
+                bbt_proto::Where::Ssh { .. } => bboxy450_term::hosts::key(&host.location),
+                bbt_proto::Where::Cloud { provider, host } if provider == "fly" => {
+                    format!("ssh:{host}")
+                }
+                _ => continue,
+            };
+            add(
+                format!("wormhole:{machine}"),
+                &format!("provider/{}", bboxy450_term::hosts::key(&host.location)),
+                viewport,
+            );
+        }
         add("settings".into(), "top/span1", sidebar.rect);
         add("new-swarm".into(), "new-swarm", viewport);
         for (slot, layout) in self.pane_keys().zip(layouts.iter().skip(2)) {

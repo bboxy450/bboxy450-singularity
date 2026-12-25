@@ -537,6 +537,10 @@ impl App {
         self.request_redraw();
     }
     pub(super) fn navigate_to(&mut self, id: &str) {
+        if let Some(machine) = id.strip_prefix("wormhole:") {
+            self.open_wormhole(machine);
+            return;
+        }
         if let Some(seat) = id
             .strip_prefix("pane-view:")
             .and_then(|id| id.parse::<bbt_ui_model::SeatId>().ok())

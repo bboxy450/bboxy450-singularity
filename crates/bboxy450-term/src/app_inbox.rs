@@ -27,6 +27,8 @@ use bbt_ui::{
 use bbt_ui_model::layout::Axis;
 use serde_json::Value;
 
+pub(crate) mod wormhole;
+
 const VISIBLE: usize = 6;
 const CLOSE: &str = "inbox/close";
 const BACK: &str = "inbox/back";
@@ -126,7 +128,7 @@ impl Inbox {
             add_button(ctx, &mut body, &mut controls, RETRY, "Retry answer");
         }
         add_button(ctx, &mut body, &mut controls, CLOSE, "Close");
-        dialog.modal = modal(body);
+        dialog.modal = modal("Inbox", body);
         let mut controller = dialog::Controller::new(controls, default.map(str::to_owned));
         if let Some(focus) = focus {
             controller.handle(dialog::Command::Focus(focus));
@@ -135,9 +137,9 @@ impl Inbox {
     }
 }
 
-fn modal(body: Vec<c::Item>) -> Modal {
+fn modal(title: &str, body: Vec<c::Item>) -> Modal {
     let mut modal = Modal::new(
-        "Inbox",
+        title,
         c::Element::Stack(c::Stack {
             direction: Axis::Column,
             gap: ui::Length::Spacing(3),
@@ -186,7 +188,7 @@ fn form(item: &InboxQuestion) -> Form {
 impl App {
     pub(super) fn open_inbox(&mut self) {
         self.show_app_dialog(Dialog {
-            modal: modal(vec![]),
+            modal: modal("Inbox", vec![]),
             controller: dialog::Controller::new(vec![], None),
             composing: false,
             on_action: App::inbox_action,
