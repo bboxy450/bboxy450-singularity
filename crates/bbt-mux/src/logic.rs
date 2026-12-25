@@ -16,6 +16,7 @@ mod python_execution;
 mod role_catalog;
 mod sudo;
 mod task_import;
+mod wormhole_control;
 #[cfg(test)]
 #[path = "knowledge/routing_tests.rs"]
 mod workspace_routing_tests;
@@ -224,6 +225,7 @@ fn plugin_messages(
 pub type HookObserved = (crate::adapters::Status, Option<crate::plugins::PluginHost>);
 
 enum Command {
+    Wormhole(wormhole_control::Owner, serde_json::Value, oneshot::Sender<Result<serde_json::Value>>),
     DreamControl(Ulid, bbt_proto::dream::Control, oneshot::Sender<bbt_proto::dream::ControlReply>),
     DreamClosed(Ulid, u64, Box<crate::registry::dream_c1::Bookmark>),
     DreamActivity(Ulid,u64),
@@ -3264,6 +3266,8 @@ mod seat_move_tests {
 }
 
 struct Worker {
+    writers: BTreeMap<Ulid, wormhole_control::Writer>,
+    writer_log: SqliteStore,
     dream_runtime: crate::registry::dream_c1::Runtime,
     #[cfg(all(feature = "browser", target_os = "macos"))]
     browsers: browser::Sessions,
@@ -3659,6 +3663,8 @@ impl Worker {
             bus,
             handle,
             views: BTreeMap::new(),
+            writers: BTreeMap::new(),
+            writer_log: account.clone(),
             attachments: BTreeMap::new(),
             client,
             endpoints: BTreeMap::new(),
@@ -5742,6 +5748,7 @@ impl Worker {
             } => match self.guarded_input(
                 target.seat,
                 target.generation,
+                true,
                 crate::adapters::mapping::literal(id, &text, submit),
             ) {
                 Ok(outcome) => seats::input_result(call, id, outcome),
@@ -6322,6 +6329,13 @@ impl Worker {
                         ),
                     )
                     .map(Some);
+            }
+            if let Err(error) = self.writer(target.seat, target.generation)
+                .and_then(|writer| writer.start_interrupt(input_id))
+            {
+                return journal.complete(&actor, &call,
+                    seats::failure(call.op_id, "unavailable", &error.to_string(), json!({"input_id":input_id})),
+                ).map(Some);
             }
             let run_dir = self.config.run_dir.clone();
             let handle = self.handle.clone();
@@ -7437,6 +7451,7 @@ impl Worker {
         if state.sequence != status.captured_sequence {
             return Err(invalid("ring recovery cursor mismatch"));
         }
+        self.writers.remove(&info.seat);
         self.attachments.insert(info.seat, attachment.clone());
         let record = self.registry.get(info.seat).ok();
         let kind = record
@@ -8827,32 +8842,24 @@ impl Worker {
         input_id: Ulid,
         bytes: Vec<u8>,
     ) -> Result<crate::InputReceipt> {
-        self.check_gui_generation(id, generation)?;
-        let attachment = self
-            .attachments
-            .get(&id)
-            .ok_or_else(|| invalid("seat not attached"))?
-            .clone();
-        match self.request_for_seat(
-            id,
-            Action::Input {
-                attachment,
-                input_id,
-                bytes,
-            },
-        )? {
-            Reply::Input { receipt } => Ok(receipt),
-            _ => Err(invalid("input receipt mismatch")),
-        }
+        self.writer(id, generation)?.native(true)?;
+        self.dispatch_input(id, input_id, bytes)
+    }
+    fn dispatch_input(&mut self, id: Ulid, input_id: Ulid, bytes: Vec<u8>) -> Result<crate::InputReceipt> {
+        let host = self.host_for_seat(id)?;
+        let attachment = self.attachments[&id].clone();
+        self.writers.entry(id).or_default().send(
+            &self.handle, &mut self.connections, &host,
+            Action::Input { attachment, input_id, bytes },
+        )
     }
     /// The window's resize path: the displayed generation, clamped to the grid's bounds.
     fn seat_resize(&mut self, id: Ulid, generation: u64, cols: u16, rows: u16) -> Result<()> {
-        self.check_gui_generation(id, generation)?;
-        let attachment = self
-            .attachments
-            .get(&id)
-            .ok_or_else(|| invalid("seat not attached"))?
-            .clone();
+        self.writer(id, generation)?.native(false)?;
+        self.dispatch_resize(id, cols, rows)
+    }
+    fn dispatch_resize(&mut self, id: Ulid, cols: u16, rows: u16) -> Result<()> {
+        let attachment = self.attachments[&id].clone();
         let mut size = self
             .views
             .get(&id)
@@ -8862,9 +8869,14 @@ impl Worker {
         size.cols = cols.clamp(2, 512);
         size.rows = rows.clamp(1, 256).min(32768 / size.cols);
         check_size(size.cols as usize, size.rows as usize)?;
-        match self.request_for_seat(id, Action::Resize { attachment, size })? {
-            Reply::Resized { .. } => Ok(()),
-            _ => Err(invalid("resize receipt mismatch")),
+        match self.request_for_seat(id, Action::Resize { attachment, size }) {
+            Ok(Reply::Resized { .. }) => Ok(()),
+            result => {
+                if !result.as_ref().is_err_and(|e| wormhole_control::refused(e)) {
+                    self.writers.entry(id).or_default().lose();
+                }
+                Err(result.err().unwrap_or_else(|| invalid("resize receipt mismatch")))
+            }
         }
     }
     fn ctl_ui_admit(
@@ -10115,15 +10127,8 @@ impl Worker {
             let Some((input_id, bytes)) = self.views[&id].replies.front().cloned() else {
                 return Ok(());
             };
-            match self.request_for_seat(
-                id,
-                Action::Input {
-                    attachment: self.attachments[&id].clone(),
-                    input_id,
-                    bytes,
-                },
-            ) {
-                Ok(Reply::Input { receipt }) if receipt.state != crate::InputState::Pending => {
+            match self.dispatch_input(id, input_id, bytes) {
+                Ok(receipt) if receipt.state != crate::InputState::Pending => {
                     self.views.get_mut(&id).unwrap().replies.pop_front();
                 }
                 // Stable IDs query/dedupe an in-flight reply. No new paste or
@@ -10545,6 +10550,11 @@ impl Worker {
                     continue;
                 }
             };
+            if delivery.call.tool == "seat_interrupt"
+                && let Some(writer) = self.writers.get_mut(&delivery.target.seat)
+            {
+                writer.finish_interrupt(delivery.input_id);
+            }
             if let Some(outcome) = &delivery.outcome
                 && let Some(view) = self
                     .views
@@ -10776,6 +10786,7 @@ impl Worker {
         self.guarded_input(
             seat,
             generation,
+            false,
             crate::adapters::mapping::literal(work.id, text, true),
         )
     }
@@ -10783,6 +10794,7 @@ impl Worker {
         &mut self,
         seat: Ulid,
         generation: u64,
+        seat_origin: bool,
         input: crate::adapters::guard::LiteralInput<'_>,
     ) -> Result<crate::adapters::WakeOutcome> {
         use crate::adapters::{Evidence, WakeCause, WakeOutcome};
@@ -10807,6 +10819,11 @@ impl Worker {
             .filter(|attachment| attachment.generation == generation)
             .ok_or_else(|| invalid("recipient has no writer lease"))?
             .clone();
+        // Refuse before submit_literal journals a pending effect. Instance wakes
+        // retain their own draft and foreground guard even under remote control.
+        if seat_origin {
+            self.writer(seat, generation)?.native(false)?;
+        }
         let host = self.host_for_seat(seat)?;
         let context = match self.connections.request(
             &host,
@@ -10865,18 +10882,19 @@ impl Worker {
         let journal = SqliteStore::open(&directory)?;
         view.adapter
             .submit_literal(&arbiter, now, input, &journal, |bytes| {
-                match connections.request(
-                    &host,
+                let writer = self.writers.entry(seat).or_default();
+                if seat_origin {
+                    writer.native(true)?;
+                }
+                writer.send(
+                    &self.handle, connections, &host,
                     Action::GuardedInput {
                         attachment,
                         input_id: input.id,
                         bytes,
                         expected: context,
                     },
-                )? {
-                    Reply::Input { receipt } => Ok(receipt),
-                    _ => Err(invalid("guarded input result unknown")),
-                }
+                )
             })
     }
     fn publish_adapter(&self, id: Ulid, status: crate::adapters::Status) -> Result<()> {
@@ -12713,6 +12731,9 @@ impl Worker {
                                 self.push_automation(id, false);
                             }
                         }
+                    }
+                    Command::Wormhole(who, request, reply) => {
+                        let _ = reply.send(self.wormhole(who, request));
                     }
                     Command::GuiInput(id, generation, input_id, bytes, reply) => {
                         let result = self.seat_input(id, generation, input_id, bytes);
