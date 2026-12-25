@@ -1,0 +1,95 @@
+module specs.`wormhole-ready`
+
+spec WormholeReady {
+  title "Wormhole clients — implementation contract"
+  intent "Use the existing desktop to follow twenty independent instances, control shared terminals safely and mirror permitted work to paired phones."
+  status Draft
+  acceptance "Two desktops follow an already running node without spawning or evicting seats.",
+             "One partially delivered frame cannot block 19 other hosts.",
+             "A delayed input or resize after A to B to A does not change the PTY.",
+             "A paired phone sees an authorized remote-only question through its open desktop and answers it once at its original node.",
+             "Reject a wrong swarm, stale attachment, revoked grant, hidden route and forwarded write outside the phone allowlist.",
+             "All clients can close while the owners continue running."
+  body """
+    # Wormhole implementation contract
+
+    Start with one operator, one root and independently running instances. Select a host from the existing desktop. See its swarms without creating a seat. A paired phone mirrors the selected desktop's authorized subset. The instances keep working after both clients disconnect.
+
+    This is the implementation companion to [[specs/wormhole-clients]] at fe54c86f. That draft stays intact. Where it calls an unbuilt feature existing, the boundaries below govern. [[specs/nodes]] §5 and [[specs/mobile]] §2 describe direct dialing. This slice uses the paired desktop as the phone's only path to its aggregate. A closed desktop cannot supply it. A phone can separately open another paired Mac. There is no transitive route from one desktop through another.
+
+    ```mermaid
+    flowchart LR
+      P[Paired phones] -->|select Mac| D[Desktop phone door]
+      D -->|filtered reads and answers| H[Hosts and local harness]
+      U[Desktop UI] --> H
+      H -->|SSH or Fly| A[Sales node logic]
+      H -->|SSH or Fly| B[Operations node logic]
+      L[Second desktop] -->|independent link| B
+    ```
+
+    ## 1. Connect without creating work
+
+    | Owner | Responsibility |
+    |---|---|
+    | Desktop Hosts | Start one seatless mode of the existing local harness per active node. Deduplicate machine aliases by the verified node key before opening subscriptions. Stop on explicit disconnect or desktop owner exit. No model session, ACP spawn, kit copy or auto-install. |
+    | Local harness | Own SSH or Fly stdio, heartbeat, reconnect, subscription cursors and a bounded cache for that node. Offer the desktop and its phone door local summary(cursor), pane(target,cursor), action and status calls. One private Unix endpoint per link, owner-only directory and per-run capability restricted to these consumers. Tear down on parent loss. |
+    | Remote bridge | An explicit instance entry in the existing remote tool carries frames to a private client-only Unix endpoint in the running node. No service port. No raw GUI socket, grant by PID, GUI claim or operator credentials. No node available means unavailable. |
+    | Node logic | Own the endpoint, authorization and subscriber set. Project existing GUI facts and typed actions. The existing per-seat daemon cannot list the instance. Keep [[interfaces/remote-supervisor-link]] for old seat sessions. No change to local single-window admission. |
+
+    Use link major 1 and existing framing. Add optional hello.client and welcome.methods. Require instance/1 and gui/3 before instance traffic. Absent methods mean seat-only, missing bridge or incompatible major shows update needed. Never probe via Spawn. Refuse unknown mandatory methods explicitly. Pin the authenticated node key, not the supervisor display ID. Verify the node and desktop grant chains with [[specs/seat-keys]] and bind proof of possession to a fresh challenge, node, client and negotiated session before returning any data. Never treat a claimed key as proof. No credential export.
+
+    A connection holds one logical attachment per (node key, desktop key), with a fresh attachment ID. Substreams share it. After authentication, replace only that key's prior attachment. Late disconnect from the old ID cannot release the replacement. Store aliases as labels. Address rows by (node key, native object ID), live seats also by process generation, and questions also by item ID. Tag streams with node boot epoch, attachment ID and cursor. Never infer a target from focus.
+
+    ## 2. Read, act and recover
+
+    - A typed request names method, version, attachment, target, expected generation where applicable and operation ID for effects. The node derives identity from the authenticated connection and verifies time, revocation, current epoch, object membership and scopes on every action and stream delivery. A grant change invalidates affected caches and subscriptions. Fail closed on missing authority.
+    - View permits summaries, questions and explicit follow. Answer permits one offered answer on a visible item. Control permits take, release, authorized PTY input and resize. Separate explicit seat stop requires the control scope and its own operation ID, independently of who currently holds the writer. No window mutation, arbitrary GUI/MCP, secret access, debug, installation or shutdown on this lane. Unlisted actions refuse. Cross-host messages remain an explicit desktop read and separate authorized destination submit under existing message permissions, with source, payload and destination visible. No implicit subscription or automatic forwarding.
+    - Follow returns an initial snapshot with its cursor, then ordered deltas. Ignore duplicates. Reset from a new snapshot on gaps, overflow or changed boot epoch. Reconnect under the same principal can resume from a retained cursor after reauthorization. Drop late frames from the old attachment. Reconnect never restores control.
+    - Stable operation ID plus target, principal and canonical request identify an effect. Deduplicate at the owning instance. Reject changed payload under an existing ID. Authenticate status requests against the original identity. After timeout or loss, query there. Missing or expired evidence means unknown. Never blindly resend input, answers or external effects. No promise of exactly-once execution by an external service.
+    - Clients label hosts connecting, live, stale or refused with last update. On transport failure disable actions immediately. Proposed test bounds are 5 s to negotiate, heartbeat every 15 s, stale after two missed heartbeats. Each host has its own reader and backoff. Limit pending summaries per host to 256 deltas or 1 MiB, whichever comes first. Overflow coalesces to one reset. Keep action receipts separate. Hidden panes have no active pane subscription. An open phone follow counts as visible and must appear in the door’s live client list. A stalled host cannot block another host's first page or a local interaction.
+
+    ## 3. One writer where control is enabled
+
+    The sole supervisor writer lease protects logic processes (bbt-supervisor/src/supervisor.rs:2581). It cannot distinguish two clients inside one logic process. Add one fact per shared seat to the mux worker. It holds the current principal, attachment and fresh control ULID. Even a free seat has a revision. First deliberate native input can acquire a free seat atomically. Focus and resize never take control. A remote desktop starts as a follower. Explicit Take uses the last observed revision, requires control and rotates the ULID even for the same owner. A concurrent loser gets the new state. Notify followers and demote the old holder.
+
+    1. Validate seat generation, principal, attachment and control revision at final dispatch in the seat's serialized path. Apply to native UI, operator requests, seat-originated input, interrupt bytes and resize. Lost attachment, revoked authority, restart or release clears only the matching owner and advances the revision. Late input, resize or release is refused. Send current size after taking control. Never replay old sizes.
+    2. During transfer block new writes for that seat only. Finish already admitted effects first. Track Pending off the worker loop. PtyWritten and PartialUnknown both end the wait. The latter remains unknown for the original sender. Expose existing InputStatus by original ID. On supervisor loss, fail the attachment closed and reconcile before accepting fresh writes. Never equate a client timeout with a completed write. See supervisor.rs:2701–2747 and bbt-mux/src/logic.rs:8827–8855.
+    3. Keep instance-originated GuardedInput delivery on its existing draft and foreground checks. A question answer uses the owning harness's first-winner rule independently of the terminal writer (logic/inbox.rs:213–234,384–388). Return applied, already answered, refused or unknown. Preserve who answered and the original operation ID.
+    4. Start remote control on PTY seats only. The local Mac pane and phone pipe access rich sockets directly (rich_faces.rs:203, phone_door.rs:1267–1293). The pinned harness gateway checks session and duplicate operation IDs, not this control revision (31d4d3a, src/gateway/mod.rs:694–720). Keep private local behavior. Before enabling shared control, refuse new raw writers and drain or close old ones, including native composers. If this cannot be guaranteed, keep remote clients followers. Shared rich editing waits for gateway enforcement.
+
+    ## 4. Mirror the open desktop
+
+    Retain the existing Mac switcher. Mobile 3bd163c mobile.rs:604–617 and 1305–1435 keep a separate link and inbox per Mac. A switch changes the selected view. It cannot redirect pending actions. Automatic selection of another reachable Mac is view-only until deliberately selected. Bind saved pairs to authenticated desktop identity, treating address changes as route changes. Pin the desktop public key from the trusted pairing link. Require fresh proof of possession at hello before sending credentials or enabling the mirror. A changed key needs a new trusted pairing.
+
+    - Enable mirroring explicitly for selected hosts. The door keeps local rows from gui_seats and requests authorized remote rows from each local harness. A legacy phone or desktop receives local behavior only. Negotiate node-aware pages before sending any remote row. Include desktop, node, swarm, seat, generation, item where applicable and stale state. Cap a page at 128 rows and 48 KiB encoded including envelope under the door's 64 KiB line budget. Continue by snapshot cursor. A single oversized row returns its identity and a marked abbreviated summary. Never silently omit the rest.
+    - Preserve shared Mac pairing as one trust group. The operator's root issues one separate client key and grant per (desktop, consented swarm). The Mac holds each key. Grant only view and answer, with exact swarm. No new scope, replicated allow table or key on the phone. Bind a second proof to node, authenticated desktop, grant, attachment and slot epoch. At the node intersect permissions and compare Authority.swarm to the requested object's actual swarm. Reject None, mismatch, expired, revoked, disabled or stale. The verifier returns the field without doing that comparison (bboxy450-seat-keys/src/lib.rs:408–494).
+    - Each install has a distinct slot with a fresh connection epoch. It is an audit label only. Attribute actions to the phone group via desktop and slot. The second proof limits rights and enables revocation. It cannot prove which human acted or protect against a compromised desktop. Revoke one subject to withdraw one swarm. Lost phone response closes live slots, rotates the shared token and revokes the Mac's group keys. Re-pair and re-consent before resuming.
+    - Closed forwarded list: summary, questions, outbound follow events, answer, own answer status. A phone never takes control. Never forward the raw harness pipe, spawn, steer, resize, upload or arbitrary input. Local phone messages remain local. End mirror streams and refuse actions when either hop goes away. No offline outbox. On rejoin refresh, query outstanding answers at their original node and require fresh authorization.
+
+    ## 5. Implementation order and falsification
+
+    | Step | Unattended witness that must pass before enabling that step | Broken control to catch |
+    |---|---|---|
+    | 0. Owner | Clean build-node. Start two private nodes with independent test accounts. Stop one. The other retains its original logic and supervisor, and no operator action is needed. | One shared owner or run directory |
+    | 1. Follow | Join two instances with two overlapping desktops. Old peer, wrong major and absent owner each return a bounded result. Verify identical seat count, IDs and PIDs, no installation, no GUI eviction. A remote-only seat actually appears and streams. | Reuse Spawn on unknown session, one output slot, or PID-only client admission |
+    | 2. Mirror | Pair two phones to one desktop and one phone to two Macs. Ask on a remote-only seat. Switch Macs while answering. Drop the receipt, reconnect and query the original effect. Race a desktop answer. Exactly one wins. The other receives prior outcome or unknown. | Route by focus, accept replay under a new ID, forward under desktop authority alone |
+    | 3. Isolation | Withdraw one swarm, expire a grant, reboot one node, rotate pairing. Test two equal seat IDs, a stale disconnect, delayed delta, duplicate answer, a cursor gap and a changed node key. Unauthorized rows and writes stay inaccessible. | Accept wildcard, wrong swarm, disabled link, inbound raw bytes or offline writes |
+    | 4. Control | Compete on an actual PTY at 80 and 120 columns. Transfer A to B to A. Delay old input and resize past the last take. Admit neither. Check pending, partial and complete receipts, guarded delivery and refusal of bypass pipes. | Compare only generation, only client identity, or let a local raw writer remain |
+    | 5. Scale | Exercise 20 private nodes, 30 seats each, same names, two desktop clients and one mirror. Stall a frame on one link. Within 2 seconds in a local fixture get at least one current page on every healthy link. Assert bounded queues, no missing rows across pages, zero hidden pane streams, then close clients mid-job and rejoin. | Global read loop or single oversized phone frame |
+
+    Start with two clients, two nodes, one seat and question per node, two seat generations, two boots, one phone group and two slots. Initially disconnected, control free, no applied operations. Model connect, authenticate, take, submit, deliver, answer, transfer, revoke, stall, drop and reset as separate actions. Check A to B to A with at least three distinct control revisions. The only effects allowed are authorized, unique per operation and at the named owner. Only the current holder starts a write. A reachable authorized follower eventually catches up assuming fair dispatch and eventual delivery. No progress promise across a permanent partition. Extend the existing delivery, resume, phone and question models with broken controls and process witnesses. Require Yarn and TLC agreement on the bounded graphs during implementation.
+
+    See [[notes/wormhole-witnesses]] for the pre-implementation checks. Their fixtures constrain the design. Passing them does not close any future product gate. The first working slice is a real, remote-only seat visible from two desktops without starting a seat. Enable later slices only with their own evidence.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"2\",\"public_key\":\"icC0k437WH/AFOtYeqi1Xt/eRrxqpVplx1q3S4LofTc=\",\"signer\":\"seat:01MAHYNBT9CPD4HGQF7ZHPDCBD\"}"
+    created = json"\"2026-12-25T01:02:55.755Z\""
+    created_by = json"\"seat:01MAHYNBT9CPD4HGQF7ZHPDCBD\""
+    id = json"\"01MANBHTXF1EVQV27PX0ERSF1Y\""
+    number = json"1794292861629035"
+    updated = json"\"2026-12-25T01:03:42.188Z\""
+    updated_by = json"\"seat:01MAHYNBT9CPD4HGQF7ZHPDCBD\""
+    provenance = json"{\"digest\":\"sha256:1d7b6cc302cf4551c4893a9437edb517b61a4b01a26b3f52a1ff7cff831dc5b1\",\"frontmatter_digest\":\"sha256:5caa6c1cd709de075854e37152fa697f65103f8d0de67a8febb6a9ba6175c1f7\",\"signer\":\"seat:01MAHYNBT9CPD4HGQF7ZHPDCBD\",\"sig\":\"CAv80bZYs8BbAPm30LvVm/vU6Pv2tIPD4fTYBuCCVrGy5erre6xeEBPhmmJGcZsLD4Kfk34OqyrN+RDT0BNPAQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/10339\",\"event\":{\"id\":\"01MANBK8PKGS4PZVVVQMQ6PVKT\",\"sequence\":10339,\"hash\":\"caa7115929dd213e431806da30170e63f56b67ff4c0321257a5899e26a3d0df6\"}}"
+  }
+}
