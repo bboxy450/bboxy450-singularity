@@ -9979,13 +9979,23 @@ fn knowledge_orientation_loads_builtin_workflow_types_and_human_document_guidanc
     ] {
         assert!(body.contains(required), "orientation missing {required}");
     }
-    assert!(
-        value["document_types"]["types"]
-            .as_array()
-            .unwrap()
+    let types = value["document_types"]["types"].as_array().unwrap();
+    for (kind, guidance) in [
+        ("spec", &["product problem", "high-level design", "observation that would disprove"][..]),
+        ("task", &["catches the original failure"]),
+        ("report", &["observed evidence"]),
+    ] {
+        let entry = types
             .iter()
-            .any(|t| t["type"] == "spec" || t["kind"] == "spec")
-    );
+            .find(|t| t["type"] == kind || t["kind"] == kind)
+            .unwrap();
+        let path = entry["path"].as_str().unwrap();
+        assert!(body.contains(path), "workflow missing {path}");
+        let writing = entry["writing"].as_str().unwrap();
+        for phrase in guidance {
+            assert!(writing.contains(*phrase), "{kind} missing {phrase}");
+        }
+    }
     let refused = fixture.call(
         fixture.own.id,
         Ulid::new(),

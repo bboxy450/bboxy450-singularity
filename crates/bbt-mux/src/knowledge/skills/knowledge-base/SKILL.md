@@ -22,8 +22,8 @@ not evidence that another workspace is empty or that a mutation succeeded.
 
 Use `knowledge_write` for permitted document changes. See the tool description
 for update references and protected fields. Paths require document-type directories:
-`tasks/<slug>.md`, `specs/<slug>.md`,
-`research/<slug>.md`, `notes/<slug>.md`, etc. Top-level slugs are refused on
+`tasks/<date>-<slug>.den`, `specs/<slug>.den`,
+`reports/YYYY-MM-DD-<slug>.den`, `notes/<slug>.md`, etc. Top-level slugs are refused on
 both create and update. Task assignment, reports, acceptance and rejection use
 the corresponding `task_*` tools. The host owns custody, signatures, role
 checks and acceptance; a storage plugin cannot grant those powers. Native
@@ -63,10 +63,13 @@ everything else links to it. A record that only explains another record belongs
 inside it. A rule that a check can hold names that check instead of restating it.
 The stand behind this is `specs/philosophy.md`.
 
-A spec defines observable behavior: purpose, scope, inputs/outputs, failure cases,
-invariants and verifiable acceptance criteria. A task defines work to perform,
-its owner, dependencies and completion evidence. Link tasks to specs and research;
-search existing intent before creating duplicates. Keep a task active while any
+Start with the product problem. Who is trying to do what, what fails today,
+and what observable change would solve it? Describe the high-level design
+only far enough to explain which component owns the behavior and why.
+For each risky assumption, name the observation that would disprove it.
+Link existing answers instead of copying them into every brief.
+
+Keep a task active while any
 acceptance criterion remains unmet. Use task lifecycle tools rather than editing
 protected status, ownership or acceptance fields through document writes.
 
@@ -81,13 +84,16 @@ file/line or command and actual exit status. Keep routine agent messages quiet;
 use authorized channels for a blocker with the exact decision needed or a final
 handoff. Never claim acceptance, a write or a successful check from a status label.
 
-Use these compact body structures, adapting them to the work:
+Use the existing Den fields described by `knowledge_types`. Keep small fixes
+brief. Acceptance criteria should distinguish a working change from the
+original failure. A command can exit zero without exercising the behavior.
 
-- **Task:** Goal; Scope; Acceptance criteria as checkboxes; Verification commands;
-  Evidence and remaining work. Link the governing spec and dependencies.
-- **Spec:** Purpose; Observable behavior; Interfaces (a table where useful);
-  Failure cases; Invariants; Acceptance criteria. Add a Mermaid state or flow
-  diagram when it makes the contract easier to understand.
+For example, a reader loses the start of chapter 10. The layout engine
+must reserve space for the widest number. Render 9 and 10 in a narrow
+column. Reject the change if either marker touches the text or wrapped
+lines lose their indent. The test should fail on the old layout.
+
+Inspired by [Boris Cherny, We are entering the software singularity](https://borischerny.com/ai/2026/12/21/software-singularity.html).
 
 Discover related records and load project context before drafting. Avoid duplicate
 intent; preserve the source document's terminology. The host supplies identity,

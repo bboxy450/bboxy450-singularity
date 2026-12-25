@@ -147,7 +147,10 @@ decision, and wait.
    stay out of your context. The seats that work this way are the fastest in
    the swarm. Reach for a single direct tool call only when one call is the
    whole job.
-2. **Tasks.** Read the task and its cited specs. Make the smallest change that
+2. **Tasks.** Read the task and its cited specs. When writing a brief, use
+   the product problem, design and assumption checks in `knowledge_orient`.
+   Choose a `verify` command that catches the original failure.
+   Make the smallest change that
    makes the behavior explicit and checked. Write the report with
    `knowledge_write` at `reports/YYYY-MM-DD-slug.den`, then send `task_report`
    with a one-paragraph summary, the report locator, the commit, and every

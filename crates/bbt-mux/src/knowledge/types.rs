@@ -28,19 +28,19 @@ pub const DOCUMENT_TYPES: &[DocumentType] = &[
         kind: "epic",
         purpose: "An outcome spanning several specifications and tasks. It groups the work needed to achieve that outcome.",
         path: "epics/<slug>.den",
-        writing: "Describe the desired outcome and acceptance criteria; link child specs and tasks. Create open and unassigned with Oracle authority; use task_* for assignment and lifecycle. Written in Den (crate bboxy450-den) and checked on write: pass the Den source as the body with frontmatter holding only type; den_check checks a file.",
+        writing: "Name the affected users and the outcome they need. Link child specs and tasks to the acceptance criteria they cover. Create open and unassigned with Oracle authority; use task_* for assignment and lifecycle. Written in Den (crate bboxy450-den) and checked on write: pass the Den source as the body with frontmatter holding only type; den_check checks a file.",
     },
     DocumentType {
         kind: "spec",
         purpose: "A design and behavioral contract for one concern. It states what must be built and how acceptance will be checked.",
         path: "specs/<slug>.den",
-        writing: "Describe scope, behavior, constraints and acceptance criteria; cite the concern, decisions and research. Requires Oracle authority. Written in Den (crate bboxy450-den) and checked on write: pass the Den source as the body with frontmatter holding only type; den_check checks a file.",
+        writing: "State the product problem in intent. Outline the high-level design, interfaces, constraints and failure cases. For each risky assumption give an acceptance example and the observation that would disprove it. Cite the concern, decisions and research. Requires Oracle authority. Written in Den (crate bboxy450-den) and checked on write: pass the Den source as the body with frontmatter holding only type; den_check checks a file.",
     },
     DocumentType {
         kind: "task",
         purpose: "One scoped assignment with an owner, boundaries and a verification command. It tracks implementation through reporting and acceptance.",
         path: "tasks/<date>-<slug>.den",
-        writing: "Provide the brief, allowed_paths, acceptance criteria and verify command. For a provider-allocated blank, open, unowned task, fetch its ref and etag, then initialize only its brief, verify and allowed_paths with knowledge_write; the host sets the delegator and swarm before task_delegate. Existing ownership or a populated brief cannot be adopted. Oracle creates open and unassigned; use task_delegate, task_report and task_accept for lifecycle. An assignee may update only its permitted report fields through knowledge_write. Written in Den (crate bboxy450-den) and checked on write: pass the Den source as the body with frontmatter holding only type; den_check checks a file.",
+        writing: "In the brief link the spec or state the problem, intended outcome and design boundary. Provide allowed_paths and acceptance criteria. Choose a verify command that catches the original failure and say what result would refute the assumption. For a provider-allocated blank, open, unowned task, fetch its ref and etag, then initialize only its brief, verify and allowed_paths with knowledge_write; the host sets the delegator and swarm before task_delegate. Existing ownership or a populated brief cannot be adopted. Oracle creates open and unassigned; use task_delegate, task_report and task_accept for lifecycle. An assignee may update only its permitted report fields through knowledge_write. Written in Den (crate bboxy450-den) and checked on write: pass the Den source as the body with frontmatter holding only type; den_check checks a file.",
     },
     DocumentType {
         kind: "bug",
@@ -112,7 +112,7 @@ pub const DOCUMENT_TYPES: &[DocumentType] = &[
         kind: "report",
         purpose: "An append-only record of completed work and its verification evidence. Corrections preserve the earlier report and identify what they supersede.",
         path: "reports/YYYY-MM-DD-<slug>.den",
-        writing: "Set task to a [[task locator]] or #N, author to your authenticated seat:ULID (never its display name), created to a timestamp such as 2026-11-05T15:00:00Z, commits to a list of full commit SHAs (possibly empty), and verify to an object with command and integer exit_code. Record changes, evidence and gaps in the body; use task_report to hand it back. Create a new report with supersedes for corrections. Written in Den at the .den path: the host generates it from frontmatter and body, or takes the Den source as the body.",
+        writing: "Set task to a [[task locator]] or #N, author to your authenticated seat:ULID (never its display name), created to a timestamp such as 2026-11-05T15:00:00Z, commits to a list of full commit SHAs (possibly empty), and verify to an object with command and integer exit_code. Record changes and compare each expected outcome with observed evidence. Name untested assumptions and gaps. Use task_report to hand it back. Create a new report with supersedes for corrections. Written in Den at the .den path: the host generates it from frontmatter and body, or takes the Den source as the body.",
     },
     DocumentType {
         kind: "interface",
