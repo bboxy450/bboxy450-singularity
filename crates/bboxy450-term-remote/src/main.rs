@@ -10,6 +10,7 @@
 //! DIR/link.sock (0600), so seats outlive any one SSH connection.
 // A backend daemon binary: the UI-only bbt-rt IO rule does not apply.
 #![allow(clippy::disallowed_methods)]
+mod instance;
 use bboxy450_term_remote::client::Transport;
 use bboxy450_term_remote::serve::Server;
 use std::io::{self, Read, Write};
@@ -145,6 +146,15 @@ fn usage() -> ExitCode {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
+        Some("instance-client" | "instance-bridge" | "provision" | "revoke") => {
+            return match instance::run(&args) {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(_) => {
+                    eprintln!("bboxy450-term-remote {} failed", args[0]);
+                    ExitCode::FAILURE
+                }
+            };
+        }
         Some("mcp") => {
             // Run by the remote harness as a relayed MCP server (see attach).
             let (Some(state), Some(session), Some(name)) = (

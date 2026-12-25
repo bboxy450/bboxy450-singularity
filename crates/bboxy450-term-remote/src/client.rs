@@ -102,6 +102,15 @@ impl Transport {
             }
         }
     }
+    /// Reach an existing instance without probing or installing a seat daemon.
+    pub fn instance_bridge(&self, program: &str) -> Command {
+        self.shell(&format!(
+            "exec {} instance-bridge --run-dir {}",
+            quote(program),
+            quote_path(self.state())
+        ))
+    }
+
     fn command(&self) -> Command {
         match self {
             Transport::Ssh { host, state } => {
