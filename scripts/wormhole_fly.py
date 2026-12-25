@@ -86,7 +86,7 @@ def fleet(directory: Path, binaries: Path, count: int):
             f'CMD ["sh", "-ec", "umask 077 && mkdir -p {IDENTITY} && exec sleep infinity"]\n'
         )
         app = "wh-test-" + secrets.token_hex(12)
-        (stage / "fly.toml").write_text(f'app = "{app}"\nprimary_region = "ord"\n')
+        (stage / "fly.toml").write_text(f'app = "{app}"\nprimary_region = "iad"\n')
 
         def fly(*args):
             return _fly(*args, cwd=stage)
@@ -97,7 +97,7 @@ def fleet(directory: Path, binaries: Path, count: int):
         try:
             fly("deploy", "--app", app, "--remote-only", "--ha=false", "--yes",
                 "--vm-memory", "1024")
-            fly("scale", "count", str(count), "--app", app, "--region", "ord", "--yes")
+            fly("scale", "count", str(count), "--app", app, "--region", "iad", "--yes")
             deadline = time.monotonic() + 120
             while True:
                 machines = json.loads(fly("machines", "list", "--app", app, "--json"))
