@@ -5,6 +5,7 @@
 """Black-box checks for the headless node and private instance clients."""
 import json
 import os
+import secrets
 import socket
 import subprocess
 import sys
@@ -13,6 +14,9 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from contextlib import ExitStack
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
+
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 
 if not __debug__:
     raise RuntimeError("assertions required")
@@ -57,13 +61,17 @@ def start(args, home, env):
     return proc
 
 
-def local(i):
-    home = root / str(i)
+def node(home):
     env = dict(HOME=str(home), PATH=f"{binary.parent}:/usr/bin:/bin",
                SHELL="/bin/sh", BBOXY_RUN_DIR=str(home))
     subprocess.run(["git", "init", "-q", home], env=env, check=True)
-    proc = start([binary, "node", "--no-ctl", "--run-dir", home, "--repository", home,
+    return start([binary, "node", "--no-ctl", "--run-dir", home, "--repository", home,
                   "--unattended", "--test-account", home/"test"], home, env)
+
+
+def local(i):
+    home = root / str(i)
+    proc = node(home)
     sock = home / "wormhole/instance.sock"
     deadline = time.monotonic() + 15
     while not sock.is_socket():
@@ -73,6 +81,57 @@ def local(i):
                 dict(request=dict(method="summary"))]:
         assert exchange(sock, bad).get("error")
     return dict(mode="local", run_dir=str(home), program=str(remote))
+
+
+def check_phones(home, pin):
+    phone = home / "phone"
+    phone.mkdir(mode=0o700)
+    (phone / "loopback").touch()
+    token = secrets.token_hex(32)
+    (phone / "token").write_text(token)
+    desktop = node(home)
+    deadline = time.monotonic() + 15
+    link = phone / "pair-url"
+    while not link.exists() or not link.stat().st_size:
+        assert desktop.poll() is None and time.monotonic() < deadline, "phone door unavailable"
+        time.sleep(.05)
+    pair = parse_qs(urlsplit(link.read_text().strip()).query)
+    ip, port = pair["host"][0].rsplit(":", 1)
+    assert ip == "127.0.0.1" and pair["token"] == [token]
+    key = pair["desktop"][0]
+    public = Ed25519PublicKey.from_public_bytes(bytes.fromhex(key))
+
+    def rpc(stream, message):
+        stream.write(json.dumps(message).encode() + b"\n")
+        return json.loads(stream.readline(1048576))
+
+    with ExitStack() as sessions:
+        phones = []
+        for slot in ("01ARZ3NDEKTSV4RRFFQ69G5FAW", "01ARZ3NDEKTSV4RRFFQ69G5FAX"):
+            sock = sessions.enter_context(socket.create_connection((ip, int(port)), timeout=8))
+            stream = sessions.enter_context(sock.makefile("rwb", buffering=0))
+            nonce = secrets.token_hex(32)
+            proof = rpc(stream, dict(challenge=dict(nonce=nonce, mirror=1)))["proof"]
+            assert proof["desktop"] == key and proof["mirror"] == 1
+            public.verify(bytes.fromhex(proof["signature"]), f"bboxy-phone-mirror/1:{nonce}".encode())
+            hello = rpc(stream, dict(hello=dict(token=token, device="fixture", mirror=1, slot=slot)))
+            assert hello["hello"]["desktop"] == key and hello["hello"]["mirror"] == 1
+            phones.append(stream)
+        # Query the first slot after the second connects to detect accidental eviction.
+        for index, stream in enumerate(phones):
+            route = dict(machine="m0", swarm=MIRROR_SWARM)
+            for number, request in enumerate([dict(method="routes"), dict(method="summary", **route),
+                                               dict(method="questions", node=pin, **route)]):
+                request["id"] = f"01ARZ3NDEKTSV4RRFFQ69G5F{index}{number}"
+                reply = rpc(stream, dict(mirror=request))["mirror"]
+                assert reply["id"] == request["id"] and reply["desktop"] == key
+                assert reply["stale"] is False and "error" not in reply
+                if number == 0:
+                    assert reply["routes"] == [route]
+                else:
+                    assert reply["node"] == pin and reply["swarm"] == MIRROR_SWARM
+                    assert isinstance(reply["seats" if number == 1 else "questions"], list)
+    print("two phone slots verified a pinned desktop and scoped node", flush=True)
 
 
 class Client:
@@ -140,6 +199,7 @@ with ExitStack() as stack:
     assert pages[0]["epoch"] == pages[-1]["epoch"]
     print("distinct authenticated nodes", count, "simultaneous clients", count + 1, flush=True)
     first = clients[0]
+    check_phones(first.home, first.pin)
     # One incomplete local frame must leave every other authenticated link responsive.
     with socket.socket(socket.AF_UNIX) as stalled:
         stalled.connect(str(first.base / "hosts/m0.sock"))
