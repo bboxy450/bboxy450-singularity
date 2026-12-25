@@ -248,6 +248,32 @@ struct Receipt {
     result: Value,
 }
 
+impl Receipt {
+    fn lookup(
+        &self,
+        request: &Value,
+        principal: &str,
+        phone: bool,
+        swarm: Option<Ulid>,
+    ) -> Result<(Target, Value), String> {
+        let t = &self.target;
+        if t.principal != principal
+            || t.phone != phone
+            || swarm.is_some_and(|id| id != t.swarm)
+            || request.get("seat").is_some() && id(request, "seat")? != t.seat
+            || request.get("item").is_some() && id(request, "item")? != t.item
+            || request.get("generation").is_some()
+                && request["generation"].as_u64() != Some(t.generation)
+            || request
+                .get("reply")
+                .is_some_and(|reply| reply != &self.reply)
+        {
+            return Err("answer operation conflict".into());
+        }
+        Ok((t.clone(), self.result.clone()))
+    }
+}
+
 static ANSWERS: Mutex<BTreeMap<Ulid, Receipt>> = Mutex::new(BTreeMap::new());
 
 fn reserve(
@@ -369,19 +395,7 @@ pub(super) async fn dispatch(
                 let Some(receipt) = book.get(&op) else {
                     return Ok(json!({"op_id":op,"result":{"status":"unknown"}}));
                 };
-                let t = &receipt.target;
-                if t.principal != principal
-                    || t.phone != phone
-                    || swarm.is_some_and(|id| id != t.swarm)
-                    || request.get("seat").is_some() && id(request, "seat")? != t.seat
-                    || request.get("item").is_some() && id(request, "item")? != t.item
-                    || request.get("generation").is_some()
-                        && request["generation"].as_u64() != Some(t.generation)
-                    || request.get("reply") != Some(&receipt.reply)
-                {
-                    return Err("answer operation conflict".into());
-                }
-                (t.clone(), receipt.result.clone())
+                receipt.lookup(request, principal, phone, swarm)?
             };
             check(client, Some(target.swarm), target.seat, target.generation).await?;
             Ok(json!({"op_id":op,"result":result}))
@@ -491,6 +505,27 @@ mod tests {
             Some(json!({"status":"unknown"}))
         );
         book.get_mut(&op).unwrap().result = json!({"status":"applied"});
+        let receipt = &book[&op];
+        let mut status = json!({"method":"answer_status","op_id":op,"swarm":t.swarm});
+        let lookup = |request: &Value| receipt.lookup(request, "alice", true, Some(t.swarm));
+        assert_eq!(lookup(&status).unwrap().1, json!({"status":"applied"}));
+        assert!(receipt.lookup(&status, "bob", true, Some(t.swarm)).is_err());
+        assert!(
+            receipt
+                .lookup(&status, "alice", false, Some(t.swarm))
+                .is_err()
+        );
+        assert!(
+            receipt
+                .lookup(&status, "alice", true, Some(Ulid::new()))
+                .is_err()
+        );
+        status["reply"] = reply.clone();
+        assert!(lookup(&status).is_ok());
+        status["reply"] = json!("allow");
+        assert!(lookup(&status).is_err());
+        status["reply"] = Value::Null;
+        assert!(lookup(&status).is_err());
         assert_eq!(
             reserve(&mut book, op, t.clone(), &reply).unwrap(),
             Some(json!({"status":"applied"}))
