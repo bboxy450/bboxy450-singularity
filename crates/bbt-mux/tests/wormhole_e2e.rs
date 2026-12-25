@@ -13,6 +13,7 @@ use bbt_mux::{
 };
 use serde_json::{Value, json};
 use std::{
+    collections::BTreeMap,
     fs,
     path::{Path, PathBuf},
     time::Duration,
@@ -71,6 +72,10 @@ impl Desktop {
             .write_all(format!("{frame}\n").as_bytes())
             .await
             .unwrap();
+        self.receive().await
+    }
+
+    async fn receive(&mut self) -> Value {
         let mut line = String::new();
         let len = self.wire.read_line(&mut line).await.unwrap();
         assert!((1..=65536).contains(&len) && line.ends_with('\n'));
@@ -127,9 +132,7 @@ async fn wormhole_e2e_writer_and_answers() {
         .expect("Wormhole fixture timed out");
 }
 
-async fn exercise() {
-    let temp = tempfile::tempdir_in("/tmp").unwrap();
-    let root = temp.path();
+fn start_node(root: &Path) -> (Supervisor, Logic, String) {
     let run = root.join("run");
     let repository = root.join("repo");
     fs::create_dir_all(repository.join(".bboxy")).unwrap();
@@ -147,7 +150,7 @@ async fn exercise() {
     let logic = Logic::start(
         supervisor.connect().unwrap(),
         LogicConfig {
-            run_dir: run.clone(),
+            run_dir: run,
             repository,
             ring: Default::default(),
         },
@@ -156,16 +159,31 @@ async fn exercise() {
     )
     .unwrap();
 
+    (supervisor, logic, node)
+}
+
+async fn echo(logic: &Logic, root: &Path, name: &str) -> (Ulid, u64) {
     let mut pty = LaunchSpec::new("/bin/sh", root);
     pty.args = vec![
         "-c".into(),
         "echo READY; while read -r line; do echo \"seen:$line\"; done".into(),
     ];
     let seat = pty.seat;
-    let record = SeatRecord::new(seat, Ulid::new(), "Terminal", "sh");
+    let record = SeatRecord::new(seat, Ulid::new(), name, "sh");
     let generation = record.generation;
     pty.generation = generation;
     logic.client.spawn(record, pty).await.unwrap();
+
+    (seat, generation)
+}
+
+async fn exercise() {
+    let temp = tempfile::tempdir_in("/tmp").unwrap();
+    let root = temp.path();
+    let (supervisor, logic, node) = start_node(root);
+    let run = root.join("run");
+    let issuer = root.join("issuer");
+    let (seat, generation) = echo(&logic, root, "Terminal").await;
 
     // Adapted from bboxy450-singularity tests/gui_endpoint.rs and its two-answer harness.
     // https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
@@ -314,6 +332,105 @@ async fn exercise() {
         assert!(a.call(status).await["error"].is_string());
         assert_eq!(a.call(mirror("questions")).await["questions"], json!([]));
     }
+    logic.shutdown().unwrap();
+    drop(supervisor);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn wormhole_e2e_scale() {
+    timeout(Duration::from_secs(90), scale())
+        .await
+        .expect("scale fixture timed out");
+}
+
+async fn scale() {
+    let temp = tempfile::tempdir_in("/tmp").unwrap();
+    let root = temp.path();
+    let (supervisor, logic, node) = start_node(root);
+    let mut expected = BTreeMap::new();
+    for i in 0..30 {
+        // Force byte pagination even though there are fewer than 128 rows.
+        let name = format!("echo-{i}-{}", "x".repeat(1700));
+        let (seat, generation) = echo(&logic, root, &name).await;
+        assert!(expected.insert(seat, generation).is_none());
+        logic
+            .client
+            .gui_input(
+                seat,
+                generation,
+                Ulid::new(),
+                format!("{seat}\n").into_bytes(),
+            )
+            .await
+            .unwrap();
+    }
+
+    let mut slow = Desktop::connect(root, "slow", &node).await;
+    let mut live = Desktop::connect(root, "live", &node).await;
+    // Withhold the frame terminator on one authenticated attachment until
+    // the other has read every page. Finish it below to prove it stayed live.
+    let partial = json!({"request":{"method":"summary","node":node,"id":Ulid::new()}});
+    slow.wire
+        .get_mut()
+        .write_all(partial.to_string().as_bytes())
+        .await
+        .unwrap();
+
+    let mut page = timeout(
+        Duration::from_secs(2),
+        live.call(json!({"method":"summary"})),
+    )
+    .await
+    .expect("stalled peer blocked first page");
+    assert!(page["next"].is_string(), "fixture did not force paging");
+    let mut actual = BTreeMap::new();
+    let mut cursors = std::collections::BTreeSet::new();
+    loop {
+        assert!(page.to_string().len() < 48 * 1024);
+        let seats = page["seats"].as_array().unwrap();
+        let count = seats.len() + page["swarms"].as_array().unwrap().len();
+        assert!((1..=128).contains(&count));
+        for row in seats {
+            let seat: Ulid = serde_json::from_value(row["id"].clone()).unwrap();
+            assert!(
+                actual
+                    .insert(seat, row["generation"].as_u64().unwrap())
+                    .is_none(),
+                "duplicate seat {seat}"
+            );
+        }
+        if page["next"].is_null() {
+            break;
+        }
+        let cursor = page["next"].as_str().unwrap().to_owned();
+        assert!(cursors.insert(cursor.clone()), "repeated cursor");
+        page = live.call(json!({"method":"summary","cursor":cursor})).await;
+    }
+    assert_eq!(actual, expected);
+    slow.wire.get_mut().write_all(b"\n").await.unwrap();
+    let resumed = slow.receive().await;
+    assert_eq!(resumed["node"], node);
+    assert!(!resumed["seats"].as_array().unwrap().is_empty());
+
+    for (seat, generation) in actual {
+        let request = json!({"method":"follow","seat":seat,"generation":generation});
+        let marker = format!("seen:{seat}");
+        loop {
+            let frame = live.call(request.clone()).await;
+            assert_eq!(frame["seat"], json!(seat));
+            assert_eq!(frame["generation"], generation);
+            if frame["lines"]
+                .as_array()
+                .unwrap()
+                .iter()
+                .any(|line| line.as_str() == Some(marker.as_str()))
+            {
+                break;
+            }
+            sleep(Duration::from_millis(25)).await;
+        }
+    }
+    drop((live, slow));
     logic.shutdown().unwrap();
     drop(supervisor);
 }
