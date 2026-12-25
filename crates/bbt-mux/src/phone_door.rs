@@ -18,9 +18,15 @@
 //! and bind error) or `listening`. `<run>/phone/clients.json` lists the phones connected now, one row per
 //! phone: `{"clients":[{device,address,since_ms,connections}]}`.
 //!
+//! A verified private test run with a phone/loopback marker uses an ephemeral
+//! localhost port. Send mirror routes with a fresh id for a live heartbeat.
+//!
 //! The wire is newline-delimited JSON, one object per line, at most 64 KiB:
 //!
 //! ```text
+//! Optional mirror v1 admission starts with challenge {nonce,mirror:1}. Verify
+//! the signed proof against the pairing URL desktop key before sending hello
+//! with mirror:1 and an install slot ULID. Each mirror request carries an id.
 //! phone → {"hello":{"token":"<hex>","device":"iPhone"}}   mac → {"hello":{"host":"<name>"}}
 //! phone → {"questions":{}}                                mac → {"questions":[InboxQuestion…]}
 //! phone → {"answer":{seat,generation,item,op_id,reply}}  mac → {"answer":{"op_id":…,"result":…}}
@@ -80,6 +86,8 @@
 //! swarm's open seats, then deletes the swarm once their undo windows have passed (at
 //! most two minutes). Terminal input, settings, tasks and messaging stay on the Mac.
 
+mod mirror;
+
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
@@ -123,10 +131,7 @@ struct ArtifactRequest {
 #[derive(Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum Request {
-    Hello {
-        token: String,
-        device: String,
-    },
+    Mirror(mirror::Query),
     Artifact(ArtifactRequest),
     TaskDocument {
         swarm: Ulid,
@@ -455,8 +460,18 @@ async fn open(
             return None;
         }
     };
+    let addr = listener.local_addr().ok()?;
+    let port = addr.port();
+    let desktop = match mirror::desktop(run_dir) {
+        Ok(key) => crate::identity::hex(key.verifying_key().as_bytes()),
+        Err(error) => {
+            let _ = std::fs::remove_file(&pair);
+            publish(run_dir, "retrying", Some(addr), Some(&error.to_string()));
+            return None;
+        }
+    };
     let url = format!(
-        "bboxy://pair?host={ip}:{port}&token={token}&name={}",
+        "bboxy://pair?host={ip}:{port}&token={token}&name={}&desktop={desktop}",
         host_name()
     );
     if let Err(error) = std::fs::write(&pair, format!("{url}\n")) {
@@ -482,7 +497,16 @@ pub(crate) fn start(
     let task = handle.spawn(async move {
         let slots = std::sync::Arc::new(tokio::sync::Semaphore::new(MAX_PEERS));
         loop {
-            let Some((listener, ip, token)) = open(&run_dir, tailscale_ipv4, PORT).await else {
+            let loopback = run_dir.join("phone/loopback").exists();
+            let verified = loopback && read_token(&run_dir).is_some()
+                && client.gui_identity().await.is_ok_and(|id| id.private_test_run.is_some());
+            let discover = || if loopback {
+                verified.then_some(std::net::Ipv4Addr::LOCALHOST)
+            } else {
+                tailscale_ipv4()
+            };
+            let port = if loopback { 0 } else { PORT };
+            let Some((listener, ip, token)) = open(&run_dir, discover, port).await else {
                 tokio::time::sleep(Duration::from_secs(2)).await;
                 continue;
             };
@@ -502,7 +526,8 @@ pub(crate) fn start(
                     }
                     _ = tick.tick() => {
                         if read_token(&run_dir).as_deref() != Some(token.as_str())
-                            || tailscale_ipv4() != Some(ip)
+                            || run_dir.join("phone/loopback").exists() != loopback
+                            || discover() != Some(ip)
                         {
                             break;
                         }
@@ -526,15 +551,15 @@ async fn read_line(
     read: &mut BufReader<tokio::net::tcp::OwnedReadHalf>,
     line: &mut Vec<u8>,
 ) -> std::io::Result<bool> {
-    line.clear();
+    // select! may cancel a partial read when a background reply wins.
     let n = (&mut *read)
-        .take(MAX_LINE as u64 + 1)
+        .take((MAX_LINE + 1 - line.len()) as u64)
         .read_until(b'\n', line)
         .await?;
     if line.len() > MAX_LINE {
         return Err(std::io::Error::other("phone line too long"));
     }
-    Ok(n > 0)
+    Ok(n > 0 && line.ends_with(b"\n"))
 }
 
 async fn all_questions(client: &LogicClient) -> Result<Vec<Value>, String> {
@@ -1513,32 +1538,15 @@ async fn serve(
     let mut read = BufReader::new(read);
     let mut line = Vec::new();
 
-    // Admission: the first line must carry the current token, within ten seconds.
-    let hello =
-        tokio::time::timeout(Duration::from_secs(10), read_line(&mut read, &mut line)).await;
-    let device = match (hello, read_token(run_dir)) {
-        (Ok(Ok(true)), Some(expected)) => match serde_json::from_slice::<Request>(&line) {
-            Ok(Request::Hello { token, device })
-                if same(&token.to_ascii_lowercase(), &expected) =>
-            {
-                device
-                    .chars()
-                    .filter(|c| !c.is_control())
-                    .take(64)
-                    .collect::<String>()
-            }
-            _ => {
-                send(
-                    &mut write,
-                    &json!({"error":"phone not paired with this Mac"}),
-                )
-                .await?;
-                return Ok(());
-            }
-        },
-        _ => return Ok(()),
+    let Ok(Ok((device, session))) = tokio::time::timeout(
+        Duration::from_secs(10),
+        mirror::admit(run_dir, &mut read, &mut write),
+    )
+    .await
+    else {
+        return Ok(());
     };
-    send(&mut write, &json!({"hello":{"host":host_name()}})).await?;
+    let mut mirrors = tokio::task::JoinSet::new();
     let _joined = clients.join(&device, peer);
 
     let by = bbt_proto::gui::QuestionClient {
@@ -1565,7 +1573,22 @@ async fn serve(
         tokio::select! {
             more = read_line(&mut read, &mut line) => {
                 if !more? { return Ok(()); }
-                match serde_json::from_slice::<Request>(&line) {
+                let request = serde_json::from_slice::<Request>(&line);
+                line.clear();
+                match request {
+                    Ok(Request::Mirror(query)) => {
+                        let Some(session) = &session else {
+                            send(&mut write, &json!({"error":"mirror not negotiated"})).await?;
+                            continue;
+                        };
+                        if !session.current(run_dir) { return Ok(()); }
+                        if mirrors.len() >= MAX_PEERS {
+                            send(&mut write, &session.error(&query, "busy")).await?;
+                        } else {
+                            let (session, run) = (session.clone(), run_dir.to_owned());
+                            mirrors.spawn_blocking(move || session.dispatch(&run, query));
+                        }
+                    }
                     Ok(Request::Questions {}) => {
                         let reply = match all_questions(&client).await {
                             Ok(items) => json!({"questions": items}),
@@ -1676,10 +1699,14 @@ async fn serve(
                         let (client, origin) = (client.clone(), origin.clone());
                         controls.spawn(async move { (op_id, control(client, origin, op_id, request).await) });
                     }
-                    Ok(Request::Hello { .. }) | Err(_) => {
+                    Err(_) => {
                         send(&mut write, &json!({"error":"expected questions or answer"})).await?;
                     }
                 }
+            }
+            Some(done) = mirrors.join_next(), if !mirrors.is_empty() => {
+                if !session.as_ref().is_some_and(|s| s.current(run_dir)) { return Ok(()); }
+                send(&mut write, &done.map_err(std::io::Error::other)?).await?;
             }
             Some(done) = answers.join_next(), if !answers.is_empty() => {
                 let Ok((op_id, outcome)) = done else { continue };
@@ -1700,7 +1727,8 @@ async fn serve(
                 };
                 send(&mut write, &reply).await?;
             }
-            _ = tick.tick(), if watching.is_some() || watching_usage.is_some() || watching_board.is_some() => {
+            _ = tick.tick(), if session.is_some() || watching.is_some() || watching_usage.is_some() || watching_board.is_some() => {
+                if session.as_ref().is_some_and(|s| !s.current(run_dir)) { return Ok(()); }
                 board_tick = (board_tick + 1) % 3;
                 if board_tick == 0
                     && let Some((swarm, last)) = &mut watching_board
@@ -1877,9 +1905,9 @@ mod tests {
                 expected
             );
         }
-        let hello: Request =
+        let hello: mirror::Admission =
             serde_json::from_str(r#"{"hello":{"token":"t","device":"iPhone"}}"#).unwrap();
-        assert!(matches!(hello, Request::Hello { device, .. } if device == "iPhone"));
+        assert!(matches!(hello, mirror::Admission::Hello { device, .. } if device == "iPhone"));
         assert!(matches!(
             serde_json::from_str(r#"{"questions":{}}"#).unwrap(),
             Request::Questions {}
@@ -2255,12 +2283,15 @@ mod tests {
             .unwrap();
         assert_eq!(ip, Ipv4Addr::LOCALHOST);
         assert_eq!(listener.local_addr().unwrap().ip(), ip);
+        let bound = listener.local_addr().unwrap();
+        assert_ne!(bound.port(), 0);
+        assert_eq!(state()["address"], bound.to_string());
         assert_eq!(state()["state"], "listening");
         assert!(state()["error"].is_null());
         assert!(
             link()
                 .unwrap()
-                .starts_with(&format!("bboxy://pair?host=127.0.0.1:0&token={token}"))
+                .starts_with(&format!("bboxy://pair?host={bound}&token={token}"))
         );
     }
 }
