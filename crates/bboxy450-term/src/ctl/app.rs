@@ -382,6 +382,9 @@ pub(super) fn run_verb(cx: super::VerbCx<'_>, command: Command) -> Result<(), St
             .map_err(|e| e.to_string())?,
         Command::AppStop => serde_json::to_value(app::stop(&mut client, &endpoint_file)?)
             .map_err(|e| e.to_string())?,
+        #[cfg(not(feature = "desktop"))]
+        Command::AppRestart => return Err("requires desktop".into()),
+        #[cfg(feature = "desktop")]
         Command::AppRestart => {
             let run_dir = crate::restart::run_dir().ok_or("run directory unavailable")?;
             let log = crate::restart::start(&run_dir)?;
