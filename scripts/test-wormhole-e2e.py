@@ -39,7 +39,10 @@ def exchange(path, request):
         s.connect(str(path))
         s.sendall(json.dumps(request).encode() + b"\n")
         with s.makefile("rb") as r:
-            return json.loads(r.readline(1048576))
+            frame = r.readline(1048576)
+            if not frame:
+                raise EOFError(f"{path.name} closed during {request.get('method', 'hello')}")
+            return json.loads(frame)
 
 
 def stop(proc):
@@ -161,7 +164,11 @@ class Client:
         request = dict(local_cap=cap, method=method, node=self.pin)
         request.update(kwargs)
         folder = "phones" if phone else "hosts"
-        return exchange(self.base / folder / (self.name + ".sock"), request)
+        try:
+            return exchange(self.base / folder / (self.name + ".sock"), request)
+        except (EOFError, ConnectionResetError):
+            print("client", self.name, folder, "exit", self.proc.poll(), flush=True)
+            raise
 
     def ready(self):
         deadline = time.monotonic() + (90 if cloud else 15)

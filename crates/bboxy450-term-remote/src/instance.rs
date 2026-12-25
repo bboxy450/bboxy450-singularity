@@ -479,8 +479,12 @@ fn serve(
                 }
             })()
             .unwrap_or_else(|_| json!({"error":"refused"}));
-            local.set_write_timeout(Some(Duration::from_secs(1)))?;
-            let _ = local.write_all(&encode(&reply)?);
+            // An abandoned caller cannot terminate the shared link or the other listener.
+            if local.set_write_timeout(Some(Duration::from_secs(1))).is_ok()
+                && let Ok(bytes) = encode(&reply)
+            {
+                let _ = local.write_all(&bytes);
+            }
             if stop {
                 return Ok(());
             }
