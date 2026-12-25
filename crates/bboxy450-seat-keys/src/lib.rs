@@ -7,6 +7,9 @@
 //! Offline verification of seat, node and client authority. Callers supply time,
 //! pinned trust and observed revocations, and keep custody of signing keys.
 
+#[cfg(unix)]
+pub mod wormhole;
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
