@@ -1,0 +1,77 @@
+module specs.`wormhole-clients`
+
+spec WormholeClients {
+  title "One desktop, twenty headless bboxy instances"
+  intent "Operate independent swarms and services across machines through the existing local harness. Every instance keeps running with zero clients."
+  status Draft
+  acceptance "Connect one desktop through its local harness to 20 independent instances. Show every authorized swarm once, including same-name swarms on different hosts. Spawn no seats and open no hidden panes.",
+             "Attach a second client to Operations and Accounts. Both see Operations. Neither inherits the other client’s private routes or credentials.",
+             "Race two answers and two terminal writers. Commit one answer and admit only the current writer. A stale resize or keystroke never reaches the PTY.",
+             "Stall one instance and complete an action on each of the other 19 before the stalled host recovers. Reconnect without duplicated events or lost work.",
+             "Send an order reference, drop the receipt and reconnect. Observe one destination effect or an explicit unknown, never a blind retry. Verify the source credential stayed local.",
+             "Close every client mid-job. Verify the original processes finish, then reopen and see the result. Existing single-seat remote attach still works."
+  body """
+    # One desktop, twenty instances
+
+    Run the business from the desktop you already use. Open Hosts, connect the machines you need, and see their swarms alongside local work. Close the laptop and the business keeps running.
+
+    **The graph is the set of open connections.** Each client builds its own view through its local harness. Two clients can share an instance without sharing their other connections.
+
+    ```mermaid
+    flowchart LR
+      D[Desktop · local harness] --> A[Sales · CRM]
+      D --> B[Operations · inventory]
+      D --> C[18 other instances]
+      L[Laptop · local harness] --> B
+      L --> X[Accounts · billing]
+    ```
+
+    The desktop sees 20 instances. The laptop sees two. Both see Operations. The desktop cannot reach Accounts through the laptop. An instance can serve any number of authorized clients without dialing another instance.
+
+    ## Extend what works
+
+    | Keep | Extend |
+    |---|---|
+    | Settings machines, Hosts, local harness and the existing SSH or Fly link | Connect to an already running headless bboxy by machine. Negotiate instance support once per connection. An older remote still offers its existing seat workflow. |
+    | Swarm list, inbox and panes | Show authorized summaries grouped by host. Search across connected hosts. Open a live pane only on demand. Keep the host visible on every action. |
+    | Wormhole lanes and the existing GUI and pane protocols | Carry instance requests, replies and events through the harness. Reuse pane streams, operation receipts and resume cursors. Keep networking out of the mux. |
+
+    Today [[interfaces/remote-supervisor-link]] attaches a remote harness per seat. Seeing an existing swarm must spawn zero seats. The added ability is to attach to the owner of those seats. This narrows [[specs/nodes]] §5 for this feature. No peer mesh, shared database, new transport or separate graph service is required. The Wormhole draft lives at `specs/wormhole.den`.
+
+    ## Ownership
+
+    - **Instance** owns seats, PTYs, tasks, KB, connected services and credentials. It checks the caller's grant on every action and records the result. A connection grants no access to another machine.
+    - **Client** owns tabs, selection, layout, drafts and subscriptions. Route by verified node identity and the existing object ID, never by display name or current focus. Two routes to one node show one copy. Two identically named swarms on different nodes stay distinct.
+    - **Shared work** uses existing rules. Allow one live attachment per client key on each node. Reconnecting replaces only that key's old connection. Preserve the native local GUI guard in `crates/bbt-mux/src/logic.rs` (`claim_gui`). A remote client never claims the local GUI PID. Reuse [[specs/seat-keys]] grants, [[specs/mobile]] first-answer-wins and [[interfaces/supervisor-logic]] writer exclusion. Only the current seat writer sends terminal input or resize. Other clients can follow without taking control.
+
+    **Example.** Read an order in Sales. From the desktop, send the selected order reference to the Operations swarm using the existing message action. Show source, destination and payload before sending. The local harness reads under the source grant and submits under the destination grant, subject to export policy. Only that reference crosses. No CRM token, implied trust or permanent Sales–Operations route. If the desktop is gone, no new cross-instance action runs through it.
+
+    ## Failure
+
+    - One slow host affects only its own bounded stream. Show last update and stale state, disable its writes and keep the other 19 usable. Never redirect a failed action to another host.
+    - Resume each subscription by its own cursor. On a gap, refresh that view. A changed node key requires fresh trust. Reject delayed input from an old attachment or seat generation, including after A → B → A.
+    - If a reply is lost, query the original operation ID at the destination. Show unknown until resolved. Never replay an uncertain external action. Revocation ends that client's affected streams and writes.
+    - Disconnect releases only that client's subscriptions and control. Explicit stop remains a separate authorized action. No client is required for already running work or access to services configured on the instance.
+
+    ## Verification
+
+    First prove two headless instances and two overlapping clients with scripted identities and no operator. Then run the same scenario with 20 instances. Compare instance process IDs, seat counts, event cursors, input receipts and service call logs before and after. Fail on any duplicate, wrong target, hidden route or restart.
+
+    For future implementation, extend the existing delivery and resume models with two clients, two nodes, one seat per node and two attachment generations. Start detached. Interleave attach, take control, send, drop, revoke and resume. A valid writer targets only its selected generation. A reachable authorized subscriber eventually catches up under fair delivery. Broken controls omit node identity or the generation check. Verify both with Yarn and TLC and repeat against real processes.
+
+    ## Open decisions
+
+    Proposed first cut: one operator on several devices, explicit transfers only. Should different staff get different swarm access on the same instance? Should any automation continue across instances after the last client leaves? Both can wait until the direct connections work.
+    """
+
+  managed {
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"2\",\"public_key\":\"icC0k437WH/AFOtYeqi1Xt/eRrxqpVplx1q3S4LofTc=\",\"signer\":\"seat:01MAHYNBT9CPD4HGQF7ZHPDCBD\"}"
+    created = json"\"2026-12-25T00:42:57.780Z\""
+    created_by = json"\"seat:01MAHYNBT9CPD4HGQF7ZHPDCBD\""
+    id = json"\"01MANAD8PG0DT6SEZ30RW2BGJ3\""
+    number = json"1794292861629013"
+    updated = json"\"2026-12-25T00:42:57.780Z\""
+    updated_by = json"\"seat:01MAHYNBT9CPD4HGQF7ZHPDCBD\""
+    provenance = json"{\"digest\":\"sha256:78889cf7a121347fed2e3f44535c4cb2b9d63740355b8919842387f1e739c0d0\",\"frontmatter_digest\":\"sha256:49cfbf2def2bd731cef469e1e054c21f84fa04e4b3da7990edab2bf26201e0d3\",\"signer\":\"seat:01MAHYNBT9CPD4HGQF7ZHPDCBD\",\"sig\":\"Nrh4bM8RPsac3+9b8yziokBZIkFBo9YiP9kR0cXT6Im0Jh4HhB9AzxWo7yEOXDzSnyHgQ/2cQk6qVOXM62T/Dw==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/10231\",\"event\":{\"id\":\"01MANAD9ER00QVV9CVZ282RA94\",\"sequence\":10231,\"hash\":\"2e12d7348474ab09733990005f1d11fe4516b99fdf027b6492edb28820127e4e\"}}"
+  }
+}
