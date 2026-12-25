@@ -46,16 +46,23 @@ impl Writer {
         }
     }
 
+    // Busy describes the new request only. The earlier write can still be unknown.
     fn ready(&mut self) -> Result<()> {
+        let busy = |message: &str| -> crate::store::Error {
+            Box::new(crate::Failure {
+                code: crate::FailureCode::Busy,
+                message: message.into(),
+            })
+        };
         if let Some(rx) = &mut self.pending {
             match rx.try_recv() {
                 Ok(()) => self.pending = None,
-                Err(oneshot::error::TryRecvError::Empty) => return Err(invalid("writer pending")),
+                Err(oneshot::error::TryRecvError::Empty) => return Err(busy("writer pending")),
                 Err(oneshot::error::TryRecvError::Closed) => self.lose(),
             }
         }
         if self.lost {
-            return Err(invalid("writer unavailable until reattach"));
+            return Err(busy("writer unavailable until reattach"));
         }
         Ok(())
     }
@@ -145,19 +152,23 @@ impl Writer {
                 tokio::time::sleep(Duration::from_millis(20)).await;
                 let connection = link.clone();
                 let reply = tokio::task::spawn_blocking(move || {
-                    connection
-                        .lock()
-                        .ok()?
-                        .request(Action::InputStatus {
-                            seat,
-                            generation,
-                            input_id,
-                        })
-                        .ok()
+                    retry_capture(|| {
+                        connection
+                            .lock()
+                            .map_err(|_| invalid("supervisor link owner stopped"))?
+                            .request(Action::InputStatus {
+                                seat,
+                                generation,
+                                input_id,
+                            })
+                    })
                 })
                 .await;
-                let Ok(Some(Reply::Input { receipt })) = reply else {
-                    return;
+                let receipt = match reply {
+                    Ok(Ok(Reply::Input { receipt })) => receipt,
+                    // A full retry window of unsent reads still says nothing about the write.
+                    Ok(Err(error)) if is_capture_busy(&error) => continue,
+                    _ => return,
                 };
                 if receipt.input_id != input_id {
                     return;
@@ -406,12 +417,42 @@ mod tests {
         w.native(true).unwrap();
     }
 
-    struct Pending(crate::InputState);
+    struct Pending {
+        terminal: crate::InputState,
+        admitted: Option<Ulid>,
+        busy_reads: usize,
+    }
+    impl Pending {
+        fn new(terminal: crate::InputState) -> Self {
+            Self {
+                terminal,
+                admitted: None,
+                busy_reads: if terminal == crate::InputState::PtyWritten {
+                    1
+                } else {
+                    6
+                },
+            }
+        }
+    }
     impl SupervisorConnection for Pending {
         fn request(&mut self, action: Action) -> Result<Reply> {
             let (input_id, state) = match action {
-                Action::Input { input_id, .. } => (input_id, crate::InputState::Pending),
-                Action::InputStatus { input_id, .. } => (input_id, self.0),
+                Action::Input { input_id, .. } => {
+                    assert!(self.admitted.replace(input_id).is_none(), "input replay");
+                    (input_id, crate::InputState::Pending)
+                }
+                Action::InputStatus { input_id, .. } => {
+                    assert_eq!(Some(input_id), self.admitted);
+                    if self.busy_reads > 0 {
+                        self.busy_reads -= 1;
+                        return Err(Box::new(crate::Failure {
+                            code: crate::FailureCode::Busy,
+                            message: "status not sent".into(),
+                        }));
+                    }
+                    (input_id, self.terminal)
+                }
                 _ => panic!("unexpected request"),
             };
             Ok(Reply::Input {
@@ -429,7 +470,7 @@ mod tests {
     }
 
     #[test]
-    fn pending_fences_only_its_seat_until_either_terminal_receipt() {
+    fn busy_retries_only_status_and_fences_one_seat_until_either_terminal_receipt() {
         use crate::InputState::{PartialUnknown, PtyWritten};
         let rt = tokio::runtime::Builder::new_current_thread()
             .enable_time()
@@ -438,7 +479,7 @@ mod tests {
         for state in [PartialUnknown, PtyWritten] {
             let mut w = Writer::default();
             let mut connections =
-                Connections::open(vec![Box::new(LocalProvider::new(Pending(state)))]).unwrap();
+                Connections::open(vec![Box::new(LocalProvider::new(Pending::new(state)))]).unwrap();
             let a = Owner::Remote("A".into(), "one".into());
             w.send(
                 rt.handle(),
@@ -461,6 +502,7 @@ mod tests {
             rt.block_on(async {
                 tokio::time::timeout(Duration::from_secs(2), async {
                     while w.ready().is_err() {
+                        assert!(!w.lost, "transient Busy lost the writer");
                         tokio::time::sleep(Duration::from_millis(5)).await;
                     }
                 })
@@ -469,6 +511,56 @@ mod tests {
             });
             w.check(&a, w.revision, true).unwrap();
         }
+    }
+
+    #[test]
+    fn guarded_input_before_dispatch_is_retryable_while_pending_or_lost() {
+        let rt = tokio::runtime::Builder::new_current_thread()
+            .build()
+            .unwrap();
+        // The fixture panics if a GuardedInput reaches the supervisor.
+        let mut connections = Connections::open(vec![Box::new(LocalProvider::new(Pending::new(
+            crate::InputState::PtyWritten,
+        )))])
+        .unwrap();
+        let mut w = Writer::default();
+        let (tx, rx) = oneshot::channel();
+        w.pending = Some(rx);
+        let mut attempt = |writer: &mut Writer| {
+            let error = writer
+                .send(
+                    rt.handle(),
+                    &mut connections,
+                    &HostId::Local,
+                    Action::GuardedInput {
+                        attachment: Attachment {
+                            seat: Ulid::new(),
+                            generation: 1,
+                            writer_lease: Ulid::new(),
+                        },
+                        input_id: Ulid::new(),
+                        bytes: vec![13],
+                        expected: crate::protocol::InputContext {
+                            epoch: 0,
+                            last_input_ms: 0,
+                            sequence: 0,
+                            draft: false,
+                            foreground_pid: None,
+                            canonical: true,
+                            echo: true,
+                            settled: true,
+                        },
+                    },
+                )
+                .unwrap_err();
+            assert!(is_capture_busy(&error));
+        };
+        attempt(&mut w);
+        assert!(!w.lost);
+        drop(tx);
+        attempt(&mut w);
+        assert!(w.lost);
+        assert!(w.native(true).is_err());
     }
 
     #[test]
