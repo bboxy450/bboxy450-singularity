@@ -138,7 +138,7 @@ fn usage() -> ExitCode {
         "usage:\n  bboxy450-term-remote serve|daemon --state DIR [--build VERSION]\n  \
          bboxy450-term-remote attach (--ssh HOST|--fly APP|--via CMD|--local PROG) [--state DIR] --swarm ID [--session NAME] --cwd REMOTE_DIR [--profile NAME]\n  \
          bboxy450-term-remote profile (--ssh HOST|--fly APP|--via CMD) [--state DIR] --name NAME --swarm ID --cwd REMOTE_DIR\n  \
-         bboxy450-term-remote install (--ssh HOST|--fly APP|--via CMD) [--harness PATH]\n  bboxy450-term-remote stop --state DIR\n  bboxy450-term-remote version"
+         bboxy450-term-remote install (--ssh HOST|--fly APP|--via CMD) [--harness PATH]\n  bboxy450-term-remote stop --state DIR\n  bboxy450-term-remote pair DIR SAFEID PIN CONFIG_JSON_PATH\n  bboxy450-term-remote version"
     );
     ExitCode::from(2)
 }
@@ -146,7 +146,7 @@ fn usage() -> ExitCode {
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
     match args.first().map(String::as_str) {
-        Some("instance-client" | "instance-bridge" | "provision" | "revoke") => {
+        Some("instance-client" | "instance-bridge" | "pair" | "provision" | "revoke") => {
             return match instance::run(&args) {
                 Ok(()) => ExitCode::SUCCESS,
                 Err(_) => {

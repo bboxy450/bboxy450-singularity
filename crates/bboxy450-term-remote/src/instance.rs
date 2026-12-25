@@ -137,7 +137,7 @@ fn safe(s: &str) -> bool {
 fn carrier(config: &Value) -> io::Result<Command> {
     let program = field(config, "program")?;
     let state = field(config, "run_dir")?.to_owned();
-    if !Path::new(program).is_absolute() {
+    if !Path::new(program).is_absolute() || program.contains('\0') || state.contains('\0') {
         return Err(invalid());
     }
     let mode = field(config, "mode")?;
@@ -147,7 +147,10 @@ fn carrier(config: &Value) -> io::Result<Command> {
         return Ok(c);
     }
     let host = field(config, "host")?.to_owned();
-    if host.starts_with('-') || host.contains(char::is_whitespace) {
+    if host.starts_with('-')
+        || host.contains(char::is_whitespace)
+        || host.contains(char::is_control)
+    {
         return Err(invalid());
     }
     let transport = match mode {
@@ -157,9 +160,56 @@ fn carrier(config: &Value) -> io::Result<Command> {
     };
     let mut cmd = transport.instance_bridge(program);
     if mode == "fly" && config.get("machine").is_some() {
-        cmd.args(["--machine", field(config, "machine")?]);
+        let machine = field(config, "machine")?;
+        if !safe(machine) || machine.starts_with('-') {
+            return Err(invalid());
+        }
+        cmd.args(["--machine", machine]);
     }
     Ok(cmd)
+}
+
+/// Pair offline. Publish machine.json last so discovery only sees a pinned host.
+fn pair(run: &Path, id: &str, pin: &str, source: &Path) -> io::Result<()> {
+    if !safe(id) {
+        return Err(invalid());
+    }
+    let dir = run.join("wormhole/machines").join(id);
+    let key = serde_json::from_value(json!(pin)).map_err(|_| invalid())?;
+    // Reuse the seat-key verifier's public-key validity check without storing a root.
+    bboxy450_seat_keys::RootSet::new(key).map_err(|_| invalid())?;
+    auth::hello(&dir).map_err(|_| invalid())?;
+    let seed = fs::symlink_metadata(dir.join("seed"))?;
+    if !seed.is_file() || seed.len() != 32 || seed.mode() & 0o077 != 0 {
+        return Err(invalid());
+    }
+    let config = object(&fs::read(source)?)?;
+    carrier(&config)?;
+    if let Some(mirrors) = config.get("mirrors") {
+        for item in mirrors.as_array().ok_or_else(invalid)? {
+            let swarm = item.as_str().ok_or_else(invalid)?;
+            let ulid = bboxy450_seat_keys::Ulid::from_string(swarm).map_err(|_| invalid())?;
+            if ulid.to_string() != swarm {
+                return Err(invalid());
+            }
+        }
+    }
+
+    let create = |path: &Path, data: &[u8]| {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .mode(0o600)
+            .open(path)?;
+        file.write_all(data).inspect_err(|_| {
+            let _ = fs::remove_file(path);
+        })
+    };
+    let path = dir.join("pin");
+    create(&path, pin.as_bytes())?;
+    create(&dir.join("machine.json"), config.to_string().as_bytes()).inspect_err(|_| {
+        let _ = fs::remove_file(path);
+    })
 }
 
 struct Link {
@@ -444,6 +494,9 @@ fn serve(
 
 pub fn run(args: &[String]) -> Result<(), String> {
     match args {
+        [cmd, run, id, pin, source] if cmd == "pair" => {
+            pair(Path::new(run), id, pin, Path::new(source))
+        }
         [cmd, flag, dir] if cmd == "instance-bridge" && flag == "--run-dir" => {
             bridge(Path::new(dir))
         }
@@ -522,6 +575,38 @@ mod tests {
             authorize(&mut r, "token", true, &cfg).unwrap();
             assert!(r.get("local_cap").is_none());
         }
+    }
+
+    #[test]
+    fn pairing_is_offline_and_never_replaces_a_pin() {
+        let run = std::env::temp_dir().join(format!("wh-pair-{}", std::process::id()));
+        fs::create_dir(&run).unwrap();
+        let root = run.join("root");
+        let machines = run.join("wormhole/machines");
+        let desk = machines.join("desk");
+        let node = machines.join("node");
+        let pin = auth::provision(&root, "node", "host", "view", None, &node).unwrap();
+        let client = auth::provision(&root, "client", "desk", "view", None, &desk).unwrap();
+        let source = run.join("config");
+        let mut config =
+            json!({"mode":"local","run_dir":"/offline","program":"/does/not/exist","mirrors":[]});
+        fs::write(&source, config.to_string()).unwrap();
+        assert!(pair(&run, "node", &pin, &source).is_err());
+        assert!(pair(&run, "desk", &"0".repeat(64), &source).is_err());
+        config["mirrors"] = json!(["*"]);
+        fs::write(&source, config.to_string()).unwrap();
+        assert!(pair(&run, "desk", &pin, &source).is_err());
+        assert!(!desk.join("pin").exists());
+        config["mirrors"] = json!(["01ARZ3NDEKTSV4RRFFQ69G5FAV"]);
+        fs::write(&source, config.to_string()).unwrap();
+        pair(&run, "desk", &pin, &source).unwrap();
+        assert!(pair(&run, "desk", &client, &source).is_err());
+        assert_eq!(fs::read_to_string(desk.join("pin")).unwrap(), pin);
+        assert_eq!(
+            object(&fs::read(desk.join("machine.json")).unwrap()).unwrap(),
+            config
+        );
+        fs::remove_dir_all(run).unwrap();
     }
 
     #[test]
