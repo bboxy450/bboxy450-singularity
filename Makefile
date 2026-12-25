@@ -224,7 +224,7 @@ export CARGO_PROFILE_TEST_DEBUG ?= 0
 export CARGO_PROFILE_DEV_OPT_LEVEL ?= 1
 export CARGO_PROFILE_TEST_OPT_LEVEL ?= 1
 
-.PHONY: help tools build build-release build-node test-node test-linux compile lock test test-parity parity-swarm check test-boundaries test-swarm smoke bundle-files bundle bundle-unsigned install install-unsigned release package-crate publish-release push
+.PHONY: help tools build build-release build-node test-node test-linux test-linux-inside compile lock test test-parity parity-swarm check test-boundaries test-swarm smoke bundle-files bundle bundle-unsigned install install-unsigned release package-crate publish-release push
 
 .PHONY: tool-usage test-tool-usage tool-analysis
 tool-analysis:
@@ -256,6 +256,7 @@ help:
 	  'make build / build-release       Build the app (debug / optimized)' \
 	  'make build-node                  Build the headless node into TARGET_DIR/node/debug' \
 	  'make test-node                   Build and smoke-test the host node' \
+	  'make test-linux-inside           Run the same gate as root in a disposable Rust 1.100.0 Bookworm builder' \
 	  'make test-linux                  Smoke-test Linux and build x86-64 in Dory (2 CPUs, 4 GB)' \
 	  'make privacy-1password          Open persistent macOS access settings for the signed installed app' \
 	  'make parity-startup             Boxybook startup checklist web/native preview and geometry comparison' \
@@ -531,8 +532,15 @@ build-node:
 test-node: build-node
 	@python3 -I scripts/test-node.py '$(abspath $(TARGET_DIR))/node/debug/$(APP)'
 
+ifeq ($(BBOXY_LINUX_INSIDE),1)
+test-linux: test-linux-inside
+else
 test-linux:
 	@sh scripts/test-linux.sh
+endif
+
+test-linux-inside:
+	@sh scripts/test-linux.sh --inside '$(TARGET_DIR)/linux-amd64'
 
 lock:
 	@set -eu; . ./scripts/cache-env.sh; cargo update --offline --workspace

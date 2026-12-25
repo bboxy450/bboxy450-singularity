@@ -33,13 +33,9 @@ if [ "${1:-}" != --inside ]; then
         --mount "type=bind,source=$export_dir,target=/out" \
         --mount type=volume,source=bboxy450-term-linux-cargo-registry,target=/usr/local/cargo/registry \
         --mount type=volume,source=bboxy450-term-linux-target,target=/build \
-        --workdir /src --env CARGO_TARGET_DIR=/build --env CARGO_BUILD_BUILD_DIR=/build \
-        --env CARGO_BUILD_JOBS=1 --env RUST_TEST_THREADS=2 \
-        --env CARGO_PROFILE_DEV_DEBUG=0 --env CARGO_PROFILE_TEST_DEBUG=0 \
-        --env CARGO_PROFILE_DEV_OPT_LEVEL=1 --env CARGO_PROFILE_TEST_OPT_LEVEL=1 \
-        --env RUSTUP_TOOLCHAIN=1.100.0 \
+        --workdir /src --env CARGO_TARGET_DIR=/build \
         rust:1.100.0-bookworm@sha256:ade39a710ef85f3506cffcfec3e8a24ba090badef1dff2fb798f71d878833fea \
-        sh scripts/test-linux.sh --inside
+        sh scripts/test-linux.sh --inside /out
     if [ "$export_dir" != "$out" ]; then
         mkdir -p "$out"
         cp "$export_dir"/bboxy450-* "$out/"
@@ -47,6 +43,15 @@ if [ "${1:-}" != --inside ]; then
     exit
 fi
 
+[ "$(uname -s)" = Linux ] || { echo "requires an isolated Linux builder" >&2; exit 1; }
+out=${2:?missing Linux export directory}
+mkdir -p "$out"
+export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/target}"
+export CARGO_BUILD_BUILD_DIR="$CARGO_TARGET_DIR"
+export CARGO_BUILD_JOBS=1 RUST_TEST_THREADS=2
+export CARGO_PROFILE_DEV_DEBUG=0 CARGO_PROFILE_TEST_DEBUG=0
+export CARGO_PROFILE_DEV_OPT_LEVEL=1 CARGO_PROFILE_TEST_OPT_LEVEL=1
+export RUSTUP_TOOLCHAIN=1.100.0
 host=$(rustc -vV | sed -n 's/^host: //p')
 test "$(rustc --version | cut -d ' ' -f 2)" = 1.100.0
 # Run subprocess tests on the guest's native architecture. On ARM, build the
@@ -90,7 +95,7 @@ if [ "$host" != x86_64-unknown-linux-gnu ]; then
 fi
 for bin in bboxy450-singularity bboxy450-harness bboxy450-term-remote; do
     readelf -h "$amd64/$bin" | grep "X86-64"
-    install -m 755 "$amd64/$bin" /out/
+    install -m 755 "$amd64/$bin" "$out/"
 done
 python3 -I scripts/test-node.py "$CARGO_TARGET_DIR/debug/bboxy450-singularity"
 
