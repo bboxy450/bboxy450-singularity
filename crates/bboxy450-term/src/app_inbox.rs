@@ -30,6 +30,7 @@ use serde_json::Value;
 pub(crate) mod wormhole;
 
 const VISIBLE: usize = 6;
+const HOSTS: &str = "inbox/hosts";
 const CLOSE: &str = "inbox/close";
 const BACK: &str = "inbox/back";
 const PREVIOUS: &str = "inbox/previous";
@@ -120,6 +121,7 @@ impl Inbox {
             if self.offset + VISIBLE < self.items.len() || self.cursor.is_some() {
                 add_button(ctx, &mut body, &mut controls, MORE, "More");
             }
+            add_button(ctx, &mut body, &mut controls, HOSTS, "Paired hosts");
         }
         if let Some(status) = &self.status {
             body.push(text(status).into());
@@ -305,6 +307,7 @@ impl App {
             return;
         };
         match id {
+            HOSTS => self.open_wormhole(None),
             CLOSE => self.close_app_overlay(),
             BACK => inbox.selection = None,
             PREVIOUS => inbox.offset = inbox.offset.saturating_sub(VISIBLE),

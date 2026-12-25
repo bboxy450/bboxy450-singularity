@@ -537,8 +537,8 @@ impl App {
         self.request_redraw();
     }
     pub(super) fn navigate_to(&mut self, id: &str) {
-        if let Some(machine) = id.strip_prefix("wormhole:") {
-            self.open_wormhole(machine);
+        if id.starts_with("wormhole:") {
+            self.open_wormhole(None);
             return;
         }
         if let Some(seat) = id

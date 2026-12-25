@@ -103,15 +103,13 @@ impl Scene {
             );
         }
         for host in self.hosts.iter().filter(|host| host.provider == "settings") {
-            let machine = match &host.location {
-                bbt_proto::Where::Ssh { .. } => bboxy450_term::hosts::key(&host.location),
-                bbt_proto::Where::Cloud { provider, host } if provider == "fly" => {
-                    format!("ssh:{host}")
-                }
-                _ => continue,
-            };
+            if !matches!(&host.location, bbt_proto::Where::Ssh { .. })
+                && !matches!(&host.location, bbt_proto::Where::Cloud { provider, .. } if provider == "fly")
+            {
+                continue;
+            }
             add(
-                format!("wormhole:{machine}"),
+                format!("wormhole:{}", bboxy450_term::hosts::key(&host.location)),
                 &format!("provider/{}", bboxy450_term::hosts::key(&host.location)),
                 viewport,
             );

@@ -19,13 +19,13 @@ struct Reply {
     refresh: bool,
 }
 
-fn exchange(machine: &str, request: &Value) -> Result<Value, String> {
+fn exchange(machine: Option<&str>, request: &Value) -> Result<Value, String> {
     use bbt_mux::wormhole;
     let run = crate::usage_strip::run_dir().ok_or("No run directory")?;
+    let Some(machine) = machine else {
+        return Ok(json!(wormhole::machines(&run)));
+    };
     match request["method"].as_str() {
-        Some("inspect") if !wormhole::machines(&run).iter().any(|id| id == machine) => {
-            return Ok(Value::Null);
-        }
         Some("connect") => wormhole::connect(&run, machine)?,
         Some("disconnect") => {
             wormhole::disconnect(&run, machine)?;
@@ -38,8 +38,25 @@ fn exchange(machine: &str, request: &Value) -> Result<Value, String> {
         _ => request.clone(),
     };
     wire["id"] = json!(Ulid::new());
+    // connect starts the client process before its socket is ready.
+    let mut result = wormhole::call(&run, machine, wire);
+    if request["method"] == "connect" {
+        for _ in 0..20 {
+            if !matches!(&result, Err(e) if e == "disconnected") {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(250));
+            result = wormhole::call(&run, machine, json!({"method":"summary","id":Ulid::new()}));
+        }
+    }
     // A lost reply must never replay a write. Look up the original operation.
-    let reply = wormhole::call(&run, machine, wire).or_else(|reason| {
+    let reply = result.or_else(|reason| {
+        if reason == "disconnected" && request["method"] == "inspect" {
+            return Ok(Value::Null);
+        }
+        if reason != "outcome_unknown" {
+            return Err(reason);
+        }
         let method = match request["method"].as_str() {
             Some("answer") => "answer_status",
             Some("input") => "status",
@@ -55,9 +72,6 @@ fn exchange(machine: &str, request: &Value) -> Result<Value, String> {
         lookup["method"] = json!(method);
         wormhole::call(&run, machine, lookup)
     })?;
-    if let Some(reason) = reply["error"].as_str() {
-        return Err(reason.into());
-    }
     if request["method"] == "follow"
         && (reply["node"] != request["node"]
             || reply["seat"] != request["seat"]
@@ -71,6 +85,16 @@ fn exchange(machine: &str, request: &Value) -> Result<Value, String> {
         return Err("Invalid follow frame or changed seat".into());
     }
     Ok(reply)
+}
+
+fn selection(machines: &[String], offset: usize, id: &str) -> Option<String> {
+    let name = id.strip_prefix("machine/")?;
+    machines
+        .iter()
+        .skip(offset)
+        .take(PAGE)
+        .find(|m| *m == name)
+        .cloned()
 }
 
 #[derive(Default)]
@@ -108,7 +132,8 @@ impl Follow {
 }
 
 pub(crate) struct Panel {
-    machine: String,
+    machine: Option<String>,
+    machines: Vec<String>,
     send: mpsc::SyncSender<Value>,
     receive: mpsc::Receiver<Reply>,
     pending: bool,
@@ -126,7 +151,7 @@ pub(crate) struct Panel {
 }
 
 impl Panel {
-    fn open(machine: String, wake: impl Fn() + Send + 'static) -> Self {
+    fn open(machine: Option<String>, wake: impl Fn() + Send + 'static) -> Self {
         let (send, requests) = mpsc::sync_channel::<Value>(1);
         let (results, receive) = mpsc::sync_channel(1);
         let host = machine.clone();
@@ -144,7 +169,7 @@ impl Panel {
                 } else {
                     break;
                 };
-                let result = exchange(&host, &request);
+                let result = exchange(host.as_deref(), &request);
                 match (&result, request["method"].as_str()) {
                     (Ok(value), Some("follow")) => {
                         let mut next = request.clone();
@@ -168,13 +193,23 @@ impl Panel {
             }
         });
         let mut panel = Self::new(machine, send, receive);
-        panel.start(json!({"method":"inspect"}));
+        let method = if panel.machine.is_some() {
+            "inspect"
+        } else {
+            "machines"
+        };
+        panel.start(json!({"method":method}));
         panel
     }
 
-    fn new(machine: String, send: mpsc::SyncSender<Value>, receive: mpsc::Receiver<Reply>) -> Self {
+    fn new(
+        machine: Option<String>,
+        send: mpsc::SyncSender<Value>,
+        receive: mpsc::Receiver<Reply>,
+    ) -> Self {
         Self {
             machine,
+            machines: vec![],
             send,
             receive,
             pending: false,
@@ -204,6 +239,11 @@ impl Panel {
 
     fn apply(&mut self, request: &Value, value: Value) -> Result<(), String> {
         let method = request["method"].as_str().ok_or("Missing method")?;
+        if method == "machines" {
+            self.machines = serde_json::from_value(value).map_err(|e| e.to_string())?;
+            self.offset = 0;
+            return Ok(());
+        }
         if method == "disconnect" || (method == "inspect" && value.is_null()) {
             self.node = None;
             self.summary = Value::Null;
@@ -289,6 +329,14 @@ impl Panel {
             return;
         }
         self.status.clear();
+        if self.machine.is_none() {
+            match id {
+                PREVIOUS => self.offset = self.offset.saturating_sub(PAGE),
+                MORE if self.offset + PAGE < self.machines.len() => self.offset += PAGE,
+                _ => {}
+            }
+            return;
+        }
         let mut req = match id {
             "connect" | "disconnect" | "questions" | "summary" => json!({"method":id}),
             PREVIOUS => {
@@ -406,7 +454,7 @@ impl Panel {
                 self.status = if let Some(op) = request["op_id"].as_str() {
                     format!("Outcome unknown · {op} · {reason}")
                 } else {
-                    format!("Unavailable · {reason}")
+                    format!("Unavailable · {reason}. Check the pairing and host, then reconnect.")
                 };
             }
         }
@@ -424,6 +472,20 @@ impl Panel {
         }
         if self.pending {
             body.push(text("Waiting for host…").into());
+        } else if self.machine.is_none() {
+            if self.machines.is_empty() {
+                body.push(text("No paired hosts. Check machine.json and pin under <run>/wormhole/machines/<id>, then refresh.").into());
+            }
+            for name in self.machines.iter().skip(self.offset).take(PAGE) {
+                add!(&format!("machine/{name}"), name);
+            }
+            if self.offset > 0 {
+                add!(PREVIOUS, "Previous");
+            }
+            if self.offset + PAGE < self.machines.len() {
+                add!(MORE, "More");
+            }
+            add!(HOSTS, "Refresh hosts");
         } else if let Some((index, form)) = &self.answer {
             let item = &self.questions.as_ref().unwrap()[*index];
             body.push(text(format!("{} · {}", item.seat_name, item.message)).into());
@@ -535,8 +597,15 @@ impl Panel {
         if !self.status.is_empty() {
             body.push(text(&self.status).into());
         }
+        if self.machine.is_some() && !self.pending {
+            add!(HOSTS, "All paired hosts");
+        }
         add!(CLOSE, "Close");
-        dialog.modal = modal(&format!("Hosts · {}", self.machine), body);
+        let title = self
+            .machine
+            .as_ref()
+            .map_or_else(|| "Paired hosts".to_owned(), |id| format!("Hosts · {id}"));
+        dialog.modal = modal(&title, body);
         dialog.controller = dialog::Controller::new(controls, default);
         if let Some(id) = focus {
             dialog.controller.handle(dialog::Command::Focus(id));
@@ -549,7 +618,7 @@ fn string<'a>(v: &'a Value, key: &str) -> &'a str {
 }
 
 impl App {
-    pub(crate) fn open_wormhole(&mut self, machine: &str) {
+    pub(crate) fn open_wormhole(&mut self, machine: Option<String>) {
         self.show_app_dialog(Dialog {
             modal: modal("Hosts", vec![]),
             controller: dialog::Controller::new(vec![], None),
@@ -558,14 +627,20 @@ impl App {
             on_edit: Some(App::host_edit),
         });
         let dirty = self.inbox.dirty.source(5);
-        self.app_overlays.wormhole = Some(Panel::open(machine.into(), move || {
+        self.app_overlays.wormhole = Some(Panel::open(machine, move || {
             dirty.mark();
         }));
     }
     fn host_action(&mut self, id: &str) {
         if id == CLOSE {
             self.close_app_overlay();
+        } else if id == HOSTS {
+            self.open_wormhole(None);
         } else if let Some(panel) = &mut self.app_overlays.wormhole {
+            if let Some(machine) = selection(&panel.machines, panel.offset, id) {
+                self.open_wormhole(Some(machine));
+                return;
+            }
             panel.action(id);
         }
     }
@@ -595,7 +670,7 @@ mod request_tests {
     fn follow_and_control_pin_host_generation_and_observed_revision() {
         let (send, requests) = mpsc::sync_channel(1);
         let (_, receive) = mpsc::sync_channel(1);
-        let mut panel = Panel::new("ssh:test".into(), send, receive);
+        let mut panel = Panel::new(Some("test".into()), send, receive);
         let seat = Ulid::new();
         let swarm = Ulid::new();
         panel.apply(&json!({"method":"summary"}), json!({
@@ -628,7 +703,23 @@ mod request_tests {
 
 #[cfg(test)]
 mod tests {
-    use super::Follow;
+    use super::{Follow, PAGE, selection};
+
+    #[test]
+    fn only_visible_pairings_can_be_selected() {
+        let mut names = vec!["us-west.1".to_owned()];
+        names.extend((1..=PAGE).map(|n| format!("box-{n}")));
+        assert_eq!(
+            selection(&names, 0, "machine/us-west.1").as_deref(),
+            Some("us-west.1")
+        );
+        assert_eq!(selection(&names, 0, "machine/ssh:us-west.1"), None);
+        assert_eq!(selection(&names, 0, "machine/unknown"), None);
+        assert_eq!(selection(&names, PAGE, "machine/us-west.1"), None);
+        let last = format!("machine/box-{PAGE}");
+        assert_eq!(selection(&names, 0, &last), None);
+        assert_eq!(selection(&names, PAGE, &last), names.last().cloned());
+    }
 
     #[test]
     fn only_explicit_take_enables_input_and_resize() {
