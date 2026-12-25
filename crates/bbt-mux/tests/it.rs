@@ -112,3 +112,5 @@ mod test_account;
 mod ui_guard;
 #[path = "workspace_roots.rs"]
 mod workspace_roots;
+#[path = "wormhole_e2e.rs"]
+mod wormhole_e2e;

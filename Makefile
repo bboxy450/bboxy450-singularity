@@ -3330,5 +3330,7 @@ test-wake-runtime:
 WH_COUNT ?= 2
 .PHONY: test-wormhole-e2e test-wormhole-fly
 test-wormhole-e2e test-wormhole-fly: build-node
-	$(MAKE) build-remote TARGET_DIR=target/node
-	python3 -B scripts/test-wormhole-e2e.py target/node/debug/bboxy450-singularity $(WH_COUNT) $(if $(filter test-wormhole-fly,$@),target/linux-amd64)
+	@set -eu; export BBOXY_CARGO_TARGET_DIR='$(abspath $(TARGET_DIR))/node'; . ./scripts/cache-env.sh; \
+	cargo nextest run --locked --target-dir "$$BBOXY_CARGO_TARGET_DIR" -p bboxy450-term-mux --test it -E 'test(wormhole_e2e_writer_and_answers)'
+	$(MAKE) build-remote TARGET_DIR='$(TARGET_DIR)/node'
+	python3 -B scripts/test-wormhole-e2e.py $(TARGET_DIR)/node/debug/bboxy450-singularity $(WH_COUNT) $(if $(filter test-wormhole-fly,$@),target/linux-amd64)
