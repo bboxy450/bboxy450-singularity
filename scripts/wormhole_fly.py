@@ -29,7 +29,7 @@ nohup /usr/local/bin/bboxy450-singularity node --no-ctl --unattended \
 pid=$!
 for i in $(seq 1 60); do
     kill -0 "$pid"
-    if test -S {RUN}/wormhole/instance.sock; then exit 0; fi
+    if test -S {RUN}/wormhole/instance.sock; then echo "ready:$FLY_MACHINE_ID"; exit 0; fi
     sleep 1
 done
 exit 1
@@ -116,7 +116,10 @@ def fleet(directory: Path, binaries: Path, count: int):
                 for name in FILES:
                     fly("ssh", "sftp", "put", str(identity / name), f"{IDENTITY}/{name}",
                         "--mode", "0600", *target)
-                fly("ssh", "console", *target, "-C", shlex.join(["sh", "-ec", START]))
+                reply = fly("ssh", "console", *target, "-C", shlex.join(["sh", "-ec", START]))
+                if f"ready:{machine}" not in reply.splitlines():
+                    raise RuntimeError(f"wrong machine or missing readiness for {machine}")
+                print("ready", app, machine, flush=True)
                 nodes.append(dict(mode="fly", host=app, machine=machine, run_dir=RUN,
                                   program="/usr/local/bin/bboxy450-term-remote"))
             yield nodes

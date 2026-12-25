@@ -115,6 +115,6 @@ cargo nextest run --tool-config-file bboxy-linux:/tmp/bboxy-nextest.toml --locke
     -E "test(/^(backend|capability|gateway|mcp|protocol|runtime|store)::/)"
 
 cargo nextest run --tool-config-file bboxy-linux:/tmp/bboxy-nextest.toml --locked --no-default-features \
-    -p bboxy450-term-mux --test it -E 'test(wormhole_e2e_writer_and_answers)'
+    -p bboxy450-term-mux --test it -E 'test(wormhole_e2e_)'
 cargo nextest run --tool-config-file bboxy-linux:/tmp/bboxy-nextest.toml --locked \
     -p bboxy450-term-remote --bin bboxy450-term-remote -E 'test(instance::)'

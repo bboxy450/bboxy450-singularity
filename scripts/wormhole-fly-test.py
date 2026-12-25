@@ -79,9 +79,18 @@ class FleetTest(unittest.TestCase):
                              "--test-account /tmp/private", "--repository /tmp/repo",
                              "--run-dir /run/bboxy", "seq 1 60", "test -S /run/bboxy/wormhole/instance.sock"):
                     self.assertIn(part, script)
+                self.assertIn("$FLY_MACHINE_ID", script)
                 self.started.append(machine)
+                return "ready:" + ("other" if self.failure == "alias" else machine)
             else:
                 raise AssertionError(args)
+
+    def test_wrong_machine_tears_down_fleet(self):
+        self.failure = "alias"
+        with self.assertRaisesRegex(RuntimeError, "wrong machine"):
+            with fixture.fleet(self.root, self.root, 2):
+                self.fail("aliased fleet accepted")
+        self.assertEqual(self.calls[-2:], ["apps destroy", "apps list"])
 
     def test_private_nodes(self):
         for count in (2, 20):
