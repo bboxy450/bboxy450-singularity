@@ -11,6 +11,7 @@ rust-version.workspace = true
 description = "Local terminal sessions, durable messaging and knowledge-provider coordination"
 
 [dependencies]
+bboxy450-seat-keys = { version = "0.2.0", path = "../bboxy450-seat-keys" }
 bboxy450-cef = { version = "0.2.0", path = "../bboxy450-cef", optional = true }
 shell-words = "1.1.0"
 toml = "0.9"

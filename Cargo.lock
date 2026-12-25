@@ -857,6 +857,7 @@ dependencies = [
  "bboxy450-plugin",
  "bboxy450-render",
  "bboxy450-rt",
+ "bboxy450-seat-keys",
  "bboxy450-servitor-kit",
  "bboxy450-svg",
  "bboxy450-term-core",
@@ -940,6 +941,7 @@ dependencies = [
 name = "bboxy450-term-remote"
 version = "0.2.0"
 dependencies = [
+ "bboxy450-seat-keys",
  "bboxy450-yarn",
  "serde",
  "serde_json",

@@ -10,6 +10,7 @@ description = "Remote supervisor link for bboxy450-singularity: one IR-framed pr
 readme = "README.md"
 
 [dependencies]
+bboxy450-seat-keys = { version = "0.2.0", path = "../bboxy450-seat-keys" }
 bbt_yarn = { package = "bboxy450-yarn", version = "=0.2.0", path = "../bbt-yarn", default-features = false, features = ["macros"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

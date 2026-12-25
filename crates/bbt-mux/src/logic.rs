@@ -3324,6 +3324,7 @@ struct Worker {
     gui_endpoint: Option<crate::seat_socket::SeatEndpoint>,
     /// The paired phone's inbox door on the tailnet (`phone_door`).
     _phone_door: crate::phone_door::PhoneDoor,
+    _instances: crate::wormhole::Instances,
     messaging: crate::messaging::Messaging,
     /// The host key (the bus broker's) that signs plugin messages on a
     /// plugin's behalf; never a seat or operator key.
@@ -3606,6 +3607,7 @@ impl Worker {
         let phone_door = crate::phone_door::start(&handle, client.clone(), &config.run_dir);
         // First run of an installed app fetches the dictation model in the background.
         crate::phone_door::prepare_speech(&config.run_dir);
+        let instances = crate::wormhole::start(&handle, client.clone(), &config.run_dir)?;
         let checkpoint_policy = CheckpointPolicy::for_ring(&config.ring);
         let implementation_workspaces = crate::mcp::workspaces::Service::open(&config.run_dir)?;
         let dream_private_provision = cfg!(debug_assertions) && identity.issued_by()
@@ -3666,6 +3668,7 @@ impl Worker {
             ctl_runner: None,
             gui_endpoint: Some(gui_endpoint),
             _phone_door: phone_door,
+            _instances: instances,
             messaging,
             plugin_signing: None,
             identity,

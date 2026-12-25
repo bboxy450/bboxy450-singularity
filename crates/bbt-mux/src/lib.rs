@@ -39,6 +39,7 @@ pub mod machines;
 pub mod mcp;
 pub mod messaging;
 pub mod phone_door;
+pub mod wormhole;
 #[cfg(feature = "model")]
 pub mod models;
 pub mod plugins;
