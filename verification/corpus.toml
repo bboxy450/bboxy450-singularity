@@ -2660,3 +2660,243 @@ frontend = "project"
 name = "BrokenMailBridgeForeignStop"
 expected = "safety"
 frontend = "project"
+
+[[model]]
+name = "WormholeLinks"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeLinksSpawn"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeLinksProof"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeLinksLateDetach"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeLinksSingleSubscriber"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeLinksSharedOwner"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "WormholeFollow"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeFollowGlobalReader"
+expected = "liveness"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeFollowBoot"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeFollowAttachment"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeFollowGap"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeFollowHidden"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "WormholeWriter"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeWriterRevision"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeWriterDuringTransfer"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeWriterGeneration"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeWriterDrain"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeWriterTimeout"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeWriterRawWriter"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "WormholeEffects"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeEffectsFirstWinner"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeEffectsFocus"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeEffectsUnknown"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeEffectsReplay"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "WormholeMirror"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeMirrorSlotEpoch"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeMirrorRevoked"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeMirrorOffline"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeMirrorOtherSwarm"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeMirrorRotation"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "WormholePages"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholePagesOmit"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholePagesOversize"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "WormholeAuthority"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeAuthorityNode"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeAuthorityWildcard"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeAuthoritySwarm"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeAuthoritySecondProof"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeAuthorityRaw"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeAuthorityLegacy"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeAuthorityForeignStatus"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeAuthorityImplicitForward"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholeAuthorityExpiry"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "WormholePressure"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholePressureBytes"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholePressureCoalesce"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholePressureEvictReceipt"
+expected = "safety"
+frontend = "project"
+
+[[model]]
+name = "BrokenWormholePressureStale"
+expected = "safety"
+frontend = "project"

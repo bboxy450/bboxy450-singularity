@@ -2378,3 +2378,139 @@ assumptions = "One queued wake, one seat. Focus takes three values and changes o
 property = "The reminder a wake carries equals the focus at admission, and every wake is eventually admitted. The broken control stamps at sending (0.3.7 stale focus) and must fail safety."
 checks = ["make test-formal", "make test"]
 
+
+[[contract]]
+name = "WormholeLinks"
+title = "Authenticated replacement preserves other subscribers and owners without spawning"
+models = ["WormholeLinks", "BrokenWormholeLinksSpawn", "BrokenWormholeLinksProof", "BrokenWormholeLinksLateDetach", "BrokenWormholeLinksSingleSubscriber", "BrokenWormholeLinksSharedOwner"]
+controls = [
+    { name = "BrokenWormholeLinksSpawn", expected = "safety" },
+    { name = "BrokenWormholeLinksProof", expected = "safety" },
+    { name = "BrokenWormholeLinksLateDetach", expected = "safety" },
+    { name = "BrokenWormholeLinksSingleSubscriber", expected = "safety" },
+    { name = "BrokenWormholeLinksSharedOwner", expected = "safety" },
+]
+sources = ["verification/wormhole_model.rs", "crates/bboxy450-term-remote/src/link.rs", "crates/bboxy450-term-remote/src/resume.rs"]
+implementation_tests = ["crates/bboxy450-term-remote/tests/delivery_witness.rs", "crates/bboxy450-term-remote/tests/serve.rs"]
+assumptions = "Two nodes, overlapping AX/BX/AY. Weak fairness of hello or deadline. Authentication verdict abstracts pinned challenge and method negotiation. Process and PID isolation require headless tests. Listed witnesses cover existing primitives only. Wormhole integration requires the corresponding wormhole-ready §5 process witness."
+property = "Authenticated replacement preserves other subscribers and owners without spawning."
+checks = ["make test-formal", "make test"]
+
+[[contract]]
+name = "WormholeFollow"
+title = "A visible reachable follower catches up independently and ignores invalid deltas"
+models = ["WormholeFollow", "BrokenWormholeFollowGlobalReader", "BrokenWormholeFollowBoot", "BrokenWormholeFollowAttachment", "BrokenWormholeFollowGap", "BrokenWormholeFollowHidden"]
+controls = [
+    { name = "BrokenWormholeFollowGlobalReader", expected = "liveness" },
+    { name = "BrokenWormholeFollowBoot", expected = "safety" },
+    { name = "BrokenWormholeFollowAttachment", expected = "safety" },
+    { name = "BrokenWormholeFollowGap", expected = "safety" },
+    { name = "BrokenWormholeFollowHidden", expected = "safety" },
+]
+sources = ["verification/wormhole_model.rs", "crates/bboxy450-term-remote/src/link.rs", "crates/bboxy450-term-remote/src/resume.rs"]
+implementation_tests = ["crates/bboxy450-term-remote/tests/delivery_witness.rs", "crates/bboxy450-term-remote/tests/serve.rs"]
+assumptions = "One retained prefix, two boots and attachments, one permanent peer stall. Weakly fair snapshot and delivery. Disconnect or withdrawal ends the obligation. Queue thresholds collapse to overflow. Listed witnesses cover existing primitives only. Wormhole integration requires the corresponding wormhole-ready §5 process witness."
+property = "A visible reachable follower catches up independently and ignores invalid deltas."
+checks = ["make test-formal", "make test"]
+
+[[contract]]
+name = "WormholeWriter"
+title = "Only the current generation and revision dispatch after prior writes settle"
+models = ["WormholeWriter", "BrokenWormholeWriterRevision", "BrokenWormholeWriterDuringTransfer", "BrokenWormholeWriterGeneration", "BrokenWormholeWriterDrain", "BrokenWormholeWriterTimeout", "BrokenWormholeWriterRawWriter"]
+controls = [
+    { name = "BrokenWormholeWriterRevision", expected = "safety" },
+    { name = "BrokenWormholeWriterDuringTransfer", expected = "safety" },
+    { name = "BrokenWormholeWriterGeneration", expected = "safety" },
+    { name = "BrokenWormholeWriterDrain", expected = "safety" },
+    { name = "BrokenWormholeWriterTimeout", expected = "safety" },
+    { name = "BrokenWormholeWriterRawWriter", expected = "safety" },
+]
+sources = ["verification/wormhole_model.rs", "crates/bbt-mux/src/logic.rs", "crates/bbt-supervisor/src/supervisor.rs"]
+implementation_tests = ["crates/bbt-mux/tests/gui_endpoint.rs"]
+assumptions = "One delayed A operation, A/B/A revisions 1..3 per generation, two generations. Fair completion and transfer. Input and resize share admission. A transient Busy on InputStatus stutters with the pending fence intact. Retry only the status read, never the write. Integration witness wormhole_e2e::wormhole_e2e_writer_and_answers. Supervisor loss closes pending as unknown. Raw denotes any bypass pipe. Listed witnesses cover existing primitives only. Wormhole integration requires the corresponding wormhole-ready §5 process witness."
+property = "Only the current generation and revision dispatch after prior writes settle."
+checks = ["make test-formal", "make test"]
+
+[[contract]]
+name = "WormholeEffects"
+title = "One answer wins and status stays at its original owner"
+models = ["WormholeEffects", "BrokenWormholeEffectsFirstWinner", "BrokenWormholeEffectsFocus", "BrokenWormholeEffectsUnknown", "BrokenWormholeEffectsReplay"]
+controls = [
+    { name = "BrokenWormholeEffectsFirstWinner", expected = "safety" },
+    { name = "BrokenWormholeEffectsFocus", expected = "safety" },
+    { name = "BrokenWormholeEffectsUnknown", expected = "safety" },
+    { name = "BrokenWormholeEffectsReplay", expected = "safety" },
+]
+sources = ["verification/wormhole_model.rs", "crates/bbt-mux/src/logic/inbox.rs", "verification/question_answer_model.rs"]
+implementation_tests = ["crates/bbt-mux/tests/gui_endpoint.rs", "crates/bboxy450-term-remote/tests/delivery_witness.rs"]
+assumptions = "A phone and a desktop race on one item. One operation and one evidence expiry. Replay represents any second external effect, including changed payload. No external service delivery guarantee. Listed witnesses cover existing primitives only. Wormhole integration requires the corresponding wormhole-ready §5 process witness."
+property = "One answer wins and status stays at its original owner."
+checks = ["make test-formal", "make test"]
+
+[[contract]]
+name = "WormholeMirror"
+title = "Slot replacement and consent withdrawal invalidate only affected requests"
+models = ["WormholeMirror", "BrokenWormholeMirrorSlotEpoch", "BrokenWormholeMirrorRevoked", "BrokenWormholeMirrorOffline", "BrokenWormholeMirrorOtherSwarm", "BrokenWormholeMirrorRotation"]
+controls = [
+    { name = "BrokenWormholeMirrorSlotEpoch", expected = "safety" },
+    { name = "BrokenWormholeMirrorRevoked", expected = "safety" },
+    { name = "BrokenWormholeMirrorOffline", expected = "safety" },
+    { name = "BrokenWormholeMirrorOtherSwarm", expected = "safety" },
+    { name = "BrokenWormholeMirrorRotation", expected = "safety" },
+]
+sources = ["verification/wormhole_model.rs", "crates/bbt-mux/src/phone_door.rs"]
+implementation_tests = ["crates/bbt-mux/src/phone_door.rs"]
+assumptions = "One paired group, two slots and two consented swarms. One old request in flight. Hop loss represents either transport. Lost pairing is terminal for old keys. Listed witnesses cover existing primitives only. Wormhole integration requires the corresponding wormhole-ready §5 process witness."
+property = "Slot replacement and consent withdrawal invalidate only affected requests."
+checks = ["make test-formal", "make test"]
+
+[[contract]]
+name = "WormholePages"
+title = "Snapshot pagination preserves identities within the encoded envelope"
+models = ["WormholePages", "BrokenWormholePagesOmit", "BrokenWormholePagesOversize"]
+controls = [
+    { name = "BrokenWormholePagesOmit", expected = "safety" },
+    { name = "BrokenWormholePagesOversize", expected = "safety" },
+]
+sources = ["verification/wormhole_model.rs", "crates/bbt-mux/src/phone_door.rs"]
+implementation_tests = ["crates/bbt-mux/src/phone_door.rs"]
+assumptions = "Three ordered rows, one oversized, two normalized budget units including envelope. Weakly fair continuation. Actual byte and row limits need encoder tests. Listed witnesses cover existing primitives only. Wormhole integration requires the corresponding wormhole-ready §5 process witness."
+property = "Snapshot pagination preserves identities within the encoded envelope."
+checks = ["make test-formal", "make test"]
+
+[[contract]]
+name = "WormholeAuthority"
+title = "Every admitted effect needs exact live intersected authority"
+models = ["WormholeAuthority", "BrokenWormholeAuthorityNode", "BrokenWormholeAuthorityWildcard", "BrokenWormholeAuthoritySwarm", "BrokenWormholeAuthoritySecondProof", "BrokenWormholeAuthorityRaw", "BrokenWormholeAuthorityLegacy", "BrokenWormholeAuthorityForeignStatus", "BrokenWormholeAuthorityImplicitForward", "BrokenWormholeAuthorityExpiry"]
+controls = [
+    { name = "BrokenWormholeAuthorityNode", expected = "safety" },
+    { name = "BrokenWormholeAuthorityWildcard", expected = "safety" },
+    { name = "BrokenWormholeAuthoritySwarm", expected = "safety" },
+    { name = "BrokenWormholeAuthoritySecondProof", expected = "safety" },
+    { name = "BrokenWormholeAuthorityRaw", expected = "safety" },
+    { name = "BrokenWormholeAuthorityLegacy", expected = "safety" },
+    { name = "BrokenWormholeAuthorityForeignStatus", expected = "safety" },
+    { name = "BrokenWormholeAuthorityImplicitForward", expected = "safety" },
+    { name = "BrokenWormholeAuthorityExpiry", expected = "safety" },
+]
+sources = ["verification/wormhole_model.rs", "crates/bboxy450-seat-keys/src/lib.rs"]
+implementation_tests = ["crates/bboxy450-seat-keys/src/lib.rs"]
+assumptions = "One representative invalid field per request. Proof validation is abstract. No claim about cryptography or actual wire parsing. Listed witnesses cover existing primitives only. Wormhole integration requires the corresponding wormhole-ready §5 process witness."
+property = "Every admitted effect needs exact live intersected authority."
+checks = ["make test-formal", "make test"]
+
+[[contract]]
+name = "WormholePressure"
+title = "Host backpressure preserves action evidence"
+models = ["WormholePressure", "BrokenWormholePressureBytes", "BrokenWormholePressureCoalesce", "BrokenWormholePressureEvictReceipt", "BrokenWormholePressureStale"]
+controls = [
+    { name = "BrokenWormholePressureBytes", expected = "safety" },
+    { name = "BrokenWormholePressureCoalesce", expected = "safety" },
+    { name = "BrokenWormholePressureEvictReceipt", expected = "safety" },
+    { name = "BrokenWormholePressureStale", expected = "safety" },
+]
+sources = ["verification/wormhole_model.rs", "crates/bboxy450-term-remote/src/delivery.rs"]
+implementation_tests = ["crates/bboxy450-term-remote/tests/delivery_witness.rs"]
+assumptions = "One authenticated link, two missed beats, two normalized count and byte units. The delivery witness covers the underlying journal. Exact limits and clock timing need the scale process witness wormhole_e2e::wormhole_e2e_scale."
+property = "Transport failure or two missed beats disable writes. Overflow coalesces to one reset without dropping action receipts."
+checks = ["make test-formal", "make test"]
