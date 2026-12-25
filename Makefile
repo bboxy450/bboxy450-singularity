@@ -3326,3 +3326,9 @@ test-wake-runtime:
 	@set -eu; . ./scripts/cache-env.sh; \
 	cargo nextest run --locked -j2 --target-dir crates/bboxy450-harness/target -p bboxy450-term-mux --test it --lib -E 'test(circuit_) | test(attention_policy) | test(messaging_flow)'; \
 	BBOXY_WAKE_FORMAL_OUT="$(CURDIR)/target/wake-formal" cargo nextest run --locked -j2 --target-dir crates/bboxy450-harness/target -p bboxy450-term --test it -E 'test(focused_wake_circuit_parity_export)'
+
+WH_COUNT ?= 2
+.PHONY: test-wormhole-e2e test-wormhole-fly
+test-wormhole-e2e test-wormhole-fly: build-node
+	$(MAKE) build-remote TARGET_DIR=target/node
+	python3 -B scripts/test-wormhole-e2e.py target/node/debug/bboxy450-singularity $(WH_COUNT) $(if $(filter test-wormhole-fly,$@),target/linux-amd64)
