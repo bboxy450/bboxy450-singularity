@@ -1,5 +1,8 @@
 # Singularity
 
+> **Boxy · Technical divination**<br>
+> Read the signs. Rewrite the spell.
+
 A GPU terminal in Rust for running coding-agent swarms. Agents can inspect, change, and verify the tools they work with.
 
 ## Install
@@ -15,6 +18,16 @@ brew install --cask bboxy450/tap/singularity
 Alternatively, download the macOS arm64 ZIP from [Singularity releases](https://github.com/bboxy450/releases/releases/latest). Check the archive against the matching `.sha256` and detached `.asc` signature, unzip it and move Singularity.app to Applications. Check the installed bundle with `spctl --assess --type execute --verbose /Applications/Singularity.app` and stop if macOS rejects it. The release signing key fingerprint is `9B07 E849 480C 6832 8CA2 0684 844E CC05 87DE 7AB0`.
 
 Open Singularity and launch a seat. A seat is one running shell or coding agent. A swarm groups seats that work together. Configure the agent profile and its provider on your machine. A terminal install does not supply model credentials.
+
+## Technical divination
+
+*I change the canvas while I draw on it. The line stays under my hand.*
+
+In chaos magick a **servitor** is a purpose given a working form. In Singularity you can summon one by name. Give a WebAssembly cartridge one job, say how you’ll see it working and decide how to dismiss it. The **incantation** is the exact call that sets it to work. Draw the **circle** around what it may touch. A **ward** is the check that catches it crossing that line.
+
+Try the [canvas working](.bboxy/decisions/d1794292861628161-live-composable-wasm-artifacts.den). Ask what belongs to the drawing and what belongs to the hand that paints it. Select a tool inside the canvas. Change the renderer so an old stroke turns red. Did the selection vanish?
+
+That flash of red can be **glamour**. It tells you the new painter arrived. Look again at what disappeared. If the selection went with the old painter, try keeping it with the embedded tool and repeat the swap. Make a ward of the test that caught the loss. That’s how a reading changes Boxy.
 
 ## Working from a harness
 
