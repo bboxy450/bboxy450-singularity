@@ -902,7 +902,7 @@ table.tok th { color: var(--fg-dim); font-weight: 500; }
 .md pre.code-figure { position: relative; background: transparent; border: 0; border-radius: 0; overflow: visible; margin: var(--t-caption) 0; padding: round(nearest, .5em, 1px) .5ch; font: var(--t-body)/1 var(--font-mono); }
 .md .code-figure .code-frame { display: block; overflow-x: auto; background: var(--surface); font-size: var(--t-caption); margin: 0; padding: var(--s5); border: 1px dashed var(--fg-dim); border-top: none; border-radius: 0; line-height: 1.6; }
 .md .code-figure .code-frame::before { content: ''; position: absolute; inset: round(nearest, .5em, 1px) 1ch auto; font-size: var(--t-body); border-top: 1px dashed var(--fg-dim); }
-.md .code-figure .code-frame span { display: block; width: max-content; }
+.md .code-figure .code-frame span { display: block; min-width: 100%; width: max-content; }
 .md .code-figure::before, .md .code-figure::after { content: '+ +'; white-space: normal; text-align-last: justify; position: absolute; left: 0; right: 0; color: var(--fg-dim); pointer-events: none; }
 .md .code-figure::before { top: 0; }
 .md .code-figure::after { bottom: 0; }
