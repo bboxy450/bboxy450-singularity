@@ -78,10 +78,10 @@ impl Floating {
         WindowFrame::new(size.width, size.height)
     }
 
-    fn image_bounds(&self, chrome: &WindowFrame) -> Rect {
+    fn image_bounds(&self, chrome: &WindowFrame, size: [f32; 2]) -> Rect {
         fit_image(
             chrome.content,
-            self.picture.asset.size(),
+            size,
             self.window.scale_factor() as f32,
         )
     }
@@ -107,9 +107,11 @@ impl Floating {
                 .configure(&gpu.shared_context().device, &self.config);
         }
         let mut asset = self.picture.asset.clone();
+        let mut logical = asset.size();
         if let Some(player) = player {
             player.advance(self.picture.clone());
             if let Some(frame) = &player.frame {
+                logical = frame.size;
                 asset.retained = Some(texture.picture(frame.clone()));
             }
         }
@@ -128,7 +130,7 @@ impl Floating {
         let mut draw = DrawList::default();
         chrome.paint(&mut draw, theme, &self.title, self.pointer);
         draw.push(Prim::Image {
-            rect: self.image_bounds(&chrome),
+            rect: self.image_bounds(&chrome, logical),
             image: asset.source(),
             radius: 0.,
         });
@@ -258,7 +260,10 @@ impl Embeds {
         if !window.modifiers.super_key()
             && let Some(player) = &mut embed.player
         {
-            player.key(&adapt(&mut window.keyboard, window.modifiers));
+            let input = adapt(&mut window.keyboard, window.modifiers);
+            if player.key(&input) {
+                window.window.request_redraw();
+            }
         }
     }
 
@@ -324,7 +329,6 @@ impl Embeds {
                 let point = position.to_logical::<f32>(window.window.scale_factor());
                 window.pointer = [point.x, point.y];
                 let chrome = window.chrome();
-                let bounds = window.image_bounds(&chrome);
                 let action = chrome.hit(window.pointer, fullscreen);
                 let cursor = match action {
                     Some(Action::Close | Action::Minimize | Action::Fullscreen) => {
@@ -340,17 +344,13 @@ impl Embeds {
                 };
                 window.window.set_cursor(cursor);
                 if let Some(player) = player {
-                    let size = window.picture.asset.size();
-                    let [x, y] = if action.is_none() && inside(bounds, window.pointer) {
-                        [
-                            (point.x - bounds.x) * size[0] / bounds.w,
-                            (point.y - bounds.y) * size[1] / bounds.h,
-                        ]
+                    let size = player.size(&window.picture);
+                    let bounds = window.image_bounds(&chrome, size);
+                    [player.input.x, player.input.y] = if action.is_none() {
+                        local_point(bounds, size, window.pointer)
                     } else {
                         [-1.; 2]
                     };
-                    player.input.x = x;
-                    player.input.y = y;
                 }
                 if action != previous_action {
                     window.window.request_redraw();
@@ -374,6 +374,11 @@ impl Embeds {
                 {
                     window.press(action);
                 } else if let Some(player) = player {
+                    if state.is_pressed() {
+                        let size = player.size(&window.picture);
+                        let bounds = window.image_bounds(&window.chrome(), size);
+                        [player.input.x, player.input.y] = local_point(bounds, size, window.pointer);
+                    }
                     player.input.down = state.is_pressed() && player.input.x >= 0.;
                     player.input.tap |= player.input.down;
                 }

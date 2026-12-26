@@ -40,7 +40,7 @@ pub struct Input<'a> {
     pub modifiers: Modifiers,
 }
 
-/// Unmodified page keys cycle a dedicated cartridge pane's viewport.
+/// Unmodified page keys cycle the focused cartridge's viewport.
 pub fn cartridge_page_forward(input: &Input<'_>) -> Option<bool> {
     if !input.modifiers.state.is_empty() {
         return None;

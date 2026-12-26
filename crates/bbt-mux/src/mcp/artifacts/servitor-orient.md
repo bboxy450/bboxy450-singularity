@@ -31,7 +31,7 @@ Without Python: call `servitor_new {name, kit}`, write each returned file where 
 
 ## Try phone sizes in Singularity
 
-Build with `kit="screen"` and open the artifact in a dedicated pane. Focus that pane and use **Page Down** or **Page Up** (Fn + Down or Up on a Mac laptop) to cycle through the declared size, 320×568, 568×320, 390×844 and 844×390. Each pane keeps its own choice. The template displays the logical size and reflows its list. Click to tap or hold to steer. Coordinates start at the top left.
+Click a running servitor in a reply, document, pane or floating window. Use **Page Down** or **Page Up** (Fn + Down or Up on a Mac laptop) to cycle through the declared size, 320×568, 568×320, 390×844 and 844×390. Each player keeps its own choice through Zoom, Float and Dock. Try opening a pinned version beside a live link, then edit and rebuild the live version to compare them. The `screen` template displays the logical size and reflows its list. Click to tap or hold to steer. Coordinates start at the top left.
 
 Use `built.follow` to follow revisions and `built = servitor.build(path, update=built)` after each edit. Keep the state layout compatible to preserve the selection and count. Close the pane to stop. This previews WASM layout and a single pointer. Check system keyboards, safe areas and multi-touch separately on mobile.
 

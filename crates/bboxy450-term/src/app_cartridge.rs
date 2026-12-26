@@ -71,6 +71,10 @@ impl Player {
         }
     }
 
+    fn size(&self, picture: &Picture) -> [f32; 2] {
+        self.frame.as_ref().map_or_else(|| picture.asset.size(), |frame| frame.size)
+    }
+
     pub fn clear_input(&mut self) {
         self.input = Input::default();
         self.pressed.clear();
@@ -159,7 +163,7 @@ fn play(mut stage: Stage, work: Receiver<Step>, done: SyncSender<Reply>, proxy: 
     }
 }
 
-// Pane-only preview. The first entry lets Stage use the cartridge's own dimensions.
+// Every view of a player shares its preview. The first entry lets Stage use the cartridge's own dimensions.
 const VIEWPORTS: &[[f32; 2]] = &[
     [0., 0.],
     [320., 568.],
@@ -216,10 +220,7 @@ impl App {
                     .cartridges
                     .entry(*id)
                     .or_insert_with(|| Player::new(self.proxy.clone()));
-                let size = player
-                    .frame
-                    .as_ref()
-                    .map_or_else(|| picture.asset.size(), |frame| frame.size);
+                let size = player.size(picture);
                 let (area, scale) = fit(*rect, size);
                 // Keep a queued tap at its press position while a slow frame completes.
                 if !player.input.tap {
@@ -257,21 +258,26 @@ impl App {
         else {
             return false;
         };
-        if let Some(forward) = keyboard::cartridge_page_forward(input) {
-            if input.state.is_pressed() && !input.repeat {
-                player.viewport = next_viewport(player.viewport, forward);
-                player.input.tap = false;
-                player.release_pointer();
-                self.request_redraw();
-            }
-            return true;
+        let handled = player.key(input);
+        if handled {
+            self.request_redraw();
         }
-        player.key(input)
+        handled
     }
 }
 
 impl Player {
     fn key(&mut self, input: &keyboard::Input<'_>) -> bool {
+        if let Some(forward) = keyboard::cartridge_page_forward(input) {
+            if input.state.is_pressed() && !input.repeat {
+                self.viewport = next_viewport(self.viewport, forward);
+                self.input.tap = false;
+                self.release_pointer();
+                self.input.x = -1.;
+                self.input.y = -1.;
+            }
+            return true;
+        }
         let Some(code) = keyboard::cartridge_key_code(input) else {
             return false;
         };
@@ -385,7 +391,8 @@ impl Embeds {
         let mut counts = BTreeMap::new();
         let mut chrome = DrawList::default();
         let mut expanded = DrawList::default();
-        visit_images(ops, viewport, &mut |rect, clip, image| {
+        visit_images(ops, viewport, &mut |destination, clip, image| {
+            let rect = *destination;
             let Some((retained, opacity)) = image.picture() else {
                 return;
             };
@@ -430,13 +437,19 @@ impl Embeds {
                 embed.player = None;
             }
             // The expanded image is painted after the document's clip stack has closed.
-            let rect = if zoom {
-                let content = Rect::new(panel.x, panel.y + BAR, panel.w, (panel.h - BAR).max(1.));
-                fit_image(content, picture.asset.size(), display_scale)
+            let content = if zoom {
+                Rect::new(panel.x, panel.y + BAR, panel.w, (panel.h - BAR).max(1.))
             } else {
                 rect
             };
-            embed.bounds = rect;
+            let bounds = |size| {
+                if zoom || size != picture.asset.size() {
+                    fit_image(content, size, display_scale)
+                } else {
+                    content
+                }
+            };
+            let mut rect = bounds(picture.asset.size());
             embed.visible = visible;
             embed.seen = true;
             let button_width = BUTTON.min(panel.w / 2.);
@@ -455,9 +468,8 @@ impl Embeds {
                 window.picture = picture.clone();
             } else if let Some(player) = &mut embed.player {
                 if focused {
-                    let size = picture.asset.size();
-                    player.input.x = (pointer[0] - rect.x) * size[0] / rect.w;
-                    player.input.y = (pointer[1] - rect.y) * size[1] / rect.h;
+                    let size = player.size(&picture);
+                    [player.input.x, player.input.y] = local_point(bounds(size), size, pointer);
                 } else {
                     player.clear_input();
                     player.input.x = -1.;
@@ -465,11 +477,16 @@ impl Embeds {
                 }
                 player.advance(picture.clone());
                 if let Some(frame) = &player.frame {
+                    rect = bounds(frame.size);
+                    if !zoom {
+                        *destination = rect;
+                    }
                     let mut asset = picture.asset.clone();
                     asset.retained = Some(embed.texture.picture(frame.clone()));
                     *image = asset.source().with_opacity(opacity);
                 }
             }
+            embed.bounds = rect;
             if zoom {
                 draw.push(Prim::Image {
                     rect,
@@ -519,6 +536,14 @@ fn fit_image(panel: Rect, size: [f32; 2], display_scale: f32) -> Rect {
 
 const BUTTON: f32 = 32.;
 const BAR: f32 = 32.;
+fn local_point(rect: Rect, size: [f32; 2], at: [f32; 2]) -> [f32; 2] {
+    if inside(rect, at) {
+        [(at[0] - rect.x) * size[0] / rect.w, (at[1] - rect.y) * size[1] / rect.h]
+    } else {
+        [-1.; 2]
+    }
+}
+
 fn inside(rect: Rect, at: [f32; 2]) -> bool {
     at[0] >= rect.x && at[0] < rect.right() && at[1] >= rect.y && at[1] < rect.bottom()
 }
@@ -534,14 +559,14 @@ fn intersection(a: Rect, b: Rect) -> Rect {
 fn visit_images(
     ops: &mut [bbt_ui::components::Paint],
     viewport: Rect,
-    visit: &mut impl FnMut(Rect, Rect, &mut bbt_ui_model::draw::ImageSource),
+    visit: &mut impl FnMut(&mut Rect, Rect, &mut bbt_ui_model::draw::ImageSource),
 ) {
     use bbt_ui::components::Paint;
     use bbt_ui_model::draw::Prim;
     fn list(
         ops: &mut [Prim],
         viewport: Rect,
-        visit: &mut impl FnMut(Rect, Rect, &mut bbt_ui_model::draw::ImageSource),
+        visit: &mut impl FnMut(&mut Rect, Rect, &mut bbt_ui_model::draw::ImageSource),
     ) {
         let mut clips = vec![viewport];
         for op in ops {
@@ -552,7 +577,7 @@ fn visit_images(
                 Prim::Unclip => {
                     clips.pop();
                 }
-                Prim::Image { rect, image, .. } => visit(*rect, clip, image),
+                Prim::Image { rect, image, .. } => visit(rect, clip, image),
                 _ => {}
             }
         }
@@ -704,10 +729,44 @@ impl App {
         if input.modifiers.state.super_key() {
             return false;
         }
-        self.embeds
+        let handled = self.embeds
             .sites
             .get_mut(site)
             .and_then(|embed| embed.player.as_mut())
-            .is_some_and(|player| player.key(input))
+            .is_some_and(|player| player.key(input));
+        if handled {
+            self.request_redraw();
+        }
+        handled
+    }
+}
+
+#[cfg(test)]
+mod preview_tests {
+    use super::*;
+
+    #[test]
+    fn preview_cycles_both_ways_back_to_declared_size() {
+        for i in 0..VIEWPORTS.len() {
+            assert_eq!(next_viewport(next_viewport(i, true), false), i);
+        }
+        assert_eq!(VIEWPORTS[next_viewport(0, false)], [844., 390.]);
+        assert_eq!(VIEWPORTS[next_viewport(4, true)], [0., 0.]);
+    }
+
+    #[test]
+    fn preview_hits_use_the_visible_frame_and_ignore_letterboxing() {
+        let panel = Rect::new(20., 30., 600., 400.);
+        for &size in &VIEWPORTS[1..] {
+            for scale in [1., 2., 8.] {
+                let r = fit_image(panel, size, scale);
+                let point = [r.x + r.w / 4., r.y + r.h * 0.75];
+                let [x, y] = local_point(r, size, point);
+                assert!((x - size[0] / 4.).abs() < 0.001);
+                assert!((y - size[1] * 0.75).abs() < 0.001);
+                assert_eq!(local_point(r, size, [panel.x, panel.y]), [-1.; 2]);
+                assert_eq!(local_point(r, size, [r.right(), r.bottom()]), [-1.; 2]);
+            }
+        }
     }
 }
