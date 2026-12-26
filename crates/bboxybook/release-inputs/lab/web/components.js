@@ -496,7 +496,10 @@
     if (epic.open !== false) for (const it of items) {
       // TaskCard: status is the work-items name; delegation sets claimed (task_delegate, work-items.md), so a fresh hand-off reads claimed
       const line = el('div', { class: 'eitem ' + it.status, title: it.title + ' · ' + it.status + (it.delegated_by ? ' · delegated by ' + it.delegated_by : '') }, el('span', { class: 'tglyph' }, taskMark(it.status)), el('span', { class: 'ekind' }, it.type || 'task'), el('span', { class: 'etitle' }, it.title));
-      if (it.assignee) line.append(el('span', { class: 'eass' }, (it.status === 'claimed' ? '→ ' : '') + it.assignee));
+      // Task cards show responsibility even before assignment. The claimed chip carries that state.
+      const owner = !it.assignee ? 'unassigned' : it.delegated_by ? 'delegated by ' + it.delegated_by + ' → ' + it.assignee : it.assignee;
+      const state = it.status && it.status !== 'claimed' ? it.status + ' · ' : '';
+      line.append(el('span', { class: 'eass' }, state + owner + (it.docs ? ' · ' + it.docs : '')));
       if (it.status === 'claimed') line.append(el('span', { class: 'echip' }, 'claimed'));
       if ((opts.delegate || opts.onDelegate) && it.status === 'open' && !it.assignee) line.append(el('button', { class: 'edel', onclick: e => { e.stopPropagation(); if (opts.onDelegate) opts.onDelegate(it); } }, 'Delegate…'));
       if (it.status === 'blocked' && it.waits) line.append(el('span', { class: 'twaits' }, 'waits on ' + it.waits));
