@@ -742,7 +742,7 @@
   function mdLite(src) {
     const out = el('div', { class: 'md' }); let list = null, code = null;
     for (const line of src.split('\n')) {
-      if (line.startsWith('```')) { if (list && !code) { out.append(list); list = null; } if (code) { out.append(code.mermaid ? diagramFigure(code.textContent) : el('div', { class: 'code-figure' }, el('pre', {}, el('span', {}, code.textContent)))); code = null; } else { code = el('pre', {}, ''); code.mermaid = /mermaid/.test(line); } continue; }
+      if (line.startsWith('```')) { if (list && !code) { out.append(list); list = null; } if (code) { out.append(code.mermaid ? diagramFigure(code.textContent) : el('pre', { class: 'code-figure' }, el('span', { class: 'code-frame' }, el('span', {}, code.textContent)))); code = null; } else { code = el('pre', {}, ''); code.mermaid = /mermaid/.test(line); } continue; }
       if (code) { code.textContent += (code.textContent ? '\n' : '') + line; continue; }
       const li = line.match(/^\s*[-*] (.*)/), h = line.match(/^(#{1,6}) (.*)/);
       if (!li && list) { out.append(list); list = null; }

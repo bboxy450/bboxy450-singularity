@@ -899,11 +899,11 @@ table.tok th { color: var(--fg-dim); font-weight: 500; }
 .md ul { margin: var(--s2) 0 var(--s5); padding-left: var(--s9); }
 .md pre, .doc-provenance-details pre { font-family: var(--font-mono); font-size: var(--t-caption); background: var(--surface); border: var(--hair-w) solid var(--hair, var(--line)); border-radius: var(--r-row, 6px); padding: var(--s4) var(--s5); overflow-x: auto; }
 /* Document figures use the same inset as the native monospace corner marks. */
-.md .code-figure { position: relative; margin: var(--t-caption) 0; padding: round(nearest, .5em, 1px) .5ch; font: var(--t-body)/1 var(--font-mono); }
-.md .code-figure pre { margin: 0; padding: var(--s5); border: 1px dashed var(--fg-dim); border-top: none; border-radius: 0; line-height: 1.6; }
-.md .code-figure pre::before { content: ''; position: absolute; inset: round(nearest, .5em, 1px) 1ch auto; font-size: var(--t-body); border-top: 1px dashed var(--fg-dim); }
-.md .code-figure pre span { display: block; width: max-content; }
-.md .code-figure::before, .md .code-figure::after { content: '+ +'; text-align-last: justify; position: absolute; left: 0; right: 0; color: var(--fg-dim); pointer-events: none; }
+.md pre.code-figure { position: relative; background: transparent; border: 0; border-radius: 0; overflow: visible; margin: var(--t-caption) 0; padding: round(nearest, .5em, 1px) .5ch; font: var(--t-body)/1 var(--font-mono); }
+.md .code-figure .code-frame { display: block; overflow-x: auto; background: var(--surface); font-size: var(--t-caption); margin: 0; padding: var(--s5); border: 1px dashed var(--fg-dim); border-top: none; border-radius: 0; line-height: 1.6; }
+.md .code-figure .code-frame::before { content: ''; position: absolute; inset: round(nearest, .5em, 1px) 1ch auto; font-size: var(--t-body); border-top: 1px dashed var(--fg-dim); }
+.md .code-figure .code-frame span { display: block; width: max-content; }
+.md .code-figure::before, .md .code-figure::after { content: '+ +'; white-space: normal; text-align-last: justify; position: absolute; left: 0; right: 0; color: var(--fg-dim); pointer-events: none; }
 .md .code-figure::before { top: 0; }
 .md .code-figure::after { bottom: 0; }
 .doc-prov { display: flex; flex-wrap: wrap; gap: var(--s3) var(--s8); align-items: center; margin-top: var(--s7); padding-top: var(--s5); border-top: var(--hair-w) solid var(--hair, var(--line)); font-size: var(--t-label); color: var(--fg-dim); }

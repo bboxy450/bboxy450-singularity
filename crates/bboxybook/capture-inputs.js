@@ -214,8 +214,8 @@
       [...view.querySelectorAll('.md > *')].forEach((n,i)=>{if(n.classList.contains('code-figure')) {
         const key='block'+i;
         add(key+'/figure',n);
-        add(key+'/frame',n.querySelector('pre'));
-        add(key+'/text',n.querySelector('pre span'),true);
+        add(key+'/frame',n.querySelector('.code-frame'));
+        add(key+'/text',n.querySelector('.code-frame span'),true);
         return;
       }
       add('block'+i,n,/^H[234]$/.test(n.tagName)||n.tagName==='PRE');if(n.tagName==='UL')[...n.children].forEach((li,j)=>add('block'+i+'/li'+j,li));});
