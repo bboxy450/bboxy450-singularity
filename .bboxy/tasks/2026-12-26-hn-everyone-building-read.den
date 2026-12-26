@@ -1,0 +1,50 @@
+module tasks.`2026-12-26-hn-everyone-building-read`
+
+task HnEveryoneBuildingRead {
+  title "Read HN 51061881 against the philosophy and report what the comments say"
+  verify $ curl -sf -m 20 -o /dev/null https://hn.algolia.com/api/v1/items/51061881
+  paths ".bboxy/"
+  brief """
+    ROLE: SOLO
+    Outcome: The operator gets a reading of the Hacker News thread "Everyone is building something and no one is using anything" set against specs/philosophy.md.
+    Acceptance: The whole thread is read (all comments, not a sample), claims are counted or quoted, and the reply says where the thread agrees with, contradicts or misses the stand. No code change.
+    Verify: curl -sf -m 20 -o /dev/null https://hn.algolia.com/api/v1/items/51061881
+
+    ## Report from seat:01MASVSV22MYRN5HFXHD412X3F
+
+    Read all 449 comments of HN 51061881 via the Algolia API and set them against specs/philosophy.md. The thread refuses the post's ringleader and celebrates personal software; it agrees with the stand on ownership, bloat and joy, says almost nothing about understanding or verification, and names agent orchestrators as the cliche of the moment. No code changed.
+
+    ```json
+    {
+      "op_id": "01MASVZ494VQZ0F0E3DPMYYRG5",
+      "commit": null,
+      "report": "[[reports/2026-12-26-hn-everyone-building-read.den]]",
+      "verify_result": {
+        "command": "curl -sf -m 20 -o /dev/null https://hn.algolia.com/api/v1/items/51061881",
+        "exit_code": 0,
+        "evidence": []
+      }
+    }
+    ```
+    """
+
+  managed {
+    assignee = json"\"seat:01MASVSV22MYRN5HFXHD412X3F\""
+    authorship = json"{\"kind\":\"seat\",\"process_generation\":\"1\",\"public_key\":\"/e0WjYVNVPMBnMETBtNeSeOCB80cHmTmY+2t5SCnmRk=\",\"signer\":\"seat:01MASVSV22MYRN5HFXHD412X3F\"}"
+    closed = json"{\"by\":\"seat:01MASVSV22MYRN5HFXHD412X3F\",\"op_id\":\"01MASVZ7619AM776292AH009M9\"}"
+    created = json"\"2026-12-26T19:06:08.802Z\""
+    created_by = json"\"seat:01MASVSV22MYRN5HFXHD412X3F\""
+    delegated_by = json"\"seat:01MASVSV22MYRN5HFXHD412X3F\""
+    id = json"\"01MASVXZQTDXBKSM53GVY2079K\""
+    number = json"1794292861629161"
+    report = json"{\"commit\":null,\"op_id\":\"01MASVZ494VQZ0F0E3DPMYYRG5\",\"produced_by\":{\"class\":\"oracle\",\"harness\":\"bboxy450-harness\",\"role\":\"solo\"},\"report\":\"[[reports/2026-12-26-hn-everyone-building-read.den]]\",\"reported_by\":\"seat:01MASVSV22MYRN5HFXHD412X3F\",\"summary\":\"Read all 449 comments of HN 51061881 via the Algolia API and set them against specs/philosophy.md. The thread refuses the post's ringleader and celebrates personal software; it agrees with the stand on ownership, bloat and joy, says almost nothing about understanding or verification, and names agent orchestrators as the cliche of the moment. No code changed.\",\"verify_revision\":0}"
+    role = json"\"solo\""
+    status = Done
+    swarm = json"\"01M7P04CW1T6KY8CMSS6DQM12Q\""
+    updated = json"\"2026-12-26T19:06:49.823Z\""
+    updated_by = json"\"seat:01MASVSV22MYRN5HFXHD412X3F\""
+    verify_result = json"{\"command\":\"curl -sf -m 20 -o /dev/null https://hn.algolia.com/api/v1/items/51061881\",\"evidence\":[],\"exit_code\":0}"
+    provenance = json"{\"digest\":\"sha256:6c3b4c1133460c410ba363891e60d59fab011d723ebd09d485ce044dc911b661\",\"frontmatter_digest\":\"sha256:73700a362cf2ba3183473724d50c448dbd79cfa6ed2d8acb3d58eca6d103ec2c\",\"signer\":\"seat:01MASVSV22MYRN5HFXHD412X3F\",\"sig\":\"PBLCyzEBeag642MqGy/QmUEXOCA3rhUIzWA2nYF0H3i2Foai4mqBVh4+TDwZ69JL0hEpRs1F5EDbwchxTCnKCQ==\",\"log\":\"bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/11005\",\"event\":{\"id\":\"01MASVZ86MT756ACXGB2TEYS58\",\"sequence\":11005,\"hash\":\"24ff1d961fb587023bb075296895dbbb08d81657f622e5e992d23613feb9d362\"}}"
+    body_tail = json"\"\\n\""
+  }
+}
