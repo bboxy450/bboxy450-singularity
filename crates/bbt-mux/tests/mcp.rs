@@ -8,6 +8,7 @@
 
 use crate::common;
 use bbt_mux::messaging::wire::EnvelopeExt;
+#[cfg(feature = "artifact-image")]
 #[path = "mcp/artifacts.rs"]
 mod artifacts;
 #[path = "mcp/den_records.rs"]
