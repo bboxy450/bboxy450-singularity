@@ -19,6 +19,10 @@ struct Reply {
     refresh: bool,
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "only the host reader waits for the client socket to become ready"
+)]
 fn exchange(machine: Option<&str>, request: &Value) -> Result<Value, String> {
     use bbt_mux::wormhole;
     let run = crate::usage_strip::run_dir().ok_or("No run directory")?;
@@ -150,48 +154,59 @@ pub(crate) struct Panel {
     status: String,
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "bounded channel waits run on the dedicated host reader, never on the UI thread"
+)]
+fn read_host(
+    host: Option<String>,
+    requests: mpsc::Receiver<Value>,
+    results: mpsc::SyncSender<Reply>,
+    wake: impl Fn(),
+) {
+    let mut poll: Option<Value> = None;
+    loop {
+        let (request, refresh) = if let Some(next) = &poll {
+            match requests.recv_timeout(Duration::from_secs(1)) {
+                Ok(r) => (r, false),
+                Err(mpsc::RecvTimeoutError::Timeout) => (next.clone(), true),
+                Err(_) => break,
+            }
+        } else if let Ok(r) = requests.recv() {
+            (r, false)
+        } else {
+            break;
+        };
+        let result = exchange(host.as_deref(), &request);
+        match (&result, request["method"].as_str()) {
+            (Ok(value), Some("follow")) => {
+                let mut next = request.clone();
+                next["cursor"] = value["cursor"].clone();
+                poll = Some(next);
+            }
+            (Ok(_), Some("take" | "release" | "input" | "resize")) => {}
+            _ => poll = None,
+        }
+        if results
+            .send(Reply {
+                request,
+                result,
+                refresh,
+            })
+            .is_err()
+        {
+            break;
+        }
+        wake();
+    }
+}
+
 impl Panel {
     fn open(machine: Option<String>, wake: impl Fn() + Send + 'static) -> Self {
         let (send, requests) = mpsc::sync_channel::<Value>(1);
         let (results, receive) = mpsc::sync_channel(1);
         let host = machine.clone();
-        std::thread::spawn(move || {
-            let mut poll: Option<Value> = None;
-            loop {
-                let (request, refresh) = if let Some(next) = &poll {
-                    match requests.recv_timeout(Duration::from_secs(1)) {
-                        Ok(r) => (r, false),
-                        Err(mpsc::RecvTimeoutError::Timeout) => (next.clone(), true),
-                        Err(_) => break,
-                    }
-                } else if let Ok(r) = requests.recv() {
-                    (r, false)
-                } else {
-                    break;
-                };
-                let result = exchange(host.as_deref(), &request);
-                match (&result, request["method"].as_str()) {
-                    (Ok(value), Some("follow")) => {
-                        let mut next = request.clone();
-                        next["cursor"] = value["cursor"].clone();
-                        poll = Some(next);
-                    }
-                    (Ok(_), Some("take" | "release" | "input" | "resize")) => {}
-                    _ => poll = None,
-                }
-                if results
-                    .send(Reply {
-                        request,
-                        result,
-                        refresh,
-                    })
-                    .is_err()
-                {
-                    break;
-                }
-                wake();
-            }
-        });
+        std::thread::spawn(move || read_host(host, requests, results, wake));
         let mut panel = Self::new(machine, send, receive);
         let method = if panel.machine.is_some() {
             "inspect"
