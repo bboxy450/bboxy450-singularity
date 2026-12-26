@@ -8872,7 +8872,7 @@ impl Worker {
         match self.request_for_seat(id, Action::Resize { attachment, size }) {
             Ok(Reply::Resized { .. }) => Ok(()),
             result => {
-                if !result.as_ref().is_err_and(|e| wormhole_control::refused(e)) {
+                if !result.as_ref().is_err_and(wormhole_control::refused) {
                     self.writers.entry(id).or_default().lose();
                 }
                 Err(result.err().unwrap_or_else(|| invalid("resize receipt mismatch")))

@@ -233,10 +233,8 @@ impl Server {
         if op == "ping" {
             return Ok(json!({"node":s.node,"epoch":self.epoch}));
         }
-        if req.get("node").is_some() || op != "summary" {
-            if req["node"] != s.node {
-                return Err("wrong_node".into());
-            }
+        if (req.get("node").is_some() || op != "summary") && req["node"] != s.node {
+            return Err("wrong_node".into());
         }
         let principal = if phone {
             let group = auth::check_forward(&self.identity, &s.welcome, req, &msg["forward"])?;
