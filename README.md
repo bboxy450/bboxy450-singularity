@@ -22,6 +22,28 @@ Open Singularity and launch a seat. A seat is one running shell or coding agent.
 
 Check the [release notes](https://github.com/bboxy450/releases/releases) for the installed version. The default branch may contain newer capabilities.
 
+### React to a Python value
+
+In a local managed seat, subscribe once and let another execution update the same key.
+
+```python
+store["build"] = "running"
+watch(store, "build")
+```
+
+```python
+result = sh("make build")
+store["build"] = "passed" if result.code == 0 else "failed"
+```
+
+The harness wakes at an idle boundary with the key and revision range. Read `store.get("build")` for the latest value. Equal writes stay quiet. Deletions count as changes. A busy receiver may see several changes together. For a single background build, its ordinary completion wake is enough.
+
+Use `watch.list()` to inspect subscriptions and `watch.stop("build")` to retire one. To wait inside Python without waking the model, use `w = watch(store, "ci", wake=False)` and `await w.wait(timeout=30)`. It returns the next revision or `None` on timeout or stop. Each key has one mode. Changing it replaces the subscription.
+
+For a resource without push updates, run a bounded Python execution with a reader that returns JSON. For example, given a function that returns a CI status string, use `watch.sample("ci", read_status, every=30, until=lambda s: s == "completed")`. Sampling occupies that execution until it stops. The subscription remains until stopped or the runtime exits.
+
+Watches observe store operations reported by Python workers in this session. Direct file edits and a crash between writing and reporting can bypass a notification. Values survive subsequent calls. Subscriptions do not survive runtime restart.
+
 ## Connect to a headless instance
 
 Wormhole follows seats on an existing node. Each desktop connects independently over SSH or Fly. Linux runs the headless node only. Keep the same app and remote binary version at both ends.
