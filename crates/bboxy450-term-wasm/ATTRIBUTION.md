@@ -2,6 +2,7 @@
 
 Project: **bboxy450-singularity**, including the bboxy450 crate suite in this repository.
 Canonical source: https://github.com/bboxy450/bboxy450-singularity
+Python store watches ship in the [bboxy450-harness submodule](https://github.com/bboxy450/bboxy450-harness/tree/main/src/python_execute). Keep its source and credit notices with reuse.
 Former project name and source origin: bboxy450-term (https://github.com/bboxy450/bboxy450-term)
 Copyright 2026 Boxy (bboxy450) and contributors, for their respective contributions.
 
