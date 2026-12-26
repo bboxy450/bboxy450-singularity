@@ -794,9 +794,31 @@ impl Registry {
     }
 
     pub fn set_enabled(&self, actor: &Actor, id: &str, enabled: bool) -> Result<Entry, Refusal> {
+        self.activate(actor, id, enabled, None)
+    }
+
+    pub fn reload(&self, actor: &Actor, id: &str, generation: u64) -> Result<Entry, Refusal> {
+        self.activate(actor, id, true, Some(generation))
+    }
+
+    fn activate(
+        &self,
+        actor: &Actor,
+        id: &str,
+        enabled: bool,
+        reload: Option<u64>,
+    ) -> Result<Entry, Refusal> {
         bbt_rt::assert_not_ui_thread();
         operator(actor)?;
         let entry = self.entry(id)?;
+        if let Some(generation) = reload {
+            if !enabled_and_checked(&entry) {
+                return Err(failure("plugin_not_ready", "reload requires an enabled, checked pin"));
+            }
+            if entry.activation.as_ref().map(|a| a.generation) != Some(generation) {
+                return Err(failure("stale_plugin_operation", "plugin generation changed"));
+            }
+        }
         let activation = if enabled {
             let (activation, record) = self.authority(&entry)?;
             if record.shape.is_none() {
@@ -834,7 +856,7 @@ impl Registry {
                 "activation changed before commit",
             ));
         }
-        if !enabled {
+        if !enabled || reload.is_some() {
             crate::knowledge::roots::refuse_mounted_disable(&tx, id)?;
         }
         current.generation = next_generation(current.generation)?;

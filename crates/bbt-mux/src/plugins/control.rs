@@ -251,6 +251,7 @@ fn prepare(
     let selector = match request {
         PluginRequest::Trust { path, .. } => normalized_source(path)?,
         PluginRequest::Enable { candidate }
+        | PluginRequest::Reload { candidate, .. }
         | PluginRequest::Disable { candidate }
         | PluginRequest::Check { candidate }
         | PluginRequest::Setup { candidate } => candidate.clone(),
@@ -308,6 +309,9 @@ fn prepare(
             registry
                 .trust(actor, id, digest, approval)
                 .map_err(refusal)?
+        }
+        PluginRequest::Reload { generation, .. } => {
+            registry.reload(actor, id, *generation).map_err(refusal)?
         }
         PluginRequest::Enable { .. } => registry.set_enabled(actor, id, true).map_err(refusal)?,
         PluginRequest::Disable { .. } => registry.set_enabled(actor, id, false).map_err(refusal)?,

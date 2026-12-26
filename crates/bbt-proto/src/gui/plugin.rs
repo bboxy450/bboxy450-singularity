@@ -41,6 +41,11 @@ pub enum PluginRequest {
     Enable {
         candidate: String,
     },
+    /// Rotate only the enabled, checked generation the operator observed.
+    Reload {
+        candidate: String,
+        generation: u64,
+    },
     Disable {
         candidate: String,
     },

@@ -279,6 +279,22 @@ A plugin that is an example has no `CARGO_BIN_EXE_*`; build it with
 <candidate>` runs its login, `ctl plugin enable <candidate>` activates it
 (Settings › Plugins does the same).
 
+### Change a running plugin
+
+Read `candidate.id` and `activation.generation` from `ctl plugin list`.
+Run `ctl plugin reload <candidate> <generation>` to retire that connection.
+The next call starts the same checked native executable in a new process.
+Singularity stays open. Keep durable state outside the plugin process.
+If the generation moved, inspect the new entry before deciding to reload.
+A disabled plugin stays disabled.
+
+For a new build, publish the target-specific binary and its SHA-256 through
+your signed release channel. On each chosen host, verify the release and
+use `ctl plugin trust <local-path> --sha256 <digest>` with the grants for
+that host, then check and enable as above. Keep the previous signed artifact
+for rollback. Reload never adopts a file edited in place. Wormhole access
+to a seat grants no plugin installation rights.
+
 Project-owned contributions use the [bboxy450 Software License 1.0-Draft](LICENSE);
 see [ATTRIBUTION.md](ATTRIBUTION.md) and [NOTICE](NOTICE).
 

@@ -556,6 +556,12 @@ pub fn plugin_connection(b: bool) -> Model {
     let bump = Var(0).plus(Int(1));
     action(
         &mut m,
+        "ReloadCheckedGeneration",
+        all([eq(1, 1), Var(0).lt(Int(4))]),
+        &[(0, bump.clone()), (6, Int(1))],
+    );
+    action(
+        &mut m,
         "Disable",
         all([eq(1, 1), Var(0).lt(Int(4))]),
         &[(1, Int(0)), (0, bump.clone()), (6, Int(1))],

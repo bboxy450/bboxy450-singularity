@@ -583,6 +583,7 @@ impl Requests {
                         })
                     }
                     PluginRequest::Enable { candidate }
+                    | PluginRequest::Reload { candidate, .. }
                     | PluginRequest::Disable { candidate }
                     | PluginRequest::Check { candidate }
                     | PluginRequest::Setup { candidate } => *candidate == plugin.candidate,
@@ -598,6 +599,7 @@ impl Requests {
                 let verb = match &pending.request {
                     PluginRequest::Trust { .. } => "trust",
                     PluginRequest::Enable { .. } => "enable",
+                    PluginRequest::Reload { .. } => "reload",
                     PluginRequest::Disable { .. } => "disable",
                     PluginRequest::Check { .. } => "check",
                     PluginRequest::Setup { .. } => "setup",

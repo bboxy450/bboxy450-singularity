@@ -342,6 +342,42 @@ impl Drop for Fixture {
     }
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn reload_keeps_the_host_and_refuses_stale_or_disabled_generations() {
+    let f = Fixture::new(false).await;
+    f.changes().await.unwrap();
+    let first = f.generation().unwrap();
+    let reload = |generation| f.registry.reload(&operator(), &f.candidate, generation);
+    f.reconcile().await;
+    assert_eq!(f.generation(), Some(first));
+    let mut timings = Vec::with_capacity(100);
+    for _ in 0..100 {
+        let start = Instant::now();
+        assert_eq!(f.changes().await.unwrap()["next"], "1");
+        timings.push(start.elapsed());
+    }
+    timings.sort_unstable();
+    assert_eq!(f.generation(), Some(first));
+    eprintln!("native plugin 100 warm calls p50={:?} p99={:?}", timings[49], timings[98]);
+    let measured = f.measured();
+    let last = measured.last().unwrap();
+    for span in &last.spans {
+        eprintln!("last warm call {} {:.3}ms", span.name, span.ms);
+    }
+    let started = Instant::now();
+    let second = reload(first).unwrap().activation.unwrap().generation;
+    assert!(second > first);
+    assert_eq!(reload(first).unwrap_err().code, "stale_plugin_operation");
+    f.reconcile().await;
+    assert!(f.host.connected().is_empty());
+    assert_eq!(f.changes().await.unwrap()["next"], "1");
+    assert_eq!(f.generation(), Some(second));
+    eprintln!("reload through first response (including stale refusal) {:?}", started.elapsed());
+    f.enable(false);
+    assert_eq!(reload(second).unwrap_err().code, "plugin_not_ready");
+    assert_eq!(f.changes().await.unwrap_err().code, "plugin_disabled");
+}
+
 // keeps: PluginConnection — one live connection per (candidate, sha, generation);
 // disable closes it and the next call is refused; re-enable opens a new generation.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

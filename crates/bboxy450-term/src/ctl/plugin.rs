@@ -14,6 +14,7 @@ pub(super) const VERBS: &[Verb] = &[
     ("plugin", "trust", "Plugin"),
     ("plugin", "approve", "Plugin"),
     ("plugin", "enable", "Plugin"),
+    ("plugin", "reload", "Plugin"),
     ("plugin", "disable", "Plugin"),
     ("plugin", "check", "Plugin"),
     ("plugin", "setup", "Plugin"),
@@ -53,6 +54,10 @@ pub(super) fn parse(words: &[&str], cx: &ParseCx) -> Result<Option<Command>, Str
             }
             ["plugin", "enable", candidate] => PluginRequest::Enable {
                 candidate: candidate.into(),
+            },
+            ["plugin", "reload", candidate, generation] => PluginRequest::Reload {
+                candidate: candidate.into(),
+                generation: generation.parse().map_err(|_| "expected a plugin generation")?,
             },
             ["plugin", "disable", candidate] => PluginRequest::Disable {
                 candidate: candidate.into(),
@@ -163,6 +168,7 @@ pub(super) const PARSE_SAMPLES: &[&str] = &[
     "plugin trust /private/plugins/bboxy450-term-data_source-stub",
     "plugin approve /private/plugins/bboxy450-term-data_source-stub",
     "plugin enable candidate",
+    "plugin reload candidate 1",
     "plugin disable candidate",
     "plugin check candidate",
     "plugin setup candidate",

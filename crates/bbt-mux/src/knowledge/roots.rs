@@ -224,7 +224,7 @@ pub(crate) fn refuse_mounted_disable(
         Ok(false) => Ok(()),
         Ok(true) => Err(Refusal::new(
             "provider_of_root",
-            "Select the bundled provider in Settings > Knowledge before disabling this plugin.",
+            "Select the bundled provider in Settings > Knowledge before disabling or reloading this plugin.",
         )),
         Err(error) => Err(Refusal::new(
             "knowledge_store_unavailable",

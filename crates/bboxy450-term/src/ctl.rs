@@ -96,6 +96,7 @@ pub const USAGE: &str = "usage: bboxy450-singularity ctl <noun> <verb> [args] [f
   plugin approve <path> [--sha256 HASH]    approve this binary version, check and enable in one call
   plugin trust <path>                      pin and inspect a discovered binary; stays disabled
   plugin enable <candidate-id>
+  plugin reload <candidate-id> <generation>  rotate a checked native plugin on its next call
   plugin disable <candidate-id>
   plugin check <candidate-id> [--swarm ID]  disposable conformance check
   plugin setup <candidate-id> [--swarm ID]  auth status, then login in a bare login terminal

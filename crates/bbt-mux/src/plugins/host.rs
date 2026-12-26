@@ -208,7 +208,38 @@ enum Lane {
     Hooks,
 }
 
+// Validators belong to one connection generation. Never cache a verdict, a
+// grant or a payload. Contention and a full cache take the ordinary compile path.
+#[derive(Default)]
+struct Validators(StdMutex<Vec<(Value, Arc<jsonschema::Validator>)>>);
+
+impl Validators {
+    const LIMIT: usize = 16;
+
+    fn get(&self, schema: &Value) -> d::Result<Arc<jsonschema::Validator>> {
+        if let Ok(entries) = self.0.try_lock()
+            && let Some((_, compiled)) = entries.iter().find(|(key, _)| key == schema)
+        {
+            return Ok(compiled.clone());
+        }
+        let compiled = Arc::new(jsonschema::validator_for(schema)
+            .map_err(|reason| error("invalid_json_schema", reason.to_string()))?);
+        if let Ok(mut entries) = self.0.try_lock()
+            && entries.len() < Self::LIMIT
+            && !entries.iter().any(|(key, _)| key == schema)
+        {
+            entries.push((schema.clone(), compiled.clone()));
+        }
+        Ok(compiled)
+    }
+
+    fn validate(&self, schema: &Value, value: &Value, code: &str) -> d::Result<()> {
+        self.get(schema)?.validate(value).map_err(|reason| error(code, reason.to_string()))
+    }
+}
+
 struct Connection {
+    validators: Validators,
     candidate: String,
     lane: Lane,
     authority: Authority,
@@ -344,37 +375,8 @@ impl PluginHost {
             messages: StdMutex::default(),
         }));
         host.start_hook_worker(queue);
-        host.refresh_tools();
+        host.reconcile();
         Ok(host)
-    }
-
-    /// Recompute the seat tool and hook snapshots from account records and
-    /// pinned copies; no plugin process runs. Blocking IO.
-    fn refresh_tools(&self) {
-        let registry = &self.0.registry;
-        let mut tools = Vec::new();
-        let mut subscriptions = Vec::new();
-        for entry in registry.refresh().unwrap_or_default() {
-            if !enabled_and_checked(&entry) {
-                continue;
-            }
-            let Ok((activation, record)) = registry.authority(&entry) else {
-                continue;
-            };
-            if registry.verify_copy(record).is_err() {
-                continue;
-            }
-            tools.extend(seat_tools(&entry, record));
-            subscriptions.extend(hooks::subscriptions(
-                &entry.candidate.id,
-                activation.generation,
-                record,
-            ));
-        }
-        if let Ok(mut held) = self.0.tools.lock() {
-            *held = Arc::new(tools);
-        }
-        self.set_subscriptions(subscriptions);
     }
 
     /// The seat tools as of the workspace mount or the last plugin control
@@ -504,6 +506,7 @@ impl PluginHost {
             1
         };
         let connection = Arc::new(Connection {
+            validators: Validators::default(),
             candidate: candidate.to_owned(),
             lane,
             authority,
@@ -648,7 +651,7 @@ impl PluginHost {
             ));
         }
         for (schema, code) in requests {
-            validate(schema, &args, code)?;
+            connection.validators.validate(schema, &args, code)?;
         }
         trace.mark("validate");
         let slots = connection.slots.clone();
@@ -733,7 +736,7 @@ impl PluginHost {
                 ));
             }
             for (schema, code) in results {
-                validate(schema, &value, code).map_err(|e| (e, true))?;
+                connection.validators.validate(schema, &value, code).map_err(|e| (e, true))?;
             }
             trace.mark("result");
             Ok(value)
@@ -866,15 +869,42 @@ impl PluginHost {
                     .collect()
             })
             .unwrap_or_default();
+        let registry = &self.0.registry;
+        let mut tools = Vec::new();
+        let mut subscriptions = Vec::new();
+        // Both lanes and the tool catalogue use one checked snapshot per root.
+        // Dispatch still checks authority before and after every call.
+        let entries = registry.refresh().unwrap_or_default();
+        let mut current = BTreeMap::new();
+        for entry in &entries {
+            if !enabled_and_checked(entry) {
+                continue;
+            }
+            let Ok((activation, record)) = registry.authority(entry) else {
+                continue;
+            };
+            if registry.verify_copy(record).is_err() {
+                continue;
+            }
+            current.insert(entry.candidate.id.as_str(), (activation, record));
+            tools.extend(seat_tools(entry, record));
+            subscriptions.extend(hooks::subscriptions(
+                &entry.candidate.id,
+                activation.generation,
+                record,
+            ));
+        }
         for (candidate, connection) in held {
-            let current = self
-                .authorize(&candidate)
-                .is_ok_and(|(authority, _)| authority == connection.authority);
-            if !current {
+            if !current.get(candidate.as_str()).is_some_and(|&(activation, record)| {
+                activation == &connection.authority.activation && record == &connection.authority.record
+            }) {
                 self.drop_connection(&candidate, &connection);
             }
         }
-        self.refresh_tools();
+        if let Ok(mut held) = self.0.tools.lock() {
+            *held = Arc::new(tools);
+        }
+        self.set_subscriptions(subscriptions);
     }
 
     /// Held call connections as (candidate, activation generation), for tests and status.
@@ -948,6 +978,35 @@ impl PluginHost {
 #[cfg(test)]
 mod transport_owner_tests {
     use super::*;
+
+    #[test]
+    fn validators_reuse_compilation_but_never_a_verdict() {
+        let cache = Validators::default();
+        let schema = json!({"type":"object","required":["x"],"properties":{"x":{"type":"integer"}}});
+        let valid = json!({"x":3});
+        let compiled = cache.get(&schema).unwrap();
+        assert!(Arc::ptr_eq(&compiled, &cache.get(&schema).unwrap()));
+        let start = Instant::now();
+        for _ in 0..500 {
+            validate(&schema, &valid, "invalid_request").unwrap();
+        }
+        let cold = start.elapsed();
+        let start = Instant::now();
+        for _ in 0..500 {
+            cache.validate(&schema, &valid, "invalid_request").unwrap();
+        }
+        eprintln!("500 schema checks: compile each {cold:?}, warm {:?}", start.elapsed());
+        assert_eq!(
+            cache.validate(&schema, &json!({"x":false}), "invalid_provider_result").unwrap_err().code,
+            "invalid_provider_result"
+        );
+        assert!(cache.get(&json!({"type":42})).is_err());
+        for i in 0..32 {
+            cache.validate(&json!({"const":i}), &json!(i), "invalid_request").unwrap();
+        }
+        assert_eq!(cache.0.lock().unwrap().len(), Validators::LIMIT);
+        assert!(cache.validate(&json!({"const":31}), &json!(0), "invalid_request").is_err());
+    }
 
     #[test]
     fn a_busy_connection_snapshot_never_blocks_the_launch_owner() {
