@@ -248,11 +248,21 @@ checks = ["make test-formal", "make test"]
 name = "PluginConnection"
 title = "Live plugin connections and activation generation"
 models = ["PluginConnection", "BrokenPluginConnection"]
-sources = ["crates/bbt-mux/src/plugins/registry.rs", "crates/bbt-mux/src/plugins/control.rs", "crates/bbt-mux/src/plugins/host.rs", "crates/bbt-mux/src/plugins/client.rs", "crates/bbt-mux/src/knowledge/roots.rs", "crates/bbt-mux/src/logic.rs"]
+sources = ["crates/bbt-mux/src/plugins/registry.rs", "crates/bbt-mux/src/plugins/control.rs", "crates/bbt-mux/src/plugins/host.rs", "crates/bbt-mux/src/plugins/trust.rs", "crates/bbt-mux/src/plugins/host_api.rs", "crates/bbt-mux/src/plugins/client.rs", "crates/bbt-mux/src/knowledge/roots.rs", "crates/bbt-mux/src/logic.rs"]
 implementation_tests = ["crates/bbt-mux/tests/plugin_host.rs", "crates/bbt-mux/src/plugins/client.rs"]
-assumptions = "One plugin, one connection and one in-flight call per connection projection; activation generations 1..4 with reload, disable and enable each advancing the generation (A -> B -> A). Authority reads, the post-mutation reconcile and connection replacement are atomic actions that may interleave with a call. Stale reload requests stutter. The real registry test covers the expected-generation comparison. Parallel calls on a concurrent descriptor each capture the same connection generation, so one call is representative. Process spawn, JSON-RPC demultiplexing, schema validation, deadlines and OS reaping use implementation tests."
+assumptions = "One plugin, one connection and one in-flight call per connection projection; activation generations 1..4 with reload, disable and enable each advancing the generation (A -> B -> A). Joining both verification results (the previous record is a hint only), the post-mutation reconcile and connection replacement are atomic actions that may interleave with a call. Stale reload requests stutter. The real registry test covers the expected-generation comparison. Parallel calls on a concurrent descriptor each capture the same connection generation, so one call is representative. Concurrent hash reads, replacement with same-length bytes, process spawn, JSON-RPC demultiplexing, schema validation, deadlines and OS reaping use implementation tests."
 property = "A result is delivered only when the connection's generation equals the current enabled activation generation; a superseded result is refused and closes its connection. After a disable has been reconciled, before its control reply, no connection remains. The broken control delivers without the completion generation check and must fail safety. tests/plugin_host.rs a_result_from_a_superseded_generation_is_refused and enabled_plugins_serve_calls_and_disable_closes_their_connection are API witnesses."
 checks = ["make test-formal", "make test"]
+
+[[contract]]
+name = "PluginStaging"
+title = "Receiver-owned signed plugin staging"
+models = ["PluginStaging", "BrokenPluginStaging"]
+sources = ["scripts/plugin-sync.py", "crates/bbt-mux/src/models.rs"]
+implementation_tests = ["scripts/test-plugin-sync.py"]
+assumptions = "One opted-in receiver, one name and digest, one pending pull. A valid signature names one pin. Aborted downloads reset both checks. Independent pins have separate paths. Publication is an atomic no-clobber link. No fairness or eventual delivery under outages. TLS, signatures, permissions, digest comparison, simultaneous publishers and filesystem semantics require implementation witnesses."
+property = "No publication before a verified manifest and matching bytes. Cancellation leaves published data intact. The broken control links mismatched bytes. The staging directory is outside discovery and conveys no activation rights."
+checks = ["make test-formal", "make test-plugin-sync"]
 
 [[contract]]
 name = "PluginHook"

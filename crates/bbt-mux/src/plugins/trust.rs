@@ -52,7 +52,10 @@ pub(super) fn open_regular(path: &Path) -> Result<File, Refusal> {
 }
 
 pub(super) fn hash_file(path: &Path) -> Result<String, Refusal> {
-    let mut file = open_regular(path)?;
+    hash_open_file(open_regular(path)?)
+}
+
+pub(super) fn hash_open_file(mut file: File) -> Result<String, Refusal> {
     let mut digest = Sha256::new();
     let mut buffer = [0; 64 * 1024];
     loop {

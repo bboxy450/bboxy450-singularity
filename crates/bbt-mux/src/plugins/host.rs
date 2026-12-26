@@ -438,7 +438,7 @@ impl PluginHost {
     }
 
     /// Current authority of an enabled plugin whose check matches its pin.
-    fn authorize(&self, candidate: &str) -> d::Result<(Authority, PathBuf)> {
+    fn checked_authority(&self, candidate: &str) -> d::Result<Authority> {
         let registry = &self.0.registry;
         let entry = registry.entry(candidate).map_err(refused)?;
         let (activation, record) = registry.authority(&entry).map_err(refused)?;
@@ -455,19 +455,37 @@ impl PluginHost {
                 "run ctl plugin check before calling this plugin",
             ));
         }
-        let copy = registry.verify_copy(record).map_err(refused)?;
-        Ok((
-            Authority {
-                activation: activation.clone(),
-                record: record.clone(),
-            },
-            copy,
-        ))
+        Ok(Authority {
+            activation: activation.clone(),
+            record: record.clone(),
+        })
+    }
+
+    // A live connection predicts which copy to hash while discovery checks the
+    // source. Only the fresh record can authorize a call. Never cache a digest.
+    fn authorize(&self, candidate: &str, hint: Option<&Authority>) -> d::Result<(Authority, PathBuf)> {
+        let verify = |a: &Authority| self.0.registry.verify_copy(&a.record).map_err(refused);
+        std::thread::scope(|scope| {
+            let pending = hint.and_then(|old| {
+                std::thread::Builder::new().spawn_scoped(scope, move || verify(old)).ok()
+            });
+            let fresh = self.checked_authority(candidate);
+            let checked = pending.map(|job| job.join());
+            let current = fresh?;
+            let path = match checked {
+                Some(Ok(result)) if hint == Some(&current) => result?,
+                Some(Err(_)) => return Err(error("host_unavailable", "plugin verification failed")),
+                _ => verify(&current)?,
+            };
+            Ok((current, path))
+        })
     }
 
     /// The live connection on `lane` for the current authority, replacing a stale one.
     fn connection(&self, candidate: &str, lane: Lane) -> d::Result<Arc<Connection>> {
-        let (authority, copy) = self.authorize(candidate)?;
+        let key = (candidate.to_owned(), lane);
+        let live = self.0.state.lock().ok().and_then(|s| s.connections.get(&key).cloned());
+        let (authority, copy) = self.authorize(candidate, live.as_ref().map(|c| &c.authority))?;
         let mut state = self
             .0
             .state
@@ -479,7 +497,6 @@ impl PluginHost {
                 "this root's plugin host is closed",
             ));
         }
-        let key = (candidate.to_owned(), lane);
         if let Some(current) = state.connections.get(&key)
             && current.authority == authority
         {
@@ -743,7 +760,7 @@ impl PluginHost {
         });
         // Recheck after the call: a result from a superseded generation is refused.
         let current = self
-            .authorize(candidate)
+            .authorize(candidate, Some(&connection.authority))
             .map(|(authority, _)| authority == connection.authority);
         trace.mark("recheck");
         if !matches!(current, Ok(true)) {
@@ -803,7 +820,7 @@ impl PluginHost {
             }
         };
         let candidate = entry.candidate.id.clone();
-        let (authority, _) = self.authorize(&candidate)?;
+        let (authority, _) = self.authorize(&candidate, None)?;
         let shape = authority.record.shape.as_ref().expect("authorized shape");
         let fields = bbt_plugin::transport::resolve_fields(&shape.spawn_fields, fields)
             .map_err(|e| error(&e.code, e.message))?;
@@ -814,7 +831,7 @@ impl PluginHost {
             json!({"fields":fields,"command":command}),
             deadline,
         )?;
-        if self.authorize(&candidate)?.0 != authority {
+        if self.authorize(&candidate, None)?.0 != authority {
             return Err(error(
                 "transport_changed",
                 "transport authority changed during wrap",

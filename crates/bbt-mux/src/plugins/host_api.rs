@@ -146,7 +146,7 @@ impl PluginHost {
                     format!("{method} is not a host API method"),
                 )
             })?;
-        let (current, _) = self.authorize(candidate)?;
+        let (current, _) = self.authorize(candidate, Some(opened))?;
         if current != *opened {
             return Err(error(
                 "provider_changed",

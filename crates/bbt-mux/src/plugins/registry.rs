@@ -36,7 +36,7 @@ use super::{
     client::Client,
     discovery::DiscoveryRoots,
     failure,
-    trust::{hash_file, open_regular},
+    trust::{hash_open_file, open_regular},
 };
 use crate::{mcp::Actor, store::sqlite::SqliteStore};
 
@@ -594,7 +594,7 @@ impl Registry {
                 "pinned copy is not executable",
             ));
         }
-        if hash_file(&copy)? != record.sha256 {
+        if hash_open_file(file)? != record.sha256 {
             return Err(failure(
                 "plugin_digest_changed",
                 "pinned bytes changed; explicit operator trust is required",

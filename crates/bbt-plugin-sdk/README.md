@@ -295,6 +295,29 @@ that host, then check and enable as above. Keep the previous signed artifact
 for rollback. Reload never adopts a file edited in place. Wormhole access
 to a seat grants no plugin installation rights.
 
+### Follow a signed plugin channel
+
+Run `make follow-plugin` from the Singularity checkout on each receiving host.
+It checks now and every five minutes until Ctrl-C. Use `make sync-plugin` for one check.
+Both read these environment variables from the operator's environment.
+
+- `PLUGIN_CHANNEL` is the HTTPS release directory for this platform.
+- `PLUGIN_NAME` is one exact plugin filename, such as `bboxy450-term-repo_graph-example`.
+- `PLUGIN_KEYRING` is an absolute path to a dedicated GPG public keyring containing only the approved release signer. Provision it independently of the channel.
+
+Publish that file, a standard lowercase `SHA256SUMS` listing and its detached
+`SHA256SUMS.asc` signature in the same directory. Use direct URLs without
+redirects. The receiver uses Python 3.11+, curl and gpgv. It verifies the
+signature and exact filename, then stages verified bytes read-only at
+`~/.bboxy-plugin-inbox/<sha256>/<filename>`. A repeated pin reuses the
+existing file. A bad update leaves earlier versions alone. A signed old
+release may still be staged. The inbox has no automatic "latest" selection.
+
+Review the digest before installing a selected build into the local plugin
+directory and using the trust, check and enable steps above. The follower
+never writes the executable directory or forwards content. Stopping it
+leaves local approvals unchanged. Remove unwanted inbox versions to free space.
+
 Project-owned contributions use the [bboxy450 Software License 1.0-Draft](LICENSE);
 see [ATTRIBUTION.md](ATTRIBUTION.md) and [NOTICE](NOTICE).
 

@@ -378,6 +378,29 @@ async fn reload_keeps_the_host_and_refuses_stale_or_disabled_generations() {
     assert_eq!(f.changes().await.unwrap_err().code, "plugin_disabled");
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn warm_connection_rehashes_replaced_copy_and_source() {
+    use std::os::unix::fs::PermissionsExt;
+    for pinned in [true, false] {
+        let f = Fixture::new(false).await;
+        f.changes().await.unwrap();
+        let entry = f.registry.refresh().unwrap().remove(0);
+        let path = if pinned { entry.trust.unwrap().copy } else { entry.candidate.source };
+        let mut bytes = fs::read(&path).unwrap();
+        bytes[0] ^= 1;
+        let mut replacement = tempfile::NamedTempFile::new_in(Path::new(&path).parent().unwrap()).unwrap();
+        std::io::Write::write_all(&mut replacement, &bytes).unwrap();
+        replacement.as_file().set_permissions(fs::Permissions::from_mode(0o500)).unwrap();
+        replacement.persist(&path).unwrap();
+        let refused = f.changes().await.unwrap_err();
+        if pinned {
+            assert_eq!(refused.code, "plugin_digest_changed");
+        } else {
+            assert_eq!(refused.code, "plugin_reapproval_required");
+        }
+    }
+}
+
 // keeps: PluginConnection — one live connection per (candidate, sha, generation);
 // disable closes it and the next call is refused; re-enable opens a new generation.
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]

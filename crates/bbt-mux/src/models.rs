@@ -24,10 +24,11 @@ mod transport_launch;
 mod workspace_ready;
 mod workspace_retention;
 
-pub fn families() -> [fn(bool) -> Model; 28] {
+pub fn families() -> [fn(bool) -> Model; 29] {
     [
         plugin_activation,
         plugin_connection,
+        plugin_staging,
         plugin_hook_gate,
         plugin_setup,
         plugin_hook_queue,
@@ -618,6 +619,33 @@ pub fn plugin_connection(b: bool) -> Model {
         "NoConnectionSurvivesDisable",
         implies(all([eq(1, 0), eq(6, 0)]), eq(2, 0)),
     );
+    m
+}
+
+// One receiver, one immutable digest. Other pins use disjoint directories.
+// Only the atomic link publishes bytes. A failed or cancelled pull starts over.
+pub fn plugin_staging(b: bool) -> Model {
+    let mut m = model(
+        "PluginStaging",
+        b,
+        &[
+            ("signed_pin", 1, 0),
+            ("matching_bytes", 1, 0),
+            ("published", 1, 0),
+            ("published_verified", 1, 0),
+        ],
+    );
+    action(&mut m, "VerifyManifest", eq(0, 0), &[(0, Int(1))]);
+    action(&mut m, "VerifyBytes", eq(0, 1), &[(1, Int(1))]);
+    action(&mut m, "CancelOrReject", eq(0, 1), &[(0, Int(0)), (1, Int(0))]);
+    let ready = if b { eq(0, 1) } else { all([eq(0, 1), eq(1, 1)]) };
+    action(
+        &mut m,
+        "Publish",
+        all([ready, eq(2, 0)]),
+        &[(2, Int(1)), (3, Var(1))],
+    );
+    safe(&mut m, "PublishedBytesVerified", implies(eq(2, 1), eq(3, 1)));
     m
 }
 

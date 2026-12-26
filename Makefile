@@ -352,6 +352,8 @@ help:
 	  'make test-document-provenance   Collapsed task evidence, retained clicks and source preservation' \
 	  'make test-mermaid-fullscreen     Focused chart expansion, zoom/pan and modal input checks' \
 	  'make test-harness-startup        Launch identity, shell configuration and shared wake regressions' \
+	  'make sync-plugin / follow-plugin  Stage a signed plugin once or every five minutes (PLUGIN_CHANNEL, PLUGIN_NAME, PLUGIN_KEYRING)' \
+	  'make test-plugin-sync            Private TLS and signing fixture for plugin staging' \
 	  'make test-plugin-transports      SDK transport fields, native wrap/launch fences and Settings proof' \
 	  'make test-plugin-fixtures       Private compiled-knob fixture library, carriers and variants' \
 	  'make check-plugin-fixtures       Strict all-target Clippy for private SDK fixtures' \
@@ -1273,6 +1275,13 @@ test-harness-startup:
 	cargo test --locked -p bboxy450-harness-wake-up --target-dir '$(TARGET_DIR)'; \
 	cargo nextest run -E 'binary(it)&test(/^(adapters)::/)' --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --test it; \
 	cargo test --locked -p bboxy450-term-mux --target-dir '$(TARGET_DIR)' --lib login_shell_exec -- --include-ignored
+
+.PHONY: sync-plugin follow-plugin test-plugin-sync
+sync-plugin follow-plugin:
+	@python3 -I -B scripts/plugin-sync.py $(if $(filter follow-plugin,$@),--follow)
+
+test-plugin-sync:
+	@python3 -I -B scripts/test-plugin-sync.py
 
 .PHONY: test-plugin-transports
 test-plugin-transports:
