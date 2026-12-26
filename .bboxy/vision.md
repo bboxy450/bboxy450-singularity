@@ -14,6 +14,14 @@ Status: DECIDED where marked, ASSUMED where marked, **Gap:** where open. Updated
 
 Index: [[#57|README]] · tasks in `tasks/` · research in `research/` · specs in `specs/` · [[ux-sidebar]] · [[roadmap]]
 
+## Technical divination
+
+**Read the signs. Rewrite the spell.**
+
+I change the canvas while I draw on it. The line stays under my hand.
+
+Give that same freedom to the people and agents building Singularity. Let them summon a servitor, see what it touched, change its working and banish it. A person returning tomorrow should be able to tell what survived the change. An old stroke drawn in a new ink, with the same tool still selected, is a sign they can read for themselves. See [[philosophy]] for the practice.
+
 ## One line
 
 **bboxy450-term** is a GPU terminal emulator in Rust built as a cockpit for swarms of coding agents. Agents and harnesses are the users. Humans supervise.

@@ -2,8 +2,8 @@
 authorship:
   kind: seat
   process_generation: '1'
-  public_key: XYra22qSwxRCW2flJvAjxm5WlTKDNY6LHIBqTI9yQ8E=
-  signer: seat:01MADF69NG2Z8SEKX0FNBWDNE5
+  public_key: NtU7TJo6+ftH2dlZDcKOveOqNkCKRMOla8bY1wthwGw=
+  signer: seat:01MASQ1ZC5X9J8X1KWRB6SNABF
 created: 2026-11-09T20:28:39Z
 created_by: seat:01M79HGAW321GYNK8468FYN4K9
 id: 01M70ZZ9RB43H8ABQCN1Q530YJ
@@ -17,18 +17,18 @@ number: 93377961366305
 status: decided
 title: 'philosophy — our stand: against bloat and die, stop building piano tops, DOS not Linux, recreational programming first'
 type: spec
-updated: 2026-12-21T23:38:00.350Z
-updated_by: seat:01MADF69NG2Z8SEKX0FNBWDNE5
+updated: 2026-12-26T18:12:02.763Z
+updated_by: seat:01MASQ1ZC5X9J8X1KWRB6SNABF
 provenance:
-  digest: sha256:b0add886cacfa52eb38312084966f132ae1351054a1286e80c40ff5f7b46ce6b
-  frontmatter_digest: sha256:3bce844754789db0138b571c2c3a7d608c3d62d738efae512ac5477efe205979
-  signer: seat:01MADF69NG2Z8SEKX0FNBWDNE5
-  sig: JAe9I09v3a4UZlXOrSrDHTc+BR3CKEOrjWo99gG9nZsfXbtXQSwkd2wns0iX4smfxLbxBj2lODRDT5QTeMt4Cg==
-  log: bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/8301
+  digest: sha256:1345579b3f87ac4e550dd965083df041543f40a37f872770cb1a28c7b961f212
+  frontmatter_digest: sha256:2a152cf55f9788a0fe825440aa93c1aad2e3d3243c97ca4b9f3486958ac6bff2
+  signer: seat:01MASQ1ZC5X9J8X1KWRB6SNABF
+  sig: cfp+vbED4d0bwuLWmIwIXFvobxvZ10MQhjmEAlwv2sJA2ZPzBAodjzT8mjp+ZRVr6w42BrwYUR1VQbxkGjybDA==
+  log: bboxy://activity/index-93ad8c65834c983167272adcebd708d5016d7d1135673e1090720e78289f698a/10943
   event:
-    id: 01MADFG6C6VQ1EKRB0FQ08W2WE
-    sequence: 8301
-    hash: 14b1d5fda265587b2dd55ed69ab439dc0657a725bfd08bfa28c8680adefcc1a9
+    id: 01MASRTY5QEH3C2C7NE833M80H
+    sequence: 10943
+    hash: 4cbbd3ddf55207a6c991465e223b383210d48c760b78ea1fcc3ef29a9855902e
 ---
 # Philosophy: our stand
 
@@ -37,6 +37,18 @@ provenance:
 Every project has constraints and a philosophy. The constraints are physical: one machine, scarce CPU, one operator's attention. The philosophy explains what we do inside them. For bboxy this record states both. Every brief, prompt, tool description and spec answers to it. When a rule elsewhere conflicts with it, the rule is drift. Fix the rule.
 
 Operator, 2026-11-09: "build agentic software like DOS, not Linux. Linux is layers and layers of abstractions that create problems and address those problems, over and over and over. We want DOS: everything is accessible to the developer to modify, recreational programming first."
+
+## Technical divination
+
+**Read the signs. Rewrite the spell.**
+
+A working starts with a question whose answer could change the design. Where does a selection live when we replace the renderer? Read a sign in the running system. Keep the observation separate from the meaning you give it. The old stroke turned red. The new renderer took over. Only the first sentence describes what you saw.
+
+Try a rival reading. Could the old renderer have painted the same red? Give each renderer a distinct mark, repeat the swap and inspect the selected object as well as the pixels. The glamour of a perfect picture can hide a lost selection.
+
+Let the reading change the spell. If the renderer takes the selection with it when it dies, give the selection to the tool that survives. Turn the discovery into a ward. Show that the check fails when the selection is lost and passes when it survives. Keep the exact incantation that reproduces the result.
+
+Banish the temporary probe. Ask what still runs, what remains on disk and what we can now remove. A working earns its place when someone else can repeat it, disagree with the reading and change the system again.
 
 ## The god prompt
 

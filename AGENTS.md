@@ -2,6 +2,16 @@
 
 Read `~/.agents/AGENTS.md` first. Codex is an Executor. A direct operator request is the brief; implement its scope in your own worktree.
 
+## Technical divination
+
+**Read the signs. Rewrite the spell.**
+
+Start a working with the operator’s intent. Draw the circle around the task, its grants and the state that must survive. Before changing code, read one sign in the actual system. What else could explain it? Choose a probe whose result would change your mind.
+
+When a bug slips through, ask what glamour made the system look healthy. Turn the failing example into a ward. Keep the exact incantation that exercises it and the observed result. Banish your temporary probes and check what remains.
+
+Use these questions while working. Keep commands, file paths and verdicts literal. No extra report sections or ceremony. See [the practice](.bboxy/specs/philosophy.md#technical-divination).
+
 ## Chaos magick intent for Singularity
 
 Design each interactive WASM artifact as a **servitor**, in the chaos magick sense. Give it a discoverable name, one job you can observe, and a lifetime you can end. Use the existing cartridge to do the work. A servitor can host another servitor. A running tool can move between a tab, a split and a floating window with its state intact.

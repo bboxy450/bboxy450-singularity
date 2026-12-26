@@ -25,6 +25,8 @@ Open Singularity and launch a seat. A seat is one running shell or coding agent.
 
 In chaos magick a **servitor** is a purpose given a working form. In Singularity you can summon one by name. Give a WebAssembly cartridge one job, say how you’ll see it working and decide how to dismiss it. The **incantation** is the exact call that sets it to work. Draw the **circle** around what it may touch. A **ward** is the check that catches it crossing that line.
 
+When you develop Boxy, read a trace as you’d read a spread. Where did your eye go first? What did you overlook? Give the same sign two readings, then run the smallest experiment that tells them apart. [The development practice](.bboxy/specs/philosophy.md#technical-divination) starts there.
+
 Try the [canvas working](.bboxy/decisions/d1794292861628161-live-composable-wasm-artifacts.den). Ask what belongs to the drawing and what belongs to the hand that paints it. Select a tool inside the canvas. Change the renderer so an old stroke turns red. Did the selection vanish?
 
 That flash of red can be **glamour**. It tells you the new painter arrived. Look again at what disappeared. If the selection went with the old painter, try keeping it with the embedded tool and repeat the swap. Make a ward of the test that caught the loss. That’s how a reading changes Boxy.
