@@ -494,15 +494,16 @@
     const head = el('div', { class: 'ehead', onclick: () => { epic.open = epic.open === false; if (opts.onToggle) opts.onToggle(epic); } }, el('span', { class: 'ecaret' }, epic.open === false ? '▸' : '▾'), el('span', { class: 'ekind' }, 'epic'), el('span', { class: 'etitle' }, epic.title), el('span', { class: 'ecount' }, done + '/' + items.length));
     g.append(head);
     if (epic.open !== false) for (const it of items) {
+      const status = it.status || it.state || '';
       // TaskCard: status is the work-items name; delegation sets claimed (task_delegate, work-items.md), so a fresh hand-off reads claimed
-      const line = el('div', { class: 'eitem ' + it.status, title: it.title + ' · ' + it.status + (it.delegated_by ? ' · delegated by ' + it.delegated_by : '') }, el('span', { class: 'tglyph' }, taskMark(it.status)), el('span', { class: 'ekind' }, it.type || 'task'), el('span', { class: 'etitle' }, it.title));
+      const line = el('div', { class: 'eitem ' + status, title: it.title + ' · ' + status + (it.delegated_by ? ' · delegated by ' + it.delegated_by : '') }, el('span', { class: 'tglyph' }, taskMark(status)), el('span', { class: 'ekind' }, it.type || 'task'), el('span', { class: 'etitle' }, it.title));
       // Task cards show responsibility even before assignment. The claimed chip carries that state.
       const owner = !it.assignee ? 'unassigned' : it.delegated_by ? 'delegated by ' + it.delegated_by + ' → ' + it.assignee : it.assignee;
-      const state = it.status && it.status !== 'claimed' ? it.status + ' · ' : '';
+      const state = status && status !== 'claimed' ? status + ' · ' : '';
       line.append(el('span', { class: 'eass' }, state + owner + (it.docs ? ' · ' + it.docs : '')));
-      if (it.status === 'claimed') line.append(el('span', { class: 'echip' }, 'claimed'));
-      if ((opts.delegate || opts.onDelegate) && it.status === 'open' && !it.assignee) line.append(el('button', { class: 'edel', onclick: e => { e.stopPropagation(); if (opts.onDelegate) opts.onDelegate(it); } }, 'Delegate…'));
-      if (it.status === 'blocked' && it.waits) line.append(el('span', { class: 'twaits' }, 'waits on ' + it.waits));
+      if (status === 'claimed') line.append(el('span', { class: 'echip' }, 'claimed'));
+      if ((opts.delegate || opts.onDelegate) && status === 'open' && !it.assignee) line.append(el('button', { class: 'edel', onclick: e => { e.stopPropagation(); if (opts.onDelegate) opts.onDelegate(it); } }, 'Delegate…'));
+      if (status === 'blocked' && it.waits) line.append(el('span', { class: 'twaits' }, 'waits on ' + it.waits));
       g.append(line);
     }
     return g;
@@ -741,7 +742,7 @@
   function mdLite(src) {
     const out = el('div', { class: 'md' }); let list = null, code = null;
     for (const line of src.split('\n')) {
-      if (line.startsWith('```')) { if (list && !code) { out.append(list); list = null; } if (code) { out.append(code.mermaid ? diagramFigure(code.textContent) : code); code = null; } else { code = el('pre', {}, ''); code.mermaid = /mermaid/.test(line); } continue; }
+      if (line.startsWith('```')) { if (list && !code) { out.append(list); list = null; } if (code) { out.append(code.mermaid ? diagramFigure(code.textContent) : el('div', { class: 'code-figure' }, el('pre', {}, el('span', {}, code.textContent)))); code = null; } else { code = el('pre', {}, ''); code.mermaid = /mermaid/.test(line); } continue; }
       if (code) { code.textContent += (code.textContent ? '\n' : '') + line; continue; }
       const li = line.match(/^\s*[-*] (.*)/), h = line.match(/^(#{1,6}) (.*)/);
       if (!li && list) { out.append(list); list = null; }

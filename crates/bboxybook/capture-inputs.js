@@ -211,7 +211,14 @@
       [...view.querySelectorAll('.doc-fm > .k')].forEach((n,i)=>{add('fm'+i+'/key',n,true);add('fm'+i+'/value',n.nextElementSibling);[...n.nextElementSibling.children].forEach((v,j)=>{if(!v.children.length)add('fm'+i+'/value'+j,v,true);});});
       const details = view.querySelector('.doc-provenance-details pre');
       if (details) add('metadata/provenance/details', details);
-      [...view.querySelectorAll('.md > *')].forEach((n,i)=>{add('block'+i,n,/^H[234]$/.test(n.tagName)||n.tagName==='PRE');if(n.tagName==='UL')[...n.children].forEach((li,j)=>add('block'+i+'/li'+j,li));});
+      [...view.querySelectorAll('.md > *')].forEach((n,i)=>{if(n.classList.contains('code-figure')) {
+        const key='block'+i;
+        add(key+'/figure',n);
+        add(key+'/frame',n.querySelector('pre'));
+        add(key+'/text',n.querySelector('pre span'),true);
+        return;
+      }
+      add('block'+i,n,/^H[234]$/.test(n.tagName)||n.tagName==='PRE');if(n.tagName==='UL')[...n.children].forEach((li,j)=>add('block'+i+'/li'+j,li));});
       [...view.querySelectorAll('.md > *')].forEach((n,i)=>{if(!n.classList.contains('dgfig'))return;const k='block'+i;add(k+'/figure',n);for(const [name,sel,tx]of [['head','.dgfig-h',false],['kind','.dgfig-h>.kind',true],['count','.dgfig-h>.cnt',true],['segment','.dgfig-h>.seg',false],['button-drawing','.seg button:first-child',false],['button-source','.seg button:last-child',false],['expand','.exp',false],['drawing','.dgfig-b',false]])add(k+'/'+name,n.querySelector(sel),tx);if(n.querySelector('svg.dg')){add(k+'/canvas',n.querySelector('svg.dg'));[...n.querySelectorAll('.dg-node')].forEach((g,j)=>{add(k+'/node'+j,g.querySelector('rect,path,circle'));const t=g.querySelector('text');if(t){const p=t.getStartPositionOfChar(0).matrixTransform(t.getScreenCTM()),css=getComputedStyle(t),ctx=document.createElement('canvas').getContext('2d');ctx.font=css.fontStyle+' '+css.fontWeight+' '+parseFloat(css.fontSize)+'px '+css.fontFamily;const fm=ctx.measureText(t.textContent),r=bounds(t);diagnostics.push({key:k+'/label'+j,kind:'text',rect:r,font_diagnostics:{baseline:p.y-origin.y-r.y+(fm.fontBoundingBoxAscent-fm.fontBoundingBoxDescent)/2,source:'SVG central anchor; diagnostic only'}})}});}if(n.querySelector('.dgfig-src'))add(k+'/source',n.querySelector('.dgfig-src'));});
       [...view.querySelectorAll('.rail-h')].forEach((n,i)=>add('rail/h'+i,n,true));[...view.querySelectorAll('.rail-back')].forEach((n,i)=>add('rail/back'+i,n));
       const parent=node.parentElement,pb=bounds(parent),pc=getComputedStyle(parent),pad=['Left','Top','Right','Bottom'].map(k=>parseFloat(pc['padding'+k])||0);
