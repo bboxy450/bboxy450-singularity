@@ -262,7 +262,7 @@ sources = ["scripts/plugin-sync.py", "crates/bbt-mux/src/models.rs"]
 implementation_tests = ["scripts/test-plugin-sync.py"]
 assumptions = "One opted-in receiver, one name and digest, one pending pull. A valid signature names one pin. Aborted downloads reset both checks. Independent pins have separate paths. Publication is an atomic no-clobber link. No fairness or eventual delivery under outages. TLS, signatures, permissions, digest comparison, simultaneous publishers and filesystem semantics require implementation witnesses."
 property = "No publication before a verified manifest and matching bytes. Cancellation leaves published data intact. The broken control links mismatched bytes. The staging directory is outside discovery and conveys no activation rights."
-checks = ["make test-formal", "make test-plugin-sync"]
+checks = ["make test-formal", "make test"]
 
 [[contract]]
 name = "PluginHook"
