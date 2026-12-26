@@ -116,7 +116,12 @@ def fleet(directory: Path, binaries: Path, count: int):
                 for name in FILES:
                     fly("ssh", "sftp", "put", str(identity / name), f"{IDENTITY}/{name}",
                         "--mode", "0600", *target)
-                reply = fly("ssh", "console", *target, "-C", shlex.join(["sh", "-ec", START]))
+                try:
+                    reply = fly("ssh", "console", *target, "-C", shlex.join(["sh", "-ec", START]))
+                except subprocess.TimeoutExpired:
+                    # Startup may have succeeded. Inspect the socket without replaying START.
+                    probe = f'test -S {RUN}/wormhole/instance.sock && echo "ready:$FLY_MACHINE_ID"'
+                    reply = fly("ssh", "console", *target, "-C", shlex.join(["sh", "-ec", probe]))
                 if f"ready:{machine}" not in reply.splitlines():
                     raise RuntimeError(f"wrong machine or missing readiness for {machine}")
                 print("ready", app, machine, flush=True)

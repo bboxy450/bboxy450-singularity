@@ -7,6 +7,7 @@
 
 import json
 import shlex
+import subprocess
 import tempfile
 import unittest
 from pathlib import Path
@@ -75,15 +76,34 @@ class FleetTest(unittest.TestCase):
                 self.assertEqual(len(self.uploads[machine]), 4)
                 shell, flags, script = shlex.split(args[args.index("-C") + 1])
                 self.assertEqual((shell, flags), ("sh", "-ec"))
+                if script.startswith("test -S "):
+                    self.assertEqual(script, 'test -S /run/bboxy/wormhole/instance.sock && echo "ready:$FLY_MACHINE_ID"')
+                    return "ready:" + machine if self.failure == "lost" else ""
                 for part in ("umask 077", "git init -q /tmp/repo", "node --no-ctl --unattended",
                              "--test-account /tmp/private", "--repository /tmp/repo",
                              "--run-dir /run/bboxy", "seq 1 60", "test -S /run/bboxy/wormhole/instance.sock"):
                     self.assertIn(part, script)
                 self.assertIn("$FLY_MACHINE_ID", script)
                 self.started.append(machine)
+                if self.failure in ("lost", "absent"):
+                    raise subprocess.TimeoutExpired(args, 120)
                 return "ready:" + ("other" if self.failure == "alias" else machine)
             else:
                 raise AssertionError(args)
+
+    def test_lost_start_reply_checks_socket_without_restarting(self):
+        self.failure = "lost"
+        with fixture.fleet(self.root, self.root, 2) as nodes:
+            self.assertEqual(self.started, [node["machine"] for node in nodes])
+        self.assertEqual(self.calls.count("ssh console"), 4)
+
+    def test_lost_start_without_socket_tears_down(self):
+        self.failure = "absent"
+        with self.assertRaisesRegex(RuntimeError, "missing readiness"):
+            with fixture.fleet(self.root, self.root, 2):
+                self.fail("missing socket accepted")
+        self.assertEqual(len(self.started), 1)
+        self.assertEqual(self.calls[-2:], ["apps destroy", "apps list"])
 
     def test_wrong_machine_tears_down_fleet(self):
         self.failure = "alias"
