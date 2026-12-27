@@ -8267,7 +8267,13 @@ impl App {
                 admit_reads(
                     self.live_commands.as_deref(),
                     &mut self.operation_backlog,
-                    || view.task_reads(model, &self.scene),
+                    || {
+                        let dirty = self.inbox.dirty.source(5);
+                        view.observe_hosts(model, move || {
+                            dirty.mark();
+                        });
+                        view.task_reads(model, &self.scene)
+                    },
                 );
             }
             view.layout(&self.scene, logical, now)?

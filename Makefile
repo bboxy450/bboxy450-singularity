@@ -24,7 +24,7 @@ test-qos: test-qos-app
 
 .PHONY: test-composer
 test-composer:
-	@set -eu; . scripts/cache-env.sh; cargo nextest run --locked -p $(APP_PACKAGE) --bin $(APP) -E 'test(spatial::)' --target-dir '$(TARGET_DIR)'
+	@set -eu; . scripts/cache-env.sh; cargo nextest run --locked -p $(APP_PACKAGE) --bin $(APP) -E 'test(spatial::) | test(app_inbox::wormhole::)' --target-dir '$(TARGET_DIR)'
 
 .PHONY: test-qos-app
 test-qos-app:

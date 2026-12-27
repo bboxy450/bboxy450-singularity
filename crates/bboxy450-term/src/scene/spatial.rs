@@ -21,6 +21,7 @@ type Point = [f32; 2];
 #[derive(Clone, Copy)]
 enum Pick {
     Go(SeatId),
+    Host(usize),
     Filter(Option<SwarmId>),
     Home,
     Close,
@@ -52,6 +53,10 @@ impl Camera {
 #[derive(Default)]
 pub(crate) struct Composer {
     camera: Camera,
+    reader: Option<crate::app_inbox::wormhole::Overview>,
+    remote: Vec<(String, String, Vec<String>)>,
+    locations: std::collections::HashMap<SeatId, String>,
+    hosts: Vec<String>,
     only: Option<SwarmId>,
     drag: Option<(Point, Point)>,
     hits: Vec<(Rect, Pick)>,
@@ -194,7 +199,101 @@ fn in_progress(state: &str) -> bool {
     matches!(state, "claimed" | "reported" | "rejected" | "in_progress")
 }
 
+fn remote_windows(value: &serde_json::Value) -> Vec<(String, String, Vec<String>)> {
+    let mut windows = vec![];
+    for host in value.as_array().into_iter().flatten() {
+        let Some(machine) = host["machine"].as_str() else {
+            continue;
+        };
+        let mut groups = std::collections::BTreeMap::new();
+        for seat in host["seats"].as_array().into_iter().flatten() {
+            let id = seat["swarm"].as_str().unwrap_or_default();
+            let name = seat["swarm_name"]
+                .as_str()
+                .filter(|v| !v.is_empty())
+                .unwrap_or(id);
+            let rows = groups.entry((id, name)).or_insert_with(Vec::new);
+            let activity = if seat["stale"] == true {
+                "stale"
+            } else {
+                seat["activity"].as_str().unwrap_or("unknown")
+            };
+            rows.push(format!(
+                "{} · {} · {}",
+                seat["name"].as_str().unwrap_or("Seat"),
+                seat["harness"].as_str().unwrap_or(""),
+                activity
+            ));
+            rows.extend(
+                seat["tasks"]
+                    .as_array()
+                    .into_iter()
+                    .flatten()
+                    .filter_map(|t| t.as_str().map(str::to_owned)),
+            );
+        }
+        if groups.is_empty() {
+            groups.insert(
+                ("", ""),
+                vec![host["status"].as_str().unwrap_or("No seats").to_owned()],
+            );
+        }
+        for ((_, name), mut rows) in groups {
+            if !host["next"].is_null() {
+                rows.insert(0, "Partial snapshot".into());
+            }
+            windows.push((
+                machine.into(),
+                if name.is_empty() {
+                    format!("Wormhole · {machine}")
+                } else {
+                    format!("Wormhole · {machine}  /  {name}")
+                },
+                rows,
+            ));
+        }
+    }
+    windows
+}
+
 impl Composer {
+    pub(crate) fn observe_hosts(
+        &mut self,
+        model: &bboxy450_term::model::Model,
+        wake: impl Fn() + Send + 'static,
+    ) {
+        use bbt_proto::{HostState, Where};
+        let reader = self
+            .reader
+            .get_or_insert_with(|| crate::app_inbox::wormhole::Overview::open(wake));
+        if let Some(value) = reader.latest() {
+            self.remote = remote_windows(&value);
+        }
+        self.locations.clear();
+        for (id, seat) in &model.ui.seats {
+            let label = match &seat.where_ {
+                Where::Local => continue,
+                Where::Ssh { host } => host.clone(),
+                Where::Cloud { provider, host } => format!("{provider}/{host}"),
+            };
+            self.locations.insert(*id, label);
+        }
+        self.hosts = model
+            .hosts
+            .iter()
+            .filter(|h| h.location != Where::Local)
+            .map(|h| {
+                let state = match &h.state {
+                    HostState::Offline => "offline",
+                    HostState::Connecting => "connecting",
+                    HostState::Connected { .. } => "connected",
+                    HostState::Degraded { .. } => "degraded",
+                    HostState::Disconnected { .. } => "disconnected",
+                };
+                format!("{} · {state}", h.label)
+            })
+            .collect();
+    }
     pub(crate) fn refresh_tasks(&mut self) {
         for records in self.records.values_mut() {
             records.refresh_tasks_now();
@@ -297,11 +396,28 @@ impl Composer {
         self.canvas.clear();
         self.strip = DrawList::default();
         let per_row = ((width - 32.) / 116.).max(1.) as usize;
-        let bar = 18. + 34. * swarms.len().div_ceil(per_row) as f32;
+        let strip_h = 18. + 34. * swarms.len().div_ceil(per_row) as f32;
+        let host_cols = (width / 215.).max(1.) as usize;
+        let bar = strip_h + 24. * self.hosts.len().div_ceil(host_cols) as f32;
+
         self.strip
             .rect(Rect::new(0., 0., width, bar), 0., Color::hex("#161E36"));
         self.strip
             .line([0., bar], [width, bar], 1., Color::hex("#354368"));
+        for (i, host) in self.hosts.iter().enumerate() {
+            let step = width / host_cols.min(self.hosts.len()) as f32;
+            caption(
+                &mut self.strip,
+                Rect::new(
+                    (i % host_cols) as f32 * step,
+                    strip_h + (i / host_cols) as f32 * 24.,
+                    step,
+                    24.,
+                ),
+                host,
+                false,
+            );
+        }
         let mut buttons = vec![];
         for (j, row) in swarms.chunks(per_row).enumerate() {
             let step = ((width - 32.) / row.len() as f32).min(152.);
@@ -322,7 +438,13 @@ impl Composer {
         }
         let mut bg = DrawList::default();
         bg.rect(Rect::new(0., 0., width, height), 0., Color::hex("#0B1020"));
-        let n = tabs.len().max(1);
+        let total = tabs.len()
+            + if self.only.is_none() {
+                self.remote.len()
+            } else {
+                0
+            };
+        let n = total.max(1);
         let area = (height - bar - 18.).max(1.);
         // Pick the largest common desktop scale that fits every tab.
         let (cols, cell_w, cell_h) = (1..=n)
@@ -336,7 +458,7 @@ impl Composer {
         let camera = self.camera;
         let mut bounds = vec![];
         let ctx = scene.ui_context();
-        if tabs.is_empty() {
+        if total == 0 {
             caption(
                 &mut bg,
                 Rect::new(0., height / 2., width, 32.),
@@ -344,7 +466,7 @@ impl Composer {
                 false,
             )
         }
-        for (i, window) in tabs.iter().enumerate() {
+        for i in 0..total {
             let row = i / cols;
             let count = cols.min(n - row * cols);
             let center = (width - count as f32 * cell_w) * 0.5 + cell_w * ((i % cols) as f32 + 0.5);
@@ -355,6 +477,37 @@ impl Composer {
             let x = cx - w / 2.;
             let y = cy - h / 2.;
             let header = (h * 0.14).min(30.);
+            let Some(window) = tabs.get(i) else {
+                let index = i - tabs.len();
+                let (_, name, rows) = &self.remote[index];
+                let region = Rect::new(x, y, w, h);
+                self.hits.push((region, Pick::Host(index)));
+                bg.rect(region, 10., Color::hex("#131D35"));
+                bg.line(
+                    [x + 10., y + header],
+                    [x + w - 10., y + header],
+                    1.,
+                    Color::hex("#355282"),
+                );
+                caption(&mut bg, Rect::new(x, y, w, header), name, true);
+                let count = ((h - header) / 20.).floor().max(0.) as usize;
+                for (j, row) in rows.iter().take(count).enumerate() {
+                    let more;
+                    let text = if j + 1 == count && rows.len() > count {
+                        more = format!("+{} more · zoom in", rows.len() - j);
+                        &more
+                    } else {
+                        row
+                    };
+                    caption(
+                        &mut bg,
+                        Rect::new(x, y + header + j as f32 * 20., w, 20.),
+                        text,
+                        row.contains(" · "),
+                    );
+                }
+                continue;
+            };
             let active = scene.focused().is_some_and(|id| window.tree.contains(id));
             caption(&mut bg, Rect::new(x, y, w, header), &window.name, active);
             let leaves = window.tree.leaves();
@@ -412,7 +565,14 @@ impl Composer {
                 }
                 let mut label = Rect::new(tile.x, tile.y + ph + line * 0.12, tile.w, line);
                 if line >= 12. {
-                    caption(&mut labels, label, &seat.name, true);
+                    let location;
+                    let title = if let Some(machine) = self.locations.get(&id) {
+                        location = format!("{} · {machine}", seat.name);
+                        &location
+                    } else {
+                        &seat.name
+                    };
+                    caption(&mut labels, label, title, true);
                     for (j, title) in work.iter().take(lines).enumerate() {
                         label.y += line;
                         let extra = work.len() - lines;
@@ -526,6 +686,13 @@ impl App {
             Some(Pick::Filter(swarm)) => {
                 view.only = swarm;
                 view.camera = Camera::default();
+            }
+            Some(Pick::Host(index)) => {
+                if let Some((machine, _, _)) = view.remote.get(index) {
+                    let machine = machine.clone();
+                    self.spatial = None;
+                    self.open_wormhole(Some(machine));
+                }
             }
             Some(Pick::Go(id)) => {
                 self.spatial = None;
@@ -678,6 +845,33 @@ mod tests {
             let swarm = SwarmId::from_u128(n);
             assert_eq!(view.work(&scene, swarm, seat), [format!("work {n}")]);
             assert!(view.work(&scene, swarm, SeatId::from_u128(3)).is_empty());
+        }
+    }
+    #[test]
+    fn machines_do_not_merge_identical_remote_swarms_or_route_to_local_seats() {
+        use serde_json::json;
+        let seat = json!({"swarm":"same","name":"Nyx","swarm_name":"build","activity":"running","tasks":["Compile"]});
+        let remote = remote_windows(
+            &json!([{"machine":"East","seats":[seat]},{"machine":"West","seats":[seat]},{"machine":"North","status":"Disconnected"}]),
+        );
+        assert_eq!(remote.len(), 3);
+        assert_eq!(remote[0].2[1], "Compile");
+        assert_eq!(remote[2].2[0], "Disconnected");
+        let mut scene = Scene::new();
+        scene.live = true;
+        scene.swarms.clear();
+        let mut view = Composer {
+            remote,
+            ..Default::default()
+        };
+        assert!(
+            view.layout(&scene, [1200., 800.], Instant::now())
+                .unwrap()
+                .is_empty()
+        );
+        for (i, (rect, pick)) in view.hits.iter().take(3).enumerate() {
+            assert!(matches!(pick,Pick::Host(j) if *j==i));
+            assert!(matches!(view.pick([rect.x+5.,rect.y+5.]),Some(Pick::Host(j)) if j==i));
         }
     }
     #[test]

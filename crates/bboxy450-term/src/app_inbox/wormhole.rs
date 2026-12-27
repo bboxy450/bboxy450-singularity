@@ -165,6 +165,7 @@ fn read_host(
     wake: impl Fn(),
 ) {
     let mut poll: Option<Value> = None;
+    let mut previous = None;
     loop {
         let (request, refresh) = if let Some(next) = &poll {
             match requests.recv_timeout(Duration::from_secs(1)) {
@@ -177,8 +178,20 @@ fn read_host(
         } else {
             break;
         };
-        let result = exchange(host.as_deref(), &request);
+        let result = if request["method"] == "overview" {
+            // Local inventory plus read-only summaries. Never connect, follow or take a PTY.
+            poll = Some(request.clone());
+            let snapshot = overview(exchange);
+            if previous.as_ref() == Some(&snapshot) {
+                continue;
+            }
+            previous = Some(snapshot.clone());
+            snapshot
+        } else {
+            exchange(host.as_deref(), &request)
+        };
         match (&result, request["method"].as_str()) {
+            (_, Some("overview")) => {}
             (Ok(value), Some("follow")) => {
                 let mut next = request.clone();
                 next["cursor"] = value["cursor"].clone();
@@ -198,6 +211,93 @@ fn read_host(
             break;
         }
         wake();
+    }
+}
+
+fn overview(
+    exchange: impl Fn(Option<&str>, &Value) -> Result<Value, String>,
+) -> Result<Value, String> {
+    let names: Vec<String> = serde_json::from_value(exchange(None, &json!({"method":"machines"}))?)
+        .map_err(|e| e.to_string())?;
+    let mut hosts = vec![];
+    for name in names {
+        let mut summary = match exchange(Some(&name), &json!({"method":"inspect"})) {
+            Ok(Value::Null) => json!({"status":"Disconnected"}),
+            Ok(v) if v["node"].is_string() && v["seats"].is_array() => v,
+            _ => json!({"status":"Unavailable"}),
+        };
+        // Cursor pages stay bound to the first node. Flag a partial result on failure.
+        for _ in 1..32 {
+            if summary["next"].is_null() {
+                break;
+            }
+            let Ok(page) = exchange(
+                Some(&name),
+                &json!({"method":"summary","node":summary["node"],"cursor":summary["next"]}),
+            ) else {
+                break;
+            };
+            if page["node"] != summary["node"] || page["next"] == summary["next"] {
+                break;
+            }
+            let Some(rows) = page["seats"].as_array() else {
+                break;
+            };
+            if let Some(all) = summary["seats"].as_array_mut() {
+                all.extend(rows.iter().cloned());
+            }
+            summary["next"] = page["next"].clone();
+        }
+        summary["machine"] = json!(name);
+        hosts.push(summary);
+    }
+    Ok(Value::Array(hosts))
+}
+
+#[test]
+fn spatial_overview_preserves_nodes_and_partial_results() {
+    let result = overview(|host, request| {
+        Ok(match (host, request["method"].as_str()) {
+            (None, Some("machines")) => json!(["left", "right", "down"]),
+            (Some("down"), Some("inspect")) => Value::Null,
+            (Some(name), Some("inspect")) => {
+                json!({"node":name,"seats":[{"name":"first"}],"next":"p2"})
+            }
+            (Some(name), Some("summary")) => {
+                assert_eq!(request["node"], name);
+                assert_eq!(request["cursor"], "p2");
+                json!({"node":"left","seats":[{"name":"second"}]})
+            }
+            _ => panic!("unexpected operation"),
+        })
+    })
+    .unwrap();
+    assert_eq!(result[0]["seats"].as_array().unwrap().len(), 2);
+    assert_eq!(result[1]["seats"].as_array().unwrap().len(), 1);
+    assert_eq!(result[1]["next"], "p2");
+    assert_eq!(result[2]["status"], "Disconnected");
+}
+
+pub(crate) struct Overview {
+    _requests: mpsc::SyncSender<Value>,
+    results: mpsc::Receiver<Reply>,
+}
+impl Overview {
+    pub(crate) fn open(wake: impl Fn() + Send + 'static) -> Self {
+        let (send, requests) = mpsc::sync_channel(1);
+        let (results, receive) = mpsc::sync_channel(1);
+        let _ = send.try_send(json!({"method":"overview"}));
+        std::thread::spawn(move || read_host(None, requests, results, wake));
+        Self {
+            _requests: send,
+            results: receive,
+        }
+    }
+    pub(crate) fn latest(&self) -> Option<Value> {
+        self.results
+            .try_recv()
+            .ok()
+            .map(|r| r.result.unwrap_or(Value::Null))
     }
 }
 
