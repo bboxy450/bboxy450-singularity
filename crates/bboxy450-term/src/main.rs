@@ -3731,9 +3731,15 @@ impl App {
         {
             self.message_history.reconnect();
             self.task_records.refresh();
+            if let Some(view) = &mut self.spatial {
+                view.refresh_tasks();
+            }
         }
         for task in self.message_history.observe(&model.events) {
             self.task_records.task_notice(task);
+            if let Some(view) = &mut self.spatial {
+                view.refresh_tasks();
+            }
         }
         self.events_seen = Some(model.events.clone());
     }
@@ -8255,10 +8261,22 @@ impl App {
         self.sidebar_viewport = self.scene.sidebar_extent(&layouts);
         self.sidebar_resize_region = self.scene.sidebar_resize_region(&layouts, logical);
         self.pane_bounds = if let Some(view) = &mut self.spatial {
+            if !self.backend_lost && !self.closing
+                && let Some(model) = self.live_state.as_deref()
+            {
+                admit_reads(
+                    self.live_commands.as_deref(),
+                    &mut self.operation_backlog,
+                    || view.task_reads(model, &self.scene),
+                );
+            }
             view.layout(&self.scene, logical, now)?
         } else {
             bounds
         };
+        if self.spatial.is_some() && !self.operation_backlog.is_empty() {
+            self.flush_commands();
+        }
         self.rich_sync();
         self.solve_launcher(logical)?;
         self.solve_app_overlay(logical)?;

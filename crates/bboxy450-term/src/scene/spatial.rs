@@ -6,7 +6,7 @@
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 //! Mission Control for Singularity. Each window is a real split tree, projected
 //! with the normal pane layout. This view owns no sessions or terminal sizes.
-use super::{Scene, Slot, SplitNode, c, pane_body, stage_split};
+use super::{Scene, Slot, SplitNode, c, pane_body};
 use crate::{
     App, ElementState, Key, KeyCode, MouseButton, MouseScrollDelta, NamedKey, PhysicalKey, Rect,
     SeatId, WindowEvent,
@@ -57,6 +57,7 @@ pub(crate) struct Composer {
     hits: Vec<(Rect, Pick)>,
     canvas: Vec<c::Paint>,
     strip: DrawList,
+    records: std::collections::HashMap<SwarmId, crate::messaging::Records>,
 }
 struct Window<'a> {
     swarm: SwarmId,
@@ -84,7 +85,10 @@ fn windows(scene: &Scene) -> Vec<Window<'_>> {
         .into_iter()
         .map(|(id, name, tree)| Window {
             swarm: SwarmId::from_u128(id),
-            name: name.into(),
+            name: format!(
+                "{}  /  {name}",
+                ["Singularity", "Graphics", "Runtime"][id as usize - 1]
+            ),
             tree,
         })
         .collect();
@@ -128,7 +132,121 @@ fn caption(draw: &mut DrawList, rect: Rect, name: &str, selected: bool) {
     draw.unclip();
 }
 
+// Only the isolated renderer fixture has no backing terminal.
+fn sample_output(draw: &mut DrawList, b: Rect, title: &str, index: usize) {
+    let size = (b.w / 31.).min(b.h / 8.).min(12.);
+    if size < 2. {
+        return;
+    }
+    draw.clip(b, [0.; 4]);
+    let samples = [
+        [
+            "$ make test",
+            "running 4 tests",
+            "  layout ... ok",
+            "  focus ... ok",
+            "  paint ... ok",
+            "  input ... ok",
+        ],
+        [
+            "$ git diff --stat",
+            "  src/model.rs   | +12",
+            "  src/view.rs    | +32",
+            "  2 files changed",
+            "$ git status -sb",
+            "## main",
+        ],
+        [
+            "$ make build",
+            "  Compiling bbt-ui",
+            "  Compiling bbt-mux",
+            "  Linking",
+            "  Finished dev",
+            "$ _",
+        ],
+    ];
+    for (i, text) in std::iter::once(title).chain(samples[index % 3]).enumerate() {
+        draw.text(
+            Rect::new(
+                b.x + size,
+                b.y + size * (0.3 + 1.08 * i as f32),
+                b.w - size,
+                size * 1.15,
+            ),
+            text.to_string(),
+            TextStyle {
+                scale: TypeScale::Custom(size),
+                ..Default::default()
+            },
+            Color::hex(if i == 0 {
+                "#8BA6DB"
+            } else if text.starts_with('$') {
+                "#6DD8BA"
+            } else {
+                "#AAB6CB"
+            }),
+        );
+    }
+    draw.unclip();
+}
+
+fn in_progress(state: &str) -> bool {
+    matches!(state, "claimed" | "reported" | "rejected" | "in_progress")
+}
+
 impl Composer {
+    pub(crate) fn refresh_tasks(&mut self) {
+        for records in self.records.values_mut() {
+            records.refresh_tasks_now();
+        }
+    }
+    pub(crate) fn task_reads(
+        &mut self,
+        model: &bboxy450_term::model::Model,
+        scene: &Scene,
+    ) -> Vec<crate::live::UiMsg> {
+        self.records.retain(|id, _| {
+            scene
+                .swarms
+                .iter()
+                .any(|s| s.id == *id && !s.tabs.is_empty())
+        });
+        let mut reads = Vec::new();
+        for swarm in scene.swarms.iter().filter(|s| !s.tabs.is_empty()) {
+            let records = self.records.entry(swarm.id).or_default();
+            records.select(swarm.id);
+            records.bind_workspace(model.swarm_scope(swarm.id));
+            if records.replies(&model.operation_results) {
+                records.more_tasks();
+            }
+            reads.extend(records.commands_with_messaging(false));
+        }
+        reads
+    }
+    fn work<'a>(&'a self, scene: &'a Scene, swarm: SwarmId, seat: SeatId) -> Vec<&'a str> {
+        if let Some(records) = self.records.get(&swarm) {
+            return records
+                .tasks()
+                .iter()
+                .filter(|card| {
+                    in_progress(&card.status)
+                        && card
+                            .assignee
+                            .as_deref()
+                            .and_then(crate::messaging::assignee_seat)
+                            == Some(seat)
+                })
+                .map(|card| card.title.as_str())
+                .collect();
+        }
+        scene
+            .tasks
+            .iter()
+            .filter(|(id, _, row, _)| *id == seat && in_progress(&row.state))
+            .map(|(_, _, row, _)| row.title.as_str())
+            .collect()
+    }
+
     fn key(&mut self, logical_key: &Key, state: ElementState, pointer: Point) -> Option<Pick> {
         if !state.is_pressed() {
             return None;
@@ -232,43 +350,88 @@ impl Composer {
             let center = (width - count as f32 * cell_w) * 0.5 + cell_w * ((i % cols) as f32 + 0.5);
             let cx = camera.origin[0] + center * camera.scale;
             let cy = camera.origin[1] + (bar + 9. + (row as f32 + 0.5) * cell_h) * camera.scale;
-            let margin = (cell_w.min(cell_h) * 0.08).min(24.);
-            let title = (cell_h * 0.15).min(36.);
-            let w = (cell_w - 2. * margin).min((cell_h - title - margin) * 1.65) * camera.scale;
-            let h = (cell_h - title - margin).min(w / camera.scale * 0.83) * camera.scale;
-            let r = Rect::new(cx - w / 2., cy - (h + title * camera.scale) / 2., w, h);
+            let w = cell_w * camera.scale * 0.96;
+            let h = cell_h * camera.scale * 0.96;
+            let x = cx - w / 2.;
+            let y = cy - h / 2.;
+            let header = (h * 0.14).min(30.);
             let active = scene.focused().is_some_and(|id| window.tree.contains(id));
-            let zoom = (r.w / 850.).clamp(0.01, 1.);
-            let world = Rect::new(0., 0., r.w / zoom, r.h / zoom);
-            let gap = scene.rim.max((5. / zoom).min(16.));
-            for (id, rect) in stage_split(window.tree, world, gap).panes {
-                if !scene.seat_index.contains_key(&id) {
+            caption(&mut bg, Rect::new(x, y, w, header), &window.name, active);
+            let leaves = window.tree.leaves();
+            // Keep split order, but give even a narrow split a legible caption.
+            let n = leaves.len().max(1);
+            let (cols, sw, sh) = (1..=n)
+                .map(|cols| {
+                    (
+                        cols,
+                        w / cols as f32,
+                        (h - header) / n.div_ceil(cols) as f32,
+                    )
+                })
+                .max_by(|a, b| a.1.min(a.2 * 1.35).total_cmp(&b.1.min(b.2 * 1.35)))
+                .unwrap();
+            for (i, id) in leaves.into_iter().enumerate() {
+                let Some(&index) = scene.seat_index.get(&id) else {
                     continue;
-                }
-                let at = [r.x + rect.x * zoom, r.y + rect.y * zoom];
-                let layout = scene
-                    .pane_layout(Slot::Seat(id), rect, &scene.seats, now, false)?
-                    .scaled_at(at, zoom)
-                    .ok_or("invalid overview scale")?;
-                let tile = layout.rect;
+                };
+                let seat = &scene.seats[index];
+                let pad = (sw * 0.04).min(7.);
+                let tile = Rect::new(
+                    x + (i % cols) as f32 * sw + pad,
+                    y + header + (i / cols) as f32 * sh,
+                    sw - 2. * pad,
+                    sh,
+                );
                 self.hits.push((tile, Pick::Go(id)));
                 if tile.right() < 0. || tile.bottom() < bar || tile.x > width || tile.y > height {
                     continue;
                 }
+                let mut work = self.work(scene, window.swarm, id);
+                if !scene.live && work.is_empty() && seat.name != "zsh" {
+                    work.push(&seat.title);
+                }
+                let rows = (sh / 80.).floor().clamp(1., 4.) as usize;
+                let lines = work.len().min(rows).max(1);
+                let line = 18_f32.min(sh * 0.38 / (lines + 1) as f32);
+                let ph = sh - line * (lines as f32 + 1.5);
+                let zoom = (tile.w / 520.).min(ph / 180.).clamp(0.001, 1.);
+                let rect = Rect::new(0., 0., tile.w / zoom, ph / zoom);
+                let layout = scene
+                    .pane_layout(Slot::Seat(id), rect, &scene.seats, now, false)?
+                    .scaled_at([tile.x, tile.y], zoom)
+                    .ok_or("invalid overview scale")?;
+                let mut labels = DrawList::default();
                 if let Some(b) = pane_body(&layout)
                     && b.w > 0.
                     && b.h > 0.
                 {
-                    bounds.push((id, b))
+                    bounds.push((id, b));
+                    if !scene.live {
+                        sample_output(&mut labels, b, &seat.title, index);
+                    }
+                }
+                let mut label = Rect::new(tile.x, tile.y + ph + line * 0.12, tile.w, line);
+                if line >= 12. {
+                    caption(&mut labels, label, &seat.name, true);
+                    for (j, title) in work.iter().take(lines).enumerate() {
+                        label.y += line;
+                        let extra = work.len() - lines;
+                        if j + 1 == lines && extra > 0 {
+                            let badge = 36_f32.min(label.w * 0.35);
+                            label.w -= badge;
+                            caption(
+                                &mut labels,
+                                Rect::new(label.right(), label.y, badge, line),
+                                &format!("+{extra}"),
+                                true,
+                            );
+                        }
+                        caption(&mut labels, label, title, false);
+                    }
                 }
                 self.canvas.extend(c::paint(&layout, ctx));
+                self.canvas.push(c::Paint::Draw(labels));
             }
-            caption(
-                &mut bg,
-                Rect::new(r.x, r.bottom() + 3., r.w, title),
-                &window.name,
-                active,
-            );
         }
         self.hits
             .push((Rect::new(0., 0., width, bar), Pick::Filter(self.only)));
@@ -441,6 +604,81 @@ mod tests {
         app.spatial_action(close);
         assert!(app.spatial.is_none());
         assert_eq!(original, app.scene.focused());
+    }
+    #[test]
+    fn work_is_scoped_to_the_assignee_and_caption_selects_the_same_seat() {
+        let mut scene = Scene::new();
+        let seat = SeatId::from_u128(0);
+        for (n, state) in ["claimed", "reported", "accepted", "done", "claimed"]
+            .into_iter()
+            .enumerate()
+        {
+            scene.tasks.push((
+                SeatId::from_u128(if n == 4 { 1 } else { 0 }),
+                n.to_string(),
+                bbt_ui::modules::seat_row::TaskRow {
+                    title: format!("job {n}"),
+                    state: state.into(),
+                    bug: false,
+                    violates: None,
+                    constrains: None,
+                    waits: None,
+                    may_accept: false,
+                },
+                None,
+            ));
+        }
+        let mut view = Composer::default();
+        assert_eq!(
+            view.work(&scene, SwarmId::from_u128(1), seat),
+            ["job 0", "job 1"]
+        );
+        let bounds = view.layout(&scene, [960., 720.], Instant::now()).unwrap();
+        let r = bounds.iter().find(|(id, _)| *id == seat).unwrap().1;
+        assert!(matches!(view.pick([r.x+r.w/2.,r.bottom()+26.]),Some(Pick::Go(id)) if id==seat));
+    }
+    #[test]
+    fn scoped_replies_never_leak_between_swarms_or_assignees() {
+        use crate::messaging::{Reply, Results};
+        use bbt_proto::messaging::{TaskCard, TaskResponse};
+        let mut view = Composer::default();
+        let scene = Scene::new();
+        let seat = SeatId::from_u128(2);
+        let mut results = Results::default();
+        for n in 1..=2 {
+            let swarm = SwarmId::from_u128(n);
+            let records = view.records.entry(swarm).or_default();
+            records.select(swarm);
+            for cmd in records.commands_with_messaging(false) {
+                if let crate::live::UiMsg::Task { id, .. } = cmd {
+                    results.push(
+                        id,
+                        Reply::Task(TaskResponse::Items {
+                            items: vec![TaskCard {
+                                id,
+                                path: format!("tasks/{n}.den"),
+                                title: format!("work {n}"),
+                                status: "claimed".into(),
+                                assignee: Some(format!("seat:{seat}")),
+                                delegated_by: None,
+                                updated: None,
+                                verify: None,
+                                touches: vec![],
+                            }],
+                            next: None,
+                        }),
+                    );
+                }
+            }
+        }
+        for records in view.records.values_mut() {
+            records.replies(&results);
+        }
+        for n in 1..=2 {
+            let swarm = SwarmId::from_u128(n);
+            assert_eq!(view.work(&scene, swarm, seat), [format!("work {n}")]);
+            assert!(view.work(&scene, swarm, SeatId::from_u128(3)).is_empty());
+        }
     }
     #[test]
     fn every_native_window_is_visible_and_selectable() {
