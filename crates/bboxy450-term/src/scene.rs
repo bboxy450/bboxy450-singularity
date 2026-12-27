@@ -7,6 +7,7 @@
 //! Native sidebar metadata and the optional frozen scene-15 smoke fixture.
 mod navigation;
 mod sidebar_motion;
+pub(crate) mod spatial;
 mod starting;
 use bboxy450_term::model::FocusSwell;
 use bboxy450_term::starting::Slot;
@@ -1820,44 +1821,49 @@ impl Scene {
         // The gutter between panes is the rim size and the stage inset half of it (rim-glow
         // §2): neighbouring rims' outer halves meet; depth never reaches the layout.
         for (slot, rect) in self.pane_rects(bounds, panes) {
-            let mut seat = self.slot_row(slot, &seats);
-            if let Slot::Seat(id) = slot {
-                (seat.swell, seat.attention) = self.envelope(id, now, LocateWhere::Pane);
-            }
-            seat.unfocused = false; // The pane dims its strip and content together.
-            let pane_ctx = ui::Context {
-                seat: seat.color.unwrap_or(ctx.seat),
-                focused: seat.focused,
-                ..ctx
-            };
-            let mut strip = Strip::new(seat);
-            if let Slot::Seat(id) = slot {
-                strip.view_target = self.pane_views.get(&id).copied();
-            }
-            let pane = Pane {
-                strip,
-                lines: self.slot_lines(slot),
-                gap_from: None,
-                resumed: None,
-                min_height: rect.h,
-                unfocused: !pane_ctx.focused,
-                reconnecting: false,
-                reconnected: false,
-                glow_seed: match slot {
-                    Slot::Seat(id) => effects.then_some(id.0.0 as u32),
-                    Slot::Launch(_) => None,
-                },
-                opacity: 1.,
-                depth: TOKENS.glow.depth as f32,
-                rim: self.rim,
-            };
-            layouts.push(
-                pane.element(pane_ctx)
-                    .layout(rect, pane_ctx, &self.metrics)
-                    .map_err(|e| e.to_string())?,
-            );
+            layouts.push(self.pane_layout(slot, rect, &seats, now, effects)?);
         }
         Ok(layouts)
+    }
+
+    fn pane_layout(&self, slot: Slot, rect: Rect, seats: &[SeatRow], now: Instant, effects: bool)
+        -> Result<c::Layout, String>
+    {
+        let ctx = self.ui_context();
+        let mut seat = self.slot_row(slot, seats);
+        if let Slot::Seat(id) = slot {
+            (seat.swell, seat.attention) = self.envelope(id, now, LocateWhere::Pane);
+        }
+        seat.unfocused = false; // The pane dims its strip and content together.
+        let pane_ctx = ui::Context {
+            seat: seat.color.unwrap_or(ctx.seat),
+            focused: seat.focused,
+            ..ctx
+        };
+        let mut strip = Strip::new(seat);
+        if let Slot::Seat(id) = slot {
+            strip.view_target = self.pane_views.get(&id).copied();
+        }
+        let pane = Pane {
+            strip,
+            lines: self.slot_lines(slot),
+            gap_from: None,
+            resumed: None,
+            min_height: rect.h,
+            unfocused: !pane_ctx.focused,
+            reconnecting: false,
+            reconnected: false,
+            glow_seed: match slot {
+                Slot::Seat(id) => effects.then_some(id.0.0 as u32),
+                Slot::Launch(_) => None,
+            },
+            opacity: 1.,
+            depth: TOKENS.glow.depth as f32,
+            rim: self.rim,
+        };
+        pane.element(pane_ctx)
+            .layout(rect, pane_ctx, &self.metrics)
+            .map_err(|e| e.to_string())
     }
     pub fn local_page_layout(
         &self,

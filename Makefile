@@ -22,6 +22,10 @@ test-qos: test-qos-app
 	@set -eu; code=0; python3 -I scripts/qos-probe.py --check --samples 20 --control delayed-reply --target '$(abspath $(TARGET_DIR))' >'$(TARGET_DIR)/qos-control-delay.json' || code=$$?; test "$$code" -eq 1; \
 	python3 -I -c 'import json,sys; r=json.load(open(sys.argv[1])); assert r["control"]=="delayed-reply" and r["qos_ok"] and not r["latency_ok"],r' '$(TARGET_DIR)/qos-control-delay.json'
 
+.PHONY: test-composer
+test-composer:
+	@set -eu; . scripts/cache-env.sh; cargo nextest run --locked -p $(APP_PACKAGE) --bin $(APP) -E 'test(spatial::)' --target-dir '$(TARGET_DIR)'
+
 .PHONY: test-qos-app
 test-qos-app:
 	@set -eu; . scripts/cache-env.sh; \

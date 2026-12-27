@@ -32,6 +32,7 @@ mod perf_fixture;
 mod pointer_cursor;
 mod rich_faces;
 mod scene;
+use scene::spatial;
 mod settings_destinations;
 mod settings_roles;
 mod sidebar;
@@ -2174,6 +2175,15 @@ fn launcher_items_for(
         ..Default::default()
     });
     items.push(Item {
+        id: "spatial".into(),
+        label: "Composer · Experimental".into(),
+        aliases: vec!["overview".into(), "mission control".into(), "swarms".into()],
+        harness: "sidebarfoxopen".into(),
+        kind: "Open".into(),
+        navigation: true,
+        ..Default::default()
+    });
+    items.push(Item {
         id: "graph".into(),
         label: "Graph".into(),
         harness: "sidebarfoxopen".into(),
@@ -2367,6 +2377,7 @@ struct App {
     browser: app_browser::Browser,
     artifact_pending: Option<SeatId>,
     embeds: app_cartridge::Embeds,
+    spatial: Option<spatial::Composer>,
     cartridges: BTreeMap<SeatId, app_cartridge::Player>,
     rich_panes: BTreeMap<SeatId, bboxy450_term::rich_pane::Pane>,
     rich_drafts: BTreeMap<SeatId, bboxy450_term::rich_pane::Draft>,
@@ -2609,6 +2620,7 @@ impl App {
             browser: app_browser::Browser::default(),
             artifact_pending: None,
             embeds: Default::default(),
+            spatial: args.iter().any(|s| s == "--composer").then(spatial::Composer::default),
             cartridges: BTreeMap::new(),
             rich_panes: BTreeMap::new(),
             rich_drafts: BTreeMap::new(),
@@ -4648,6 +4660,13 @@ impl App {
                     self.navigate_to(&id);
                     return;
                 }
+                if id == "spatial" {
+                    self.close_launcher();
+                    self.embeds.blur();
+                    self.spatial = Some(spatial::Composer::default());
+                    self.request_redraw();
+                    return;
+                }
                 if id == "graph" {
                     self.open_graph();
                     return;
@@ -5735,6 +5754,9 @@ impl App {
         }
         self.pane_sizes
             .retain(|id, _| bounds.iter().any(|(visible, _)| visible == id));
+        if self.spatial.is_some() {
+            return; // A preview changes visibility, never the underlying PTY geometry.
+        }
         for (seat, (generation, cols, rows)) in sizes {
             self.pane_sizes.insert(seat, (generation, cols, rows));
             self.queue(live::UiMsg::Resize {
@@ -5864,12 +5886,17 @@ impl App {
         event_loop.exit();
     }
     fn init(&mut self, event_loop: &ActiveEventLoop) -> Result<(), String> {
+        let preview = self.fake && self.spatial.is_some() && !self.smoke;
         let window = Arc::new(
             event_loop
                 .create_window(
                     Window::default_attributes()
-                        .with_title("Singularity")
-                        .with_inner_size(LogicalSize::new(1600., 960.))
+                        .with_title(if preview { "Singularity · Composer demo" } else { "Singularity" })
+                        .with_inner_size(if preview {
+                            LogicalSize::new(960., 720.)
+                        } else {
+                            LogicalSize::new(1600., 960.)
+                        })
                         .with_min_inner_size(if self.verify.grid_size.is_some() {
                             LogicalSize::new(1., 1.)
                         } else {
@@ -7605,6 +7632,9 @@ impl App {
                 use bbt_proto::gui::UiInput;
                 for input in &inputs {
                     input.validate().map_err(str::to_owned)?;
+                    if !self.startup.visible && self.spatial_input(input)? {
+                        continue;
+                    }
                     match input {
                         UiInput::Key { .. } => {
                             let key = self.keyboard.structured(input)?;
@@ -8224,7 +8254,11 @@ impl App {
         self.navigation_regions = self.scene.navigation_regions(&layouts);
         self.sidebar_viewport = self.scene.sidebar_extent(&layouts);
         self.sidebar_resize_region = self.scene.sidebar_resize_region(&layouts, logical);
-        self.pane_bounds = bounds;
+        self.pane_bounds = if let Some(view) = &mut self.spatial {
+            view.layout(&self.scene, logical, now)?
+        } else {
+            bounds
+        };
         self.rich_sync();
         self.solve_launcher(logical)?;
         self.solve_app_overlay(logical)?;
@@ -8600,8 +8634,8 @@ impl App {
         let start = Instant::now();
         let live = self.live_state.is_some();
         let (mut ops, rims) =
-            bbt_ui::components::split_rims(self.scene.paint(&layouts, logical, None, None));
-        if let Some(page) = &self.local_page_layout {
+            self.paint_workspace(&layouts, logical);
+        if let Some(page) = &self.local_page_layout && self.spatial.is_none() {
             ops.extend(page.paint());
         }
         let mut pane_overlay = if let Some(model) = &self.live_state {
@@ -8630,6 +8664,7 @@ impl App {
         let retained = self
             .conversation_layout
             .as_ref()
+            .filter(|_| self.spatial.is_none())
             .map(|layout| layout.painted().clone());
         let mut overlay_after = self.scene.foreground_with_document(
             logical,
@@ -8655,6 +8690,9 @@ impl App {
                 _ => {}
             }
         }
+        if let Some(view) = &self.spatial {
+            overlay_after.extend(view.bar());
+        }
         overlay_after.extend(self.paint_startup_modal()?);
         let mut retained = retained;
         if !live {
@@ -8677,7 +8715,7 @@ impl App {
             })
             .copied()
             .collect();
-        let cache_attention = !self.verify.full_scene_pulse
+        let cache_attention = self.spatial.is_none() && !self.verify.full_scene_pulse
             && !self.animate && !self.overlay
             && !self.task_panel_animating()
             && !self.scene.transient_animating(self.clock_frame.now);
@@ -8691,6 +8729,7 @@ impl App {
             self.live_state.as_ref().map(|model| gpu::Panes {
                 model,
                 bounds: &terminal_bounds,
+                spatial: self.spatial.is_some(),
                 cartridges: &cartridge_frames,
                 #[cfg(all(feature = "browser", target_os = "macos"))]
                 browser: &browser_frames,
@@ -8846,7 +8885,7 @@ impl App {
                 };
                 self.capture_for(ask, scale, frame);
             }
-            if self.fake && self.last_update == 20 && !self.idle_scheduled {
+            if self.fake && self.last_update == 20 && !self.idle_scheduled && (self.smoke || self.spatial.is_none()) {
                 self.idle_scheduled = true;
                 self.schedule_idle_check();
             }
@@ -9474,6 +9513,9 @@ impl ApplicationHandler<UiEvent> for App {
                 return;
             }
         }
+        if main_window && !self.startup.visible && self.spatial_event(&event) {
+            return;
+        }
         if main_window && self.diagram_gesture(&event) { return; }
         match event {
             WindowEvent::KeyboardInput { event, .. } => {
@@ -10091,6 +10133,7 @@ Debug and verification only, never for normal use:
   --compose            focus the inline composer at startup
   --settings SECTION   open the local Settings tab
   --settings-config P  use this preferences TOML path (for isolated probes)
+  --composer           open the experimental spatial overview
   --capture PNG        write the first presented frame to PNG; Cmd+Shift+S re-captures
   --capture-after SECS re-capture once, SECS after the cockpit's first model
   --native-frame-probe DIR  bounded normal-frame bands; debug unattended native test account only

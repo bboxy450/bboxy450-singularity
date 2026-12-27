@@ -569,7 +569,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                     }
                     app.pane_sizes
                         .retain(|seat, _| app.pane_bounds.iter().any(|(id, _)| id == seat));
-                    for (seat, (generation, cols, rows)) in changed {
+                    for (seat, (generation, cols, rows)) in changed.into_iter().filter(|_| app.spatial.is_none()) {
                         app.pane_sizes.insert(seat, (generation, cols, rows));
                         crate::queue_pending(
                             &mut app.pending_commands,
@@ -589,10 +589,8 @@ pub fn run(args: &[String]) -> Result<(), String> {
                         submitted += 1;
                         let wake = thread.clone();
                         let callbacks = callbacks.clone();
-                        let (mut base, rims) = bbt_ui::components::split_rims(
-                            app.scene.paint(&layouts, size, None, None),
-                        );
-                        if let Some(page) = &app.local_page_layout {
+                        let (mut base, rims) = app.paint_workspace(&layouts, size);
+                        if let Some(page) = &app.local_page_layout && app.spatial.is_none() {
                             base.extend(page.paint());
                         }
                         app.embeds.begin();
@@ -601,7 +599,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                             size,
                             app.launcher_layout.as_ref(),
                             None,
-                            app.conversation_layout.as_ref(),
+                            app.conversation_layout.as_ref().filter(|_| app.spatial.is_none()),
                             document_paints,
                             rims,
                         );
@@ -625,6 +623,9 @@ pub fn run(args: &[String]) -> Result<(), String> {
                         ));
                         foreground.extend(app.scene.error_overlay(size, app.unread_errors));
                         foreground.extend(app.paint_app_overlay());
+                        if let Some(view) = &app.spatial {
+                            foreground.extend(view.bar());
+                        }
                         foreground.extend(app.paint_startup_modal()?);
                         let terminal_bounds: Vec<_> = app
                             .pane_bounds
@@ -639,6 +640,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                             crate::gpu::Panes {
                                 model: &model,
                                 bounds: &terminal_bounds,
+                                spatial: app.spatial.is_some(),
                                 cartridges: &cartridge_frames,
                                 #[cfg(all(feature = "browser", target_os = "macos"))]
                                 browser: &browser_frames,

@@ -297,6 +297,7 @@ pub fn run() -> Result<serde_json::Value, String> {
         let encode = gpu.draw_layers_notifying(
             ops,
             crate::gpu::Panes {
+                spatial: false,
                 cartridges: &[],
                 model: &sample.model,
                 bounds: &bounds,

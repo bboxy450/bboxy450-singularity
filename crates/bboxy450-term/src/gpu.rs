@@ -121,6 +121,7 @@ struct FrameTime {
     clear: bool,
 }
 pub struct Panes<'a> {
+    pub spatial: bool,
     pub cartridges: &'a [crate::app_cartridge::Placement],
     pub model: &'a Model,
     pub bounds: &'a [(SeatId, Rect)],
@@ -1896,6 +1897,18 @@ impl CellTextures {
         self.0
             .retain(|id, _| bounds.iter().any(|(visible, _)| visible == id));
         let theme = model.ui.window.theme;
+        let mut previews = Vec::new();
+        let mut place = |renderer: &mut ChromeRenderer, id: SeatId, source: &wgpu::Texture, rect: Rect, frame: &PreparedGrid, encoder: &mut wgpu::CommandEncoder| {
+            if !panes.spatial {
+                copy_cells(source, destination, rect, frame, scale, encoder);
+                return;
+            }
+            // Scale the actual terminal texture. Never reflow a PTY for a thumbnail.
+            let key = format!("overview/{id}");
+            renderer.pictures().import(key.clone(), 0, source.create_view(&Default::default()));
+            let rect = [rect.x, rect.y, rect.w, rect.h].map(|v| v * scale);
+            previews.push(bbt_render::chrome::images::Quad { key, rect, clip: rect, uv: [0., 0., 1., 1.] });
+        };
         for (id, rect) in *bounds {
             let (Some(screen), Some(frame)) = (model.screens.get(id), model.frames.get(id)) else {
                 continue;
@@ -1911,7 +1924,7 @@ impl CellTextures {
                 } else {
                     &raster.dimmed
                 };
-                copy_cells(source, destination, *rect, frame, scale, encoder);
+                place(renderer, *id, source, *rect, frame, encoder);
                 continue;
             }
             let changed = self.0.get(id).is_none_or(|old| {
@@ -2009,7 +2022,12 @@ impl CellTextures {
                     .expect("inactive terminal cache")
                     .texture
             };
-            copy_cells(source, destination, *rect, frame, scale, encoder);
+            place(renderer, *id, source, *rect, frame, encoder);
+        }
+        if !previews.is_empty() {
+            let view = destination.create_view(&Default::default());
+            renderer.draw_pictures(&previews, target(&view, scale), encoder)
+                .map_err(|error| error.to_string())?;
         }
         Ok(())
     }
@@ -2042,6 +2060,11 @@ fn draw_pane_pictures(
             (rect.w * scale).floor(),
             (rect.h * scale).floor(),
         ];
+        let (cell_w, cell_h) = if panes.spatial {
+            (clip[2] / screen.cols.max(1) as f32, clip[3] / screen.rows.max(1) as f32)
+        } else {
+            (cell_w, cell_h)
+        };
         let mut placements: Vec<_> = screen.images.iter().collect();
         placements.sort_by_key(|p| p.z);
         for p in placements {
@@ -2291,6 +2314,7 @@ impl VerificationFrame {
             Panes {
                 model,
                 bounds,
+                spatial: false,
                 cartridges: &[],
                 #[cfg(all(feature = "browser", target_os = "macos"))]
                 browser: &[],
@@ -3402,7 +3426,8 @@ mod clear_fold_tests {
                         renderer,
                         target,
                         &Panes {
-                    cartridges: &[],
+                            spatial: false,
+                            cartridges: &[],
                             model: &model,
                             bounds: &[(id, Rect::new(x, 0., 32., 24.))],
                             #[cfg(all(feature = "browser", target_os = "macos"))]

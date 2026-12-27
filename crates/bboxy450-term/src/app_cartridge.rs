@@ -239,7 +239,8 @@ impl App {
     }
 
     fn cartridge_input_enabled(&self) -> bool {
-        !self.document.open
+        self.spatial.is_none()
+            && !self.document.open
             && self.launcher.is_none()
             && self.local_tab.is_none()
             && !self.app_overlays.open()

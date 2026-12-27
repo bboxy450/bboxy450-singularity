@@ -337,7 +337,8 @@ impl App {
         ops
     }
     pub(super) fn rich_target(&self) -> Option<SeatId> {
-        if self.app_overlays.open()
+        if self.spatial.is_some()
+            || self.app_overlays.open()
             || self.document.open
             || self.launcher.is_some()
             || self.local_tab.is_some()
@@ -868,6 +869,7 @@ mod verification {
         gpu.draw_layers_notifying(
             ops,
             crate::gpu::Panes {
+                spatial: false,
                 cartridges: &[],
                 model: &model,
                 bounds: &[],
