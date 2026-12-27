@@ -112,7 +112,7 @@ const TOOLS: &[Tool] = &[
     Tool::read(
         "mail_wait",
         "wait",
-        "Wait for an actionable inbox change after a cursor. Returns a cursor for the next read.",
+        "Wait once for an actionable inbox change after a cursor. In Python, loop with a bounded timeout until a change needs action, then return for a completion wake. Resume from the returned cursor. Each waiting run occupies one execution slot.",
         &[
             CURSOR,
             Optional("interval", Integer(1)),

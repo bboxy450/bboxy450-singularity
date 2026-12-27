@@ -360,6 +360,7 @@ help:
 	  'make test-harmony-pages          Private SDK Harmony paging/status probe; no backend account' \
 	  'make test-plugin-skills          Canonical MCP instructions, descriptors and selected-provider fences' \
 	  'make test-knowledge-types        Focused MCP document dictionary, concern writes and discovery tests' \
+	  'make test-event-orient           Check event wake discovery and MCP hint routing' \
 	  'make test-mcp-hints              Focused MCP hint graph, corrective calls and prefix refusal tests' \
 	  'make test-sudo                   Sudo role, socket round trips and private-app ctl dispatch' \
 	  'make test-mcp-recovery           Strict report locators, reserved task custody and orphan-close regressions' \
@@ -1309,6 +1310,9 @@ test-mcp-recovery:
 	sh scripts/quarantine-test.sh --locked -p bboxy450-term-mux --lib wiki_report_links; \
 	sh scripts/quarantine-test.sh -E 'binary(it)&test(/^(mcp)::/)' --locked -p bboxy450-term-mux --test it mcp_task_reservation_; \
 	sh scripts/quarantine-test.sh -E 'binary(it)&test(/^(mcp)::/)' --locked -p bboxy450-term-mux --test it mcp_orphan_close_
+
+.PHONY: test-event-orient
+test-event-orient: test-mcp-hints
 
 test-mcp-hints:
 	@set -eu; . ./scripts/cache-env.sh; \

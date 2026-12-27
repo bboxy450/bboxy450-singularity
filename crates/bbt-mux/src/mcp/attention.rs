@@ -108,7 +108,7 @@ pub(crate) fn catalogue() -> Vec<Value> {
         ),
         (
             "attention_set",
-            "Set your focus ({focus: text}, or null to clear; it never changes what you are accountable for), or set one destination and class to wake, inbox or digest for your own seat; default removes the override. Operator conversation, peer delegation and own-thread replies always wake, within the automatic wake circuit breaker. This never mutes traffic or changes channel grants.",
+            "Set your focus ({focus: text}, or null to clear; it never changes what you are accountable for), or set one destination and class to wake, inbox or digest for your own seat; default removes the override. Operator conversation, peer delegation and own-thread replies always wake, within the automatic wake circuit breaker. Match the signed message class. Events such as gate results default to inbox. Text is conversation. This cannot subscribe to a channel, bus, mailbox or file.",
             json!({
                 "focus":{"type":["string","null"],"maxLength":200},
                 "destination":{"type":"string","minLength":1,"maxLength":230},

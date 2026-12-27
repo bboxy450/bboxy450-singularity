@@ -283,28 +283,26 @@ fn next(call: &Call, result: &Value) -> Vec<Value> {
                     "Read the tasks visible to your seat.",
                 ),
             ];
-            // Tool availability is the authority projection. Custom Oracle
-            // display names and future grants must not change this edge.
-            if data["tools"].as_array().is_some_and(|tools| {
-                tools
-                    .iter()
-                    .any(|entry| entry["name"] == "workspace_prepare")
-            }) {
+            let has = |name: &str| {
+                data["tools"].as_array().is_some_and(|tools| {
+                    tools.iter().any(|entry| entry["name"] == name)
+                })
+            };
+            if has("workspace_prepare") {
                 hints.push(tool("workspace_orient",json!({}),"Load the configured providers and managed worker provisioning/launch/delegation workflow before creating a worker workspace."));
             }
-            if data["tools"].as_array().is_some_and(|tools| {
-                tools
-                    .iter()
-                    .any(|tool| tool["name"] == "python_execute_orient")
-            }) {
-                // Python first: seats that script their work in one
-                // python_execute run beat call-by-call chains (operator, 2026-11-20).
-                if data["tools"].as_array().is_some_and(|tools| {
-                    tools.iter().any(|tool| tool["name"] == "servitor_orient")
-                }) {
+            if has("python_execute_orient") {
+                if has("servitor_orient") {
                     hints.push(tool("servitor_orient",json!({}),"Building something interactive or remote: a game, a phone screen, a simulation, a CAD tool, a worker on another machine? It is a servitor. One call shows how to start, build and play one."));
                 }
-                hints.insert(0, tool("python_execute_orient",json!({}),"Start here: python_execute is your superpower. One Python program calls every MCP tool as a function, loops, filters, runs shell and edits files, and returns only the answer: faster, cheaper and quieter than a chain of tool calls. Never use Bash or a shell tool: run every command through sh() in python_execute. See attention for which messages should wake your seat and focus for the goal to remember between calls."));
+                hints.insert(0, tool("python_execute_orient", json!({}), "Start here: python_execute is your superpower. Never use Bash or a shell tool: run every command through sh() in python_execute. In managed sessions use watch(store, key) for a key change, cron for a schedule, or return from a long run for a completion wake."));
+                if has("attention_get") && has("attention_set") && has("ch_subscribe") {
+                    let mut guide = String::from("Read defaults first. Use ch_subscribe for a granted feed if needed. Events default to inbox. In Python use attention.watch('#builds', kind='event'), check attention.list(), restore with attention.forget('#builds', kind='event'). Text is conversation. Bus changes need a separate source.");
+                    if has("mail_wait") {
+                        guide.push_str(" For mail, loop on bounded bboxy.mail_wait(after=cursor) in one run until actionable, then return and retain the cursor.");
+                    }
+                    hints.insert(1, tool("attention_get", json!({}), &guide));
+                }
             }
             return hints;
         }
@@ -642,6 +640,30 @@ mod tests {
         };
         let result = json!({"content":[{"type":"text","text":"x".repeat(super::super::bridge::MAX_FRAME - 1024)}]});
         assert_eq!(attach(&call, result.clone()), result);
+    }
+
+    #[test]
+    fn event_wakes_are_discoverable_from_orient_with_receiver_tools() {
+        let call = Call {
+            op_id: Ulid::from(7_u128),
+            tool: "orient".into(),
+            args: json!({}),
+        };
+        let guide = |names: &[&str]| {
+            let tools: Vec<_> = names.iter().map(|name| json!({"name": name})).collect();
+            next(&call, &super::super::success(call.op_id, json!({"tools": tools})))
+                .into_iter()
+                .find(|hint| hint["params"]["name"] == "attention_get")
+        };
+        assert!(guide(&["python_execute_orient"]).is_none());
+        let hint = guide(&["python_execute_orient", "attention_get", "attention_set", "ch_subscribe"])
+            .expect("orient must teach receiver-controlled event wakes");
+        assert!(!hint["reason"].as_str().unwrap().contains("mail_wait"));
+        let mail = guide(&["python_execute_orient", "attention_get", "attention_set", "ch_subscribe", "mail_wait"]).unwrap();
+        assert!(mail["reason"].as_str().unwrap().contains("mail_wait"));
+        for step in ["ch_subscribe", "attention.watch", "kind='event'", "attention.list", "attention.forget"] {
+            assert!(hint["reason"].as_str().unwrap().contains(step), "{step}: {hint}");
+        }
     }
 
     #[test]
