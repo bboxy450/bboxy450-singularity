@@ -297,7 +297,10 @@ fn next(call: &Call, result: &Value) -> Vec<Value> {
                 }
                 hints.insert(0, tool("python_execute_orient", json!({}), "Start here: python_execute is your superpower. Never use Bash or a shell tool: run every command through sh() in python_execute. In managed sessions use watch(store, key) for a key change, cron for a schedule, or return from a long run for a completion wake."));
                 if has("attention_get") && has("attention_set") && has("ch_subscribe") {
-                    let mut guide = String::from("Read defaults first. Use ch_subscribe for a granted feed if needed. Events default to inbox. In Python use attention.watch('#builds', kind='event'), check attention.list(), restore with attention.forget('#builds', kind='event'). Text is conversation. Bus changes need a separate source.");
+                    let mut guide = String::from("Start with attention.wakes() for rules, runs, cron and watches. Use ch_subscribe for a granted feed if needed. Events default to inbox. In Python use attention.watch('#builds', kind='event'), check attention.list(), restore with attention.forget('#builds', kind='event'). Text is conversation.");
+                    if has("event_wait") {
+                        guide.push_str(" Use bboxy.event_wait(topic='task/*/status') for a bus cursor. Pass after=cursor in a loop, advancing to each returned cursor until events arrive. Return for a completion wake.");
+                    }
                     if has("mail_wait") {
                         guide.push_str(" For mail, loop on bounded bboxy.mail_wait(after=cursor) in one run until actionable, then return and retain the cursor.");
                     }

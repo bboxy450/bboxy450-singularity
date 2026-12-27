@@ -215,9 +215,11 @@ pub(crate) fn graph_page(mut value: Value) -> Value {
                 .iter()
                 .map(|n| n["id"].clone().to_string())
                 .collect();
+            let execution = value["graph"] == "execution";
             if let Some(edges) = value["edges"].as_array_mut() {
                 edges.retain(|e| {
-                    ids.contains(&e["from"].to_string()) && ids.contains(&e["to"].to_string())
+                    ids.contains(&e["from"].to_string())
+                        && (execution || ids.contains(&e["to"].to_string()))
                 });
             }
         } else if let Some(edges) = value["edges"].as_array_mut().filter(|e| !e.is_empty()) {
@@ -474,6 +476,20 @@ mod tests {
             (small["truncated"].clone(), small["next"].clone()),
             (json!(false), Value::Null)
         );
+    }
+
+    #[test]
+    fn execution_edges_survive_byte_cut_only_on_source_page() {
+        let nodes: Vec<_> = (0..128)
+            .map(|id| json!({"id": id, "title": "x".repeat(4096)}))
+            .collect();
+        let edges = json!([{"from":0,"to":127},{"from":127,"to":0}]);
+        for graph in ["execution", "markdown"] {
+            let page = graph_page(json!({"graph":graph,"nodes":nodes,"edges":edges}));
+            assert!(fits(&page) && page["next"].is_number());
+            let expected = if graph == "execution" { json!([edges[0]]) } else { json!([]) };
+            assert_eq!(page["edges"], expected);
+        }
     }
 
     #[test]

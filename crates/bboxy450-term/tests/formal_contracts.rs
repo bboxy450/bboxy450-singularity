@@ -270,14 +270,23 @@ fn selected_data_migration_models() {
 // A focused export of the same two models registered with the full corpus.
 #[test]
 fn selected_question_answer_models() -> Result<(), Box<dyn std::error::Error>> {
-    let Some(root) = std::env::var_os("BBOXY_QUESTION_ANSWER_MODELS").map(std::path::PathBuf::from)
-    else {
+    selected_pair("BBOXY_QUESTION_ANSWER_MODELS", "QuestionAnswer")
+}
+
+#[test]
+fn selected_event_wait_models() -> Result<(), Box<dyn std::error::Error>> {
+    selected_pair("BBOXY_EVENT_WAIT_MODELS", "PythonNativeContext")
+}
+
+fn selected_pair(var: &str, name: &str) -> Result<(), Box<dyn std::error::Error>> {
+    let Some(root) = std::env::var_os(var).map(std::path::PathBuf::from) else {
         return Ok(());
     };
     std::fs::create_dir_all(&root)?;
     let mut manifest = String::new();
+    let broken = format!("Broken{name}");
     for (model, expected) in models::cases().into_iter().filter(|(model, _)| {
-        matches!(model.name.as_str(), "QuestionAnswer" | "BrokenQuestionAnswer")
+        model.name == name || model.name == broken
     }) {
         export(model, expected, &root, &mut manifest)?;
     }

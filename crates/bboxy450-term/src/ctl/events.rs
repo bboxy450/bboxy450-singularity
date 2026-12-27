@@ -40,6 +40,7 @@ pub(super) fn tail(
     op: Ulid,
     progress: &mut Progress,
     subject: Option<&str>,
+    until_match: bool,
     timeout: Duration,
     out: &mut dyn Write,
 ) -> Result<(), String> {
@@ -55,8 +56,12 @@ pub(super) fn tail(
     loop {
         budget(client, deadline, op)?;
         let start = progress.after;
+        let wait = until_match.then(|| {
+            deadline.saturating_duration_since(Instant::now())
+                .as_millis().clamp(1, 10_000) as u64
+        });
         let (page, next, through) = client
-            .events_page(&progress.stream, start, PAGE)
+            .events_page_wait(&progress.stream, start, PAGE, wait)
             .map_err(|e| read_error(e, deadline, op))?;
         if through < start || next.is_some_and(|n| n != through || n <= start) {
             return Err("invalid retained event page cursor".into());
@@ -74,13 +79,19 @@ pub(super) fn tail(
                 )
                 .map_err(|e| e.to_string())?;
                 count += 1;
+                if until_match {
+                    progress.after = event.seq;
+                    break;
+                }
             }
             progress.after = event.seq;
         }
         // A filtered final page still advances past every scanned row.
-        progress.after = through;
+        if !until_match || count == 0 {
+            progress.after = through;
+        }
         out.flush().map_err(|e| e.to_string())?;
-        if next.is_none() {
+        if (until_match && count > 0) || (!until_match && next.is_none()) {
             writeln!(
                 out,
                 "{}",
@@ -136,6 +147,7 @@ macro_rules! events_commands {
                 stream: String,
                 since: u64,
                 subject: Option<String>,
+                until_match: bool,
                 timeout: Duration,
             },
         ]] $($head)*);
@@ -178,7 +190,13 @@ pub(super) fn parse(words: &[&str], cx: &super::ParseCx) -> Result<Option<Comman
                 })
                 .transpose()?
                 .unwrap_or(30_000);
+            let until_match = match flag("until").as_deref() {
+                None => false,
+                Some("match") if subject.as_deref().is_some_and(|s| bbt_mux::bus::validate_subject(s, true).is_ok()) => true,
+                _ => return Err(format!("{USAGE_PREFIX}--until match requires a valid --subject glob")),
+            };
             Command::EventsTail {
+                until_match,
                 stream,
                 since,
                 subject,
@@ -204,13 +222,14 @@ pub(super) fn run_verb(cx: super::VerbCx<'_>, command: Command) -> Result<(), St
     let data = match command {
         Command::EventsStreams => json!({"streams":client.event_streams()?}),
         Command::EventsTail {
-            subject, timeout, ..
+            subject, until_match, timeout, ..
         } => {
             return events::tail(
                 &mut client,
                 id,
                 tail.as_mut().expect("tail progress"),
                 subject.as_deref(),
+                until_match,
                 timeout,
                 &mut out,
             );

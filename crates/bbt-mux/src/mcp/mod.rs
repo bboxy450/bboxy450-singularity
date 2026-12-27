@@ -18,6 +18,7 @@ pub(crate) mod journal;
 pub(crate) mod knowledge;
 #[cfg(feature = "model")]
 pub mod live_models;
+pub(crate) mod event_wait;
 pub(crate) mod mail;
 pub(crate) mod messaging;
 #[cfg(feature = "model")]

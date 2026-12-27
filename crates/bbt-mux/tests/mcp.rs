@@ -970,6 +970,43 @@ fn refused(value: Value, fragment: &str) -> Value {
 
 // keeps: spec mcp-control-plane
 #[test]
+fn reactive_bus_reaches_an_oracle_through_the_live_bridge() {
+    let f = Fixture::new();
+    let mut bridge = f.bridge(f.oracle.id);
+    initialize(&mut bridge);
+    let list = rpc(&mut bridge, 1, "tools/list", json!({}));
+    assert!(list["result"]["tools"].as_array().unwrap().iter().any(|t| t["name"] == "event_wait"));
+    let topic = "ext/check/build";
+    let first = rpc(&mut bridge, 2, "tools/call", json!({"name":"event_wait","arguments":{"topic":topic}}));
+    let cursor = data(first["result"].clone())["cursor"].as_u64().unwrap();
+    let event = f.runtime.block_on(f.client().bus.publish("account",
+        bbt_mux::store::events::Draft::new(format!("plugin/check/ext/{}/build", f.oracle.swarm),
+            "plugin:check", json!({"private":"never in wake"})))).unwrap();
+    let reply = rpc(&mut bridge, 3, "tools/call", json!({"name":"event_wait",
+        "arguments":{"topic":topic,"after":cursor,"wait_ms":0}}));
+    let page = data(reply["result"].clone());
+    assert_eq!(page["events"][0]["id"], json!(event.event.id), "{page}");
+    assert!(!page.to_string().contains("never in wake"));
+    let denied = f.call(f.own.id, Ulid::new(), "event_wait", json!({"topic":topic}));
+    assert_eq!(denied["structuredContent"]["error"]["code"], "forbidden", "{denied}");
+}
+
+#[test]
+fn reactive_broadcast_task_is_create_once() {
+    let f = Fixture::new();
+    let path = format!("tasks/2026-12-27-broadcast-{}.den", Ulid::new());
+    let mut args = json!({"path":path,"frontmatter":{"type":"task","title":"broadcast","verify":"true"},
+        "body":"original brief"});
+    let first = data(f.mutate(f.oracle.id, Ulid::new(), "knowledge_write", args.clone()));
+    args["body"] = json!("replacement brief");
+    let duplicate = f.mutate(f.oracle.id, Ulid::new(), "knowledge_write", args);
+    assert_eq!(duplicate["isError"], true, "{duplicate}");
+    let retained = data(knowledge_fetch(&f, f.oracle.id, &path));
+    assert_eq!(retained["id"], first["record"]["id"]);
+    assert!(retained["body"].as_str().unwrap().contains("original brief"));
+}
+
+#[test]
 fn mcp_seat_controls_enforce_catalogue_scope_generation_and_strict_arguments() {
     let f = Fixture::new();
     let controls = [

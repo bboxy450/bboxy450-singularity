@@ -127,7 +127,8 @@ pub const USAGE: &str = "usage: bboxy450-singularity ctl <noun> <verb> [args] [f
   record changes --since CURSOR           changes and the cursor for the next read
   record commit <slug|path>... --message TEXT [--swarm ID]
   events streams                          retained stream names, no consumer attached
-  events tail --stream NAME [--since SEQ] [--subject GLOB] [--timeout MS]
+  events tail --stream NAME [--since SEQ] [--subject GLOB] [--until match] [--timeout MS]
+    --until match waits for one matching event outside any seat. Exit 0 on a match, 3 on timeout. Resume with next_since.
   debug logs <app|logic|supervisor> [--since BYTE_OFFSET]   bounded page, next_since
   debug errors [--since UNIX_MS] [--seat ID] failures; unfiltered reads mark retained errors read
   debug report                            offline hints for evidence gathering and gh issue reporting
@@ -491,13 +492,16 @@ pub fn parse_full(args: &[String]) -> Result<Parsed, String> {
             "{USAGE_PREFIX}--headless, --ctl, --unattended and --test-account apply only to app start"
         ));
     }
+    if flags.contains_key("until") && !matches!(&command, Command::EventsTail { .. }) {
+        return Err(format!("{USAGE_PREFIX}--until applies only to events tail"));
+    }
     let read_flags: Option<&[&str]> = match &command {
         Command::DreamInspect { .. } | Command::DreamStatus { .. } | Command::DreamCancel { .. } => Some(&[]),
         Command::UiCompose { .. } => Some(&["to", "text"]),
         Command::RecordFetch { .. } | Command::EventsStreams => Some(&[]),
         Command::RecordSearch { .. } => Some(&["type", "cursor"]),
         Command::RecordChanges { .. } => Some(&["since"]),
-        Command::EventsTail { .. } => Some(&["stream", "since", "subject", "timeout"]),
+        Command::EventsTail { .. } => Some(&["stream", "since", "subject", "timeout", "until"]),
         Command::Debug {
             request: bbt_proto::gui::DebugRequest::Errors { .. },
             ..
@@ -633,6 +637,7 @@ pub fn parse_full(args: &[String]) -> Result<Parsed, String> {
             "cursor",
             "stream",
             "subject",
+            "until",
             "summary",
             "commit",
             "message",
@@ -3067,6 +3072,51 @@ mod wait_contract_tests {
     }
 
     // keeps: decision #328 (current state satisfies the wait without another append)
+    #[test]
+    fn reactive_tail_waits_through_unrelated_rows_and_keeps_the_next_match() {
+        let args = |s: &str| s.split_whitespace().map(str::to_owned).collect::<Vec<_>>();
+        assert!(parse_full(&args("seat ls --until match")).is_err());
+        assert!(parse_full(&args("events tail --stream account --until match")).is_err());
+        assert!(parse_full(&args("events tail --stream account --subject plugin/* --until typo")).is_err());
+        let parsed = parse_full(&args("events tail --stream account --subject plugin/ci/* --until match")).unwrap();
+        assert!(matches!(parsed.command, Command::EventsTail { until_match: true, .. }));
+        let (mut client, task) = peer(move |mut reader, mut writer| {
+            let GuiAction::EventsStreams { id } = request(&mut reader) else { panic!() };
+            reply(&mut writer, GuiReply::EventsStreams { op:id, streams:vec!["account".into()] });
+            for start in [0, 1] {
+                let GuiAction::EventsRead { id, stream, after, wait_ms, .. } = request(&mut reader) else { panic!() };
+                assert_eq!(after, start);
+                assert!(wait_ms.is_some_and(|ms| ms > 0));
+                let row = |seq, subject: &str| bbt_proto::gui::RetainedEvent {
+                    seq, subject:subject.into(), source:"test".into(), ts:0, payload:json!({})
+                };
+                let events = if start == 0 { vec![row(1,"other")] } else {
+                    vec![row(2,"plugin/ci/build"),row(3,"plugin/ci/test")]
+                };
+                reply(&mut writer, GuiReply::EventsRead { op:id, events, stream, through:if start==0 {1} else {3}, next:None });
+            }
+        });
+        let mut bytes = Vec::new();
+        events::tail(&mut client, Ulid::new(), &mut events::Progress::new("account".into(), 0),
+            Some("plugin/ci/*"), true, Duration::from_secs(5), &mut bytes).unwrap();
+        task.join().unwrap();
+        let rows: Vec<Value> = serde_json::Deserializer::from_slice(&bytes).into_iter().map(Result::unwrap).collect();
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0]["event"]["subject"], "plugin/ci/build");
+        assert_eq!(rows[1]["next_since"], 2);
+    }
+
+    #[test]
+    fn reactive_tail_timeout_never_reports_a_match() {
+        let (mut client, task) = peer(|_, _| {});
+        let mut bytes = Vec::new();
+        let err = events::tail(&mut client, Ulid::new(), &mut events::Progress::new("account".into(), 9),
+            Some("plugin/ci/*"), true, Duration::ZERO, &mut bytes).unwrap_err();
+        assert!(err.starts_with(TIMEOUT_PREFIX));
+        assert!(bytes.is_empty());
+        task.join().unwrap();
+    }
+
     #[test]
     fn an_already_matching_state_needs_no_new_page() {
         let mut seat = seat();

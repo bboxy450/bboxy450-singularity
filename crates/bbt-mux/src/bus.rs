@@ -1654,6 +1654,7 @@ enum Command {
         usize,
         oneshot::Sender<Result<RetainedPage>>,
     ),
+    ReadHead(String, oneshot::Sender<Result<u64>>),
     ReadStreams(oneshot::Sender<Vec<String>>),
     GuiPage(
         GuiLease,
@@ -1826,6 +1827,11 @@ impl BusHandle {
                     }
                     Command::ReadPage(stream, filter, after, limit, reply) => {
                         let _ = reply.send(broker.read_page(&stream, &filter, after, limit));
+                    }
+                    Command::ReadHead(stream, reply) => {
+                        let high = broker.streams.get(&stream)
+                            .map_or(Ok(0), |s| s.log.last_sequence());
+                        let _ = reply.send(high);
                     }
                     Command::ReadStreams(reply) => {
                         let _ = reply.send(broker.streams.keys().cloned().collect());
@@ -2058,6 +2064,12 @@ impl BusHandle {
                 .await
             }
         }
+    }
+    pub(crate) async fn read_head(&self, stream: String) -> Result<u64> {
+        let (tx, rx) = oneshot::channel();
+        self.tx.send(Command::ReadHead(stream, tx)).await
+            .map_err(|_| invalid("event router stopped"))?;
+        rx.await.map_err(|_| invalid("event router stopped"))?
     }
     /// Registered stream names in order. This only copies broker metadata:
     /// no log scan, consumer, read mark or acknowledgement.

@@ -360,6 +360,8 @@ help:
 	  'make test-harmony-pages          Private SDK Harmony paging/status probe; no backend account' \
 	  'make test-plugin-skills          Canonical MCP instructions, descriptors and selected-provider fences' \
 	  'make test-knowledge-types        Focused MCP document dictionary, concern writes and discovery tests' \
+	  'make test-reactive-gaps          Bus cursors, phone claims, graph paging and operator event waits' \
+	  'make test-event-wait-formal      Check event wait authority and the broken control against TLC' \
 	  'make test-event-orient           Check event wake discovery and MCP hint routing' \
 	  'make test-mcp-hints              Focused MCP hint graph, corrective calls and prefix refusal tests' \
 	  'make test-sudo                   Sudo role, socket round trips and private-app ctl dispatch' \
@@ -1314,6 +1316,14 @@ test-mcp-recovery:
 .PHONY: test-event-orient
 test-event-orient: test-mcp-hints
 
+.PHONY: test-reactive-gaps
+test-reactive-gaps:
+	@set -eu; . ./scripts/cache-env.sh; \
+	export BBOXY_CARGO_TARGET_DIR='$(abspath $(TARGET_DIR))'; \
+	sh scripts/quarantine-test.sh --locked -p bboxy450-term-mux --lib -E 'test(execution_edge) | test(reactive_) | test(waiting_page_tests) | test(mcp::hints::tests)'; \
+	sh scripts/quarantine-test.sh --locked -p bboxy450-term-mux --test it -E 'binary(it)&test(/^(mcp)::reactive_/)'; \
+	sh scripts/quarantine-test.sh --locked -p $(APP_PACKAGE) --lib -E 'test(ctl::wait_contract_tests::reactive_) | test(ctl::tests::every_verb_maps_to_exactly_one_window_action)'
+
 test-mcp-hints:
 	@set -eu; . ./scripts/cache-env.sh; \
 	export BBOXY_CARGO_TARGET_DIR='$(abspath $(TARGET_DIR))'; \
@@ -2261,6 +2271,12 @@ test-question-answer-formal:
 	@set -eu; . ./scripts/cache-env.sh; \
 	BBOXY_QUESTION_ANSWER_MODELS='$(abspath $(TARGET_DIR))/question-answer/models' cargo nextest run --locked -p $(APP_PACKAGE) --test it --target-dir '$(TARGET_DIR)' -E 'test(=formal_contracts::selected_question_answer_models)'; \
 	sh scripts/qos.sh utility python3 -B -c 'import pathlib,sys; sys.path.insert(0,"scripts"); import formal; target=pathlib.Path(sys.argv[1]); root=target/"models"; java,jar,pins=formal.tools(pathlib.Path(sys.argv[2])); rows=[line.split("\t") for line in (root/"manifest.tsv").read_text().splitlines()]; assert {r[0]:r[1] for r in rows} == {"QuestionAnswer":"pass","BrokenQuestionAnswer":"safety"}; [formal.check_model(root,row,set(),java,jar,pins,target) for row in rows]' '$(abspath $(TARGET_DIR))/question-answer' '$(FORMAL_DIR)'
+
+.PHONY: test-event-wait-formal
+test-event-wait-formal:
+	@set -eu; . ./scripts/cache-env.sh; \
+	BBOXY_EVENT_WAIT_MODELS='$(abspath $(TARGET_DIR))/event-wait/models' cargo nextest run --locked -p $(APP_PACKAGE) --test it --target-dir '$(TARGET_DIR)' -E 'test(=formal_contracts::selected_event_wait_models)'; \
+	sh scripts/qos.sh utility python3 -B -c 'import pathlib,sys; sys.path.insert(0,"scripts"); import formal; target=pathlib.Path(sys.argv[1]); root=target/"models"; java,jar,pins=formal.tools(pathlib.Path(sys.argv[2])); rows=[line.split("\t") for line in (root/"manifest.tsv").read_text().splitlines()]; assert {r[0]:r[1] for r in rows} == {"PythonNativeContext":"pass","BrokenPythonNativeContext":"safety"}; [formal.check_model(root,row,set(),java,jar,pins,target) for row in rows]' '$(abspath $(TARGET_DIR))/event-wait' '$(FORMAL_DIR)'
 
 # Unbounded proofs: Den `theorem`s and Yarn `#[invariant(.., theorem)]`s exported
 # to Lean 4 and checked by the pinned kernel (trimmed toolchain in a shared

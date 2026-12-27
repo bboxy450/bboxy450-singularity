@@ -785,6 +785,14 @@ async fn board(client: &LogicClient, origin: crate::mcp::Origin, swarm: Ulid) ->
     json!({"board": {"swarm": swarm, "tasks": tasks, "messages": messages, "notes": notes}})
 }
 
+fn broadcast_message(thread: Ulid, seat: Ulid, text: &str) -> bbt_proto::messaging::SendRequest {
+    let mut message =
+        bbt_proto::messaging::SendRequest::text(format!("seats/{seat}/inbox"), text.to_owned());
+    // One operator request, distinct per-recipient delivery and retry IDs.
+    message.thread_id = Some(thread);
+    message
+}
+
 /// A message to every open seat of a swarm, answered as a `steer` is.
 async fn say(client: &LogicClient, device: &str, swarm: Ulid, text: String) -> Value {
     const MAX_SEATS: usize = 32;
@@ -813,10 +821,10 @@ async fn say(client: &LogicClient, device: &str, swarm: Ulid, text: String) -> V
         door: crate::mcp::Door::Ctl,
         issued_by: Some(format!("phone:{device}")),
     };
+    let thread = Ulid::new();
     let mut sent = Vec::new();
     for seat in seats {
-        let message =
-            bbt_proto::messaging::SendRequest::text(format!("seats/{seat}/inbox"), text.clone());
+        let message = broadcast_message(thread, seat, &text);
         let id = message.id;
         let request = bbt_proto::messaging::Request::Send { message };
         match client
@@ -829,7 +837,7 @@ async fn say(client: &LogicClient, device: &str, swarm: Ulid, text: String) -> V
             }
         }
     }
-    json!({"steer":{"swarm":swarm,"messages":sent}})
+    json!({"steer":{"swarm":swarm,"thread":thread,"messages":sent}})
 }
 
 async fn steer(client: &LogicClient, device: &str, seat: Ulid, text: String) -> Value {
@@ -1851,6 +1859,17 @@ mod tests {
         // Each row says what its seat is working on; a seat without a task says nothing.
         assert_eq!(saved["seats"][1]["tasks"], json!(["Fix the header"]));
         assert_eq!(saved["seats"][0]["tasks"], json!([]));
+    }
+
+    #[test]
+    fn reactive_broadcast_shares_one_claim_key_without_reusing_delivery_ids() {
+        let a = broadcast_message(Ulid(1), Ulid(2), "review");
+        let b = broadcast_message(Ulid(1), Ulid(3), "review");
+        assert_ne!(a.id, b.id);
+        assert_ne!(a.destination, b.destination);
+        assert_eq!(a.thread_id, Some(Ulid(1)));
+        assert_eq!(a.thread_id, b.thread_id);
+        assert_ne!(a.thread_id, broadcast_message(Ulid(4), Ulid(2), "review").thread_id);
     }
 
     #[test]

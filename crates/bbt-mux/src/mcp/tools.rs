@@ -66,7 +66,7 @@ pub(crate) fn catalogue(actor: &Actor) -> Value {
         ),
         (
             "graph_read",
-            "Read the in-memory execution, task or markdown projection; workers see only their own items in task/markdown.",
+            "Read execution, task or markdown. Execution edges travel with their source, so resolve target IDs across pages. Workers see only their own items in task/markdown.",
             json!({"graph":{"type":"string","enum":graphs},"after":{"type":"string","maxLength":256},"limit":{"type":"integer","minimum":1,"maximum":128}}),
             json!(["graph"]),
         ),
@@ -91,6 +91,7 @@ pub(crate) fn catalogue(actor: &Actor) -> Value {
     tools.extend(super::browser::catalogue());
     tools.extend(super::skills::catalogue());
     if oracle {
+        tools.push(super::event_wait::catalogue());
         tools.extend(super::mail::catalogue());
     }
     tools.extend(super::wallet::catalogue());
@@ -111,7 +112,9 @@ pub(crate) fn catalogue(actor: &Actor) -> Value {
     for tool in &mut tools {
         // Host advice stays outside a plugin's nested `result` schema.
         tool["outputSchema"]["properties"]["hints"] = super::hints::schema();
-        let operation = if super::browser::handles(tool["name"].as_str().unwrap_or_default())
+        let operation = if tool["name"] == "event_wait" {
+            "Optional correlation ID. This live read resumes from after, never from a journal receipt."
+        } else if super::browser::handles(tool["name"].as_str().unwrap_or_default())
             && tool["name"] != "browser_screenshot"
         {
             "Optional correlation ID. Browser commands operate on a live session and are not replayed from storage."
@@ -257,6 +260,26 @@ pub(crate) fn graph(
     Ok(scoped_list(actor, value, empty.then_some(reason)))
 }
 
+// Page membership belongs to the source. Destination visibility still follows scope.
+fn execution_edge(
+    selected: &BTreeSet<String>,
+    scope: Option<&BTreeSet<String>>,
+    from: &str,
+    to: &str,
+) -> bool {
+    selected.contains(from) && scope.is_none_or(|allowed| allowed.contains(to))
+}
+
+#[test]
+fn execution_edge_pages_preserve_links_without_disclosing_hidden_targets() {
+    let first = BTreeSet::from(["task".to_string()]);
+    let second = BTreeSet::from(["seat".to_string()]);
+    assert!(execution_edge(&first, None, "task", "seat"));
+    assert!(execution_edge(&first, Some(&second), "task", "seat"));
+    assert!(!execution_edge(&second, None, "task", "seat"));
+    assert!(!execution_edge(&first, Some(&first), "task", "seat"));
+}
+
 // Execution is host-owned, outside the document data_source contract.
 fn execution_graph(
     index: &Index,
@@ -303,7 +326,7 @@ fn execution_graph(
     for edge in graph.edge_references() {
         let from = &graph[edge.source()];
         let to = &graph[edge.target()];
-        if !selected.contains(from) || !selected.contains(to) {
+        if !execution_edge(&selected, restricted.then_some(&allowed), from, to) {
             continue;
         }
         if edges.len() == 512 {

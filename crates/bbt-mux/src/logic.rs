@@ -12229,6 +12229,23 @@ impl Worker {
                             self.start_control_history(id, generation, call, reply);
                         } else if call.tool == "diagnostic_errors" {
                             self.start_diagnostic_read(id, generation, call, reply);
+                        } else if call.tool == "event_wait" {
+                            match self.python_execution_context(id, generation) {
+                                Ok(context) => {
+                                    let client = self.client.clone();
+                                    let bus = self.bus.clone();
+                                    self.handle.spawn(async move {
+                                        let mut reply = reply;
+                                        tokio::select! {
+                                            _ = reply.closed() => {}
+                                            result = crate::mcp::event_wait::execute(
+                                                &client, &bus, id, generation, context, call,
+                                            ) => { let _ = reply.send(result); }
+                                        }
+                                    });
+                                }
+                                Err(error) => { let _ = reply.send(Err(error)); }
+                            }
                         } else if crate::mcp::mail::handles(&call.tool) {
                             match self.control_actor(id, generation) {
                                 Ok((actor, _)) => {

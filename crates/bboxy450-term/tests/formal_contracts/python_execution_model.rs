@@ -61,6 +61,13 @@ fn native(broken: bool) -> Model {
         &[(0, Int(2))],
     );
     if broken {
+        // A parked event page can complete after close/undo or a grant change.
+        action(
+            &mut m,
+            "BrokenPublishStalePage",
+            all([eq(0, 2), current.clone().negate()]),
+            &[(0, Int(3)), (6, Int(1)), (7, Var(4))],
+        );
         action(
             &mut m,
             "BrokenAdmitClosedSeat",
