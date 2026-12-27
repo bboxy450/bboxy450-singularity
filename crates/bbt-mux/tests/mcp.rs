@@ -10055,6 +10055,21 @@ fn builtin_conflict_of_thought_loads_on_request_in_a_fresh_workspace() {
     assert_eq!(refused["structuredContent"]["error"]["code"], "skill_not_found", "{refused}");
 }
 
+// keeps: an empty `.bboxy/.bboxy` beside the skills folder hides no KB skill.
+// The live view's root is the `.bboxy` folder itself, so a stray nested one
+// once sent the lookup to `.bboxy/.bboxy/skills` and every KB skill vanished.
+#[test]
+fn kb_skills_survive_a_stray_nested_dot_bboxy() {
+    let f = Fixture::new();
+    let dot = f.config.repository.join(".bboxy");
+    std::fs::create_dir_all(dot.join("skills/land-cut")).unwrap();
+    std::fs::write(dot.join("skills/land-cut/SKILL.md"),
+        "---\nname: land-cut\ndescription: Land a signed cut through the lean gate.\n---\n# Land a cut\n").unwrap();
+    std::fs::create_dir_all(dot.join(".bboxy")).unwrap();
+    let list = data(f.call(f.own.id, Ulid::new(), "skill_list", json!({})));
+    assert!(list["skills"].as_array().unwrap().iter().any(|s| s["name"] == "land-cut"), "{list}");
+}
+
 // keeps: a KB skill's `roles:` list picks its seats by role name or class; a
 // skill without the list reaches every seat; an unparsable list reaches none.
 #[test]
