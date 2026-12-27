@@ -1994,6 +1994,41 @@ fn artifact(
         data: json!({"status":"accepted","artifact_id":id,"path":format!(".bboxy/{path}"),"grade":"reported"}),
     })
 }
+/// A seat process ended while it was the assignee of a live task that another
+/// seat delegated: the wake for that delegator, so nobody waits on a seat that is
+/// gone. `task` is one row of `knowledge::views::live_tasks`. None for a task the
+/// seat delegated to itself, or one whose delegator is not a seat.
+pub(crate) fn seat_exit_notice(
+    seat: &SeatRecord,
+    task: &Value,
+    exit: &str,
+    relaunch: bool,
+) -> Option<Wake> {
+    let delegator: Ulid = task["delegated_by"].as_str()?.strip_prefix("seat:")?.parse().ok()?;
+    if delegator == seat.id {
+        return None;
+    }
+    let task_id: Ulid = task["id"].as_str()?.parse().ok()?;
+    let path = format!(".bboxy/{}", task["path"].as_str()?);
+    let next = if relaunch {
+        "The host is relaunching it to resume its session. If no report follows, read seat_get and move the task with task_reassign."
+    } else {
+        "It was not relaunched. Read seat_get, then reopen the seat or move the task with task_reassign."
+    };
+    Some(Wake {
+        id: Ulid::new(),
+        to: Recipient::Seat(delegator),
+        task_id,
+        event: "exit".into(),
+        summary: format!(
+            "Seat \"{}\" ({}) exited ({exit}) while holding your task {path} ({}).\n{next}",
+            seat.name,
+            seat.id,
+            task["status"].as_str().unwrap_or("unknown"),
+        ),
+        path,
+    })
+}
 fn wake_id(op: Ulid, recipient: Recipient, event: &str) -> Ulid {
     let mut hash = Sha256::new();
     hash.update(b"bboxy450/task-wake/v1");
@@ -2019,6 +2054,28 @@ fn wake_id(op: Ulid, recipient: Recipient, event: &str) -> Ulid {
 
 #[cfg(test)]
 mod task_role_tests {
+    // The failure this exists for: a delegator waiting on a seat whose process is gone.
+    #[test]
+    fn seat_exit_notice_wakes_another_seats_delegator_only() {
+        use super::{Recipient, SeatRecord, Ulid, seat_exit_notice};
+        let seat = SeatRecord::new(Ulid::from(7_u128), Ulid::from(1_u128), "Worker", "zsh");
+        let oracle = Ulid::from(9_u128);
+        let task = |by: String| serde_json::json!({"id":Ulid::from(3_u128).to_string(),
+            "path":"tasks/fix.den","title":"Fix","status":"claimed","delegated_by":by});
+        let wake = seat_exit_notice(&seat, &task(format!("seat:{oracle}")), "code 1", false).unwrap();
+        assert_eq!(wake.to, Recipient::Seat(oracle));
+        assert_eq!((wake.task_id, wake.event.as_str()), (Ulid::from(3_u128), "exit"));
+        assert_eq!(wake.path, ".bboxy/tasks/fix.den");
+        assert!(wake.summary.starts_with("Seat \"Worker\""), "{}", wake.summary);
+        assert!(wake.summary.contains("exited (code 1) while holding your task .bboxy/tasks/fix.den (claimed)"));
+        assert!(wake.summary.contains("not relaunched"));
+        let resumed = seat_exit_notice(&seat, &task(format!("seat:{oracle}")), "signal 9", true).unwrap();
+        assert!(resumed.summary.contains("relaunching"));
+        // A solo seat's own task and an operator's task have no seat to wake.
+        assert!(seat_exit_notice(&seat, &task(format!("seat:{}", seat.id)), "code 1", false).is_none());
+        assert!(seat_exit_notice(&seat, &task("operator:local".into()), "code 1", false).is_none());
+    }
+
     // A task row names the documents its own record already links.
     #[test]
     fn touches_come_from_the_tasks_own_links_artifacts_and_report() {

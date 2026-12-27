@@ -6967,6 +6967,53 @@ impl Worker {
         let source = BboxySource::new(&port.index).with_registry(&self.registry);
         crate::knowledge::views::live_tasks(&source, record).map_err(|e| e.to_string())
     }
+    /// Wake each seat that delegated a live task to `record`, whose process just
+    /// exited (`work_items::seat_exit_notice`). Sent as the exited process, before
+    /// a relaunch retires its generation. Best effort: the exit never waits on it.
+    fn notify_seat_exit(&mut self, record: &SeatRecord, generation: u64, exit: &str, relaunch: bool) {
+        let Ok(serde_json::Value::Array(tasks)) = self.live_tasks(record) else {
+            return;
+        };
+        let Ok(root) = self
+            .workspaces
+            .select(&self.registry, record.swarm, None)
+            .map(|port| port.binding.root_id.clone())
+        else {
+            return;
+        };
+        for wake in tasks
+            .iter()
+            .filter_map(|task| crate::mcp::work_items::seat_exit_notice(record, task, exit, relaunch))
+        {
+            let bbt_proto::messaging::Recipient::Seat(to) = wake.to else {
+                continue;
+            };
+            let mut request = crate::messaging::wire::SendRequest::text(
+                format!("seats/{to}/inbox"),
+                wake.summary.clone(),
+            );
+            request.id = wake.id;
+            request.kind = crate::messaging::wire::MessageKind::Task;
+            request.attachments = vec![format!("[[{}]]", wake.task_id)];
+            let body = crate::messaging::wire::Body::Task {
+                task_id: wake.task_id,
+                event: wake.event,
+                path: wake.path,
+                summary: wake.summary,
+            };
+            if let Err(error) = self
+                .messaging
+                .task_root(record.swarm, request.id, &root)
+                .and_then(|()| {
+                    self.messaging
+                        .task_event(record.id, generation, request, body, now_ms())
+                        .map(drop)
+                })
+            {
+                eprintln!("seat {} exit notice to {to} failed: {error}", record.id);
+            }
+        }
+    }
     /// A GUI seat row carries its live tasks in `attention.tasks`, beside the digest.
     fn gui_seat_with_tasks(&mut self, id: Ulid) -> Result<crate::seat_socket::GuiSeat> {
         let mut seat = self.gui_seat(id)?;
@@ -9703,19 +9750,26 @@ impl Worker {
                 && (status.code != 0 || status.signal.is_some());
             if explicit_restart || crash_during_turn {
                 self.restarts.remove(&id);
-                if let Err(error) = self.registry.get(id).and_then(|record| {
-                    if record.lifecycle == Lifecycle::Open
-                        && (explicit_restart
-                            || (record.generation == generation
-                                && record.location == crate::registry::Location::Local
-                                && record.harness_kind == "bboxy450-harness"
-                                && record.harness_session_id.is_some()))
-                    {
-                        self.relaunch(record)
-                    } else {
-                        Ok(())
-                    }
-                }) {
+            }
+            // A closed seat ended on purpose; only an open one is resumed or missed.
+            let open = self.registry.get(id).ok().filter(|r| r.lifecycle == Lifecycle::Open);
+            let relaunch = open.as_ref().is_some_and(|record| {
+                explicit_restart
+                    || (crash_during_turn
+                        && record.generation == generation
+                        && record.location == crate::registry::Location::Local
+                        && record.harness_kind == "bboxy450-harness"
+                        && record.harness_session_id.is_some())
+            });
+            if let Some(record) = open {
+                if !explicit_restart {
+                    let exit = match &status.signal {
+                        Some(signal) => format!("code {}, signal {signal:?}", status.code),
+                        None => format!("code {}", status.code),
+                    };
+                    self.notify_seat_exit(&record, generation, &exit, relaunch);
+                }
+                if relaunch && let Err(error) = self.relaunch(record) {
                     eprintln!("seat {id} restart failed after its exit: {error}");
                 }
             }

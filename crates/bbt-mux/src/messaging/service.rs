@@ -63,7 +63,7 @@ impl<'a> Attention<'a> {
             kind: envelope.kind,
             reply_to: envelope.reply_to,
             operator: envelope.seat == Ulid::nil(),
-            delegated: matches!(&envelope.body, Body::Task { event, .. } if matches!(event.as_str(), "delegate" | "amend")),
+            delegated: matches!(&envelope.body, Body::Task { event, .. } if matches!(event.as_str(), "delegate" | "amend" | "exit")),
             mentions: &envelope.mentions,
         }
     }
@@ -77,7 +77,7 @@ impl<'a> Attention<'a> {
                 intent.sender,
                 bbt_proto::messaging::LogicalSender::Seat { .. }
             ),
-            delegated: matches!(&intent.body, Body::Task { event, .. } if matches!(event.as_str(), "delegate" | "amend")),
+            delegated: matches!(&intent.body, Body::Task { event, .. } if matches!(event.as_str(), "delegate" | "amend" | "exit")),
             mentions: &intent.request.mentions,
         }
     }
@@ -98,7 +98,7 @@ fn task_event_name<'a>(request: &SendRequest, body: &'a Body) -> Result<&'a str>
         || request.text != *summary
         || !matches!(
             event.as_str(),
-            "delegate" | "amend" | "release" | "accept" | "reject" | "report"
+            "delegate" | "amend" | "release" | "accept" | "reject" | "report" | "exit"
         )
     {
         return Err(invalid("invalid task producer request"));
@@ -1262,7 +1262,7 @@ impl Messaging {
     ) -> Result<StoredMessage> {
         let event = task_event_name(&request, &body)?;
         let record = self.record(from, generation)?;
-        if event != "report" && record.role.class != Class::Oracle {
+        if !matches!(event, "report" | "exit") && record.role.class != Class::Oracle {
             return Err(invalid("task control requires oracle-class authority"));
         }
         request.destination = super::tree::normalize(&request.destination, false)?;

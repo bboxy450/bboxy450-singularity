@@ -260,7 +260,7 @@ pub mod views {
                 if owned(&record.frontmatter, &record.reference.id, seat)
                     && record.frontmatter["status"] == *status
                 {
-                    let mut item = json!({"path":record.reference.path,
+                    let mut item = json!({"id":record.reference.id,"path":record.reference.path,
                         "title":record.frontmatter["title"].as_str().map(|s|crate::mcp::tools::clip(s,160)),
                         "status":status});
                     // Who accepts its report: a self-delegated (solo) task is the seat's own.

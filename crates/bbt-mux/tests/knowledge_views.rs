@@ -249,8 +249,8 @@ fn live_tasks_come_from_the_assignee_and_leave_when_done() {
     assert_eq!(
         live,
         json!([
-            {"path":"tasks/5.md","title":"claimed 5","status":"claimed"},
-            {"path":"tasks/1.md","title":"from provider 1","status":"open"}
+            {"id":Ulid(5).to_string(),"path":"tasks/5.md","title":"claimed 5","status":"claimed"},
+            {"id":Ulid(1).to_string(),"path":"tasks/1.md","title":"from provider 1","status":"open"}
         ])
     );
 }
