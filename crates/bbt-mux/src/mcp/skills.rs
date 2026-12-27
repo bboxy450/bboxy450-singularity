@@ -319,8 +319,11 @@ fn resolve(host: &Host, actor: &SeatActor) -> d::Result<(Vec<Resolved>, Option<V
 /// unreadable or invalid skill is reported beside the others. Each skill comes
 /// with the supporting files beside its `SKILL.md`.
 fn kb_skills(root: &std::path::Path) -> (Vec<(Skill, Vec<File>)>, Vec<Value>) {
-    let dot = root.join(".bboxy");
-    let base = if dot.is_dir() { dot } else { root.to_owned() }.join(KB_SKILLS);
+    // `root` is the repository at launch and its `.bboxy` in the live view, so
+    // look for the skills folder itself: an empty `.bboxy/.bboxy` once hid every
+    // KB skill from `skill_list` while launches still named them.
+    let dot = root.join(".bboxy").join(KB_SKILLS);
+    let base = if dot.is_dir() { dot } else { root.join(KB_SKILLS) };
     let mut skills = Vec::new();
     let mut errors = Vec::new();
     let Ok(dirs) = std::fs::read_dir(&base) else {
