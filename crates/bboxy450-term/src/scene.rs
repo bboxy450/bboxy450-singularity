@@ -1821,18 +1821,21 @@ impl Scene {
         // The gutter between panes is the rim size and the stage inset half of it (rim-glow
         // §2): neighbouring rims' outer halves meet; depth never reaches the layout.
         for (slot, rect) in self.pane_rects(bounds, panes) {
-            layouts.push(self.pane_layout(slot, rect, &seats, now, effects)?);
+            layouts.push(self.pane_layout(slot, rect, &seats, now, effects, None)?);
         }
         Ok(layouts)
     }
 
-    fn pane_layout(&self, slot: Slot, rect: Rect, seats: &[SeatRow], now: Instant, effects: bool)
+    fn pane_layout(&self, slot: Slot, rect: Rect, seats: &[SeatRow], now: Instant, effects: bool, overview: Option<Color>)
         -> Result<c::Layout, String>
     {
         let ctx = self.ui_context();
         let mut seat = self.slot_row(slot, seats);
         if let Slot::Seat(id) = slot {
             (seat.swell, seat.attention) = self.envelope(id, now, LocateWhere::Pane);
+        }
+        if let Some(tint) = overview {
+            seat.color = Some(tint.0);
         }
         seat.unfocused = false; // The pane dims its strip and content together.
         let pane_ctx = ui::Context {
@@ -1850,7 +1853,7 @@ impl Scene {
             gap_from: None,
             resumed: None,
             min_height: rect.h,
-            unfocused: !pane_ctx.focused,
+            unfocused: overview.is_none() && !pane_ctx.focused,
             reconnecting: false,
             reconnected: false,
             glow_seed: match slot {

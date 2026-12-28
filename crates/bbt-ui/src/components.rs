@@ -694,11 +694,17 @@ fn text_lines(
             .map(|r| r.rect.right())
             .fold(0., f32::max);
         if text.align != Alignment::Start {
-            for run in placed[start..].iter().rev() {
+            for run in placed[start..].iter_mut().rev() {
                 let trimmed = run.text.trim_end_matches(' ');
                 if trimmed.len() != run.text.len() {
-                    right -=
+                    let trailing =
                         m.width(&run.text, &font(&run.style)) - m.width(trimmed, &font(&run.style));
+                    right -= trailing;
+                    // Paint uses the run's right edge for ellipsis. The space
+                    // that caused a wrap must not truncate a fitting word.
+                    if text.wrap && text.ellipsis && !text.preserve_whitespace {
+                        run.rect.w = (run.rect.w - trailing).max(0.);
+                    }
                 }
                 if !trimmed.is_empty() {
                     break;

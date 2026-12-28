@@ -15,6 +15,7 @@ pub mod launcher;
 pub mod launcher_banner;
 pub mod link;
 pub mod mini_grid;
+pub mod mission_control;
 pub mod pane;
 pub mod perf_hud;
 pub mod seat_row;

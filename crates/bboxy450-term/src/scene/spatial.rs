@@ -11,13 +11,16 @@ use crate::{
     App, ElementState, Key, KeyCode, MouseButton, MouseScrollDelta, NamedKey, PhysicalKey, Rect,
     SeatId, WindowEvent,
 };
+use bbt_ui::modules::mission_control as mc;
 use bbt_ui::modules::{mini_grid::MiniGrid, seat_row::TaskRow};
+use bbt_ui_model::draw::Prim;
 use bbt_ui_model::{
     SwarmId,
     draw::{Color, DrawList, TextStyle, TypeScale},
 };
 use std::time::Instant;
 mod assignments;
+use assignments::paint_text;
 mod motion;
 mod spaces;
 use motion::Flight;
@@ -120,6 +123,29 @@ fn windows(scene: &Scene) -> Vec<Window<'_>> {
             })
         })
         .collect()
+}
+
+fn swarm_accent(scene: &Scene, id: SwarmId) -> &'static str {
+    let index = scene
+        .swarms
+        .iter()
+        .position(|s| s.id == id)
+        .unwrap_or_else(|| id.0.0.saturating_sub(1) as usize);
+    const HUES: [&str; 6] = [
+        "#FFC375", "#56E4D0", "#BFADFF", "#7FC8FF", "#FF91B7", "#C3EF87",
+    ];
+    HUES[index % HUES.len()]
+}
+
+fn surface(draw: &mut DrawList, rect: Rect, fill: Color, stroke: Color, selected: bool) {
+    draw.push(Prim::Rect {
+        rect,
+        radii: [9.; 4],
+        fill,
+        stroke: Some((if selected { 2. } else { 1. }, stroke)),
+        inner_highlight: Some(Color::hex("#FFFFFF").alpha(0.10)),
+        shadow: Some((5., 14., Color::hex("#030718").alpha(0.55))),
+    });
 }
 
 fn seat_grid(n: usize, w: f32, h: f32) -> (usize, f32, f32) {
@@ -412,7 +438,13 @@ impl Composer {
         let buttons = std::mem::take(&mut self.hits);
         tabs.retain(|w| self.only.is_none_or(|id| id == w.swarm));
         let mut bg = DrawList::default();
-        bg.rect(Rect::new(0., 0., width, height), 0., Color::hex("#0B1020"));
+        let desktop = Rect::new(0., 0., width, height);
+        bg.rect(desktop, 0., Color::hex("#0C1124"));
+        bg.push(Prim::Gloss {
+            rect: desktop,
+            radii: [0.; 4],
+            color: Color::hex("#5465AF").alpha(0.36),
+        });
         let total = tabs.len()
             + if self.only.is_none() {
                 self.remote.len()
@@ -459,7 +491,7 @@ impl Composer {
             let h = cell_h * camera.scale * 0.96;
             let x = cx - w / 2.;
             let y = cy - h / 2.;
-            let header = (h * 0.14).min(30.);
+            let header = (h * 0.14).min(38.);
             let Some(window) = tabs.get(i) else {
                 let index = i - tabs.len();
                 let (_, name, rows) = &self.remote[index];
@@ -491,9 +523,14 @@ impl Composer {
                 }
                 continue;
             };
-            let active = scene.focused().is_some_and(|id| window.tree.contains(id));
-            if progress > 0.7 {
-                caption(&mut bg, Rect::new(x, y, w, header), &window.name, active);
+            let tint = swarm_accent(scene, window.swarm);
+            if progress > 0.7 && header >= 21. {
+                paint_text(
+                    scene,
+                    &mut self.canvas,
+                    Rect::new(x, y, w, header),
+                    mc::swarm(&window.name, tint),
+                )?;
             }
             let leaves = window.tree.leaves();
             // Keep split order, but give even a narrow split a legible caption.
@@ -514,18 +551,9 @@ impl Composer {
                 if tile.right() < 0. || tile.bottom() < bar || tile.x > width || tile.y > height {
                     continue;
                 }
-                let work = self.assignments(scene, window.swarm, id);
-                let rows = (sh / 90.).floor().clamp(1., 4.) as usize;
-                let lines = work.len().min(rows);
-                let line = 21_f32.min(sh * 0.42 / (lines + 1) as f32);
-                let active = work
-                    .first()
-                    .is_some_and(|(t, _)| matches!(t.state.as_str(), "claimed" | "in_progress"));
-                let wrap = active
-                    && tile.w > 240.
-                    && work[0].0.title.chars().count() as f32 * 7.8 > tile.w - 130.
-                    && sh > 200.;
-                let ph = sh - line * (lines as f32 + 1.45 + if wrap { 1. } else { 0. });
+                // Each seat in the row owns the same caption space, independent of history.
+                let footer = (sh * 0.40).min(if tile.w < 400. { 73. } else { 83. });
+                let ph = sh - footer;
                 let target = Rect::new(tile.x, tile.y, tile.w, ph);
                 let tile = self
                     .flight
@@ -539,10 +567,31 @@ impl Composer {
                     Pick::Go(id),
                 ));
                 let ph = tile.h;
+                if progress > 0.70 {
+                    let focused = scene.focused() == Some(id);
+                    surface(
+                        &mut bg,
+                        tile,
+                        Color::hex("#101426"),
+                        if focused {
+                            Color::hex("#79BFFF")
+                        } else {
+                            Color::hex(tint).alpha(0.34)
+                        },
+                        focused,
+                    );
+                }
                 let zoom = (tile.w / 520.).min(ph / 180.).clamp(0.001, 1.);
                 let rect = Rect::new(0., 0., tile.w / zoom, ph / zoom);
                 let layout = scene
-                    .pane_layout(Slot::Seat(id), rect, &scene.seats, now, false)?
+                    .pane_layout(
+                        Slot::Seat(id),
+                        rect,
+                        &scene.seats,
+                        now,
+                        false,
+                        Some(Color::hex(tint).mix(Color::hex("#151D36"), 0.36)),
+                    )?
                     .scaled_at([tile.x, tile.y], zoom)
                     .ok_or("invalid overview scale")?;
                 let mut labels = DrawList::default();
@@ -555,15 +604,9 @@ impl Composer {
                         sample_output(&mut labels, b, &seat.title, index);
                     }
                 }
-                if line >= 12. && progress > 0.92 {
-                    self.paint_assignments(
-                        scene,
-                        &mut labels,
-                        tile,
-                        id,
-                        &work,
-                        (lines, line, wrap),
-                    )?;
+                if footer >= 18. && progress > 0.92 {
+                    let work = self.assignments(scene, window.swarm, id);
+                    self.paint_assignments(scene, tile, id, &work, footer)?;
                 }
                 self.canvas.extend(c::paint(&layout, ctx));
                 self.canvas.push(c::Paint::Draw(labels));
