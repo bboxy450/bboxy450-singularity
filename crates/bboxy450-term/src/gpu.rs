@@ -1498,9 +1498,22 @@ impl Gpu {
         let wait = acquire.elapsed();
         Ok(Some(AcquiredFrame { frame, wait }))
     }
+    /// Retain the last presented pixels for a short spatial transition.
+    /// No readback, terminal resizes or per-frame text rasterization.
+    pub(crate) fn window_snapshot(&self)->wgpu::Texture{
+        let context=&self.renderer.context;
+        let size=self.target.size();
+        let saved=texture(&context.device,[size.width,size.height]);
+        let mut encoder=context.device.create_command_encoder(&Default::default());
+        encoder.copy_texture_to_texture(self.target.as_image_copy(),saved.as_image_copy(),size);
+        context.queue.submit([encoder.finish()]);
+        saved
+    }
+
     pub fn draw(
         &mut self,
         ops: Vec<Paint>,
+        motion:Option<(&wgpu::Texture,&[(Rect,Rect)])>,
         scale: f32,
         time_ms: f32,
         acquired: AcquiredFrame,
@@ -1638,6 +1651,21 @@ impl Gpu {
                 .map_err(|error| error.to_string())?;
             }
             split.overlay = at.elapsed();
+        }
+        if let Some((snapshot,moves))=motion {
+            let key="mission-control/windows";
+            let size=snapshot.size();
+            let sx=scale/size.width as f32;
+            let sy=scale/size.height as f32;
+            self.renderer.pictures().import(key.to_owned(),frame_id,snapshot.create_view(&Default::default()));
+            let quads:Vec<_>=moves.iter().map(|(src,dst)|{
+                let rect=[dst.x,dst.y,dst.w,dst.h].map(|v|v*scale);
+                bbt_render::chrome::images::Quad{
+                    key:key.to_owned(),rect,clip:rect,
+                    uv:[src.x*sx,src.y*sy,src.right()*sx,src.bottom()*sy],
+                }
+            }).collect();
+            self.renderer.draw_pictures(&quads,target(&view,scale),&mut encoder).map_err(|e|e.to_string())?;
         }
         if let (Some(probe), Some(sample)) = (&self.native_probe, &probe_sample) {
             probe.inject(sample, "copy", &self.target, &mut encoder);

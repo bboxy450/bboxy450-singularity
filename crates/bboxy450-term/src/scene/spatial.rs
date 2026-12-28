@@ -72,6 +72,10 @@ pub(crate) struct Composer {
     strip: DrawList,
     miniatures: Vec<c::Paint>,
     flight: Option<Flight>,
+    snapshot: Option<wgpu::Texture>,
+    captured: Vec<(SeatId, Rect)>,
+    tiles: Vec<(SeatId, Rect)>,
+    moves: Vec<(Rect, Rect)>,
     records: std::collections::HashMap<SwarmId, crate::messaging::Records>,
 }
 struct Window<'a> {
@@ -417,6 +421,11 @@ impl Composer {
             .find(|(r, _)| x >= r.x && x < r.right() && y >= r.y && y < r.bottom())
             .map(|(_, p)| *p)
     }
+    pub(crate) fn moving_windows(&self) -> Option<(&wgpu::Texture, &[(Rect, Rect)])> {
+        self.snapshot
+            .as_ref()
+            .map(|texture| (texture, self.moves.as_slice()))
+    }
     pub(crate) fn bar(&self) -> Vec<c::Paint> {
         let mut ops = vec![c::Paint::Draw(self.strip.clone())];
         ops.extend(self.miniatures.iter().cloned());
@@ -430,11 +439,18 @@ impl Composer {
     ) -> Result<Vec<(SeatId, Rect)>, String> {
         let mut tabs = windows(scene);
         self.canvas.clear();
+        self.moves.clear();
+        self.tiles.clear();
         let progress = self
             .flight
             .as_ref()
             .map_or(1., |flight| flight.progress(now));
-        let bar = self.spaces(scene, &tabs, [width, height], progress)?;
+        let bar = self.spaces(
+            scene,
+            &tabs,
+            [width, height],
+            ((progress - 0.24) / 0.76).clamp(0., 1.),
+        )?;
         let buttons = std::mem::take(&mut self.hits);
         tabs.retain(|w| self.only.is_none_or(|id| id == w.swarm));
         let mut bg = DrawList::default();
@@ -548,13 +564,19 @@ impl Composer {
                     sw - 2. * pad,
                     sh,
                 );
-                if tile.right() < 0. || tile.bottom() < bar || tile.x > width || tile.y > height {
+                if self.flight.is_none()
+                    && (tile.right() < 0.
+                        || tile.bottom() < bar
+                        || tile.x > width
+                        || tile.y > height)
+                {
                     continue;
                 }
                 // Each seat in the row owns the same caption space, independent of history.
                 let footer = (sh * 0.40).min(if tile.w < 400. { 73. } else { 83. });
                 let ph = sh - footer;
                 let target = Rect::new(tile.x, tile.y, tile.w, ph);
+                self.tiles.push((id, target));
                 let tile = self
                     .flight
                     .as_ref()
@@ -581,7 +603,27 @@ impl Composer {
                         focused,
                     );
                 }
+                if footer >= 18. && progress > 0.92 {
+                    let work = self.assignments(scene, window.swarm, id);
+                    self.paint_assignments(scene, tile, id, &work, footer)?;
+                }
+                if self.snapshot.is_some()
+                    && let Some((_, from)) = self.captured.iter().find(|(key, _)| *key == id)
+                    && from.x >= 0.
+                    && from.y >= 0.
+                    && from.right() <= width
+                    && from.bottom() <= height
+                {
+                    self.moves.push((*from, tile));
+                    bounds.push((id, tile));
+                    continue;
+                }
                 let zoom = (tile.w / 520.).min(ph / 180.).clamp(0.001, 1.);
+                let zoom = if self.flight.is_some() && progress < 0.42 {
+                    1. + (zoom - 1.) * progress / 0.42
+                } else {
+                    zoom
+                };
                 let rect = Rect::new(0., 0., tile.w / zoom, ph / zoom);
                 let layout = scene
                     .pane_layout(
@@ -604,10 +646,6 @@ impl Composer {
                         sample_output(&mut labels, b, &seat.title, index);
                     }
                 }
-                if footer >= 18. && progress > 0.92 {
-                    let work = self.assignments(scene, window.swarm, id);
-                    self.paint_assignments(scene, tile, id, &work, footer)?;
-                }
                 self.canvas.extend(c::paint(&layout, ctx));
                 self.canvas.push(c::Paint::Draw(labels));
             }
@@ -625,7 +663,26 @@ impl App {
         size: Point,
     ) -> (Vec<c::Paint>, Vec<c::Paint>) {
         c::split_rims(match &mut self.spatial {
-            Some(view) => std::mem::take(&mut view.canvas),
+            Some(view) => {
+                let mut ops = std::mem::take(&mut view.canvas);
+                if let Some(f) = &view.flight {
+                    let p = (f.progress(self.clock_frame.now) * 2.).min(1.);
+                    if p < 1. {
+                        for (i, l) in layouts.iter().take(2).enumerate() {
+                            let r = l.rect;
+                            let at = if i == 0 {
+                                [r.x, r.y - r.h * p]
+                            } else {
+                                [r.x - r.w * p, r.y]
+                            };
+                            if let Some(slide) = l.scaled_at(at, 1.) {
+                                ops.extend(c::paint(&slide, self.scene.ui_context()))
+                            }
+                        }
+                    }
+                }
+                ops
+            }
             None => self.scene.paint(layouts, size, None, None),
         })
     }
@@ -649,7 +706,9 @@ impl App {
                     && key.physical_key == PhysicalKey::Code(KeyCode::KeyM)
                     && self.modifiers == crate::ModifiersState::SUPER | crate::ModifiersState::SHIFT
                 {
-                    Some(Pick::Close)
+                    self.keyboard.consumed(key.physical_key, key.state);
+                    self.toggle_spatial();
+                    return true;
                 } else {
                     view.key(&key.logical_key, key.state, self.pointer)
                 };
@@ -706,14 +765,28 @@ impl App {
             && !self.clock.is_frozen()
         {
             let now = self.clock.now();
-            let from = view.flight.as_ref().map_or(1., |f| f.progress(now));
-            view.flight = Some(Flight::back(
-                now,
-                from,
-                pick,
-                &self.focus_bounds,
-                self.solved_size,
-            ));
+            if let Some(flight) = &mut view.flight {
+                flight.reverse(now, Some(pick));
+            } else {
+                let mut source = self.focus_bounds.clone();
+                if let Pick::Go(id) = pick
+                    && !source.iter().any(|(seat, _)| *seat == id)
+                    && let Some(window) = windows(&self.scene)
+                        .into_iter()
+                        .find(|w| w.tree.contains(id))
+                {
+                    let size = self.solved_size;
+                    let left = self.scene.sidebar_width_for(size);
+                    let top = bbt_ui_model::STYLE.spacing.title_bar as f32;
+                    let region =
+                        Rect::new(left, top, (size[0] - left).max(1.), (size[1] - top).max(1.));
+                    source = bbt_ui_model::layout::stage_split(window.tree, region, self.scene.rim)
+                        .panes;
+                }
+                view.snapshot = self.gpu.as_ref().map(|gpu| gpu.window_snapshot());
+                view.captured = view.tiles.clone();
+                view.flight = Some(Flight::back(now, pick, source));
+            }
             self.request_redraw();
             return;
         }
@@ -762,6 +835,16 @@ impl App {
         let action = match input {
             UiInput::Key { .. } => {
                 let key = self.keyboard.structured(input)?;
+                if key.physical_key == PhysicalKey::Code(KeyCode::KeyM)
+                    && key.modifiers.state
+                        == crate::ModifiersState::SUPER | crate::ModifiersState::SHIFT
+                {
+                    self.keyboard.consumed(key.physical_key, key.state);
+                    if key.state.is_pressed() && !key.repeat {
+                        self.toggle_spatial()
+                    }
+                    return Ok(true);
+                }
                 let action = view.key(&key.logical_key, key.state, self.pointer);
                 self.keyboard.consumed(key.physical_key, key.state);
                 action
@@ -798,6 +881,12 @@ mod tests {
         app.startup.visible = false;
         app.key_input(&crate::chrome_input("cmd-shift-m").unwrap());
         assert!(app.spatial.is_some());
+        let later = app.clock.now() + std::time::Duration::from_secs(1);
+        app.advance_spatial(later);
+        app.key_input(&crate::chrome_input("cmd-shift-m").unwrap());
+        app.advance_spatial(later);
+        assert!(app.spatial.is_none());
+        app.key_input(&crate::chrome_input("cmd-shift-m").unwrap());
         app.advance_spatial(app.clock.now() + std::time::Duration::from_secs(1));
         assert!(!app.spatial_moving());
         let view = app.spatial.as_mut().unwrap();

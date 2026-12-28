@@ -29,6 +29,7 @@ impl App {
         let visible = !self.occluded && !self.clock.is_frozen();
         let continuous = visible
             && (self.animate
+                || self.spatial_moving()
                 || self.verify.continuous_redraw
                 || self.scene.transient_animating(self.clock.now())
                 || self.task_panel_animating()

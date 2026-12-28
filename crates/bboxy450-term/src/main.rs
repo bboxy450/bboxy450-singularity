@@ -7525,7 +7525,7 @@ impl App {
         {
             self.keyboard.consumed(input.physical_key, input.state);
             if input.state.is_pressed() && !input.repeat {
-                self.open_spatial();
+                self.toggle_spatial();
             }
             return None;
         }
@@ -7811,7 +7811,7 @@ impl App {
                     pacer.set_active(
                         !self.clock.is_frozen()
                             && !self.occluded
-                            && (self.animate || self.scene.animating(self.clock.now()) || self.task_panel_animating()),
+                            && (self.animate || self.spatial_moving() || self.scene.animating(self.clock.now()) || self.task_panel_animating()),
                     )?;
                 }
             }
@@ -8755,6 +8755,7 @@ impl App {
         self.gpu.as_mut().unwrap().set_attention_cache(cache_attention);
         if let Some((encode, wait)) = self.gpu.as_mut().unwrap().draw(
             ops,
+            self.spatial.as_ref().and_then(spatial::Composer::moving_windows),
             scale,
             self.clock_frame.time_ms,
             frame,
@@ -9674,9 +9675,9 @@ impl ApplicationHandler<UiEvent> for App {
                     self.rich_panes.clear();
                     self.rich_focused.clear();
                 }
-                if let Some(pacer) = &mut self.pacer
+                if let Some(pacer) = &self.pacer
                     && let Err(error) =
-                        pacer.set_active(self.animate && !occluded && !self.clock.is_frozen())
+                        pacer.set_active((self.animate || self.spatial_moving()) && !occluded && !self.clock.is_frozen())
                 {
                     self.fail(error, event_loop);
                     return;
