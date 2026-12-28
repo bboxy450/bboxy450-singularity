@@ -26,7 +26,7 @@ impl Composer {
         scene: &Scene,
         tile: Rect,
         id: SeatId,
-        work: &[(TaskRow, Option<i32>)],
+        work: &[usize],
         height: f32,
     ) -> Result<(), String> {
         let name = &scene.seats[scene.seat_index[&id]].name;
@@ -36,7 +36,7 @@ impl Composer {
             .map_or_else(|| name.clone(), |host| format!("{name} · {host}"));
         let states = work
             .iter()
-            .map(|(row, _)| row.state.as_str())
+            .map(|&i| self.deck.clips[i].row.state.as_str())
             .collect::<Vec<_>>();
         let compact = tile.w < 400. || height < 72.;
         let label_h = if compact { 18. } else { 21. };
@@ -48,7 +48,12 @@ impl Composer {
             label,
             mc::seat(&title, &states, compact),
         )?;
-        if let Some((task, _)) = work.first() {
+        if let Some(&index) = work
+            .iter()
+            .find(|&&i| Some(&self.deck.clips[i].id) == self.deck.selected.as_ref())
+            .or(work.first())
+        {
+            let task = &self.deck.clips[index].row;
             let h = height - gap - label_h - 4.;
             let lines = (h / if compact { 16. } else { 19. }).floor().clamp(0., 2.) as usize;
             if lines > 0 {

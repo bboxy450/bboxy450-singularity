@@ -172,7 +172,7 @@ impl Composer {
                         },
                         Color::hex("#09132A"),
                     );
-                    if let Some((task, _)) = self.assignments(scene, window.swarm, id).first() {
+                    if let Some(task) = self.assignments(scene, window.swarm, id).first() {
                         let label = Rect::new(
                             cell.x + 3.,
                             cell.y + band + 3.,
@@ -180,7 +180,7 @@ impl Composer {
                             cell.h - band - 4.,
                         );
                         let text =
-                            mc::miniature(&task.title, (label.h / 8.).floor().max(1.) as usize);
+                            mc::miniature(&task.row.title, (label.h / 8.).floor().max(1.) as usize);
                         let content = text
                             .layout(label, ctx, &scene.metrics)
                             .map_err(|e| e.to_string())?;

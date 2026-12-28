@@ -11,8 +11,8 @@ use crate::{
     App, ElementState, Key, KeyCode, MouseButton, MouseScrollDelta, NamedKey, PhysicalKey, Rect,
     SeatId, WindowEvent,
 };
+use bbt_ui::modules::mini_grid::MiniGrid;
 use bbt_ui::modules::mission_control as mc;
-use bbt_ui::modules::{mini_grid::MiniGrid, seat_row::TaskRow};
 use bbt_ui_model::draw::Prim;
 use bbt_ui_model::{
     SwarmId,
@@ -20,7 +20,9 @@ use bbt_ui_model::{
 };
 use std::time::Instant;
 mod assignments;
+mod clusters;
 use assignments::paint_text;
+use clusters::{Clip, Deck, Group, Id, Mode};
 mod motion;
 mod spaces;
 use motion::Flight;
@@ -28,6 +30,11 @@ type Point = [f32; 2];
 
 #[derive(Clone, Copy)]
 enum Pick {
+    Mode(Mode),
+    Group(Group),
+    Task(usize),
+    Pin,
+    Pinned,
     Go(SeatId),
     Host(usize),
     Filter(Option<SwarmId>),
@@ -60,6 +67,7 @@ impl Camera {
 
 #[derive(Default)]
 pub(crate) struct Composer {
+    deck: Deck,
     camera: Camera,
     reader: Option<crate::app_inbox::wormhole::Overview>,
     remote: Vec<(String, String, Vec<String>)>,
@@ -366,12 +374,7 @@ impl Composer {
         }
         reads
     }
-    fn assignments(
-        &self,
-        scene: &Scene,
-        swarm: SwarmId,
-        seat: SeatId,
-    ) -> Vec<(TaskRow, Option<i32>)> {
+    fn assignments(&self, scene: &Scene, swarm: SwarmId, seat: SeatId) -> Vec<Clip> {
         let mut rows: Vec<_> =
             if let Some(records) = self.records.get(&swarm).filter(|r| !r.tasks().is_empty()) {
                 records
@@ -383,17 +386,35 @@ impl Composer {
                             .and_then(crate::messaging::assignee_seat)
                             == Some(seat)
                     })
-                    .map(crate::messaging::task_row)
+                    .map(|card| {
+                        let (row, exit) = crate::messaging::task_row(card);
+                        Clip {
+                            id: Id(seat, card.id.to_string()),
+                            row,
+                            exit,
+                            day: card
+                                .updated
+                                .as_deref()
+                                .and_then(|s| s.get(..10))
+                                .unwrap_or("Undated")
+                                .to_owned(),
+                        }
+                    })
                     .collect()
             } else {
                 scene
                     .tasks
                     .iter()
                     .filter(|(id, ..)| *id == seat)
-                    .map(|(_, _, row, exit)| (row.clone(), *exit))
+                    .map(|(_, id, row, exit)| Clip {
+                        id: Id(seat, id.clone()),
+                        row: row.clone(),
+                        exit: *exit,
+                        day: "Undated".into(),
+                    })
                     .collect()
             };
-        rows.sort_by_key(|(row, _)| match row.state.as_str() {
+        rows.sort_by_key(|clip| match clip.row.state.as_str() {
             "claimed" | "in_progress" => 0,
             "reported" => 1,
             "rejected" => 2,
@@ -406,6 +427,28 @@ impl Composer {
             return None;
         }
         match logical_key.as_ref() {
+            Key::Named(NamedKey::Space) | Key::Character(" ") => {
+                return Some(Pick::Mode(if self.deck.mode == Mode::Arrange {
+                    Mode::Session
+                } else {
+                    Mode::Arrange
+                }));
+            }
+            Key::Character("p" | "P") => return Some(Pick::Pin),
+            Key::Named(NamedKey::ArrowRight) => {
+                self.deck.reveal = true;
+                return self.deck.step(true);
+            }
+            Key::Named(NamedKey::ArrowLeft) => {
+                self.deck.reveal = true;
+                return self.deck.step(false);
+            }
+            Key::Named(NamedKey::Enter) => {
+                return self.deck.selected.as_ref().map(|id| Pick::Go(id.0));
+            }
+            Key::Named(NamedKey::Escape) if self.only.is_some() || self.deck.pinned => {
+                return Some(Pick::Home);
+            }
             Key::Named(NamedKey::Escape) => return Some(Pick::Close),
             Key::Character("0") => return Some(Pick::Home),
             Key::Character("+" | "=") => self.camera.zoom(pointer, 1.25),
@@ -451,8 +494,30 @@ impl Composer {
             [width, height],
             ((progress - 0.24) / 0.76).clamp(0., 1.),
         )?;
-        let buttons = std::mem::take(&mut self.hits);
+
         tabs.retain(|w| self.only.is_none_or(|id| id == w.swarm));
+        let mut clips = vec![];
+        for window in &tabs {
+            for id in window.tree.leaves() {
+                if scene.seat_index.contains_key(&id) {
+                    clips.extend(self.assignments(scene, window.swarm, id));
+                }
+            }
+        }
+        self.deck.collect(clips, scene.focused());
+        if self.deck.pinned {
+            tabs.retain(|w| {
+                w.tree
+                    .leaves()
+                    .iter()
+                    .any(|id| self.deck.clips.iter().any(|c| c.id.0 == *id))
+            });
+        }
+        if progress > 0.92 {
+            self.controls(scene, width, height, bar)
+        }
+        let buttons = std::mem::take(&mut self.hits);
+        let bar = bar + 36.;
         let mut bg = DrawList::default();
         let desktop = Rect::new(0., 0., width, height);
         bg.rect(desktop, 0., Color::hex("#0C1124"));
@@ -461,14 +526,20 @@ impl Composer {
             radii: [0.; 4],
             color: Color::hex("#5465AF").alpha(0.36),
         });
+        if self.deck.mode == Mode::Arrange && self.flight.is_none() {
+            self.arrangement(scene, &mut bg, width, bar, height)?;
+            self.hits.extend(buttons);
+            self.canvas.insert(0, c::Paint::Draw(bg));
+            return Ok(vec![]);
+        }
         let total = tabs.len()
-            + if self.only.is_none() {
+            + if self.only.is_none() && !self.deck.pinned {
                 self.remote.len()
             } else {
                 0
             };
         let n = total.max(1);
-        let area = (height - bar - 18.).max(1.);
+        let area = (height - bar - 58.).max(1.);
         // Optimize for readable seats, including the last, incomplete row of tabs.
         let largest = tabs
             .iter()
@@ -548,7 +619,10 @@ impl Composer {
                     mc::swarm(&window.name, tint),
                 )?;
             }
-            let leaves = window.tree.leaves();
+            let mut leaves = window.tree.leaves();
+            if self.deck.pinned {
+                leaves.retain(|id| self.deck.clips.iter().any(|c| c.id.0 == *id));
+            }
             // Keep split order, but give even a narrow split a legible caption.
             let n = leaves.len().max(1);
             let (cols, sw, sh) = seat_grid(n, w, h - header);
@@ -573,9 +647,28 @@ impl Composer {
                     continue;
                 }
                 // Each seat in the row owns the same caption space, independent of history.
-                let footer = (sh * 0.40).min(if tile.w < 400. { 73. } else { 83. });
+                let work: Vec<_> = self
+                    .deck
+                    .clips
+                    .iter()
+                    .enumerate()
+                    .filter_map(|(i, c)| (c.id.0 == id).then_some(i))
+                    .collect();
+                let orbit =
+                    self.deck.mode == Mode::Orbit && !work.is_empty() && tile.w > 130. && sh > 125.;
+                let footer = (sh * 0.46).min(if tile.w < 400. { 84. } else { 94. });
                 let ph = sh - footer;
-                let target = Rect::new(tile.x, tile.y, tile.w, ph);
+                let target = if orbit {
+                    Rect::new(
+                        tile.x + tile.w * 0.18,
+                        tile.y + ph * 0.17,
+                        tile.w * 0.64,
+                        ph * 0.66,
+                    )
+                } else {
+                    Rect::new(tile.x, tile.y, tile.w, ph)
+                };
+                let outer = tile;
                 self.tiles.push((id, target));
                 let tile = self
                     .flight
@@ -590,7 +683,13 @@ impl Composer {
                 ));
                 let ph = tile.h;
                 if progress > 0.70 {
-                    let focused = scene.focused() == Some(id);
+                    let focused = self
+                        .deck
+                        .selected
+                        .as_ref()
+                        .map(|key| key.0)
+                        .or_else(|| scene.focused())
+                        == Some(id);
                     surface(
                         &mut bg,
                         tile,
@@ -604,8 +703,44 @@ impl Composer {
                     );
                 }
                 if footer >= 18. && progress > 0.92 {
-                    let work = self.assignments(scene, window.swarm, id);
-                    self.paint_assignments(scene, tile, id, &work, footer)?;
+                    let base = Rect::new(outer.x, outer.y, outer.w, sh - footer);
+                    self.paint_assignments(
+                        scene,
+                        base,
+                        id,
+                        &work,
+                        footer - if orbit || work.is_empty() { 0. } else { 18. },
+                    )?;
+                    let n = work.len() as f32;
+                    for (j, &index) in work.iter().enumerate() {
+                        let rect = if orbit {
+                            let a = std::f32::consts::TAU * j as f32 / n;
+                            // A rounded rectangle keeps the track clear of the pane corners.
+                            let radius = (a.sin().powi(6) + a.cos().powi(6)).powf(-1. / 6.);
+
+                            let size = (base.h * 0.125)
+                                .min(base.w * 0.09)
+                                .min(22.)
+                                .min(base.h.min(base.w) * 2.45 / n);
+                            Rect::new(
+                                base.x + base.w * (0.5 + 0.45 * radius * a.sin()) - size / 2.,
+                                base.y + base.h * (0.5 - 0.43 * radius * a.cos()) - size / 2.,
+                                size,
+                                size,
+                            )
+                        } else {
+                            let step = (base.w / n).min(62.);
+                            Rect::new(
+                                base.x + j as f32 * step,
+                                outer.bottom() - 20.,
+                                step * 0.83,
+                                12.,
+                            )
+                        };
+                        if outer.h > 50. {
+                            self.clip(&mut bg, index, rect, orbit)
+                        }
+                    }
                 }
                 if self.snapshot.is_some()
                     && let Some((_, from)) = self.captured.iter().find(|(key, _)| *key == id)
@@ -710,7 +845,16 @@ impl App {
                     self.toggle_spatial();
                     return true;
                 } else {
-                    view.key(&key.logical_key, key.state, self.pointer)
+                    if key.repeat
+                        && !matches!(
+                            key.logical_key,
+                            Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight)
+                        )
+                    {
+                        None
+                    } else {
+                        view.key(&key.logical_key, key.state, self.pointer)
+                    }
                 };
                 self.keyboard.consumed(key.physical_key, key.state);
             }
@@ -727,7 +871,11 @@ impl App {
                     MouseScrollDelta::LineDelta(_, y) => *y * 0.14,
                     MouseScrollDelta::PixelDelta(p) => p.y as f32 * 0.003,
                 };
-                view.camera.zoom(self.pointer, dy.clamp(-1., 1.).exp());
+                if view.deck.mode == Mode::Arrange {
+                    view.deck.scroll -= dy * 280.;
+                } else {
+                    view.camera.zoom(self.pointer, dy.clamp(-1., 1.).exp());
+                }
             }
             WindowEvent::PinchGesture { delta, .. } => {
                 view.camera.zoom(self.pointer, (*delta as f32).exp());
@@ -797,12 +945,23 @@ impl App {
             return;
         };
         match action {
+            Some(
+                pick @ (Pick::Mode(_) | Pick::Group(_) | Pick::Task(_) | Pick::Pin | Pick::Pinned),
+            ) => {
+                if matches!(pick, Pick::Pinned) {
+                    view.only = None;
+                    view.camera = Camera::default();
+                }
+                view.deck.apply(pick);
+            }
             Some(Pick::Home) => {
+                view.deck.pinned = false;
                 view.only = None;
                 view.camera = Camera::default();
             }
             Some(Pick::Close) => self.spatial = None,
             Some(Pick::Filter(swarm)) => {
+                view.deck.pinned = false;
                 view.only = swarm;
                 view.camera = Camera::default();
             }
@@ -845,16 +1004,28 @@ impl App {
                     }
                     return Ok(true);
                 }
-                let action = view.key(&key.logical_key, key.state, self.pointer);
+                let action = if key.repeat
+                    && !matches!(
+                        key.logical_key,
+                        Key::Named(NamedKey::ArrowLeft | NamedKey::ArrowRight)
+                    ) {
+                    None
+                } else {
+                    view.key(&key.logical_key, key.state, self.pointer)
+                };
                 self.keyboard.consumed(key.physical_key, key.state);
                 action
             }
             UiInput::Click { x, y, .. } => view.pick([*x as f32, *y as f32]),
             UiInput::Wheel { x, y, dy } => {
-                view.camera.zoom(
-                    [*x as f32, *y as f32],
-                    (*dy as f32 * 0.003).clamp(-1., 1.).exp(),
-                );
+                if view.deck.mode == Mode::Arrange {
+                    view.deck.scroll -= *dy as f32;
+                } else {
+                    view.camera.zoom(
+                        [*x as f32, *y as f32],
+                        (*dy as f32 * 0.003).clamp(-1., 1.).exp(),
+                    );
+                }
                 None
             }
             _ => None,
@@ -902,7 +1073,14 @@ mod tests {
                 .len(),
             8
         );
-        let close = view.key(
+        let reset = view.key(
+            &Key::Named(NamedKey::Escape),
+            ElementState::Pressed,
+            [0.; 2],
+        );
+        app.spatial_action(reset);
+        assert!(app.spatial.as_ref().unwrap().only.is_none());
+        let close = app.spatial.as_mut().unwrap().key(
             &Key::Named(NamedKey::Escape),
             ElementState::Pressed,
             [0.; 2],
@@ -939,7 +1117,7 @@ mod tests {
         let rows = view.assignments(&scene, SwarmId::from_u128(1), seat);
         assert_eq!(
             rows.iter()
-                .map(|(t, _)| t.title.as_str())
+                .map(|t| t.row.title.as_str())
                 .collect::<Vec<_>>(),
             ["job 0", "job 1", "job 2", "job 3"]
         );
@@ -987,7 +1165,7 @@ mod tests {
         for n in 1..=2 {
             let swarm = SwarmId::from_u128(n);
             assert_eq!(
-                view.assignments(&scene, swarm, seat)[0].0.title,
+                view.assignments(&scene, swarm, seat)[0].row.title,
                 format!("work {n}")
             );
             assert!(
