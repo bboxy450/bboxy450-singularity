@@ -113,7 +113,7 @@ pub(crate) fn catalogue(actor: &Actor) -> Value {
         // Host advice stays outside a plugin's nested `result` schema.
         tool["outputSchema"]["properties"]["hints"] = super::hints::schema();
         let operation = if tool["name"] == "event_wait" {
-            "Optional correlation ID. This live read resumes from after, never from a journal receipt."
+            "Optional correlation ID. To retry a live read, pass the last handled cursor as after. Reusing the ID does not replay a stored page."
         } else if super::browser::handles(tool["name"].as_str().unwrap_or_default())
             && tool["name"] != "browser_screenshot"
         {

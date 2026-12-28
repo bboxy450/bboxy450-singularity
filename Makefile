@@ -1321,7 +1321,7 @@ test-reactive-gaps:
 	@set -eu; . ./scripts/cache-env.sh; \
 	export BBOXY_CARGO_TARGET_DIR='$(abspath $(TARGET_DIR))'; \
 	sh scripts/quarantine-test.sh --locked -p bboxy450-term-mux --lib -E 'test(execution_edge) | test(reactive_) | test(waiting_page_tests) | test(mcp::hints::tests)'; \
-	sh scripts/quarantine-test.sh --locked -p bboxy450-term-mux --test it -E 'binary(it)&test(/^(mcp)::reactive_/)'; \
+	sh scripts/quarantine-test.sh --locked -p bboxy450-term-mux --test it -E 'binary(it)&test(/^mcp::(reactive_|mcp_minted_read_ids_)/)'; \
 	sh scripts/quarantine-test.sh --locked -p $(APP_PACKAGE) --lib -E 'test(ctl::wait_contract_tests::reactive_) | test(ctl::tests::every_verb_maps_to_exactly_one_window_action)'
 
 test-mcp-hints:
