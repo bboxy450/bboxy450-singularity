@@ -2176,8 +2176,8 @@ fn launcher_items_for(
     });
     items.push(Item {
         id: "spatial".into(),
-        label: "Composer · Experimental".into(),
-        aliases: vec!["overview".into(), "mission control".into(), "swarms".into()],
+        label: "Mission Control · ⇧⌘M".into(),
+        aliases: vec!["overview".into(), "composer".into(), "swarms".into()],
         harness: "sidebarfoxopen".into(),
         kind: "Open".into(),
         navigation: true,
@@ -4668,9 +4668,7 @@ impl App {
                 }
                 if id == "spatial" {
                     self.close_launcher();
-                    self.embeds.blur();
-                    self.spatial = Some(spatial::Composer::default());
-                    self.request_redraw();
+                    self.open_spatial();
                     return;
                 }
                 if id == "graph" {
@@ -7521,6 +7519,16 @@ impl App {
             self.keyboard.consumed(input.physical_key, input.state);
             return None;
         }
+        if input.physical_key == PhysicalKey::Code(KeyCode::KeyM)
+            && input.modifiers.state == ModifiersState::SUPER | ModifiersState::SHIFT
+            && self.launcher.is_none() && !self.document.open && !self.closing
+        {
+            self.keyboard.consumed(input.physical_key, input.state);
+            if input.state.is_pressed() && !input.repeat {
+                self.open_spatial();
+            }
+            return None;
+        }
         if self.inline_key(input) || self.rich_key(input) {
             self.keyboard.consumed(input.physical_key, input.state);
             return None;
@@ -8155,6 +8163,7 @@ impl App {
     fn solve_ui(&mut self, logical: [f32; 2]) -> Result<Vec<bbt_ui::components::Layout>, String> {
         self.scene.set_pane_views(self.rich_header_views());
         self.clock_frame = self.clock.frame();
+        self.advance_spatial(self.clock_frame.now);
         self.scene.advance_sidebar_motion(self.clock_frame.now);
         self.scene.sidebar_layout = self.effective_sidebar_layout();
         self.solved_size = logical;
@@ -8768,6 +8777,9 @@ impl App {
             self.attention_requested = false;
             self.redraw_pending.set(false);
             self.complete_paint_sources();
+            if self.spatial_moving() {
+                self.request_redraw();
+            }
             self.wake_counters.borrow_mut().frame();
             phases.encode = encode;
             phases.present_wait = wait;

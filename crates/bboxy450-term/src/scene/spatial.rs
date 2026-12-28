@@ -11,11 +11,16 @@ use crate::{
     App, ElementState, Key, KeyCode, MouseButton, MouseScrollDelta, NamedKey, PhysicalKey, Rect,
     SeatId, WindowEvent,
 };
+use bbt_ui::modules::{mini_grid::MiniGrid, seat_row::TaskRow};
 use bbt_ui_model::{
     SwarmId,
     draw::{Color, DrawList, TextStyle, TypeScale},
 };
 use std::time::Instant;
+mod assignments;
+mod motion;
+mod spaces;
+use motion::Flight;
 type Point = [f32; 2];
 
 #[derive(Clone, Copy)]
@@ -62,6 +67,8 @@ pub(crate) struct Composer {
     hits: Vec<(Rect, Pick)>,
     canvas: Vec<c::Paint>,
     strip: DrawList,
+    miniatures: Vec<c::Paint>,
+    flight: Option<Flight>,
     records: std::collections::HashMap<SwarmId, crate::messaging::Records>,
 }
 struct Window<'a> {
@@ -104,11 +111,22 @@ fn windows(scene: &Scene) -> Vec<Window<'_>> {
         .flat_map(|s| {
             s.tabs.iter().map(move |tab| Window {
                 swarm: s.id,
-                name: format!("{}  /  {}", s.name, tab.name),
+                name: if tab.name.is_empty() || tab.name == s.name {
+                    s.name.clone()
+                } else {
+                    format!("{}  /  {}", s.name, tab.name)
+                },
                 tree: &tab.tree,
             })
         })
         .collect()
+}
+
+fn seat_grid(n: usize, w: f32, h: f32) -> (usize, f32, f32) {
+    (1..=n)
+        .map(|cols| (cols, w / cols as f32, h / n.div_ceil(cols) as f32))
+        .max_by(|a, b| a.1.min(a.2 * 1.35).total_cmp(&b.1.min(b.2 * 1.35)))
+        .unwrap()
 }
 
 fn caption(draw: &mut DrawList, rect: Rect, name: &str, selected: bool) {
@@ -193,10 +211,6 @@ fn sample_output(draw: &mut DrawList, b: Rect, title: &str, index: usize) {
         );
     }
     draw.unclip();
-}
-
-fn in_progress(state: &str) -> bool {
-    matches!(state, "claimed" | "reported" | "rejected" | "in_progress")
 }
 
 fn remote_windows(value: &serde_json::Value) -> Vec<(String, String, Vec<String>)> {
@@ -322,30 +336,41 @@ impl Composer {
         }
         reads
     }
-    fn work<'a>(&'a self, scene: &'a Scene, swarm: SwarmId, seat: SeatId) -> Vec<&'a str> {
-        if let Some(records) = self.records.get(&swarm) {
-            return records
-                .tasks()
-                .iter()
-                .filter(|card| {
-                    in_progress(&card.status)
-                        && card
-                            .assignee
+    fn assignments(
+        &self,
+        scene: &Scene,
+        swarm: SwarmId,
+        seat: SeatId,
+    ) -> Vec<(TaskRow, Option<i32>)> {
+        let mut rows: Vec<_> =
+            if let Some(records) = self.records.get(&swarm).filter(|r| !r.tasks().is_empty()) {
+                records
+                    .tasks()
+                    .iter()
+                    .filter(|card| {
+                        card.assignee
                             .as_deref()
                             .and_then(crate::messaging::assignee_seat)
                             == Some(seat)
-                })
-                .map(|card| card.title.as_str())
-                .collect();
-        }
-        scene
-            .tasks
-            .iter()
-            .filter(|(id, _, row, _)| *id == seat && in_progress(&row.state))
-            .map(|(_, _, row, _)| row.title.as_str())
-            .collect()
+                    })
+                    .map(crate::messaging::task_row)
+                    .collect()
+            } else {
+                scene
+                    .tasks
+                    .iter()
+                    .filter(|(id, ..)| *id == seat)
+                    .map(|(_, _, row, exit)| (row.clone(), *exit))
+                    .collect()
+            };
+        rows.sort_by_key(|(row, _)| match row.state.as_str() {
+            "claimed" | "in_progress" => 0,
+            "reported" => 1,
+            "rejected" => 2,
+            _ => 3,
+        });
+        rows
     }
-
     fn key(&mut self, logical_key: &Key, state: ElementState, pointer: Point) -> Option<Pick> {
         if !state.is_pressed() {
             return None;
@@ -366,8 +391,10 @@ impl Composer {
             .find(|(r, _)| x >= r.x && x < r.right() && y >= r.y && y < r.bottom())
             .map(|(_, p)| *p)
     }
-    pub(crate) fn bar(&self) -> [c::Paint; 1] {
-        [c::Paint::Draw(self.strip.clone())]
+    pub(crate) fn bar(&self) -> Vec<c::Paint> {
+        let mut ops = vec![c::Paint::Draw(self.strip.clone())];
+        ops.extend(self.miniatures.iter().cloned());
+        ops
     }
     pub(crate) fn layout(
         &mut self,
@@ -376,66 +403,14 @@ impl Composer {
         now: Instant,
     ) -> Result<Vec<(SeatId, Rect)>, String> {
         let mut tabs = windows(scene);
-        let mut swarms: Vec<_> = scene
-            .swarms
-            .iter()
-            .map(|s| (Some(s.id), s.name.clone()))
-            .collect();
-        if !scene.live {
-            swarms = (1..=3)
-                .zip(["Singularity", "Graphics", "Runtime"])
-                .map(|(id, s)| (Some(SwarmId::from_u128(id)), s.to_string()))
-                .collect();
-        }
-        if !swarms.iter().any(|(id, _)| *id == self.only) {
-            self.only = None;
-        }
-        swarms.insert(0, (None, "All swarms".into()));
-        tabs.retain(|w| self.only.is_none_or(|id| id == w.swarm));
-        self.hits.clear();
         self.canvas.clear();
-        self.strip = DrawList::default();
-        let per_row = ((width - 32.) / 116.).max(1.) as usize;
-        let strip_h = 18. + 34. * swarms.len().div_ceil(per_row) as f32;
-        let host_cols = (width / 215.).max(1.) as usize;
-        let bar = strip_h + 24. * self.hosts.len().div_ceil(host_cols) as f32;
-
-        self.strip
-            .rect(Rect::new(0., 0., width, bar), 0., Color::hex("#161E36"));
-        self.strip
-            .line([0., bar], [width, bar], 1., Color::hex("#354368"));
-        for (i, host) in self.hosts.iter().enumerate() {
-            let step = width / host_cols.min(self.hosts.len()) as f32;
-            caption(
-                &mut self.strip,
-                Rect::new(
-                    (i % host_cols) as f32 * step,
-                    strip_h + (i / host_cols) as f32 * 24.,
-                    step,
-                    24.,
-                ),
-                host,
-                false,
-            );
-        }
-        let mut buttons = vec![];
-        for (j, row) in swarms.chunks(per_row).enumerate() {
-            let step = ((width - 32.) / row.len() as f32).min(152.);
-            let start = (width - step * row.len() as f32) * 0.5;
-            for (i, (id, name)) in row.iter().enumerate() {
-                let r = Rect::new(
-                    start + step * i as f32 + 3.,
-                    10. + 34. * j as f32,
-                    step - 6.,
-                    30.,
-                );
-                if *id == self.only {
-                    self.strip.rect(r, 8., Color::hex("#345BA7"))
-                }
-                caption(&mut self.strip, r, name, *id == self.only);
-                buttons.push((r, Pick::Filter(*id)));
-            }
-        }
+        let progress = self
+            .flight
+            .as_ref()
+            .map_or(1., |flight| flight.progress(now));
+        let bar = self.spaces(scene, &tabs, [width, height], progress)?;
+        let buttons = std::mem::take(&mut self.hits);
+        tabs.retain(|w| self.only.is_none_or(|id| id == w.swarm));
         let mut bg = DrawList::default();
         bg.rect(Rect::new(0., 0., width, height), 0., Color::hex("#0B1020"));
         let total = tabs.len()
@@ -446,14 +421,22 @@ impl Composer {
             };
         let n = total.max(1);
         let area = (height - bar - 18.).max(1.);
-        // Pick the largest common desktop scale that fits every tab.
+        // Optimize for readable seats, including the last, incomplete row of tabs.
+        let largest = tabs
+            .iter()
+            .map(|w| w.tree.leaves().len())
+            .max()
+            .unwrap_or(1)
+            .max(1);
         let (cols, cell_w, cell_h) = (1..=n)
             .map(|cols| {
                 let w = width / cols as f32;
                 let h = area / n.div_ceil(cols) as f32;
-                (cols, w, h)
+                let (_, sw, sh) = seat_grid(largest, w, h);
+                (cols, w, h, sw.min(sh * 1.35))
             })
-            .max_by(|a, b| a.1.min(a.2 * 1.55).total_cmp(&b.1.min(b.2 * 1.55)))
+            .max_by(|a, b| a.3.total_cmp(&b.3))
+            .map(|(c, w, h, _)| (c, w, h))
             .unwrap();
         let camera = self.camera;
         let mut bounds = vec![];
@@ -509,20 +492,13 @@ impl Composer {
                 continue;
             };
             let active = scene.focused().is_some_and(|id| window.tree.contains(id));
-            caption(&mut bg, Rect::new(x, y, w, header), &window.name, active);
+            if progress > 0.7 {
+                caption(&mut bg, Rect::new(x, y, w, header), &window.name, active);
+            }
             let leaves = window.tree.leaves();
             // Keep split order, but give even a narrow split a legible caption.
             let n = leaves.len().max(1);
-            let (cols, sw, sh) = (1..=n)
-                .map(|cols| {
-                    (
-                        cols,
-                        w / cols as f32,
-                        (h - header) / n.div_ceil(cols) as f32,
-                    )
-                })
-                .max_by(|a, b| a.1.min(a.2 * 1.35).total_cmp(&b.1.min(b.2 * 1.35)))
-                .unwrap();
+            let (cols, sw, sh) = seat_grid(n, w, h - header);
             for (i, id) in leaves.into_iter().enumerate() {
                 let Some(&index) = scene.seat_index.get(&id) else {
                     continue;
@@ -535,18 +511,34 @@ impl Composer {
                     sw - 2. * pad,
                     sh,
                 );
-                self.hits.push((tile, Pick::Go(id)));
                 if tile.right() < 0. || tile.bottom() < bar || tile.x > width || tile.y > height {
                     continue;
                 }
-                let mut work = self.work(scene, window.swarm, id);
-                if !scene.live && work.is_empty() && seat.name != "zsh" {
-                    work.push(&seat.title);
+                let work = self.assignments(scene, window.swarm, id);
+                let rows = (sh / 90.).floor().clamp(1., 4.) as usize;
+                let lines = work.len().min(rows);
+                let line = 21_f32.min(sh * 0.42 / (lines + 1) as f32);
+                let active = work
+                    .first()
+                    .is_some_and(|(t, _)| matches!(t.state.as_str(), "claimed" | "in_progress"));
+                let wrap = active
+                    && tile.w > 240.
+                    && work[0].0.title.chars().count() as f32 * 7.8 > tile.w - 130.
+                    && sh > 200.;
+                let ph = sh - line * (lines as f32 + 1.45 + if wrap { 1. } else { 0. });
+                let target = Rect::new(tile.x, tile.y, tile.w, ph);
+                let tile = self
+                    .flight
+                    .as_ref()
+                    .map_or(target, |flight| flight.project(id, target, progress));
+                if tile.w < 1. || tile.h < 1. {
+                    continue;
                 }
-                let rows = (sh / 80.).floor().clamp(1., 4.) as usize;
-                let lines = work.len().min(rows).max(1);
-                let line = 18_f32.min(sh * 0.38 / (lines + 1) as f32);
-                let ph = sh - line * (lines as f32 + 1.5);
+                self.hits.push((
+                    Rect::new(tile.x, tile.y, tile.w, tile.h + (sh - ph) * progress),
+                    Pick::Go(id),
+                ));
+                let ph = tile.h;
                 let zoom = (tile.w / 520.).min(ph / 180.).clamp(0.001, 1.);
                 let rect = Rect::new(0., 0., tile.w / zoom, ph / zoom);
                 let layout = scene
@@ -563,38 +555,20 @@ impl Composer {
                         sample_output(&mut labels, b, &seat.title, index);
                     }
                 }
-                let mut label = Rect::new(tile.x, tile.y + ph + line * 0.12, tile.w, line);
-                if line >= 12. {
-                    let location;
-                    let title = if let Some(machine) = self.locations.get(&id) {
-                        location = format!("{} · {machine}", seat.name);
-                        &location
-                    } else {
-                        &seat.name
-                    };
-                    caption(&mut labels, label, title, true);
-                    for (j, title) in work.iter().take(lines).enumerate() {
-                        label.y += line;
-                        let extra = work.len() - lines;
-                        if j + 1 == lines && extra > 0 {
-                            let badge = 36_f32.min(label.w * 0.35);
-                            label.w -= badge;
-                            caption(
-                                &mut labels,
-                                Rect::new(label.right(), label.y, badge, line),
-                                &format!("+{extra}"),
-                                true,
-                            );
-                        }
-                        caption(&mut labels, label, title, false);
-                    }
+                if line >= 12. && progress > 0.92 {
+                    self.paint_assignments(
+                        scene,
+                        &mut labels,
+                        tile,
+                        id,
+                        &work,
+                        (lines, line, wrap),
+                    )?;
                 }
                 self.canvas.extend(c::paint(&layout, ctx));
                 self.canvas.push(c::Paint::Draw(labels));
             }
         }
-        self.hits
-            .push((Rect::new(0., 0., width, bar), Pick::Filter(self.only)));
         self.hits.extend(buttons);
         self.canvas.insert(0, c::Paint::Draw(bg));
         Ok(bounds)
@@ -627,7 +601,15 @@ impl App {
                 {
                     return false;
                 }
-                action = view.key(&key.logical_key, key.state, self.pointer);
+                action = if key.state.is_pressed()
+                    && !key.repeat
+                    && key.physical_key == PhysicalKey::Code(KeyCode::KeyM)
+                    && self.modifiers == crate::ModifiersState::SUPER | crate::ModifiersState::SHIFT
+                {
+                    Some(Pick::Close)
+                } else {
+                    view.key(&key.logical_key, key.state, self.pointer)
+                };
                 self.keyboard.consumed(key.physical_key, key.state);
             }
             WindowEvent::CursorMoved { position, .. } => {
@@ -674,6 +656,27 @@ impl App {
     }
 
     fn spatial_action(&mut self, action: Option<Pick>) {
+        let Some(view) = &mut self.spatial else {
+            return;
+        };
+        if let Some(pick @ (Pick::Close | Pick::Go(_))) = action
+            && !self.clock.is_frozen()
+        {
+            let now = self.clock.now();
+            let from = view.flight.as_ref().map_or(1., |f| f.progress(now));
+            view.flight = Some(Flight::back(
+                now,
+                from,
+                pick,
+                &self.focus_bounds,
+                self.solved_size,
+            ));
+            self.request_redraw();
+            return;
+        }
+        self.finish_spatial(action);
+    }
+    fn finish_spatial(&mut self, action: Option<Pick>) {
         let Some(view) = &mut self.spatial else {
             return;
         };
@@ -749,7 +752,11 @@ mod tests {
         let (mut app, _) = crate::lazy_projection_tests::fixture();
         app.scene = Scene::new();
         let original = app.scene.focused();
-        app.spatial = Some(Composer::default());
+        app.startup.visible = false;
+        app.key_input(&crate::chrome_input("cmd-shift-m").unwrap());
+        assert!(app.spatial.is_some());
+        app.advance_spatial(app.clock.now() + std::time::Duration::from_secs(1));
+        assert!(!app.spatial_moving());
         let view = app.spatial.as_mut().unwrap();
         view.layout(&app.scene, [960., 720.], Instant::now())
             .unwrap();
@@ -769,6 +776,7 @@ mod tests {
             [0.; 2],
         );
         app.spatial_action(close);
+        app.advance_spatial(app.clock.now() + std::time::Duration::from_secs(1));
         assert!(app.spatial.is_none());
         assert_eq!(original, app.scene.focused());
     }
@@ -796,9 +804,12 @@ mod tests {
             ));
         }
         let mut view = Composer::default();
+        let rows = view.assignments(&scene, SwarmId::from_u128(1), seat);
         assert_eq!(
-            view.work(&scene, SwarmId::from_u128(1), seat),
-            ["job 0", "job 1"]
+            rows.iter()
+                .map(|(t, _)| t.title.as_str())
+                .collect::<Vec<_>>(),
+            ["job 0", "job 1", "job 2", "job 3"]
         );
         let bounds = view.layout(&scene, [960., 720.], Instant::now()).unwrap();
         let r = bounds.iter().find(|(id, _)| *id == seat).unwrap().1;
@@ -843,8 +854,14 @@ mod tests {
         }
         for n in 1..=2 {
             let swarm = SwarmId::from_u128(n);
-            assert_eq!(view.work(&scene, swarm, seat), [format!("work {n}")]);
-            assert!(view.work(&scene, swarm, SeatId::from_u128(3)).is_empty());
+            assert_eq!(
+                view.assignments(&scene, swarm, seat)[0].0.title,
+                format!("work {n}")
+            );
+            assert!(
+                view.assignments(&scene, swarm, SeatId::from_u128(3))
+                    .is_empty()
+            );
         }
     }
     #[test]
