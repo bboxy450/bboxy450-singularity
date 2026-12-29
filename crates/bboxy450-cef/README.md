@@ -16,6 +16,15 @@ Chromium for bboxy450, through the Chromium Embedded Framework
 
 Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 
+## Video on macOS
+
+Open X or Twitter in a fresh seat browser. When Google Chrome is installed in
+`/Applications`, the pane uses its H.264/AAC decoder through a private headless
+process and the same in-app frame stream. A new blank pane also supports typed
+feed URLs. Other initial URLs use bundled CEF. Navigation keeps the existing
+session. Close and reopen to change engines. No personal Chrome profile is used.
+`make test-browser-video` checks real offline MP4 playback and pane delivery.
+
 ## Browser host on macOS
 
 `make install` and `make release` bundle the CEF framework, its sandbox

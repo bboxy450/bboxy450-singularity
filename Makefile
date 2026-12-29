@@ -1162,6 +1162,10 @@ smoke: install-unsigned
 
 # Build and sign into a disposable private install. The app and all seats use
 # another private run namespace, with no inherited seat or Keychain identity.
+.PHONY: test-browser-video
+test-browser-video:
+	@python3 -I scripts/test-browser-video.py
+
 .PHONY: test-browser
 test-browser: init-submodules
 	@set -eu; test "$$(uname -s)" = Darwin; \

@@ -15,8 +15,15 @@ Helper (GPU)
 Helper (Plugin)
 Helper (Renderer)'
 
+video="$contents/MacOS/bboxy450-browser-video"
 case "$action" in
+    video)
+        mkdir -p "$contents/MacOS"
+        xcrun clang -O2 -fobjc-arc -Wall -Werror -framework Foundation -framework CoreGraphics \
+            -framework ImageIO -framework IOSurface packaging/macos/browser-video.m -o "$video"
+        exit 0 ;;
     copy|remove)
+        rm -f -- "$video"
         rm -rf -- "$framework"
         printf '%s\n' "$helpers" | while IFS= read -r helper; do
             rm -rf -- "$frameworks/bboxy450-singularity $helper.app"
@@ -28,6 +35,7 @@ esac
 
 case "$action" in
     copy)
+        sh "$0" video "$2"
         # Read the CEF version pinned by Cargo, using the same CEF_PATH layout
         # as cef-dll-sys. Reuse the already extracted distribution.
         version=$(awk '$0 == "name = \"cef-dll-sys\"" {getline; sub(/.*\+/, ""); sub(/".*/, ""); print; exit}' Cargo.lock)
@@ -79,6 +87,7 @@ case "$action" in
         else
             set -- --options runtime
         fi
+        codesign --force --sign "$identity" "$@" --timestamp=none "$video"
         for library in "$framework"/Libraries/*.dylib; do
             codesign --force --sign "$identity" --timestamp=none "$library"
         done

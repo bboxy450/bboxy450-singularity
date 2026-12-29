@@ -109,6 +109,21 @@ pub(super) fn cases() -> impl Iterator<Item = (Model, &'static str)> {
                 );
             }
         }
+        // Media transport commands (target attach, frame acks and input) use
+        // negative IDs. They must never discharge a seat request.
+        action(
+            &mut model,
+            "InternalVideoReply",
+            eq(PHASE, IN_FLIGHT),
+            &[(
+                MISDELIVERY,
+                if control == 1 {
+                    Int(1)
+                } else {
+                    Var(MISDELIVERY)
+                },
+            )],
+        );
         let live = eq(PHASE, READY).or(eq(PHASE, IN_FLIGHT));
         action(
             &mut model,

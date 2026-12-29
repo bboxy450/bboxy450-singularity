@@ -485,6 +485,7 @@ async fn serve(
                 owner,
                 logic.clone(),
                 inputs.take().expect("one browser process"),
+                &current.request.action,
             )?;
             let _ = process.insert(child);
             process
@@ -618,12 +619,44 @@ struct Process {
     logic: LogicClient,
 }
 
+fn feed_url(url: &str) -> bool {
+    let Some(("https" | "http", rest)) = url.split_once("://") else {
+        return false;
+    };
+    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
+    if authority.contains('@') {
+        return false;
+    }
+    let host = authority
+        .split(':')
+        .next()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
+    ["x.com", "twitter.com", "twimg.com"].iter().any(|&domain| {
+        host == domain
+            || host
+                .strip_suffix(domain)
+                .is_some_and(|prefix| prefix.ends_with('.'))
+    })
+}
+
+#[test]
+fn video_feed_hosts_are_not_substrings() {
+    assert!(feed_url("https://x.com/user/status/1"));
+    assert!(feed_url("https://mobile.Twitter.com/"));
+    assert!(feed_url("https://video.twimg.com/media"));
+    assert!(!feed_url("https://notx.com/"));
+    assert!(!feed_url("https://x.com.example.org/"));
+    assert!(!feed_url("https://example.org/?url=https://x.com"));
+}
+
 impl Process {
     fn spawn(
         profile_root: &Path,
         owner: (Ulid, Ulid),
         logic: LogicClient,
         inputs: mpsc::Receiver<BrowserInput>,
+        first: &Action,
     ) -> Flow<Self> {
         let (seat, _) = owner;
         let executable = std::env::current_exe()?;
@@ -636,7 +669,14 @@ impl Process {
             .prefix(&format!("browser-{seat}-"))
             .tempdir_in(profile_root.canonicalize()?)?;
         let log = std::fs::File::create(profile.path().join("host.log"))?;
-        let mut command = Command::new(executable);
+        // Choose once per private profile. Never replace a live browser or
+        // transfer its cookies when a link navigates to another site.
+        let video = executable.with_file_name("bboxy450-browser-video");
+        let use_video = matches!(first, Action::Open(open, reveal)
+            if feed_url(&open.url) || (*reveal && open.url == "about:blank"))
+            && video.is_file()
+            && Path::new("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome").is_file();
+        let mut command = Command::new(if use_video { video } else { executable });
         command
             .arg("browser-host")
             .arg(profile.path())
