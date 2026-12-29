@@ -1,0 +1,12 @@
+{
+  "version": 1,
+  "source": "slots.den",
+  "rule": "Start afresh for each case. Replace all literal occurrences in order.",
+  "cases": [
+    {"name":"baseline", "exit":0, "counts":[2,4]},
+    {"name":"expanded", "replace":[["Fin[2]","Int[0..1]"],["Nat[1]","Int[0..1]"],["≤","<="],["≥",">="],["∧","&&"],["¬","!"],["≠","!="]], "exit":0, "counts":[2,4]},
+    {"name":"empty", "replace":[["Fin[2]","Fin[0]"]], "exit":1, "code":"X101"},
+    {"name":"outside", "replace":[["Pick(1)","Pick(2)"]], "exit":1, "code":"X303"},
+    {"name":"stale", "replace":[["; count = i",""]], "exit":1, "code":"X601"}
+  ]
+}

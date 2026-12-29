@@ -3408,3 +3408,10 @@ test-workbook-sources: init-submodules
 .PHONY: test-den
 test-den:
 	cargo run --quiet -p bboxy450-den -- check docs/den/public/slots.den
+
+.PHONY: den-paper deploy-den-paper
+den-paper: test-den
+	uv run --no-project --with markdown==3.8.2 python docs/den/build.py
+
+deploy-den-paper: den-paper
+	wrangler deploy --config docs/den/wrangler.jsonc

@@ -1,0 +1,7 @@
+{
+  "name": "bboxy450-den-standard",
+  "compatibility_date": "2026-10-01",
+  "workers_dev": false,
+  "assets": { "directory": "./public" },
+  "routes": [{ "pattern": "den.bboxy450.lol", "custom_domain": true }]
+}
