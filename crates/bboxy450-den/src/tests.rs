@@ -758,3 +758,70 @@ spec Slots {
     }
     assert!(!check(&sample.replace("Pick(1)", "Pick(2)")).diagnostics.is_empty());
 }
+
+const WORKBOOK: &str = r#"module demo.W
+workbook W {
+    intent "Ship"
+    step Ship {
+        run "child"
+        needs "Build.bin", "Build.log"
+        gives "receipt"
+        check "accepted"
+    }
+    step Build {
+        run "builder"
+        gives "bin", "log"
+        check "built"
+    }
+}"#;
+
+#[test]
+fn workbook_graph_orders_steps_and_preserves_prose_specs() {
+    let graph =
+        |source: &str| graph::compile("w", |_| Ok(source.into()), |_| unreachable!()).unwrap();
+    assert!(check(WORKBOOK).diagnostics.is_empty());
+    assert!(graph(WORKBOOK).contains(r#""steps":[{"name":"Build","run":"builder","needs":[],"gives":["bin","log"],"check":"built"},{"name":"Ship","run":"child","needs":["Build.bin","Build.log"],"gives":["receipt"],"check":"accepted"}]"#));
+    let prose = "module demo.Workbook\nspec Workbook { intent \"Ship\" }";
+    assert!(!graph(prose).contains("\"steps\""));
+}
+
+#[test]
+fn workbook_rejects_bad_steps_offline() {
+    for (old, new) in [
+        ("Build.bin", "Build.missing"),
+        ("Build.bin", "Missing.bin"),
+        ("Build.bin", "bin"),
+        ("Build.bin", "Ship.receipt"),
+        ("step Ship", "step Build"),
+        ("step Ship", "step"),
+        ("run \"builder\"", "needs \"Ship.receipt\"\nrun \"builder\""),
+        ("run \"builder\"", "run $ builder"),
+        ("run \"builder\"", "run \"a\"\nrun \"b\""),
+        ("check \"built\"", ""),
+        ("check \"built\"", "check \" \""),
+        ("gives \"bin\", \"log\"", "gives \"bin\", \"bin\", \"log\""),
+        ("gives \"receipt\"", "gives 1"),
+    ] {
+        let bad = WORKBOOK.replace(old, new);
+        assert_eq!(load(&bad).unwrap_err()[0].code, "X359", "{bad}");
+        assert_eq!(check(&bad).diagnostics[0].code, "X359", "{bad}");
+    }
+}
+
+#[test]
+fn principle_requires_all_four_fields() {
+    let fields = ["essence", "scope", "counterexample", "witness"];
+    let source = |omit: &str| {
+        let body = fields
+            .iter()
+            .filter(|name| **name != omit)
+            .map(|name| format!("{name} \"text\""))
+            .collect::<Vec<_>>()
+            .join("\n");
+        format!("module demo.P\nprinciple P {{\n{body}\n}}")
+    };
+    assert!(load(&source("")).is_ok());
+    for name in fields {
+        assert_eq!(check(&source(name)).diagnostics[0].code, "X354");
+    }
+}
