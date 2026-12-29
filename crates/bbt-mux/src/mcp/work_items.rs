@@ -1151,7 +1151,7 @@ pub(crate) fn prepare(
             let args: TaskPath = tools::parse(&call.args)?;
             let document = task(&args.task_path)?;
             linked_report(index, &document)?;
-            integrated(index, &document)?;
+            integrated(index, registry, &document)?;
             Effect::Task {
                 document,
                 action: Box::new(Action::Accept),
@@ -1161,7 +1161,7 @@ pub(crate) fn prepare(
             let args: TaskPath = tools::parse(&call.args)?;
             let document = task(&args.task_path)?;
             require_accepted(document.metadata["status"].as_str().unwrap_or_default())?;
-            integrated(index, &document)?;
+            integrated(index, registry, &document)?;
             Effect::Task {
                 document,
                 action: Box::new(Action::Close),
@@ -1929,10 +1929,8 @@ pub(crate) fn live_status(status: &str) -> bool {
     )
 }
 
-/// Report commits must already be on the integration ref (`origin/main`) of the
-/// Git checkout holding the knowledge root. Values that are not commit SHAs, and
-/// roots without Git or `origin/main`, are unchecked rather than refused.
-fn integrated(index: &impl TaskDocuments, doc: &Document) -> Checked<()> {
+/// A task can report the code commit or a checkpoint in the independent Den.
+fn integrated(index: &impl TaskDocuments, registry: &Registry, doc: &Document) -> Checked<()> {
     let Some(commit) = doc.metadata["report"]["commit"]
         .as_str()
         .map(str::trim)
@@ -1943,32 +1941,111 @@ fn integrated(index: &impl TaskDocuments, doc: &Document) -> Checked<()> {
     let Ok(root) = index.import_root() else {
         return Ok(());
     };
-    let git = |args: &[&str]| {
-        std::process::Command::new("git")
-            .arg("-C")
-            .arg(&root)
-            .args(args)
-            .stdin(std::process::Stdio::null())
-            .stdout(std::process::Stdio::null())
-            .stderr(std::process::Stdio::null())
-            .status()
-            .ok()
-            .and_then(|status| status.code())
+    let workdir = match doc.metadata["swarm"]
+        .as_str()
+        .and_then(|s| s.parse::<Ulid>().ok())
+    {
+        Some(id) => registry
+            .swarm(id)
+            .map_err(|e| e.to_string())?
+            .and_then(|s| s.workdir),
+        None => None,
     };
-    if git(&["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]) != Some(0) {
-        return Ok(());
+    integrated_commit(&root, workdir.as_deref().map(Path::new), commit)
+}
+
+fn integrated_commit(root: &Path, workdir: Option<&Path>, commit: &str) -> Checked<()> {
+    // A shared Den can be outside the project. Only consult the recorded
+    // swarm's checkout when its .bboxy resolves to this exact knowledge root.
+    let project = workdir
+        .filter(|dir| {
+            dir.join(".bboxy")
+                .canonicalize()
+                .is_ok_and(|path| path == root)
+        })
+        .or_else(|| root.parent().filter(|_| root.ends_with(".bboxy")));
+    let mut checked = false;
+    for repo in project.into_iter().chain([root]) {
+        let git = |args: &[&str]| {
+            std::process::Command::new("git")
+                .arg("-C")
+                .arg(repo)
+                .args(args)
+                .stdin(std::process::Stdio::null())
+                .stdout(std::process::Stdio::null())
+                .stderr(std::process::Stdio::null())
+                .status()
+                .is_ok_and(|status| status.success())
+        };
+        if git(&["rev-parse", "--verify", "--quiet", "origin/main^{commit}"]) {
+            checked = true;
+            if git(&["merge-base", "--is-ancestor", commit, "origin/main"]) {
+                return Ok(());
+            }
+        }
     }
-    if git(&["cat-file", "-e", &format!("{commit}^{{commit}}")]) != Some(0) {
+    // Retain local-only operation when neither checkout has an integration ref.
+    if checked {
         return Err(format!(
-            "report commit {commit} is not in this repository; push and fetch it, or land it before acceptance"
+            "report commit {commit} is not on origin/main in the project or Den; land it and fetch before acceptance"
         ));
     }
-    match git(&["merge-base", "--is-ancestor", commit, "origin/main"]) {
-        Some(0) => Ok(()),
-        _ => Err(format!(
-            "report commit {commit} is not on origin/main; land it (make land) and fetch before acceptance"
-        )),
-    }
+    Ok(())
+}
+
+#[test]
+fn shared_den_checks_only_its_linked_project_and_den_main() {
+    let dir = tempfile::tempdir().unwrap();
+    let den = dir.path().join("den");
+    let project = dir.path().join("code");
+    let git = |cwd: &Path, args: &[&str]| {
+        let out = std::process::Command::new("git")
+            .current_dir(cwd)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(out.status.success(), "{:?}", out.stderr);
+        String::from_utf8(out.stdout).unwrap().trim().to_owned()
+    };
+    let init = |repo: &Path, label: &str| {
+        std::fs::create_dir(repo).unwrap();
+        git(repo, &["init", "-q", "-b", "main", "--template="]);
+        git(repo, &["config", "user.name", "Fixture"]);
+        git(repo, &["config", "user.email", "fixture@example.invalid"]);
+        git(
+            repo,
+            &[
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--allow-empty",
+                "-m",
+                label,
+            ],
+        );
+        git(repo, &["update-ref", "refs/remotes/origin/main", "HEAD"]);
+        git(repo, &["rev-parse", "HEAD"])
+    };
+    let checkpoint = init(&den, "checkpoint");
+    let code = init(&project, "landed");
+    let den = den.canonicalize().unwrap();
+    assert!(integrated_commit(&den, Some(&project), &code).is_err());
+    std::os::unix::fs::symlink(&den, project.join(".bboxy")).unwrap();
+    integrated_commit(&den, Some(&project), &code).unwrap();
+    integrated_commit(&den, Some(&project), &checkpoint).unwrap();
+    git(
+        &project,
+        &[
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "--allow-empty",
+            "-m",
+            "local",
+        ],
+    );
+    let local = git(&project, &["rev-parse", "HEAD"]);
+    assert!(integrated_commit(&den, Some(&project), &local).is_err());
 }
 
 fn acceptance(doc: &Document) -> Checked<()> {
