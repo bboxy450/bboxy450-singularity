@@ -338,8 +338,10 @@ pub fn panel(r: Rect, theme: Theme, a: &Activity) -> DrawList {
     const LANES: usize = 6;
     let ink = Ink::new(theme);
     let mut d = DrawList::default();
+    // The panel is part of the sidebar: same ground, no frame.
+    let ground = Color::hex(theme.palette().sidebar);
     d.clip(r, [0.; 4]);
-    d.rect(r, 0., ink.bg);
+    d.rect(r, 0., ground);
     let start = a.now_ms.saturating_sub(DAY);
     let mut lanes: BTreeMap<&str, [[u16; 10]; BINS]> = BTreeMap::new();
     let mut moving = std::collections::BTreeSet::new();
@@ -391,7 +393,7 @@ pub fn panel(r: Rect, theme: Theme, a: &Activity) -> DrawList {
     let step = w / BINS as f32;
     for n in 0..LANES {
         let y = r.y + 30. + n as f32 * 8.;
-        d.rect(Rect::new(x, y, w, 6.), 0., ink.well.alpha(0.6));
+        d.rect(Rect::new(x, y, w, 6.), 1.5, ground.mix(ink.fg, 0.05));
         let Some((seat, _)) = keep.get(n) else {
             continue;
         };
@@ -405,7 +407,6 @@ pub fn panel(r: Rect, theme: Theme, a: &Activity) -> DrawList {
             }
         }
     }
-    d.rect(Rect::new(r.x, r.y + r.h - 1., r.w, 1.), 0., ink.well);
     d.unclip();
     d
 }
@@ -421,9 +422,8 @@ pub fn start(proxy: crate::UiProxy) {
         .name("movement".into())
         .spawn(move || {
             loop {
-                if let Ok(activity) = bbt_mux::activity::snapshot() {
-                    let _ = proxy.send_event(crate::UiEvent::Movement(Arc::new(activity)));
-                }
+                let read = (bbt_mux::movement::snapshot(), bbt_mux::activity::snapshot());
+                let _ = proxy.send_event(crate::UiEvent::Movement(Box::new(read)));
                 std::thread::sleep(Duration::from_secs(15));
             }
         });

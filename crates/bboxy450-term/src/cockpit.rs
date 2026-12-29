@@ -35,8 +35,8 @@ pub mod desktop;
 #[cfg(test)]
 mod environment_tests;
 mod fixture_hosts;
-pub mod node;
 pub mod gui_handoff;
+pub mod node;
 mod owners;
 mod shell_path;
 pub mod startup;
@@ -81,6 +81,14 @@ pub enum UiMsg {
         placement: bbt_ui_model::Placement,
     },
     CloseArtifact {
+        pane: bbt_proto::SeatId,
+    },
+    OpenMovement {
+        pane: bbt_proto::SeatId,
+        swarm: bbt_ui_model::SwarmId,
+        placement: bbt_ui_model::Placement,
+    },
+    CloseMovement {
         pane: bbt_proto::SeatId,
     },
     ConfigureRoles {
@@ -807,7 +815,10 @@ async fn logic_main() -> Result<()> {
         Some(store) => Some(store),
         None => Some(std::sync::Arc::new(bbt_mux::identity::FileDeviceKeys::open(
             &run_dir.canonicalize()?.join("device-keys"),
-        )?) as std::sync::Arc<dyn bbt_mux::identity::DeviceKeyStore + Send + Sync>),
+        )?)
+            as std::sync::Arc<
+                dyn bbt_mux::identity::DeviceKeyStore + Send + Sync,
+            >),
     };
     #[cfg(feature = "desktop")]
     let observer_config = bootstrap.config.clone();
@@ -843,11 +854,17 @@ async fn logic_main() -> Result<()> {
         &mut |stream, verified, total| emit(stream, verified, total, false),
         &mut |operation, completed, total| emit(operation, completed, total, true),
     )?;
-    logic.client.set_ctl_runner(crate::ctl::execute_sudo_ctl).await?;
+    logic
+        .client
+        .set_ctl_runner(crate::ctl::execute_sudo_ctl)
+        .await?;
     if bootstrap.recover_seats {
-        logic.client.recover_seats_with_progress(|completed, total| {
-            emit("Resuming saved sessions", completed, total, true);
-        }).await?;
+        logic
+            .client
+            .recover_seats_with_progress(|completed, total| {
+                emit("Resuming saved sessions", completed, total, true);
+            })
+            .await?;
     }
     #[cfg(feature = "desktop")]
     {
@@ -1062,7 +1079,14 @@ impl Session {
         config: Config,
         expected: BackendIdentity,
     ) -> Result<Self> {
-        Self::start_policy(config, std::sync::Arc::new(|_| {}), true, Some(expected), true).await
+        Self::start_policy(
+            config,
+            std::sync::Arc::new(|_| {}),
+            true,
+            Some(expected),
+            true,
+        )
+        .await
     }
     async fn start_policy(
         mut config: Config,
@@ -1752,7 +1776,11 @@ async fn start_logic(
                 return Err(invalid("invalid logic startup progress"));
             }
             if p.advances(last_progress.as_ref()) {
-                quiet_timeout = if p.restoring { RECOVERY_TIMEOUT } else { STARTUP_TIMEOUT };
+                quiet_timeout = if p.restoring {
+                    RECOVERY_TIMEOUT
+                } else {
+                    STARTUP_TIMEOUT
+                };
                 deadline = tokio::time::Instant::now() + quiet_timeout;
                 progress(if p.restoring {
                     Phase::RestoringState {
@@ -1837,7 +1865,11 @@ async fn reattach(
         watches,
     })
 }
-type Catalogue = (Vec<GuiSeat>, Vec<bbt_proto::gui::BrowserPane>, BTreeMap<SeatId, View>);
+type Catalogue = (
+    Vec<GuiSeat>,
+    Vec<bbt_proto::gui::BrowserPane>,
+    BTreeMap<SeatId, View>,
+);
 
 /// Re-read the seat catalogue and fresh view generations for retained watches.
 async fn catalogue(
@@ -2003,16 +2035,16 @@ mod gui_io_tests {
 
     #[test]
     fn guarded_python_dispatch_refreshes_legacy_logic_without_changing_supervisor_policy() {
-        let path=std::ffi::OsStr::new("/private/python-fixture/bin:/usr/bin");
+        let path = std::ffi::OsStr::new("/private/python-fixture/bin:/usr/bin");
         let mut ready:LogicReady=serde_json::from_value(serde_json::json!({
             "root":"/private/fixture","capability":vec![0;32],"identity":{"state":"held","reason":"private fixture"},
             "mcp_control_version":20,"gui_state_version":bbt_proto::gui::WINDOW_STATE_VERSION,
             "swarm_metadata_version":bbt_proto::gui::SWARM_METADATA_VERSION,"ui_control_version":bbt_proto::gui::UI_CONTROL_VERSION,
             "swarm_workspace_version":bbt_proto::gui::SWARM_WORKSPACE_VERSION,"launch_path_fingerprint":shell_path::fingerprint(path)
         })).unwrap();
-        assert!(!logic_compatible(&ready,path));
-        ready.mcp_control_version=MCP_CONTROL_VERSION;
-        assert!(logic_compatible(&ready,path));
+        assert!(!logic_compatible(&ready, path));
+        ready.mcp_control_version = MCP_CONTROL_VERSION;
+        assert!(logic_compatible(&ready, path));
     }
 
     #[test]

@@ -508,6 +508,8 @@ pub struct Model {
     /// Presentation leaves only: these keys never identify registry seats or processes.
     pub artifact_panes: BTreeMap<SeatId, crate::artifact_pane::Pane>,
     pub browser_panes: BTreeMap<SeatId, bbt_proto::gui::BrowserPane>,
+    /// Movement seats: the six activity views drawn in a pane, by swarm.
+    pub movement_panes: BTreeMap<SeatId, ui::SwarmId>,
     pub messaging_deferred: BTreeMap<SeatId, bbt_ui::modules::seat_row::Deferred>,
     pub hosts: Vec<bbt_proto::GuiHost>,
     /// Versioned authoritative swarm metadata, independent of the window layout.
@@ -572,7 +574,10 @@ impl Model {
         if self.ui.seats.contains_key(&id) {
             return Err(ui::EditError::DuplicateId);
         }
-        let pane = crate::artifact_pane::Pane { source, view: Default::default() };
+        let pane = crate::artifact_pane::Pane {
+            source,
+            view: Default::default(),
+        };
         self.ui.seats.insert(id, pane.presentation(id));
         match ui::place(&self.ui, id, placement) {
             Ok(next) => {
@@ -584,6 +589,45 @@ impl Model {
                 self.ui.seats.remove(&id);
                 Err(error)
             }
+        }
+    }
+
+    /// A pane the app draws itself: no process, grid or terminal view behind it.
+    pub fn leaf(&self, id: &SeatId) -> bool {
+        self.browser_panes.contains_key(id)
+            || self.artifact_panes.contains_key(id)
+            || self.movement_panes.contains_key(id)
+    }
+
+    pub fn open_movement(
+        &mut self,
+        id: SeatId,
+        swarm: ui::SwarmId,
+        placement: ui::Placement,
+    ) -> Result<(), ui::EditError> {
+        if self.ui.seats.contains_key(&id) {
+            return Err(ui::EditError::DuplicateId);
+        }
+        self.ui.seats.insert(id, movement_seat(id, swarm));
+        match ui::place(&self.ui, id, placement) {
+            Ok(next) => {
+                self.ui = next;
+                self.movement_panes.insert(id, swarm);
+                Ok(())
+            }
+            Err(error) => {
+                self.ui.seats.remove(&id);
+                Err(error)
+            }
+        }
+    }
+
+    pub fn close_movement(&mut self, id: SeatId) {
+        if self.movement_panes.remove(&id).is_some() {
+            if let Ok(next) = ui::detach(&self.ui, id) {
+                self.ui = next;
+            }
+            self.ui.seats.remove(&id);
         }
     }
 
@@ -699,6 +743,12 @@ pub struct FocusSwell {
     pub at: Instant,
     pub where_: LocateWhere,
 }
+fn movement_seat(id: SeatId, swarm: ui::SwarmId) -> ui::Seat {
+    let mut row = ui::Seat::new(id, swarm, [0; 32], "Movement", "movement");
+    row.title = "Field · Chains · Provenance · Code · Sessions · Score".into();
+    row.process_generation = 0;
+    row
+}
 impl Default for Model {
     fn default() -> Self {
         Self {
@@ -706,6 +756,7 @@ impl Default for Model {
             gui_seats: Arc::default(),
             artifact_panes: BTreeMap::new(),
             browser_panes: BTreeMap::new(),
+            movement_panes: BTreeMap::new(),
             messaging_deferred: BTreeMap::new(),
             ui: ui::Model::new(vec![], vec![]).expect("empty model"),
             screens: BTreeMap::new(),
@@ -1206,7 +1257,11 @@ fn build_with_clock(
         let id = SeatId::from_u128(record.id.0);
         let swarm = ui::SwarmId::from_u128(record.swarm.0);
         if record.lifecycle != registry::Lifecycle::Open
-            || previous.ui.seats.get(&id).is_none_or(|old| old.swarm == swarm)
+            || previous
+                .ui
+                .seats
+                .get(&id)
+                .is_none_or(|old| old.swarm == swarm)
         {
             continue;
         }
@@ -1288,7 +1343,14 @@ fn build_with_clock(
         })
         .collect();
     for (id, pane) in &previous.artifact_panes {
-        metadata.entry(*id).or_insert_with(|| pane.presentation(*id));
+        metadata
+            .entry(*id)
+            .or_insert_with(|| pane.presentation(*id));
+    }
+    for (id, swarm) in &previous.movement_panes {
+        metadata
+            .entry(*id)
+            .or_insert_with(|| movement_seat(*id, *swarm));
     }
     let mut groups: BTreeMap<ui::SwarmId, Vec<SeatId>> = BTreeMap::new();
     for swarm in &layout_source.window.sidebar.swarms {
@@ -1530,6 +1592,7 @@ fn build_with_clock(
         gui_seats: previous.gui_seats.clone(),
         artifact_panes: previous.artifact_panes.clone(),
         browser_panes: previous.browser_panes.clone(),
+        movement_panes: previous.movement_panes.clone(),
         messaging_deferred: previous.messaging_deferred.clone(),
         hosts: previous.hosts.clone(),
         swarm_metadata: previous.swarm_metadata.clone(),
@@ -2073,6 +2136,31 @@ mod tests {
     }
 
     // keeps: spec mcp-control-plane
+    #[test]
+    fn movement_opens_as_a_tab_seat_and_closes_without_a_trace() {
+        let (swarm, pane) = (ui::SwarmId::from_u128(7), SeatId::from_u128(9));
+        let mut model = Model::default();
+        model
+            .ui
+            .window
+            .sidebar
+            .swarms
+            .push(ui::Swarm::new(swarm, "swarm", vec![]));
+        let tab = ui::Placement::Tab {
+            swarm,
+            tab: ui::TabId::from_u128(11),
+        };
+        model.open_movement(pane, swarm, tab).unwrap();
+        assert!(model.leaf(&pane), "the app draws it; no terminal view");
+        assert_eq!(model.ui.seats[&pane].name, "Movement");
+        assert_eq!(
+            model.open_movement(pane, swarm, tab),
+            Err(ui::EditError::DuplicateId)
+        );
+        model.close_movement(pane);
+        assert!(!model.leaf(&pane) && !model.ui.seats.contains_key(&pane));
+    }
+
     #[test]
     fn durable_split_placements_restore_out_of_order_and_never_override_user_layout() {
         use bbt_proto::seat_state::{Placement, Side};
@@ -3023,8 +3111,7 @@ mod swarm_metadata_tests {
         let mut record = registry::SwarmRecord::new(Ulid(8124));
         record.revision = 1;
         assert!(model.hydrate_swarms([record.clone()]));
-        let listed =
-            |model: &Model| model.ui.window.sidebar.swarms.iter().any(|s| s.id == id);
+        let listed = |model: &Model| model.ui.window.sidebar.swarms.iter().any(|s| s.id == id);
         assert!(listed(&model));
         model.ui.window.stage.swarm = Some(id);
 

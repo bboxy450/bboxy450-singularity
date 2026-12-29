@@ -251,12 +251,9 @@ impl App {
         if self.titlebar_pressed(at, false) {
             return;
         }
-        // The Movement panel opens the six views in their own window.
+        // The Movement panel opens the six views as a seat.
         if self.scene.movement_hit(self.solved_size, at) {
-            if let Ok(app) = std::env::current_exe() {
-                let cwd = std::env::current_dir().unwrap_or_else(|_| std::env::temp_dir());
-                bbt_rt::spawn_command(vec![app.into(), "--movement".into()], cwd, vec![]);
-            }
+            self.open_movement();
             return;
         }
         if self.chat_feed_toggle(at) {
@@ -289,6 +286,11 @@ impl App {
             self.logger.write(format!("ui navigation: {id}"));
             self.navigate_to(&id);
             return;
+        }
+        // A press in a Movement seat picks a view; the pane still takes focus below.
+        if let Some(rect) = self.movement_under(at) {
+            self.movement_page.click(rect, at);
+            self.request_redraw();
         }
         #[cfg(all(feature = "browser", target_os = "macos"))]
         if self.browser_click(at, 0, true) {

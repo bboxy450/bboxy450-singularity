@@ -1615,6 +1615,16 @@ async fn run_with_control(
                             }
                         }
                     },
+                    UiMsg::OpenMovement {pane,swarm,placement}=> {
+                        match Arc::make_mut(&mut model).open_movement(*pane,*swarm,*placement) {
+                            Ok(())=>publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?,
+                            Err(reason)=>logger.write(format!("movement pane refused: {reason:?}")),
+                        }
+                    },
+                    UiMsg::CloseMovement {pane}=> {
+                        Arc::make_mut(&mut model).close_movement(*pane);
+                        publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?;
+                    },
                     UiMsg::CloseArtifact {pane}=> {
                         Arc::make_mut(&mut model).close_artifact(*pane);
                         publish(&seats,&identity,&grids,&mut model,&mut preparer,&updates)?;

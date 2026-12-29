@@ -120,6 +120,18 @@ impl App {
         if self.over_zoomed_artifact(self.pointer) { return; }
         #[cfg(all(feature = "browser", target_os = "macos"))]
         if self.browser_wheel(delta) { return; }
+        if self.movement_under(self.pointer).is_some() {
+            let dy = match delta {
+                MouseScrollDelta::LineDelta(_, y) => -y * 18.,
+                MouseScrollDelta::PixelDelta(p) => {
+                    -p.y as f32 / self.window.as_ref().map_or(1., |w| w.scale_factor() as f32)
+                }
+            };
+            if self.movement_page.scroll_by(dy, self.movement_max) {
+                self.request_redraw();
+            }
+            return;
+        }
         if self.rich_wheel(&delta) { return; }
         let previous = self.scroll_wheel.take();
         match () {

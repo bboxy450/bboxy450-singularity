@@ -98,7 +98,7 @@ pub enum UiEvent {
     Inbox(app_inbox::Event),
     Usage(bboxy450_usage::poller::Update),
     /// A fresh week of recorded work for the status line and sidebar panel.
-    Movement(std::sync::Arc<bbt_mux::activity::Activity>),
+    Movement(Box<(movement::Rows, movement::Work)>),
     /// The title bar's update button changed state (`updater.rs`).
     Update(Option<bbt_ui::modules::title_bar::Update>),
     /// Wallet names and short balance lines for the usage popover.
@@ -686,7 +686,7 @@ fn pane_controls(
     let mut watched: Vec<_> = bounds
         .iter()
         .filter_map(|(id, _)| {
-            if model.browser_panes.contains_key(id) || model.artifact_panes.contains_key(id) {
+            if model.leaf(id) {
                 return None;
             }
             let generation = model.ui.seats.get(id)?.process_generation;
@@ -705,7 +705,7 @@ fn pane_controls(
     watched.sort_by_key(|(id, _)| Some(*id) != focused);
     let mut sizes = Vec::new();
     for (id, rect) in bounds {
-        if model.browser_panes.contains_key(id) || model.artifact_panes.contains_key(id) {
+        if model.leaf(id) {
             continue;
         }
         let Some(metadata) = model.ui.seats.get(id) else {
@@ -2178,8 +2178,9 @@ fn launcher_items_for(
     });
     items.push(Item {
         id: "graph".into(),
-        label: "Graph".into(),
-        harness: "sidebarfoxopen".into(),
+        label: "Movement".into(),
+        aliases: vec!["graph".into(), "activity".into(), "work".into()],
+        harness: "movement".into(),
         kind: "Open".into(),
         navigation: true,
         ..Default::default()
@@ -2369,6 +2370,9 @@ struct App {
     #[cfg(all(feature = "browser", target_os = "macos"))]
     browser: app_browser::Browser,
     artifact_pending: Option<SeatId>,
+    /// The six Movement views; every Movement seat shows this one page.
+    movement_page: movement::Page,
+    movement_max: f32,
     embeds: app_cartridge::Embeds,
     cartridges: BTreeMap<SeatId, app_cartridge::Player>,
     rich_panes: BTreeMap<SeatId, bboxy450_term::rich_pane::Pane>,
@@ -2611,6 +2615,8 @@ impl App {
             #[cfg(all(feature = "browser", target_os = "macos"))]
             browser: app_browser::Browser::default(),
             artifact_pending: None,
+            movement_page: movement::Page::default(),
+            movement_max: 0.,
             embeds: Default::default(),
             cartridges: BTreeMap::new(),
             rich_panes: BTreeMap::new(),
@@ -4652,7 +4658,8 @@ impl App {
                     return;
                 }
                 if id == "graph" {
-                    self.open_graph();
+                    self.close_launcher();
+                    self.open_movement();
                     return;
                 }
                 if id == "settings" || id.starts_with("settings:") {
@@ -5445,7 +5452,70 @@ impl App {
         }
     }
 
+    /// Open Movement as a seat: a tab in the staged swarm, or the one already open.
+    fn open_movement(&mut self) {
+        let Some(model) = &self.live_state else {
+            return;
+        };
+        if let Some(pane) = model.movement_panes.keys().next().copied() {
+            self.focus_action(FocusAction::Activate(pane, FocusOrigin::Row));
+            return;
+        }
+        let stage = self.focus.stage.as_ref().unwrap_or(&model.ui.window.stage);
+        let Some(swarm) = stage
+            .swarm
+            .or_else(|| model.ui.window.sidebar.swarms.first().map(|s| s.id))
+        else {
+            return;
+        };
+        let pane = SeatId::from_u128(bbt_mux::Ulid::new().0);
+        let placement = bbt_ui_model::Placement::Tab {
+            swarm,
+            tab: bbt_ui_model::TabId::from_u128(bbt_mux::Ulid::new().0),
+        };
+        if self.try_queue(live::UiMsg::OpenMovement { pane, swarm, placement }) {
+            self.local_tab = None;
+            self.artifact_pending = Some(pane);
+        }
+    }
+
+    fn movement_under(&self, at: [f32; 2]) -> Option<bbt_ui_model::layout::Rect> {
+        let model = self.live_state.as_ref()?;
+        self.pane_bounds
+            .iter()
+            .find(|(id, r)| {
+                model.movement_panes.contains_key(id)
+                    && at[0] >= r.x
+                    && at[0] < r.right()
+                    && at[1] >= r.y
+                    && at[1] < r.bottom()
+            })
+            .map(|(_, r)| *r)
+    }
+
+    fn movement_paints(&mut self) -> Vec<bbt_ui::components::Paint> {
+        let Some(model) = self.live_state.as_ref() else {
+            return Vec::new();
+        };
+        let theme = self.scene.ui_context().theme;
+        let mut paints = Vec::new();
+        for (id, rect) in &self.pane_bounds {
+            if model.movement_panes.contains_key(id) {
+                let (draw, max) = self.movement_page.draw(*rect, theme, self.pointer);
+                self.movement_max = max;
+                paints.push(bbt_ui::components::Paint::Draw(draw));
+            }
+        }
+        paints
+    }
+
     fn close_seat(&mut self, seat: SeatId, id: bbt_mux::Ulid, undo: bool) {
+        if self.live_state.as_ref().is_some_and(|m| m.movement_panes.contains_key(&seat)) {
+            if !undo {
+                self.try_queue(live::UiMsg::CloseMovement { pane: seat });
+            }
+            return;
+        }
         if self.live_state.as_ref().is_some_and(|m| m.artifact_panes.contains_key(&seat)) {
             if !undo
                 && self.try_queue(live::UiMsg::CloseArtifact { pane: seat })
@@ -6283,7 +6353,7 @@ impl App {
                 self.focus_action_applied(FocusAction::Activate(seat, FocusOrigin::Row));
             }
             if let Some(pane) = self.artifact_pending
-                && self.live_state.as_ref().is_some_and(|m| m.artifact_panes.contains_key(&pane)) {
+                && self.live_state.as_ref().is_some_and(|m| m.artifact_panes.contains_key(&pane) || m.movement_panes.contains_key(&pane)) {
                 self.artifact_pending = None;
                 self.focus_action(FocusAction::Activate(pane, FocusOrigin::Row));
             }
@@ -8341,7 +8411,7 @@ impl App {
     fn window_restore_waits(&self) -> bool {
         self.live_state.as_ref().is_some_and(|model| {
             self.pane_bounds.iter().any(|(id, _)| {
-                if model.browser_panes.contains_key(id) || model.artifact_panes.contains_key(id) {return false;}
+                if model.leaf(id) {return false;}
                 model.window_waiting.contains(id)
                     || (self.window_first_frame && !model.frames.contains_key(id))
             })
@@ -8618,6 +8688,7 @@ impl App {
         pane_overlay.extend(self.rich_paints());
         let cartridge_frames = self.cartridge_frames();
         pane_overlay.extend(self.artifact_paints());
+        pane_overlay.extend(self.movement_paints());
         #[cfg(all(feature = "browser", target_os = "macos"))]
         let browser_frames = {
             let (toolbar, frames) = self.browser_present(scale);
@@ -8676,7 +8747,7 @@ impl App {
                     && !self
                         .live_state
                         .as_ref()
-                        .is_some_and(|m| m.browser_panes.contains_key(id) || m.artifact_panes.contains_key(id))
+                        .is_some_and(|m| m.leaf(id))
             })
             .copied()
             .collect();
@@ -8933,8 +9004,13 @@ impl ApplicationHandler<UiEvent> for App {
                 self.scene.apply_usage(update);
                 self.request_redraw();
             }
-            UiEvent::Movement(activity) => {
-                self.scene.apply_movement(activity);
+            UiEvent::Movement(read) => {
+                let (rows, activity) = *read;
+                if let Ok(activity) = &activity {
+                    self.scene.apply_movement(Arc::new(activity.clone()));
+                }
+                self.movement_page.rows = Some(rows);
+                self.movement_page.activity = Some(activity);
                 self.request_redraw();
             }
             UiEvent::Update(update) => self.update_arrived(update),
@@ -9650,6 +9726,9 @@ impl ApplicationHandler<UiEvent> for App {
                 }
                 #[cfg(all(feature = "browser", target_os = "macos"))]
                 self.browser_move(self.pointer, false);
+                if self.movement_under(self.pointer).is_some() {
+                    self.request_redraw();
+                }
                 if self.overlay_hover(self.pointer) {
                     return;
                 }
@@ -12048,6 +12127,8 @@ mod input_tests {
                 live::UiMsg::BrowserWindow(_)
                 | live::UiMsg::OpenArtifact { .. }
                 | live::UiMsg::CloseArtifact { .. }
+                | live::UiMsg::OpenMovement { .. }
+                | live::UiMsg::CloseMovement { .. }
                 | live::UiMsg::NewSwarm(_)
                 | live::UiMsg::SidebarMove(_)
                 | live::UiMsg::ConfigureRoles { .. }

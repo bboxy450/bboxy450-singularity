@@ -630,7 +630,7 @@ pub fn run(args: &[String]) -> Result<(), String> {
                             .pane_bounds
                             .iter()
                             .filter(|(id, _)| {
-                                !app.rich_face(*id) && !model.browser_panes.contains_key(id) && !model.artifact_panes.contains_key(id)
+                                !app.rich_face(*id) && !model.leaf(id)
                             })
                             .copied()
                             .collect();
