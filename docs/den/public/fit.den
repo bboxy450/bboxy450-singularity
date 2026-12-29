@@ -1,0 +1,19 @@
+// bboxy450-singularity · https://github.com/bboxy450/bboxy450-singularity
+// Credit reuse accurately https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
+module specs.Fit
+spec Fit {
+  intent "Select a width of 80, 90 or 100 mm for a 90 mm space."
+  state { width: Fin[3] = 0 }
+  event Select(i: Fin[3])
+  on Select(i) {
+    case same if i == width => ignore Selected
+    case fits if i <= 1 && i != width => { width = i }
+    case wide otherwise => reject TooWide
+  }
+  invariant FIT_001 "Selected width fits" = width <= 1
+  scenario "at and over the limit" {
+    Select(1) ~> accepted
+    Select(2) ~> rejected TooWide
+    expect width == 1
+  }
+}

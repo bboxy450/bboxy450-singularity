@@ -46,8 +46,77 @@ manual = (here.parents[1] / "crates/bboxy450-den/README.md").read_text()
 manual = manual[manual.index("## A complete spec"):]
 paper = (here / "paper.md").read_text().replace("@SLOTS@", source.strip())
 paper = paper.replace("@CONTEXT@", "\n".join(line for line in (public / "context.den").read_text().splitlines() if not line.startswith("//")))
+paper = paper.replace("@VESSEL@", (public / "vessel.den").read_text().split("module works.Ripple", 1)[-1].strip())
 md = Markdown(extensions=["fenced_code", "tables", "toc", "sane_lists"],
               extension_configs={"toc": {"toc_depth": "2"}})
+paper = paper.replace("@FIGURE@", '<figure><svg viewBox="0 0 580 122" role="img" aria-label="Pick one moves from zero zero to one one. Pick zero returns. Repeated choices leave the state unchanged.">\n<defs><marker id="tip" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#913422"/></marker></defs>\n<g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="133" cy="61" r="39"/><circle cx="447" cy="61" r="39"/>\n<g stroke="#913422" marker-end="url(#tip)"><path d="M169 45Q290 8 411 45"/><path d="M411 77Q290 114 169 77"/><path d="M101 39C36 -13 36 135 101 83"/><path d="M479 39C544 -13 544 135 479 83"/></g></g>\n<g text-anchor="middle" font-size="19" fill="currentColor"><text x="133" y="67">(0, 0)</text><text x="447" y="67">(1, 1)</text><text x="290" y="19">Pick(1)</text><text x="290" y="117">Pick(0)</text><text x="29" y="67">0</text><text x="551" y="67">1</text></g></svg>\n<figcaption>Figure 1. The complete reachable graph of the two-slot experiment.</figcaption></figure>')
 article = md.convert(paper + "\n\n## Appendix A. Compiler reference\n\n" + manual)
 page = (here / "template.html").read_text().replace("@TOC@", md.toc).replace("@BODY@", article)
 (public / "index.html").write_text(page)
+
+# Ripple is the physical host for the published manifest. Dimensions in mm.
+from math import cos, sin, pi, sqrt
+from collections import Counter
+import struct
+
+graph = json.loads(subprocess.check_output([
+    str(here.parents[1] / "target/debug/bboxy450-den"), "graph", "vessel.den",
+    "--bind", "maker.den", "maker.den", "--bind", "fit.den", "fit.den",
+    "--choose", "Which shelf is it for?", "shelf.txt", "--bind", "shelf.txt", "shelf.txt"
+], cwd=public))
+maker, data, ward, manifest = graph["nodes"]
+assert [n["kind"] for n in graph["nodes"]] == ["agent", "data", "machine", "manifest"]
+shelf = json.loads(data["text"])
+widths = shelf["widths_mm"]
+choices = ward["next"]["choices"]
+assert [c["call"] for c in choices] == [f"Select({i})" for i in range(len(widths))]
+assert [c["outcome"] == "rejected" for c in choices] == [w > shelf["limit_mm"] for w in widths]
+width, = [w for w, c in zip(widths, choices) if c["outcome"] == "accepted"]
+(public / "ripple.json").write_text(json.dumps(graph, indent=2) + "\n")
+
+N, H = 144, 120
+def ring(z, inset=0):
+    u = z / H
+    base = 28 + 13*sin(pi*u)**2 - 6*sin(pi*u)
+    def point(a):
+        r = base + 3.5*cos(12*(a - 1.18*u)) - inset
+        return r*cos(a), r*sin(a), z
+    return [point(2*pi*i/N) for i in range(N)]
+
+outer = [ring(z) for z in range(0,H+1,2)]
+inner = [ring(z, 2.4) for z in range(H,1,-2)]
+scale = width / (2*max(sqrt(x*x+y*y) for line in outer for x,y,z in line))
+rings = [[(scale*x, scale*y, z) for x,y,z in line] for line in outer+inner]
+faces = []
+for lo, hi in zip(rings,rings[1:]):
+    for i in range(N):
+        faces.extend([(lo[i-1],lo[i],hi[i]), (lo[i-1],hi[i],hi[i-1])])
+for i in range(N):
+    faces.extend([((0,0,0),rings[0][i],rings[0][i-1]),
+                  ((0,0,2),rings[-1][i-1],rings[-1][i])])
+edges = Counter()
+with (public/"ripple.stl").open("wb") as out:
+    out.write(struct.pack("<80sI",b"Ripple / Den / https://den.bboxy450.lol/ / mm",len(faces)))
+    for a,b,c in faces:
+        edges.update([(a,b),(b,c),(c,a)])
+        u,v = [tuple(x-y for x,y in zip(pt,a)) for pt in (b,c)]
+        normal = [u[i-2]*v[i-1]-u[i-1]*v[i-2] for i in range(3)]
+        length = sqrt(sum(t*t for t in normal))
+        assert length > 0
+        out.write(struct.pack("<12fH",*(t/length for t in normal),*a,*b,*c,0))
+assert all(n == edges[b,a] == 1 for (a,b),n in edges.items())
+print("Ripple", width, "mm diameter", H, "mm tall", len(faces), "triangles, paired edges")
+
+# Project the same rings for the page. Draw each layer over the preceding one.
+svg = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 510">',
+       '<g fill="none" stroke="#ad6c48" stroke-width=".7"><circle cx="240" cy="248" r="213"/><circle cx="240" cy="248" r="205"/><path d="M240 5V490M8 248H472M76 84L404 412M404 84L76 412" stroke-dasharray="2 5"/></g>']
+def project(pt):
+    x,y,z=pt
+    return f"{240+3.1*x:.1f},{434-3*z+0.82*y:.1f}"
+for line in rings[:len(outer)]:
+    svg.append('<polygon fill="#361934" stroke="#e1a369" stroke-width="1" points="'+' '.join(map(project,line))+'"/>')
+for i in range(N//2+1):
+    svg.append('<polyline fill="none" stroke="#f6ce8f" stroke-width=".48" points="'+' '.join(project(line[i]) for line in rings[:len(outer)])+'"/>')
+svg.append('<polygon fill="#211425" stroke="#ffc487" stroke-width="2" points="'+' '.join(map(project,rings[len(outer)]))+'"/>')
+svg.append('<path fill="#ffd38e" d="M25 235l3 10 10 3-10 3-3 10-3-10-10-3 10-3zM455 235l3 10 10 3-10 3-3 10-3-10-10-3 10-3z"/></svg>')
+(public/"ripple.svg").write_text("".join(svg))

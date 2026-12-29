@@ -1,10 +1,58 @@
-## Abstract
+## A spell you can inspect
+
+Imagine a vessel that looks like a sound wave. The first act is creative. The next is precise. Who will shape it? Which shelf must it fit? What would count as proof?
+
+```text
+@VESSEL@
+```
+
+The **intent** names what you want. The **servitor** is the [agent](maker.den) entrusted with the work. An **inferred include** asks the host to choose a source. The **ward** is a [checked model](fit.den) that rules out a bad choice. The **witness** names the observation still owed.
+
+For Ripple, the host supplies the [studio shelf](shelf.txt). The ward starts at 80 mm. It ignores a repeated selection, accepts 90 mm and rejects 100 mm. The [compiled graph](ripple.json) records that choice and the digest of each input. A [short Python program](https://github.com/bboxy450/bboxy450-singularity/blob/main/docs/den/build.py) uses the accepted width to generate the mesh above. The compiler checks the model. The program checks that the mesh closes. Measuring the physical print remains an open act.
+
+### Compile Ripple yourself
+
+Save the [manifest](vessel.den), [agent](maker.den), [ward](fit.den) and [shelf](shelf.txt) together. With the [Den compiler](https://github.com/bboxy450/bboxy450-singularity/tree/main/crates/bboxy450-den) on your path, run this in that folder.
+
+```text
+bboxy450-den graph vessel.den \
+  --bind maker.den maker.den --bind fit.den fit.den \
+  --choose "Which shelf is it for?" shelf.txt \
+  --bind shelf.txt shelf.txt
+```
+
+Change the shelf and the ward together when the available space changes. The compiler records the binding. The host connects the measurements to the model.
+
+## What else can you summon?
+
+An agent, a cloud deployment and a company can all begin as a Den file. The file names a desired change and connects the people, tools and evidence that can make it happen. Each domain needs a host that knows how to act there.
+
+| Work | What the manifest asks for | What comes back |
+|---|---|---|
+| Agent | Give a seat a name, a goal and its current tasks | A rendered role graph and a record of decisions |
+| Fabrication | Turn a sketch into a printable part | A mesh, a toolpath and a measured fit |
+| Cloud infrastructure | Bring up a service within a budget | A deployment plan, health checks and a cost reading |
+| Legal documents | Draft terms from the agreed points | A redline tied to sources and a reviewer’s decision |
+| Film and art | Cut a trailer around a change in mood | An edit list, a render and the artist’s notes |
+| Enterprise | Connect a customer promise to owners and deadlines | A trace from order to delivery |
+| Pipelines and workflows | Route each batch through its checks | Input versions, results and a path for failed runs |
+
+In Singularity the agent is already a Den record. At orientation the harness receives its role and links to its tasks. Guidance can evolve. The host decides what the seat may do. The other examples describe possible integrations. Ripple is the working fabrication example.
+
+```python
+agent = bboxy.orient().agent
+task = tasks("slug/bla.den")
+task.next
+task.compile(choices={"Which run?": "reports/run.den"})
+```
+
+## Working paper
 
 A worker says a task is complete. The task still names an earlier revision, a test has run against a different tree, and two messages announce the same result. Which statement can the next worker safely use? Den separates the identity of a document, the behavior of its model and the evidence for a particular execution. We treat prompting as a programming problem. A Den author specifies which observations matter and which decisions follow. The compiler can then produce a graph of inputs and a set of choices for the current state.
 
 This working draft describes the Den implementation in [bboxy450 Singularity](https://github.com/bboxy450/bboxy450-singularity). It includes a reproducible experiment, a compiler reference and a proposed interchange profile. The experiment exhausts two states and four transitions. Its small size makes every result independently calculable.
 
-**Status.** Public working draft 0.3, 29 December 2026. The reference implementation is [revision 0bbc85fc](https://github.com/bboxy450/bboxy450-singularity/tree/0bbc85fc88fcd879b57aa0c86917d343bfc40bdd/crates/bboxy450-den). Requirements labeled *proposed* have no enforcement in this release. This draft has no standards-body endorsement. The repository’s [license and notices](https://github.com/bboxy450/bboxy450-singularity/blob/main/LICENSE) govern its material.
+**Status.** Public working draft 0.4, 29 December 2026. The reference implementation is [revision 106af2a8](https://github.com/bboxy450/bboxy450-singularity/tree/106af2a8a83250f466db53fc06efa9720ccf9f44/crates/bboxy450-den). Requirements labeled *proposed* have no enforcement in this release. This draft has no standards-body endorsement. The repository’s [license and notices](https://github.com/bboxy450/bboxy450-singularity/blob/main/LICENSE) govern its material.
 
 ## 1. What should a human have to think about?
 
@@ -47,6 +95,8 @@ This separation gives inference a precise job. A model can suggest where to look
 A further step is *proposed*. A harness could compile a fresh prompt after each observation, supplying only the relevant evidence and enabled calls. A report about an earlier revision would remain useful history. The host would require evidence for the current revision before accepting it. The compiler today produces the graph and decisions. Scheduling, authority and execution remain with the host.
 
 ## 2. A finite experiment
+
+@FIGURE@
 
 Consider two slots and an event that selects the working slot. The observer stores a second copy of the selection. We want a reader to catch a stale copy even when the happy path tests only the first change.
 

@@ -1,0 +1,10 @@
+// bboxy450-singularity · https://github.com/bboxy450/bboxy450-singularity
+// Credit reuse accurately https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
+module works.Ripple
+manifest Ripple {
+  intent "Print a vessel that looks like a sound wave."
+  servitor "maker.den"
+  include infer"Which shelf is it for?"
+  ward "fit.den"
+  witness "Measure the widest point of the print."
+}

@@ -1,0 +1,1 @@
+{"shelf":"Studio","limit_mm":90,"widths_mm":[80,90,100]}

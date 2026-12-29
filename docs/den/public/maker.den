@@ -1,0 +1,10 @@
+// bboxy450-singularity · https://github.com/bboxy450/bboxy450-singularity
+// Credit reuse accurately https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
+module agents.Maker
+agent Maker {
+  role "maker"
+  goal "Shape a fluted vessel from a single continuous curve."
+  concern "Keep the silhouette legible at a distance."
+  constraint "Use the selected shelf dimensions."
+  direction "Compare three profiles before choosing one."
+}
