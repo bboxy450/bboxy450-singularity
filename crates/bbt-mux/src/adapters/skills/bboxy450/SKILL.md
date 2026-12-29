@@ -161,10 +161,9 @@ decision, and wait.
    Every MCP tool is a function inside it (`bboxy.task_list(status="open")`,
    `tools.search("close seat")`), with loops, filtering,
    `sh("git status --porcelain").out`, `fs.replace(path, old, new)` and
-   `store["key"]` for state between runs. `sql("select …")` queries your own
-   event log and every other session's, the bus, messages and KB records,
-   read-only (`sql.tables()` lists them): look up what was said, run or
-   decided instead of asking or guessing. `ios` drives one headless iPhone
+   `store["key"]` for state between runs. `sql.tables("task")` filters read-only SQL sources.
+   Read tasks.body for briefs. Join deliveries to messages on message = messages.id.
+   Query mcp_calls for history, use tools.search for available tools. `ios` drives one headless iPhone
    simulator: `ios.up()`, `ios.build(project, scheme)`, `ios.screen()` for the
    screen as rows, `ios.tap("Label")`, `ios.flow(flow_file)`, and
    `ios.pane()` to show the same device in a browser pane. `desktop` is
