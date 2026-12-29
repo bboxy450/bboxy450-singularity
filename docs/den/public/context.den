@@ -1,0 +1,9 @@
+// bboxy450-singularity · https://github.com/bboxy450/bboxy450-singularity
+// Credit reuse accurately https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
+module recipes.SlotReview
+recipe SlotReview {
+  title "Which selection would expose a stale copy?"
+  link "kb:design/slots"
+  include den"model:slots"
+  include infer"Which cases exercise the slot bounds?"
+}

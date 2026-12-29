@@ -29,9 +29,23 @@ with tempfile.TemporaryDirectory() as tmp:
             assert [row["states"], row["transitions"]] == case["counts"]
         print(case["name"], proc.returncode)
 
+graph = json.loads(subprocess.check_output([
+    "target/debug/bboxy450-den", "graph", public / "context.den",
+    "--bind", "model:slots", public / "slots.den",
+    "--choose", "Which cases exercise the slot bounds?", "cases:v1",
+    "--bind", "cases:v1", public / "vectors.json",
+]))
+machine, data, recipe = graph["nodes"]
+assert [e["mode"] for e in graph["edges"]] == ["link", "den", "infer"]
+assert graph["edges"][2]["to"] == data["id"] == "cases:v1"
+assert json.loads(data["text"]) == vectors
+assert [c["call"] for c in machine["next"]["choices"] if c["outcome"] == "accepted"] == ["Pick(1)"]
+assert graph["root"] == recipe["id"]
+
 manual = (here.parents[1] / "crates/bboxy450-den/README.md").read_text()
 manual = manual[manual.index("## A complete spec"):]
 paper = (here / "paper.md").read_text().replace("@SLOTS@", source.strip())
+paper = paper.replace("@CONTEXT@", "\n".join(line for line in (public / "context.den").read_text().splitlines() if not line.startswith("//")))
 md = Markdown(extensions=["fenced_code", "tables", "toc", "sane_lists"],
               extension_configs={"toc": {"toc_depth": "2"}})
 article = md.convert(paper + "\n\n## Appendix A. Compiler reference\n\n" + manual)

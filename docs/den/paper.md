@@ -1,18 +1,50 @@
 ## Abstract
 
-A worker says a task is complete. The task still names an earlier revision, a test has run against a different tree, and two messages announce the same result. Which statement can the next worker safely use? Den separates the identity of a document, the behavior of its model and the evidence for a particular execution. A reader can inspect the prose. A checker can enumerate the decisions the author has actually specified.
+A worker says a task is complete. The task still names an earlier revision, a test has run against a different tree, and two messages announce the same result. Which statement can the next worker safely use? Den separates the identity of a document, the behavior of its model and the evidence for a particular execution. We treat prompting as a programming problem. A Den author specifies which observations matter and which decisions follow. The compiler can then produce a graph of inputs and a set of choices for the current state.
 
 This working draft describes the Den implementation in [bboxy450 Singularity](https://github.com/bboxy450/bboxy450-singularity). It includes a reproducible experiment, a compiler reference and a proposed interchange profile. The experiment exhausts two states and four transitions. Its small size makes every result independently calculable.
 
-**Status.** Public working draft 0.2, 29 December 2026. The reference implementation is [revision 35ff02c6](https://github.com/bboxy450/bboxy450-singularity/tree/35ff02c6906ad1f8d92386286a7931028d6ec283/crates/bboxy450-den). Requirements labeled *proposed* have no enforcement in this release. This draft has no standards-body endorsement. The repository’s [license and notices](https://github.com/bboxy450/bboxy450-singularity/blob/main/LICENSE) govern its material.
+**Status.** Public working draft 0.3, 29 December 2026. The reference implementation is [revision 0bbc85fc](https://github.com/bboxy450/bboxy450-singularity/tree/0bbc85fc88fcd879b57aa0c86917d343bfc40bdd/crates/bboxy450-den). Requirements labeled *proposed* have no enforcement in this release. This draft has no standards-body endorsement. The repository’s [license and notices](https://github.com/bboxy450/bboxy450-singularity/blob/main/LICENSE) govern its material.
 
-## 1. The document as a unit of engineering
+## 1. What should a human have to think about?
+
+A human notices that a display can look right while showing yesterday’s result. That observation takes imagination. Remembering which of forty messages last changed the selection takes attention that could have gone into the next idea. A programming language for agents should preserve the first contribution and relieve people and agents of the second.
+
+Human creativity matters most when someone chooses what is worth doing, invents a possibility or recognizes a failure nobody thought to test. Human reading order and working memory make poor constraints on the shape of an agent’s program. Two facts may be pages apart and one dependency apart. A compiler can follow that dependency directly.
+
+Den is a programming language for this part of the work. It is also a prompting language. The author can write a question once, name the evidence it depends on and describe how an observation changes the available choices. **A prompt can be a result of compilation.** A person may read that result as prose, an agent may consume a few rows, and a checker may inspect the transitions. Markdown remains useful for the argument a human wants to make.
+
+### From a document to a decision
 
 A Markdown link can point at a requirement, but its spelling alone says little about the edge. Did the linked text motivate the requirement, specify a test, or supply a measurement? A Den record gives the link a field and the field a place in a named module. A machine declaration can go further and identify the states in which a requirement would be false.
 
 There are two useful entry points. A **record** carries structured values and narrative text. A **specification** defines a transition system. A record saying that a test passed remains a statement by its author. A specification that passes exhaustive checking establishes a property of the encoded machine under the reported bounds. Neither operation executes commands appearing in a document.
 
 In Singularity, a task names a requested outcome and a check. A report can name that task, a revision and the result of the check. The host controls assignment and acceptance. A portable reader can inspect these relationships without acquiring authority to run an agent, accept a result or change a repository.
+
+### Compiling a question
+
+Suppose a reviewer asks which selection would expose a stale copy. The [review recipe](context.den) names a design reference, a machine and a question whose answer selects evidence.
+
+```text
+@CONTEXT@
+```
+
+A link records a relationship without fetching its target. The explicit Den include brings a checked machine into the graph. The inferred include leaves a choice to the host. A host might find the relevant cases in an object store or return rows from a query. It must still authorize the read. The compiler records the question, the selected locator and a digest of the bytes it received. It treats the answer as data, even if the answer contains Den syntax.
+
+To reproduce this example, save the recipe, [machine](slots.den) and [test cases](vectors.json) together. Supply the reviewer’s choice explicitly.
+
+```text
+bboxy450-den graph context.den --bind model:slots slots.den \
+  --choose "Which cases exercise the slot bounds?" cases:v1 \
+  --bind cases:v1 vectors.json
+```
+
+The result has three nodes and three edges. The design reference contributes an edge and costs no read. The machine supplies an immediate answer. With slot zero selected, picking zero again would be ignored. Picking one forces the observer to update. Save `Pick(1) ~> accepted` in `pick.trace` and run `bboxy450-den next slots.den pick.trace`. The useful probe is now `Pick(0)`. The question stayed the same. The observation changed the answer.
+
+This separation gives inference a precise job. A model can suggest where to look. A reviewer can dispute that choice, substitute a different source and compare the resulting graphs. Repeating a question alone cannot reproduce a run. Reproduction requires the selected inputs and their exact contents.
+
+A further step is *proposed*. A harness could compile a fresh prompt after each observation, supplying only the relevant evidence and enabled calls. A report about an earlier revision would remain useful history. The host would require evidence for the current revision before accepting it. The compiler today produces the graph and decisions. Scheduling, authority and execution remain with the host.
 
 ## 2. A finite experiment
 
