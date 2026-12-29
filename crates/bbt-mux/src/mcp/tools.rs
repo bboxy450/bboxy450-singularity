@@ -356,6 +356,7 @@ pub(crate) fn orient_documents(
 pub(crate) fn workbooks() -> Value {
     json!({
         "repository": "https://github.com/bboxy450/bboxy450-workbooks",
+        "sources": "Settings > Workbooks manages repositories. The official repository is a removable default. From a trusted checkout run python3 sources.py in sh() to list configured sources, then pass an index to list workbooks. An empty list disables discovery.",
         "format": "A .den spec describes the outcome, steps and acceptance checks. Read README.md for companion files.",
         "start": "Choose a trusted revision. Read the workbook and its Python before running. In python_execute use den.check(path), then sh() for the documented commands. Check outputs against acceptance.",
         "plugins": "Inspect optional plugin sources and grants separately. Opening a workbook runs nothing."

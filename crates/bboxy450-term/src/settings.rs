@@ -274,6 +274,7 @@ const MAX_CONFIG: u64 = 1024 * 1024;
 static TEMP_ID: AtomicU64 = AtomicU64::new(0);
 #[derive(Debug, Clone, PartialEq)]
 pub struct Preferences {
+    pub workbook_sources: Vec<String>,
     pub sidebar: bbt_ui::modules::composer::SidebarLayout,
     pub appearance: Appearance,
     pub notifications: Notifications,
@@ -299,6 +300,7 @@ impl Default for Preferences {
             },
             notifications: Notifications::default(),
             harnesses: Default::default(),
+            workbook_sources: vec!["github://bboxy450/bboxy450-workbooks".into()],
             machines: Default::default(),
             roles: roles::builtin(),
             disabled_destinations: BTreeSet::new(),
@@ -326,6 +328,9 @@ impl Preferences {
                 composer_body_height: *composer_body_height,
                 tasks_height: *tasks_height,
             };
+        }
+        if let Patch::WorkbookSources(sources) = patch {
+            self.workbook_sources.clone_from(sources);
         }
         self.apply_role_patch(patch)?;
         self.apply_destination_patch(patch)?;
@@ -444,6 +449,8 @@ pub fn records(
 ) -> bbt_ui::modules::settings::Records {
     use bbt_ui::modules::settings::Harness;
     let mut out = model.map_or_else(Default::default, |m| crate::hosts::settings(&m.hosts));
+    out.workbook_sources
+        .clone_from(&preferences.workbook_sources);
     out.machine_controls = true;
     for (id, machine) in &preferences.machines {
         if !out.destination_ids.values().any(|observed| observed == id) {
@@ -695,6 +702,7 @@ fn key(patch: &Patch) -> (&str, &str) {
         Patch::HarnessAvailableRoles { harness, .. } => ("harness-roles", harness),
         Patch::RoleUpsert { name, .. } | Patch::RoleDelete(name) => ("roles", name),
         Patch::DestinationAvailable { id, .. } => ("destinations", id),
+        Patch::WorkbookSources(_) => ("workbooks", "repositories"),
         Patch::Theme(_) => ("appearance", "theme"),
         Patch::Density(_) => ("appearance", "density"),
         Patch::TerminalFontSize(_) => ("appearance", "terminal_font_size"),
@@ -724,6 +732,7 @@ fn value(patch: &Patch) -> Value {
         | Patch::Subtitle(v)
         | Patch::NotificationsEnabled(v)
         | Patch::BackgroundOnly(v) => Value::from(*v),
+        Patch::WorkbookSources(v) => Value::Array(v.iter().map(String::as_str).collect()),
         Patch::DisabledHarnesses(v) => Value::Array(v.iter().map(String::as_str).collect()),
     }
 }
@@ -768,7 +777,20 @@ fn harness_array(
 }
 fn parse(doc: &DocumentMut) -> Result<Preferences, String> {
     let mut preferences = Preferences::default();
-    for section in ["appearance", "notifications", "sidebar"] {
+    if let Some(item) = doc
+        .get("workbooks")
+        .and_then(|section| section.get("repositories"))
+    {
+        let sources = item
+            .as_array()
+            .ok_or("Expected workbooks.repositories array")?
+            .iter()
+            .map(|s| s.as_str().map(str::to_owned))
+            .collect::<Option<Vec<_>>>()
+            .ok_or("Expected workbook repository strings")?;
+        preferences.apply(&Patch::WorkbookSources(sources))?;
+    }
+    for section in ["appearance", "notifications", "sidebar", "workbooks"] {
         if doc
             .get(section)
             .is_some_and(|item| item.as_table_like().is_none())
@@ -1430,6 +1452,34 @@ mod tests {
         assert!(control.view().enabled);
     }
     // keeps: spec e2e-acceptance §1 G1/G2
+    #[test]
+    fn workbook_sources_survive_restart_and_reject_inline_credentials() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.toml");
+        let store = Store::new(path.clone());
+        assert_eq!(
+            store.load().unwrap().workbook_sources,
+            ["github://bboxy450/bboxy450-workbooks"]
+        );
+        let urls = vec![
+            "github://team/private".to_owned(),
+            "s3://bucket/books".into(),
+            "/tmp/local books".into(),
+            "https://example.org/index.json".into(),
+        ];
+        store.save(&[Patch::WorkbookSources(urls.clone())]).unwrap();
+        assert!(
+            store
+                .save(&[Patch::WorkbookSources(vec![
+                    "https://a:b@example.org".into()
+                ])])
+                .is_err()
+        );
+        assert_eq!(Store::new(path).load().unwrap().workbook_sources, urls);
+        store.save(&[Patch::WorkbookSources(vec![])]).unwrap();
+        assert!(store.load().unwrap().workbook_sources.is_empty());
+    }
+
     #[test]
     fn patches_survive_restart_and_preserve_comments_and_unmanaged_keys() {
         let dir = tempfile::tempdir().unwrap();

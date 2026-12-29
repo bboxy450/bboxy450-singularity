@@ -602,6 +602,40 @@ pub(super) fn picker(
 
 // Adapted from this project's existing Settings field and machine-card composition.
 // https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+pub(super) fn workbooks(view: &Settings, b: &Build, state: &Presentation) -> Vec<c::Item> {
+    let mut rows = vec![b.note("workbook/help", "Add a local folder, github://owner/repo, HTTPS index or s3://bucket/prefix. Press Enter to save. Clear a row to remove it. Keep credentials in your local client.", true).into()];
+    for (i, source) in view
+        .values
+        .workbook_sources
+        .iter()
+        .map(String::as_str)
+        .chain([""])
+        .enumerate()
+    {
+        rows.push(
+            text_input(
+                b,
+                &format!("workbook/{i}"),
+                Field::Workbook(i),
+                source,
+                "Add repository",
+                state,
+                false,
+            )
+            .into(),
+        );
+    }
+    vec![
+        b.card(
+            "workbook/card",
+            "Workbook repositories",
+            rows,
+            [4., 14., 10., 14.],
+        )
+        .into(),
+    ]
+}
+
 pub(super) fn machines(view: &Settings, b: &Build, state: &Presentation) -> Vec<c::Item> {
     let mut cards = vec![view.machines(b, false).into()];
     if !view.values.machine_controls {

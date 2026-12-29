@@ -143,6 +143,8 @@ impl Default for Notifications {
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Records {
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub workbook_sources: Vec<String>,
     pub account: Account,
     pub cloud: Vec<Cloud>,
     pub machines: Vec<(String, String, String, String, MachineState)>,
@@ -224,7 +226,7 @@ pub struct Settings {
     pub draft_harness: Option<DraftHarness>,
     pub launch: Vec<Launch>,
 }
-pub const SECTIONS: [(&str, &str); 12] = [
+pub const SECTIONS: [(&str, &str); 13] = [
     ("Account", "key"),
     ("Cloud", "cloud"),
     ("Machines", "ssh"),
@@ -233,6 +235,7 @@ pub const SECTIONS: [(&str, &str); 12] = [
     ("Harnesses", "gear"),
     ("Plugins", "plug"),
     ("Knowledge", "book"),
+    ("Workbooks", "book"),
     ("Appearance", "sun"),
     ("Notifications", "bell"),
     ("Messaging", "tray"),
@@ -1425,6 +1428,9 @@ impl Settings {
         width: f32,
         state: &controller::Presentation,
     ) -> Vec<c::Item> {
+        if self.section == "Workbooks" {
+            return hosted::workbooks(self, b, state);
+        }
         if state.read_only {
             match self.section.as_str() {
                 "Roles" => return hosted::roles(self, b, width, state),

@@ -3400,3 +3400,7 @@ test-wormhole-e2e test-wormhole-fly: build-node
 .PHONY: test-workbooks-orient
 test-workbooks-orient:
 	cargo nextest run -p bboxy450-term-mux --lib -E 'test(workbooks_orient)'
+
+.PHONY: test-workbook-sources
+test-workbook-sources: init-submodules
+	cargo nextest run -p bboxy450-ui -p bboxy450-term -p bboxy450-term-mux --lib -E 'test(workbook_sources) | test(workbooks_orient)'

@@ -19,6 +19,7 @@ use std::collections::BTreeSet;
 
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub enum Patch {
+    WorkbookSources(Vec<String>),
     SidebarLayout {
         conversation_fraction: f32,
         composer_body_height: Option<f32>,
@@ -64,6 +65,23 @@ pub enum Patch {
 impl Patch {
     pub fn validate(&self) -> Result<(), String> {
         let valid = match self {
+            Self::WorkbookSources(sources) => {
+                sources.len() <= 64
+                    && sources.iter().enumerate().all(|(i, s)| {
+                        !sources[..i].contains(s)
+                            && s.len() <= 2048
+                            && !s.chars().any(char::is_control)
+                            && (s.starts_with('/')
+                                || s.starts_with("~/")
+                                || ["https://", "s3://", "github://"].iter().any(|prefix| {
+                                    s.strip_prefix(prefix).is_some_and(|rest| {
+                                        !rest.starts_with('/')
+                                            && !rest.is_empty()
+                                            && !rest.contains(['@', '?', '#', ' ', '\\'])
+                                    })
+                                }))
+                    })
+            }
             Self::SidebarLayout {
                 conversation_fraction,
                 composer_body_height,
@@ -132,7 +150,8 @@ impl Patch {
     }
     pub fn apply(&self, appearance: &mut Appearance, notifications: &mut Notifications) {
         match self {
-            Self::SidebarLayout { .. }
+            Self::WorkbookSources(_)
+            | Self::SidebarLayout { .. }
             | Self::HarnessLaunch { .. }
             | Self::MachineLaunch { .. }
             | Self::DestinationAvailable { .. }
@@ -154,6 +173,7 @@ impl Patch {
 }
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Field {
+    Workbook(usize),
     MachineNew,
     Machine(String, String),
     DestinationAvailable(String),
@@ -562,6 +582,9 @@ impl Controller {
                 })
                 .filter(|field| self.editable(field, values))
                 .collect(),
+            "Workbooks" => (0..=values.workbook_sources.len())
+                .map(Field::Workbook)
+                .collect(),
             "Knowledge" => values
                 .knowledge
                 .roots
@@ -916,7 +939,8 @@ impl Controller {
         };
         let field = match &patch {
             Patch::DestinationAvailable { id, .. } => Field::DestinationAvailable(id.clone()),
-            Patch::SidebarLayout { .. }
+            Patch::WorkbookSources(_)
+            | Patch::SidebarLayout { .. }
             | Patch::TerminalFontSize(_)
             | Patch::HarnessLaunch { .. }
             | Patch::MachineLaunch { .. }
@@ -1473,6 +1497,7 @@ impl Regions {
                 | Field::RoleDraftName
                 | Field::RoleDraftPrompt
                 | Field::Machine(_, _)
+                | Field::Workbook(_)
                 | Field::MachineNew,
             ) => Cursor::Text,
             Hit::Rim => Cursor::EwResize,
@@ -1554,6 +1579,21 @@ impl Regions {
 mod tests {
     use super::*;
     // keeps: spec gui-components §4.1
+    #[test]
+    fn workbook_sources_edit_in_settings() {
+        let mut values = Records::default();
+        let defaults = values.clone();
+        let mut controller = Controller::new("Workbooks");
+        for action in [
+            Action::Toggle(Field::Workbook(0)),
+            Action::Search(EditCommand::Commit("github://my/books".into())),
+            Action::Commit,
+        ] {
+            controller.handle(action, &mut values, &defaults);
+        }
+        assert_eq!(values.workbook_sources, ["github://my/books"]);
+    }
+
     #[test]
     fn native_unlock_is_a_consumed_intent_and_never_a_preferences_patch() {
         let mut values = Records::default();

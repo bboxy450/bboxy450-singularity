@@ -139,6 +139,7 @@ fn is_text(field: &Field) -> bool {
             | Field::RoleDraftPrompt
             | Field::RolePrompt(_)
             | Field::Machine(_, _)
+            | Field::Workbook(_)
             | Field::MachineNew
     )
 }
@@ -153,6 +154,9 @@ impl Controller {
     }
     pub(super) fn role_editable(&self, field: &Field, values: &Records) -> bool {
         match field {
+            Field::Workbook(i) => {
+                self.section == "Workbooks" && *i <= values.workbook_sources.len()
+            }
             Field::MachineNew => self.section == "Machines" && values.machine_controls,
             Field::Machine(id, key) => {
                 self.section == "Machines"
@@ -256,6 +260,9 @@ impl Controller {
             return;
         }
         let value = match &field {
+            Field::Workbook(i) => {
+                Some(values.workbook_sources.get(*i).cloned().unwrap_or_default())
+            }
             Field::MachineNew => Some(String::new()),
             Field::Machine(id, key) => values
                 .machine_defaults
@@ -294,6 +301,24 @@ impl Controller {
         text.editor
             .handle(&mut text.value, EditCommand::CancelPreedit);
         self.draft_text(&text.field, &text.value);
+        if let Field::Workbook(i) = &text.field {
+            let mut sources = values.workbook_sources.clone();
+            if *i > sources.len() || sources.get(*i).map_or("", String::as_str) != text.original {
+                self.error = Some("Repository changed. Reopen the row to edit it.".into());
+                return None;
+            }
+            let url = text.value.trim();
+            if url == text.original {
+                return None;
+            }
+            if *i < sources.len() {
+                sources.remove(*i);
+            }
+            if !url.is_empty() {
+                sources.insert(*i, url.to_owned());
+            }
+            return self.role_patch(Patch::WorkbookSources(sources), values);
+        }
         if text.field == Field::MachineNew {
             let route = text.value.trim().to_owned();
             let machine = super::super::Machine {
@@ -373,6 +398,7 @@ impl Controller {
             return None;
         }
         match &patch {
+            Patch::WorkbookSources(sources) => values.workbook_sources.clone_from(sources),
             Patch::MachineLaunch { id, machine } => {
                 values.machine_defaults.insert(id.clone(), machine.clone());
             }
@@ -638,6 +664,7 @@ impl Controller {
                     | Field::RoleDraftPrompt
                     | Field::RolePrompt(_)
                     | Field::Machine(_, _)
+                    | Field::Workbook(_)
                     | Field::MachineNew => self.begin_role_text(field.clone(), values),
                     Field::Choice(index) => return Some(self.choose(*index, values)),
                     Field::HarnessAvailableRole { harness, role } => {
@@ -729,6 +756,11 @@ impl Regions {
                 self.hits.push((node.rect, Hit::Toggle(field), true));
             }
         };
+        if section == "Workbooks" {
+            for i in 0..=view.values.workbook_sources.len() {
+                add(format!("workbook/{i}"), Field::Workbook(i));
+            }
+        }
         if section == "Machines" {
             add("machine/new".into(), Field::MachineNew);
             for (id, machine) in &view.values.machine_defaults {
