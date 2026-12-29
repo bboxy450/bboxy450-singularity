@@ -45,7 +45,14 @@ const MACHINE: [&str; 11] = [
     "include",
 ];
 /// Top-level fields a record may repeat (an epic's lines, a record's evidence).
-const REPEATABLE: [&str; 5] = ["channel", "gate", "evidence", "link", "include"];
+const REPEATABLE: [&str; 6] = [
+    "attachment",
+    "channel",
+    "gate",
+    "evidence",
+    "link",
+    "include",
+];
 /// Fields whose values are links to other records.
 const LINKS: [&str; 8] = [
     "serves",
@@ -875,7 +882,7 @@ fn check(record: &Record) -> Vec<Diagnostic> {
         }
     }
     for field in &record.fields {
-        if matches!(field.name.as_str(), "link" | "include")
+        if matches!(field.name.as_str(), "attachment" | "link" | "include")
             || record.kind == "manifest" && matches!(field.name.as_str(), "servitor" | "ward")
         {
             for item in field.value.items() {

@@ -385,14 +385,36 @@ fn graph(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<bool, Str
             return Err(format!("duplicate binding for {key}"));
         }
     }
-    match bboxy450_den::graph::compile(
+    match bboxy450_den::graph::compile_bundle(
         &root,
-        |id| fs::read_to_string(files.get(id).ok_or("unbound input")?).map_err(|e| e.to_string()),
+        |id, _| {
+            fs::read_to_string(files.get(id).ok_or("unbound input")?).map_err(|e| e.to_string())
+        },
         |q| {
             choices
                 .get(q)
                 .cloned()
                 .ok_or_else(|| format!("selection required for {q}"))
+        },
+        |name| {
+            use std::io::Read;
+            let base = fs::canonicalize(&root).map_err(|e| e.to_string())?;
+            let dir = base.parent().ok_or("missing bundle root")?;
+            let path = dir.join(name).canonicalize().map_err(|e| e.to_string())?;
+            if !path.starts_with(dir) || !path.is_file() {
+                return Err("expected file within bundle".into());
+            }
+            let mut bytes = Vec::new();
+            const LIMIT: u64 = 32 << 20;
+            fs::File::open(path)
+                .map_err(|e| e.to_string())?
+                .take(LIMIT + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|e| e.to_string())?;
+            if bytes.len() as u64 > LIMIT {
+                return Err("attachment exceeds 32 MiB".into());
+            }
+            Ok(bytes)
         },
     ) {
         Ok(json) => {
