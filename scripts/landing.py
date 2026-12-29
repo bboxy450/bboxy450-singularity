@@ -1257,9 +1257,7 @@ def execution_commands(root, sha, transcript, *, fixtures=False):
                 break
         if source.returncode and (root / ".bboxy/.git").exists():
             entry = git("ls-tree", sha, "--", ".bboxy", cwd=root).split()
-            if not entry or entry[0] != "160000":
-                continue
-            pin = entry[2]
+            pin = entry[2] if entry and entry[0] == "160000" else "HEAD"
             for suffix in (".den", ".md"):
                 source = command(["git", "show", f"{pin}:invariants/{gate}{suffix}"], cwd=root / ".bboxy", check=False)
                 if not source.returncode:

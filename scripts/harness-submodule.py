@@ -25,14 +25,8 @@ def initialize(root):
     entry = subprocess.check_output(['git', 'ls-files', '--stage', '--', MEMBER], cwd=root, text=True).split()
     if module != URL or len(entry) != 4 or entry[0] != '160000':
         raise ValueError('harness: missing or unapproved pinned submodule')
-    # A fresh landing tree needs the invariant records at the pinned revision.
-    # Never move an author's independent Den checkout.
-    den = root / '.bboxy'
-    if not (den / '.git').exists() and subprocess.run(
-            ['git', 'config', '-f', '.gitmodules', '--get', 'submodule..bboxy.path'],
-            cwd=root, capture_output=True, text=True).stdout.strip() == '.bboxy':
-        subprocess.run(['git', 'submodule', 'update', '--init', '--', '.bboxy'], cwd=root,
-                       env={**os.environ, 'GIT_TERMINAL_PROMPT': '0', 'GCM_INTERACTIVE': 'never'}, check=True, timeout=180)
+    if not (root / '.bboxy/.git').exists() and (root / 'Makefile').is_file():
+        subprocess.run(['make', '.bboxy'], cwd=root, check=True, timeout=180)
     candidate = os.environ.get('BBOXY_HARNESS_CANDIDATE')
     child = root / MEMBER
     if candidate:

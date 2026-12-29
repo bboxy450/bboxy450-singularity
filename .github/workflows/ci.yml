@@ -9,6 +9,9 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
+          submodules: recursive
+      - run: make sync-den
       - uses: dtolnay/rust-toolchain@stable
       - run: make test-formal
       - run: sh scripts/layering.sh

@@ -269,6 +269,8 @@ help:
 	  'make convert-kb KIND=dir [ROOT=.bboxy] [DRY_RUN=1]  Markdown records of one kind to Den, same metadata/body/signature' \
 	  'make lock                       Refresh workspace lock metadata offline' \
 	  'make lock-online                Resolve added dependencies with the registry' \
+	  'make .bboxy                    Clone the independent Den main branch' \
+	  'make sync-den                  Clone or fast-forward Den before writes' \
 	  'make link-den DEN=/path/to/clone  Share a separate Den repository with this project' \
 	  'make bump-harness [REV=sha]      Stage the harness pin and lock change; builds nothing' \
 	  'make stage-dream-worker         Rebuild the Dream worker at the staged harness pin and stage its tuple' \
@@ -572,7 +574,15 @@ lock:
 lock-online:
 	@set -eu; . ./scripts/cache-env.sh; cargo update --workspace
 
-.PHONY: link-den test-shared-den
+DEN_REMOTE ?= $(shell git config --local --get bboxy.denRemote || echo https://github.com/bboxy450/.bboxy-bboxy450-singularity.git)
+.PHONY: .bboxy sync-den link-den test-shared-den
+.bboxy:
+	@test -e .bboxy/.git || GIT_TERMINAL_PROMPT=0 git clone --branch main --single-branch --config bboxy.sync=true -- "$(DEN_REMOTE)" .bboxy
+
+sync-den: .bboxy
+	@test "$$(git -C .bboxy branch --show-current)" = main || { echo 'Den: switch to main after preserving local work' >&2; exit 1; }
+	@GIT_TERMINAL_PROMPT=0 git -C .bboxy pull --no-rebase --ff-only --no-autostash origin main
+
 link-den:
 	@python3 -I scripts/link-den.py "$$DEN"
 

@@ -55,3 +55,43 @@ with tempfile.TemporaryDirectory() as tmp:
         assert not git(project, "status", "--porcelain")
     assert not git(other, "status", "--porcelain")
     print("Two clean code repos, one shared task, independent Git index")
+
+    project = root / "fresh"
+    git(root, "init", "-q", "-b", "main", project)
+    source = link.parents[1]
+    for name in ("Makefile", ".gitignore"):
+        (project / name).write_bytes((source / name).read_bytes())
+    git(project, "add", "-f", "Makefile", ".gitignore")
+    remote = root / "den.git"
+    git(root, "init", "-q", "--bare", "-b", "main", remote)
+    git(den, "remote", "add", "origin", remote)
+
+    def publish(repo, text):
+        (repo / task).write_text(text)
+        git(repo, "add", "--", task)
+        git(repo, "-c", "user.name=Fixture", "-c", "user.email=test@example.invalid",
+            "-c", "commit.gpgsign=false", "commit", "-qm", "fixture")
+        git(repo, "push", "-q", "origin", "HEAD:main")
+
+    def sync(target, ok=True):
+        result = subprocess.run(["make", target, f"DEN_REMOTE={remote}"], cwd=project,
+                                text=True, capture_output=True)
+        assert (result.returncode == 0) == ok, result.stderr
+
+    publish(den, "first")
+    sync(".bboxy")
+    clone = project / ".bboxy"
+    assert git(clone, "branch", "--show-current") == "main"
+    assert git(clone, "config", "--local", "bboxy.sync") == "true"
+    publish(den, "second")
+    sync("sync-den")
+    assert (clone / task).read_text() == "second"
+    publish(clone, "from CI")
+    assert git(remote, "show", "main:" + task) == "from CI"
+    assert not git(project, "status", "--porcelain", "--", ".bboxy")
+    git(den, "pull", "--ff-only", "origin", "main")
+    publish(den, "peer edit")
+    (clone / task).write_text("local edit")
+    sync("sync-den", False)
+    assert (clone / task).read_text() == "local edit"
+    print("Writable latest main, independent push, conflicting draft preserved")

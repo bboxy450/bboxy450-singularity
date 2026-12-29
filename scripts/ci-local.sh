@@ -9,6 +9,8 @@
 # The watcher's --after-tests continuation reports post-test checks only.
 # --parity runs visual parity; --slow also runs the scale gates.
 set -eu
+make sync-den
+printf 'ci-local: Den %s\n' "$(git -C .bboxy rev-parse HEAD)"
 sh "$(dirname "$0")/qos.sh" utility python3 -I "$(dirname "$0")/harness-submodule.py"
 gate_clean() {
     [ -z "$(git status --porcelain --untracked-files=no)" ] &&

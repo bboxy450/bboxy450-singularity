@@ -1,7 +1,3 @@
 [submodule "crates/bboxy450-harness"]
 	path = crates/bboxy450-harness
 	url = https://github.com/bboxy450/bboxy450-harness
-[submodule ".bboxy"]
-	path = .bboxy
-	url = https://github.com/bboxy450/.bboxy-bboxy450-singularity.git
-	ignore = all

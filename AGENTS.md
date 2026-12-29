@@ -182,13 +182,25 @@ keep a landing to one pass.
 
 ## Shared Den
 
-Singularity pins [the public Den](https://github.com/bboxy450/.bboxy-bboxy450-singularity)
-as a submodule so tests can reproduce the specs. Use `git clone --recurse-submodules`
-or `git submodule update --init -- .bboxy` on a new checkout. For ongoing authoring
-switch the clean Den checkout to its own `main` branch first. Never update a live
-Den checkout over local edits. Routine task commits need no code commit.
-Only refresh the code pin deliberately with `git add -f -- .bboxy` when changing
-the build inputs. Inspect it with `git diff --cached --ignore-submodules=none`.
+**Before every Den write, run `make sync-den`.** It runs `make .bboxy` to
+clone [Singularity’s Den](https://github.com/bboxy450/.bboxy-bboxy450-singularity)
+if missing, then pulls `origin/main` fast-forward only. CI uses the same setup.
+The source tree ignores the whole checkout. Only the harness stays pinned.
+
+For another project, opt into automatic setup with
+`git config --local bboxy.denRemote <trusted-url>` before first opening the project.
+The native provider clones a missing Den on `main`. For an existing independent
+clone, inspect its origin and outgoing commits first, then opt in with
+`git -C .bboxy config --local bboxy.sync true`. Set it to `false` for local-only
+checkpoints. Linked projects share that checkout setting.
+
+With sync enabled, native writes pull first. `knowledge_commit` pulls again,
+signs only the requested files and pushes the resulting commit to `origin/main`.
+The calling harness owns conflicts. Inspect `git -C .bboxy status -sb` and
+`git -C .bboxy fetch origin main`, compare both versions and preserve both
+authors’ changes. Refetch the record before retrying a rejected write.
+If a commit already exists, check whether the remote contains it before
+reconciling and pushing. Never force-push, discard drafts or commit twice.
 
 Native `.bboxy` has its own Git history. Name the repository `.bboxy-<project>`.
 It may be private or public. For multiple projects clone it once outside the
@@ -200,7 +212,7 @@ close the project and remove only the symlink. Never delete an existing director
 
 Check `git -C .bboxy status -sb` and `git -C .bboxy remote -v`. Checkpoint a task
 with `knowledge_commit` using `tasks/<name>.den`, then verify the signed commit
-and outgoing history. For an authorized publication use
+and outgoing history. Only for a local-only checkpoint authorized for publication use
 `git -C .bboxy push origin HEAD:main`. Never push private history to a public
 remote. Keep reports, logs, run evidence, plugins and artifacts local. Never
 force-add records to code. Code commits still carry the task trailer.

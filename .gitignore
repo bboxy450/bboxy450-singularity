@@ -1,4 +1,4 @@
-.bboxy/runs/clones
+/.bboxy
 target/
 .DS_Store
 /scripts/
