@@ -1,0 +1,11 @@
+module principles.ReviewedRevision
+principle ReviewedRevision {
+  essence "Carry approval forward only for the exact bytes reviewed."
+  scope "approval of immutable export bytes"
+  counterexample "The export changed under the same filename after review."
+  witness "Compare reviewed and delivered bytes. Accept the original and reject a changed copy."
+  link "cad.md"
+  evidence "cad.md@2004943f6dbc"
+  link "workbook.json"
+  evidence "workbook.json@7fde6bbd6e44"
+}

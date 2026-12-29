@@ -1,0 +1,33 @@
+# ReviewedRevision
+
+A bracket kept its filename after its geometry changed. The CAD review and
+workbook supply the observations. An author wrote the proposed rule in
+`candidate.json`. Its scope lets a video editor ask the same question about
+a rendered cut. Approval of an editable project falls outside that scope.
+
+From the repository root, build the Den CLI with `make check-den` (requires
+the principle keyword). Keep this directory together when copying the example.
+The CLI uses `target/debug/bboxy450-den` or the build under `TARGET_DIR`.
+
+```sh
+cd docs/den/principles
+den=../../../target/debug/bboxy450-den
+"$den" evidence --root . --hash cad.md --hash workbook.json
+python3 -B ../../../scripts/distill.py candidate.json | diff - ReviewedRevision.den
+"$den" graph ReviewedRevision.den
+"$den" evidence --check --root . ReviewedRevision.den
+python3 -B ../../../scripts/test-distill.py
+```
+
+Supply reviewed, snapshot-relative UTF-8 files and their Den digests in
+source order. Den hashes LF-joined lines, ignoring the final newline, and
+retains twelve SHA-256 hex digits. Review any drift before changing a pin.
+Distillation writes only to stdout. It cannot establish authorship or promote
+a candidate.
+
+Keep the candidate and emitted record as the reference pair. Pass both to
+`rehydrate` with the snapshot directory, exact target scope and the result
+of checking the counterexample. Only an explicit `False` permits reuse.
+The caller evaluates the witness. In `test_transfer`, the editor compares
+the delivered Y4M bytes with the reviewed bytes. One changed pixel at the
+same path invalidates approval. No prose is executed.
