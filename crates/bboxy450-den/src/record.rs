@@ -13,7 +13,9 @@ use crate::ast::Pos;
 
 /// The record keywords `load` reads. `spec` is here for its prose form; a
 /// `spec` with a state machine goes to `check`.
-pub(crate) const KINDS: [&str; 13] = [
+pub(crate) const KINDS: [&str; 15] = [
+    "workbook",
+    "principle",
     "manifest",
     "agent",
     "spec",
@@ -65,7 +67,7 @@ const MAX_DEPTH: usize = 8;
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Record {
-    /// The record keyword: `task`, `epic`, `report`, `decision`, `e2e`,
+    /// The record keyword: `workbook`, `principle`, `task`, `epic`, `report`, `decision`, `e2e`,
     /// `manifest`, `agent`, `proposal`, `bug`, `recipe`, `invariant`, `interface` or `spec`.
     pub kind: &'static str,
     pub name: String,
@@ -817,7 +819,8 @@ fn required(record: &Record) -> &'static [&'static str] {
         "agent" => &["role"],
         "manifest" => &["intent", "servitor", "ward", "witness"],
         "task" => &["title", "verify", "brief"],
-        "epic" | "spec" => &["intent"],
+        "epic" | "spec" | "workbook" => &["intent"],
+        "principle" => &["essence", "scope", "counterexample", "witness"],
         "report" => &["task", "author", "verify"],
         "decision" => &["status"],
         "e2e" => &["function", "expected"],
@@ -855,6 +858,9 @@ fn check(record: &Record) -> Vec<Diagnostic> {
     };
     for (fields, code) in [(&record.fields, "X206"), (&record.managed, "X356")] {
         for (index, field) in fields.iter().enumerate() {
+            if code == "X206" && record.kind == "workbook" && field.name == "step" {
+                continue;
+            }
             let repeated = fields[..index]
                 .iter()
                 .any(|earlier| earlier.name == field.name);
@@ -887,7 +893,10 @@ fn check(record: &Record) -> Vec<Diagnostic> {
     // A record the host has numbered is history: a field missing there is a
     // fact about the past, not an authoring error. New records must have it.
     let stamped = record.managed.iter().any(|field| field.name == "number");
-    for name in required(record).iter().filter(|_| !stamped) {
+    for name in required(record)
+        .iter()
+        .filter(|_| !stamped || matches!(record.kind, "workbook" | "principle"))
+    {
         let present = record
             .fields
             .iter()
@@ -944,6 +953,135 @@ fn check(record: &Record) -> Vec<Diagnostic> {
     diagnostics
 }
 
+/// A multiline `step Name { ... }`. Only ports participate in ordering.
+/// The runtime resolves the opaque run and check IDs after compilation.
+pub(crate) struct Step<'a> {
+    pub name: &'a str,
+    pub run: &'a str,
+    pub needs: Vec<&'a str>,
+    pub gives: Vec<&'a str>,
+    pub check: &'a str,
+}
+
+fn workbook(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
+    use std::collections::{BTreeMap, BTreeSet};
+
+    let error = |field: &Field, message: String| {
+        Pos { line: field.line, column: field.column }.diagnostic(
+            "X359", &record.name, message,
+            "give each step a unique name, quoted run, gives and check, and optional acyclic Step.port inputs",
+        )
+    };
+    let mut steps = Vec::new();
+    let mut names = BTreeSet::new();
+    let mut outputs = BTreeMap::new();
+    for field in record.fields.iter().filter(|f| f.name == "step") {
+        let Value::Nested { head, fields } = &field.value else {
+            return Err(error(field, "expected step Name { ... }".into()));
+        };
+        if !head.starts_with(|c: char| c.is_ascii_alphabetic() || c == '_')
+            || !head.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+            || !names.insert(head)
+        {
+            return Err(error(
+                field,
+                format!("invalid or repeated step name {head}"),
+            ));
+        }
+        let mut values = BTreeMap::new();
+        for f in fields {
+            if !matches!(f.name.as_str(), "run" | "needs" | "gives" | "check")
+                || values.insert(f.name.as_str(), &f.value).is_some()
+            {
+                return Err(error(
+                    f,
+                    format!("unknown or repeated step field {}", f.name),
+                ));
+            }
+        }
+        let texts = |key: &str| {
+            let invalid = || error(field, format!("{head} needs nonempty quoted {key}"));
+            values
+                .get(key)
+                .ok_or_else(invalid)?
+                .items()
+                .iter()
+                .map(|v| match v {
+                    Value::Text(s) if !s.trim().is_empty() => Ok(s.as_str()),
+                    _ => Err(invalid()),
+                })
+                .collect::<Result<Vec<_>, _>>()
+        };
+        let id = |key: &str| match texts(key)?.as_slice() {
+            [id] => Ok(*id),
+            _ => Err(error(field, format!("{head} needs one {key} ID"))),
+        };
+        let step = Step {
+            name: head,
+            run: id("run")?,
+            needs: if values.contains_key("needs") {
+                texts("needs")?
+            } else {
+                Vec::new()
+            },
+            gives: texts("gives")?,
+            check: id("check")?,
+        };
+        for port in &step.gives {
+            let output = format!("{head}.{port}");
+            if port.contains('.')
+                || port.contains(char::is_whitespace)
+                || outputs.insert(output.clone(), steps.len()).is_some()
+            {
+                return Err(error(field, format!("invalid or repeated output {output}")));
+            }
+        }
+        steps.push((field, step));
+    }
+    if steps.is_empty() {
+        return Err(Pos {
+            line: record.line,
+            column: 1,
+        }
+        .diagnostic("X359", &record.name, "empty workbook", "add a step block"));
+    }
+
+    // Resolve forward references first. Among ready steps prefer source order.
+    let mut consumers = vec![Vec::new(); steps.len()];
+    let mut remaining = Vec::new();
+    let mut ready = BTreeSet::new();
+    for (i, (field, step)) in steps.iter().enumerate() {
+        remaining.push(step.needs.len());
+        if step.needs.is_empty() {
+            ready.insert(i);
+        }
+        for input in &step.needs {
+            let producer = outputs
+                .get(*input)
+                .ok_or_else(|| error(field, format!("unknown output {input}")))?;
+            consumers[*producer].push(i);
+        }
+    }
+    let mut ordered = Vec::new();
+    let mut steps: Vec<_> = steps.into_iter().map(Some).collect();
+    while let Some(i) = ready.pop_first() {
+        ordered.push(steps[i].take().unwrap().1);
+        for &j in &consumers[i] {
+            remaining[j] -= 1;
+            if remaining[j] == 0 {
+                ready.insert(j);
+            }
+        }
+    }
+    if let Some((field, step)) = steps.into_iter().flatten().next() {
+        return Err(error(
+            field,
+            format!("dependency cycle blocks {}", step.name),
+        ));
+    }
+    Ok(ordered)
+}
+
 /// Loads the header records of one source: the only way in. A file holds one
 /// record today, so the vector has one element; the type leaves room for more
 /// without a change. `Err` carries every reason the source is unsound, each
@@ -960,11 +1098,17 @@ fn check(record: &Record) -> Vec<Diagnostic> {
 /// | X356 | A `managed` field, or the `managed` block, is written twice |
 /// | X357 | A task status is not one the host knows |
 /// | X358 | Invalid graph target |
+/// | X359 | Malformed workbook step, unresolved input or dependency cycle |
 ///
 /// Any other malformed text is X101, as for a machine. Unknown fields are
 /// kept: the model is additive.
 pub fn load(source: &str) -> Result<Vec<Record>, Vec<Diagnostic>> {
     let record = parse(source)?.record;
+    validate(&record)?;
+    Ok(vec![record])
+}
+
+pub(crate) fn validate(record: &Record) -> Result<Vec<Step<'_>>, Vec<Diagnostic>> {
     let machine = record
         .fields
         .iter()
@@ -982,12 +1126,15 @@ pub fn load(source: &str) -> Result<Vec<Record>, Vec<Diagnostic>> {
                 "read it with check, model or declarations",
             ),
         ],
-        None => check(&record),
+        None => check(record),
     };
-    if diagnostics.is_empty() {
-        Ok(vec![record])
+    if !diagnostics.is_empty() {
+        return Err(diagnostics);
+    }
+    if record.kind == "workbook" {
+        workbook(record).map_err(|error| vec![error])
     } else {
-        Err(diagnostics)
+        Ok(Vec::new())
     }
 }
 

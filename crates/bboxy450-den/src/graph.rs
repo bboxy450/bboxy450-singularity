@@ -81,16 +81,37 @@ impl Graph {
         let text = read(id, den).map_err(|e| format!("{id}: {e}"))?;
         let digest = Sha256::digest(text.as_bytes());
         let kind;
-        let payload;
+        let mut payload;
         if !den {
             kind = "data";
             payload = format!(r#","text":{}"#, quote(&text));
         } else if crate::record::is_record(&text) {
-            let records = crate::load(&text)
-                .map_err(|ds| format!("{id}:{}: {} {}", ds[0].line, ds[0].code, ds[0].message))?;
-            let record = &records[0];
+            let diagnostic = |ds: Vec<crate::Diagnostic>| {
+                format!("{id}:{}: {} {}", ds[0].line, ds[0].code, ds[0].message)
+            };
+            let record = crate::record::parse(&text).map_err(diagnostic)?.record;
+            let steps = crate::record::validate(&record).map_err(diagnostic)?;
             kind = record.kind;
             payload = format!(r#","source":{}"#, quote(&text));
+            if kind == "workbook" {
+                let ports =
+                    |items: &[&str]| items.iter().map(|s| quote(s)).collect::<Vec<_>>().join(",");
+                let json = steps
+                    .iter()
+                    .map(|step| {
+                        format!(
+                            r#"{{"name":{},"run":{},"needs":[{}],"gives":[{}],"check":{}}}"#,
+                            quote(step.name),
+                            quote(step.run),
+                            ports(&step.needs),
+                            ports(&step.gives),
+                            quote(step.check)
+                        )
+                    })
+                    .collect::<Vec<_>>()
+                    .join(",");
+                payload.push_str(&format!(r#","steps":[{json}]"#));
+            }
             for field in &record.fields {
                 for item in field.value.items() {
                     let Some((mode, request)) = target(record.kind, &field.name, item) else {
