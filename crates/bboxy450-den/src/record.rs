@@ -41,7 +41,7 @@ const MACHINE: [&str; 11] = [
     "include",
 ];
 /// Top-level fields a record may repeat (an epic's lines, a record's evidence).
-const REPEATABLE: [&str; 3] = ["channel", "gate", "evidence"];
+const REPEATABLE: [&str; 5] = ["channel", "gate", "evidence", "link", "include"];
 /// Fields whose values are links to other records.
 const LINKS: [&str; 8] = [
     "serves",
@@ -140,7 +140,7 @@ impl Value {
         }
     }
     /// The single values: a list's items, or the value itself.
-    fn items(&self) -> &[Value] {
+    pub(crate) fn items(&self) -> &[Value] {
         match self {
             Value::List(items) => items,
             other => std::slice::from_ref(other),
@@ -864,6 +864,20 @@ fn check(record: &Record) -> Vec<Diagnostic> {
             }
         }
     }
+    for field in &record.fields {
+        if matches!(field.name.as_str(), "link" | "include") {
+            for item in field.value.items() {
+                if crate::graph::target(&field.name, item).is_none() {
+                    report(
+                        "X358",
+                        Some(field),
+                        format!("invalid {} target", field.name),
+                        "use a quoted locator, or den or infer tagged text for an include",
+                    );
+                }
+            }
+        }
+    }
     // A record the host has numbered is history: a field missing there is a
     // fact about the past, not an authoring error. New records must have it.
     let stamped = record.managed.iter().any(|field| field.name == "number");
@@ -939,6 +953,7 @@ fn check(record: &Record) -> Vec<Diagnostic> {
 /// | X354 | A field the record's kind requires is missing or empty |
 /// | X356 | A `managed` field, or the `managed` block, is written twice |
 /// | X357 | A task status is not one the host knows |
+/// | X358 | Invalid graph target |
 ///
 /// Any other malformed text is X101, as for a machine. Unknown fields are
 /// kept: the model is additive.

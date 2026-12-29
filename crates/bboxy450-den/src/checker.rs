@@ -64,7 +64,7 @@ pub(crate) fn check(source: &str, resolver: Option<&crate::Resolver>) -> Report 
         diagnostics = model(s, &mut summary)
     }
     if diagnostics.is_empty() {
-        diagnostics = scenarios(s)
+        diagnostics = scenarios(s, |_, _| {})
     }
     if diagnostics.is_empty() {
         diagnostics = completeness(s)
@@ -115,7 +115,7 @@ pub(crate) fn load(
     }
 }
 /// Replays recorded steps against a sound spec, as one more scenario.
-pub(crate) fn replay(source: &str, trace: &str) -> Report {
+pub(crate) fn replay(source: &str, trace: &str, observe: impl FnMut(&Spec, &State)) -> Report {
     let report = check(source, None);
     if !report.is_sound() {
         return report;
@@ -138,7 +138,7 @@ pub(crate) fn replay(source: &str, trace: &str) -> Report {
                 diagnostics = types::types(&spec)
             }
             if diagnostics.is_empty() {
-                diagnostics = scenarios(&spec)
+                diagnostics = scenarios(&spec, observe)
             }
             diagnostics
         }
@@ -555,7 +555,7 @@ fn model(s: &Spec, summary: &mut Summary) -> Vec<Diagnostic> {
     }
     ds
 }
-fn scenarios(s: &Spec) -> Vec<Diagnostic> {
+fn scenarios(s: &Spec, mut observe: impl FnMut(&Spec, &State)) -> Vec<Diagnostic> {
     let mut ds = vec![];
     for scenario in &s.scenarios {
         let mut state = initial(s).expect("checked initial");
@@ -647,6 +647,9 @@ fn scenarios(s: &Spec) -> Vec<Diagnostic> {
                     }
                 }
             }
+        }
+        if ds.is_empty() {
+            observe(s, &state);
         }
     }
     ds
@@ -805,4 +808,45 @@ pub(crate) fn chart(s: &Spec, max: usize) -> Result<crate::Statechart, Diagnosti
         transitions,
         violated,
     })
+}
+
+/// Compile the checked end of a trace into JSON. No modeled effect is run.
+pub fn next(source: &str, trace: &str) -> Result<String, Report> {
+    use crate::quote;
+    let mut output = String::new();
+    let report = replay(source, trace, |s, state| {
+        let mut choices = Vec::new();
+        for (hi, args) in instances(s).expect("checked event domains") {
+            let h = &s.handlers[hi];
+            let event = s
+                .events
+                .iter()
+                .find(|e| e.name.text == h.event.text)
+                .expect("checked event");
+            let (i, decision) = step(s, h, state, &args).expect("checked transition");
+            let outcome = match &decision {
+                Decision::Accepted(..) => "accepted",
+                Decision::Rejected(_) => "rejected",
+                Decision::Ignored(_) => "ignored",
+            };
+            choices.push(format!(
+                r#"{{"call":{},"case":{},"outcome":"{}","result":{}}}"#,
+                quote(&show_call(s, event, &args)),
+                quote(&h.cases[i].name.text),
+                outcome,
+                quote(&show_decision(s, &Ok(decision)))
+            ));
+        }
+        output = format!(
+            r#"{{"intent":{},"state":{},"choices":[{}]}}"#,
+            quote(&s.intent),
+            quote(&show_state(s, state)),
+            choices.join(",")
+        );
+    });
+    if report.is_sound() {
+        Ok(output)
+    } else {
+        Err(report)
+    }
 }

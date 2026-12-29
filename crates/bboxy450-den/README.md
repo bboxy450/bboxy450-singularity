@@ -3,8 +3,8 @@
 Den describes a finite state machine and checks whether it is sound within its bounds:
 safety by exhaustive exploration, progress under declared fairness. A `theorem` is also
 exported to Lean 4 and proved for domains of every size, and a recorded run of an
-implementation can be replayed against the spec. Den does not compile a program or
-perform the described effects.
+implementation can be replayed against the spec. Den compiles context graphs and model choices.
+The host alone can perform the described effects.
 Every other knowledge-base record (task, epic, report, decision, ...) is a header record
 in the same language: typed fields and a Markdown body. See "Header records".
 Origin: bboxy450-singularity, https://github.com/bboxy450/bboxy450-singularity.
@@ -12,6 +12,8 @@ Credit reuse accurately: https://github.com/bboxy450/bboxy450-singularity/blob/m
 
 ```
 bboxy450-den check [--json] [--root DIR] PATH...
+bboxy450-den next SPEC [TRACE]
+bboxy450-den graph ROOT [--bind LOCATOR FILE]... [--choose QUESTION LOCATOR]...
 bboxy450-den lean --out DIR [--expect-fail] PATH...
 bboxy450-den replay SPEC TRACE...
 bboxy450-den evidence [--check] [--root DIR] [--today YYYY-MM-DD] [--hash LOCATOR]... [PATH...]
@@ -165,6 +167,42 @@ Other primary forms are `Set()`, `Set(e, ...)`, set membership `set(e)`,
 `exists x: Enum. predicate`. A quantifier extends as far right as possible.
 Use parentheses to delimit a quantified subexpression.
 
+## Compiling agent context
+
+`bboxy450-den next SPEC [TRACE]` checks a standalone machine and replays an
+optional scenario body. JSON gives its intent, final state and every finite
+call with its selected case, outcome and result. Filter `choices` by
+`outcome == "accepted"` for enabled calls. A false expectation or unsound
+machine yields diagnostics and no choices. The library entry point is
+`bboxy450_den::next`. The model describes effects. The host controls execution.
+
+`bboxy450-den graph ROOT [--bind LOCATOR FILE]... [--choose QUESTION LOCATOR]...`
+compiles a UTF-8 snapshot. In a header record, these fields may repeat or
+take comma-separated targets.
+
+| Declaration | Compiler behavior |
+|---|---|
+| `link "kb:decision"` | Emit an edge without reading the target. |
+| `include "sql:rows"` | Read text as inert data. |
+| `include den"kb:plan"` | Compile another record or check a standalone machine and emit its initial choices. |
+| `include infer"which run?"` | Ask the host for one locator, then read it as data. |
+
+`check` validates field syntax offline. `graph` binds the root by its exact
+argument and reads only files supplied by the caller. `--choose` replays a
+selection. For live inference call `bboxy450_den::graph::compile(root, read, infer)`.
+Both callbacks take a string and return `Result<String, String>`. The reader
+enforces access for every locator, including inferred ones. It can read a
+file, fetch a KB record or serialize a database result. Scope a question
+to its subject since identical questions share one answer per compilation.
+
+Nodes appear dependencies first, once per exact locator, with SHA-256 of the
+input bytes. Edges retain source line, request, mode and target. A cycle,
+conflicting input kinds, missing selection, read failure or invalid model
+aborts the graph. Limits are 64 active levels and 1,024 distinct inputs.
+The host bounds input sizes and protects the output as it contains source
+and data. Reproduce a run with the same choices and bytes. Hashes identify
+content and say nothing about who supplied it.
+
 ## Header records
 
 A record that is not a state machine is a keyword, a name and fields, one per line:
@@ -210,7 +248,7 @@ The kinds are `task`, `epic`, `report`, `decision`, `e2e`, `proposal`, `bug`, `r
 
 `managed { name = value }` is the one block the host writes (identity, status, assignee).
 A field the checker does not know is kept, not refused. A top-level field is written
-once, except `channel`, `gate` and `evidence`.
+once, except `channel`, `gate`, `evidence`, `link` and `include`.
 
 | Kind | Required fields |
 |---|---|
@@ -444,6 +482,7 @@ a state as `{coins = 12, latch = Gate.Open}`, a trace as
 | Graph | X354 | A field the record's kind requires is missing or empty |
 | | X356 | A `managed` field, or the `managed` block, is written twice |
 | | X357 | A task status is not one the host knows |
+| | X358 | A graph target is empty or has the wrong form |
 | | X351 | An import does not resolve to a `.den` file (`check_file`, `check_with`, the CLI) |
 | Totality | X401 | Overlapping case guards |
 | | X402 | State and arguments match no case |
@@ -467,7 +506,7 @@ a state as `{coins = 12, latch = Gate.Open}`, a trace as
 
 Arithmetic is `+` and `-`; there is no `*` or `/`, because the model checker's expression
 language (`bboxy450-tlc`) has neither.
-Composition (`include`, `do`, `expose`, `discharge`), `loop` records, link kinds
+Machine composition (`include`, `do`, `expose`, `discharge`), `loop` records, link kinds
 (a link is checked against the imports, not against the linked record) and the
 typed lowering of an epic's blocks are not supported.
 The public library API is `load`, `metadata`, `body`, `set_managed` and `layout` for header

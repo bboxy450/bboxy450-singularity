@@ -1,0 +1,130 @@
+// Copyright 2026 Boxy (bboxy450) and contributors.
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
+// Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
+// License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
+// Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
+// Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+//! Compile a closed snapshot. Only the caller knows how to read storage or infer a locator.
+use crate::{Value, quote};
+use sha2::{Digest, Sha256};
+use std::collections::{BTreeMap, BTreeSet};
+
+pub(crate) fn target<'a>(field: &str, value: &'a Value) -> Option<(&'static str, &'a str)> {
+    let (kind, text) = match (field, value) {
+        ("link", Value::Text(v)) => ("link", v),
+        ("include", Value::Text(v)) => ("data", v),
+        ("include", Value::Tagged { tag, value }) if tag == "den" => ("den", value),
+        ("include", Value::Tagged { tag, value }) if tag == "infer" => ("infer", value),
+        _ => return None,
+    };
+    (!text.trim().is_empty()).then_some((kind, text))
+}
+
+/// Resolve each input once per compilation. Only explicit Den edges parse source.
+/// Inference chooses a locator, never grants permission to read one.
+pub fn compile(
+    root: &str,
+    mut read: impl FnMut(&str) -> Result<String, String>,
+    mut infer: impl FnMut(&str) -> Result<String, String>,
+) -> Result<String, String> {
+    let mut graph = Graph::default();
+    graph.visit(root, true, &mut read, &mut infer)?;
+    Ok(format!(
+        r#"{{"root":{},"nodes":[{}],"edges":[{}]}}"#,
+        quote(root),
+        graph.nodes.join(","),
+        graph.edges.join(",")
+    ))
+}
+
+#[derive(Default)]
+struct Graph {
+    visiting: BTreeSet<String>,
+    done: BTreeMap<String, bool>,
+    selections: BTreeMap<String, String>,
+    nodes: Vec<String>,
+    edges: Vec<String>,
+}
+
+impl Graph {
+    fn visit(
+        &mut self,
+        id: &str,
+        den: bool,
+        read: &mut dyn FnMut(&str) -> Result<String, String>,
+        infer: &mut dyn FnMut(&str) -> Result<String, String>,
+    ) -> Result<(), String> {
+        if let Some(previous) = self.done.get(id) {
+            return if *previous == den {
+                Ok(())
+            } else {
+                Err(format!("{id}: conflicting data and Den includes"))
+            };
+        }
+        if self.visiting.len() >= 64 || self.done.len() + self.visiting.len() >= 1024 {
+            return Err("graph exceeds 64 levels or 1024 inputs".into());
+        }
+        if !self.visiting.insert(id.to_owned()) {
+            return Err(format!("include cycle at {id}"));
+        }
+        let text = read(id).map_err(|e| format!("{id}: {e}"))?;
+        let digest = Sha256::digest(text.as_bytes());
+        let kind;
+        let payload;
+        if !den {
+            kind = "data";
+            payload = format!(r#","text":{}"#, quote(&text));
+        } else if crate::record::is_record(&text) {
+            let records = crate::load(&text)
+                .map_err(|ds| format!("{id}:{}: {} {}", ds[0].line, ds[0].code, ds[0].message))?;
+            let record = &records[0];
+            kind = record.kind;
+            payload = format!(r#","source":{}"#, quote(&text));
+            for field in &record.fields {
+                for item in field.value.items() {
+                    let Some((mode, request)) = target(&field.name, item) else {
+                        continue;
+                    };
+                    let to = if mode == "infer" {
+                        if !self.selections.contains_key(request) {
+                            let selected =
+                                infer(request).map_err(|e| format!("{id}:{}: {e}", field.line))?;
+                            if selected.trim().is_empty() {
+                                return Err(format!("empty selection for {request}"));
+                            }
+                            self.selections.insert(request.into(), selected);
+                        }
+                        self.selections[request].clone()
+                    } else {
+                        request.to_owned()
+                    };
+                    self.edges.push(format!(
+                        r#"{{"from":{},"line":{},"mode":"{}","request":{},"to":{}}}"#,
+                        quote(id),
+                        field.line,
+                        mode,
+                        quote(request),
+                        quote(&to)
+                    ));
+                    if mode != "link" {
+                        self.visit(&to, mode == "den", read, infer)?;
+                    }
+                }
+            }
+        } else {
+            kind = "machine";
+            let next = crate::next(&text, "").map_err(|r| format!("{id}: {}", r.to_text()))?;
+            payload = format!(r#","next":{next}"#);
+        }
+        self.nodes.push(format!(
+            r#"{{"id":{},"kind":"{}","sha256":"{:x}"{}}}"#,
+            quote(id),
+            kind,
+            digest,
+            payload
+        ));
+        self.visiting.remove(id);
+        self.done.insert(id.to_owned(), den);
+        Ok(())
+    }
+}

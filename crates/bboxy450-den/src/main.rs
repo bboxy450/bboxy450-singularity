@@ -61,7 +61,7 @@ fn json_string(value: &str) -> String {
     result
 }
 
-const USAGE: &str = "usage: bboxy450-den check [--json] [--root DIR] PATH...\n       bboxy450-den render --markdown [--out DIR] [--overwrite] [--no-mermaid] PATH...\n       bboxy450-den lean --out DIR [--expect-fail] PATH...\n       bboxy450-den replay SPEC TRACE...\n       bboxy450-den evidence [--check] [--root DIR] [--today YYYY-MM-DD] [--hash LOCATOR]... [PATH...]";
+const USAGE: &str = "usage: bboxy450-den check [--json] [--root DIR] PATH...\n       bboxy450-den render --markdown [--out DIR] [--overwrite] [--no-mermaid] PATH...\n       bboxy450-den lean --out DIR [--expect-fail] PATH...\n       bboxy450-den replay SPEC TRACE...\n       bboxy450-den next SPEC [TRACE]\n       bboxy450-den graph ROOT [--bind LOCATOR FILE]... [--choose QUESTION LOCATOR]...\n       bboxy450-den evidence [--check] [--root DIR] [--today YYYY-MM-DD] [--hash LOCATOR]... [PATH...]";
 
 /// `replay SPEC TRACE...`: each trace file is a recorded run in scenario-step
 /// syntax; exit 1 when the spec does not allow one of them.
@@ -359,9 +359,79 @@ fn evidence(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<bool, 
     Ok(!(check && flagged > 0))
 }
 
+fn graph(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<bool, String> {
+    use std::collections::BTreeMap;
+    let root = args
+        .next()
+        .and_then(|v| v.into_string().ok())
+        .ok_or(USAGE)?;
+    let mut files = BTreeMap::from([(root.clone(), root.clone())]);
+    let mut choices = BTreeMap::new();
+    while let Some(option) = args.next() {
+        let key = args
+            .next()
+            .and_then(|v| v.into_string().ok())
+            .ok_or(USAGE)?;
+        let value = args
+            .next()
+            .and_then(|v| v.into_string().ok())
+            .ok_or(USAGE)?;
+        let table = match option.to_str() {
+            Some("--bind") => &mut files,
+            Some("--choose") => &mut choices,
+            _ => return Err(USAGE.into()),
+        };
+        if table.insert(key.clone(), value).is_some() {
+            return Err(format!("duplicate binding for {key}"));
+        }
+    }
+    match bboxy450_den::graph::compile(
+        &root,
+        |id| fs::read_to_string(files.get(id).ok_or("unbound input")?).map_err(|e| e.to_string()),
+        |q| {
+            choices
+                .get(q)
+                .cloned()
+                .ok_or_else(|| format!("selection required for {q}"))
+        },
+    ) {
+        Ok(json) => {
+            println!("{json}");
+            Ok(true)
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            Ok(false)
+        }
+    }
+}
+
 fn run() -> Result<bool, String> {
     let mut args = std::env::args_os().skip(1);
     match args.next() {
+        Some(verb) if verb == OsStr::new("graph") => return graph(args),
+        Some(verb) if verb == OsStr::new("next") => {
+            let spec = fs::read_to_string(args.next().ok_or(USAGE)?).map_err(|e| e.to_string())?;
+            let trace = args
+                .next()
+                .map(fs::read_to_string)
+                .transpose()
+                .map_err(|e| e.to_string())?
+                .unwrap_or_default();
+            if args.next().is_some() {
+                return Err(USAGE.into());
+            }
+            return match bboxy450_den::next(&spec, &trace) {
+                Ok(json) => {
+                    println!("{json}");
+                    Ok(true)
+                }
+                Err(report) => {
+                    eprintln!("{}", report.to_text());
+                    Ok(false)
+                }
+            };
+        }
         Some(verb) if verb == OsStr::new("check") => {}
         Some(verb) if verb == OsStr::new("render") => return render(args),
         Some(verb) if verb == OsStr::new("lean") => return lean(args),

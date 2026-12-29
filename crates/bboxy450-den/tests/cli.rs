@@ -442,3 +442,95 @@ fn evidence_reports_only_drifted_records_and_ends_with_the_score_line() {
     let (_, out) = run(&["--today", "2026-12-17", kb]);
     assert!(out.contains("old.den: stale_after 2026-01-01 has passed"), "{out}");
 }
+
+#[test]
+fn next_replays_only_conforming_traces() {
+    let tmp = Temp::new();
+    let spec = tmp.0.join("slot.den");
+    let trace = tmp.0.join("pick.trace");
+    fs::write(&spec, include_str!("../../../docs/den/public/slots.den")).unwrap();
+    let run = || cli(&["next".as_ref(), spec.as_ref(), trace.as_ref()]);
+    fs::write(&trace, "Pick(1) ~> accepted\n").unwrap();
+    let out = run();
+    assert!(out.status.success(), "{out:?}");
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.contains(r#""call":"Pick(0)","case":"pick","outcome":"accepted""#));
+    assert!(text.contains(r#""call":"Pick(1)","case":"same","outcome":"ignored""#));
+    for invalid in [
+        "Pick(0) ~> accepted",
+        "Pick(2) ~> accepted",
+        "expect slot == 1",
+    ] {
+        fs::write(&trace, invalid).unwrap();
+        let out = run();
+        assert_eq!(out.status.code(), Some(1));
+        assert!(out.stdout.is_empty());
+    }
+}
+
+#[test]
+fn graph_reads_explicit_inputs_once_and_keeps_inference_as_data() {
+    let root = r#"module recipes.Plan
+recipe Plan {
+  link "kb:unread"
+  include den"kb:sub", infer"recent"
+  include "sql:rows"
+}"#;
+    let mut reads = Vec::new();
+    let mut choices = 0;
+    let out = bboxy450_den::graph::compile(
+        "root",
+        |id| {
+            reads.push(id.to_owned());
+            Ok(match id {
+                "root" => root,
+                "kb:sub" => "module recipes.More\nrecipe More {\n include infer\"recent\"\n}",
+                "sql:rows" => "include den\"never\"",
+                _ => panic!("unexpected read {id}"),
+            }
+            .to_owned())
+        },
+        |question| {
+            assert_eq!(question, "recent");
+            choices += 1;
+            Ok("sql:rows".into())
+        },
+    )
+    .unwrap();
+    assert_eq!(reads, ["root", "kb:sub", "sql:rows"]);
+    assert_eq!(choices, 1);
+    assert_eq!(out.matches("\"sha256\"").count(), 3);
+    assert_eq!(out.matches("\"mode\":\"infer\"").count(), 2);
+    assert!(out.contains("kb:unread"));
+}
+
+#[test]
+fn graph_fails_closed_for_cycles_missing_inputs_and_bad_targets() {
+    let tmp = Temp::new();
+    let path = tmp.0.join("root.den");
+    for (target, reason) in [
+        ("den\"self\"", "cycle"),
+        ("\"private\"", "unbound"),
+        ("infer\"which\"", "selection required"),
+        ("42", "X358"),
+    ] {
+        fs::write(
+            &path,
+            format!("module recipes.R\nrecipe R {{\n include {target}\n}}"),
+        )
+        .unwrap();
+        let out = cli(&[
+            "graph".as_ref(),
+            path.as_ref(),
+            "--bind".as_ref(),
+            "self".as_ref(),
+            path.as_ref(),
+        ]);
+        assert_eq!(out.status.code(), Some(1));
+        assert!(out.stdout.is_empty());
+        assert!(
+            String::from_utf8_lossy(&out.stderr).contains(reason),
+            "{out:?}"
+        );
+    }
+}

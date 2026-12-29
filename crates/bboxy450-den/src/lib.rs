@@ -8,6 +8,8 @@
 #![forbid(unsafe_code)]
 mod ast;
 mod checker;
+pub mod graph;
+pub use checker::next;
 mod eval;
 pub mod evidence;
 mod lean;
@@ -345,7 +347,7 @@ pub fn declarations(source: &str) -> Result<Vec<Declaration>, Vec<Diagnostic>> {
 /// the replay is sound. A diagnostic's position is in the trace; an unsound
 /// spec returns its own diagnostics and replays nothing.
 pub fn replay(spec: &str, trace: &str) -> Report {
-    checker::replay(spec, trace)
+    checker::replay(spec, trace, |_, _| {})
 }
 /// The finite model `check` explores, for a spec that is well formed (names,
 /// types, totality, steps) but not necessarily sound: a broken control still
