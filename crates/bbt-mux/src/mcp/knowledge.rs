@@ -51,7 +51,7 @@ pub(crate) fn catalogue(actor: &SeatActor) -> Vec<Value> {
         "Create/update e2e, comment, research, note and artifact records as your seat. Create append-only reports at reports/YYYY-MM-DD-slug.den for your assigned task; corrections create a new report with supersedes. For your assigned task retain its body and change only report.summary, report.commit, report.report and verify_result; this runs task_report. Artifact claims/observations/lineage use their existing tools."
     };
     let write_help = format!(
-        "{write_help} Call knowledge_orient first. knowledge_types gives each type's purpose, path and writing rules; frontmatter lists the report fields. Create takes a document-type path (tasks/slug.den, specs/slug.den, concerns/slug.md, etc.); top-level slugs are refused. {UPDATE_INPUTS} Writes are drafts that other harnesses can read; knowledge_commit checkpoints them and never pushes. The host stamps authorship and a signed mutation audit. {IDENTIFIERS}"
+        "{write_help} Call knowledge_orient first. knowledge_types gives each type's purpose, path and writing rules; frontmatter lists the report fields. Create takes a document-type path (tasks/slug.den, specs/slug.den, concerns/slug.md, etc.); top-level slugs are refused. {UPDATE_INPUTS} Writes are drafts that other harnesses can read; knowledge_commit publishes selected records when Den sync is enabled. The host stamps authorship and a signed mutation audit. {IDENTIFIERS}"
     );
     let kinds: Vec<_> = DOCUMENT_TYPES.iter().map(|entry| entry.kind).collect();
     let mut tools = vec![
@@ -73,11 +73,11 @@ pub(crate) fn catalogue(actor: &SeatActor) -> Vec<Value> {
             "annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}}),
         json!({"name":"knowledge_write","description":write_help,
             "inputSchema":write,"outputSchema":{"type":"object","additionalProperties":true},
-            "annotations":{"readOnlyHint":false,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}}),
+            "annotations":{"readOnlyHint":false,"destructiveHint":false,"idempotentHint":true,"openWorldHint":true}}),
     ];
-    tools.push(json!({"name":"knowledge_commit","description":format!("Create an explicit committed artifact checkpoint for named documents. Commit to prepare cross-machine sharing, preserve a substantial chunk of changes, or record finally accepted/done work; do not commit each edit. Draft edits stay visible without artifact processing. Later edits become draft again. Native .bboxy commits go to its own Git repo, which can be shared across projects with a private or public remote. Paths are relative to that root. Workers commit their own records/assigned tasks; Oracle may commit shared records. Never pushes or shares remotely by itself. Each of locators: {LOCATOR} {IDENTIFIERS}"),
+    tools.push(json!({"name":"knowledge_commit","description":format!("Create an explicit committed artifact checkpoint for named documents. Commit to prepare cross-machine sharing, preserve a substantial chunk of changes, or record finally accepted/done work; do not commit each edit. Draft edits stay visible without artifact processing. Later edits become draft again. Native .bboxy commits go to its own Git repo, which can be shared across projects with a private or public remote. Paths are relative to that root. Workers commit their own records/assigned tasks; Oracle may commit shared records. Local by default. With bboxy.sync=true, pull origin/main before writes and commits, then push the signed commit. On conflict inspect git -C .bboxy status -sb, reconcile changes and refetch. If a commit exists, verify its remote state before retrying. Never force-push. Each of locators: {LOCATOR} {IDENTIFIERS}"),
             "inputSchema":{"type":"object","additionalProperties":false,"properties":{"op_id":{"type":"string"},"locators":{"type":"array","minItems":1,"maxItems":32,"items":{"type":"string","minLength":1,"maxLength":4096}},"message":{"type":"string","minLength":1,"maxLength":4096}},"required":["op_id","locators","message"]},
-            "outputSchema":{"type":"object","additionalProperties":true},"annotations":{"readOnlyHint":false,"idempotentHint":true,"destructiveHint":false,"openWorldHint":false}}));
+            "outputSchema":{"type":"object","additionalProperties":true},"annotations":{"readOnlyHint":false,"idempotentHint":true,"destructiveHint":false,"openWorldHint":true}}));
     tools
 }
 
@@ -126,7 +126,7 @@ pub(crate) fn type_info(args: &Value) -> Result<Value, String> {
         "writing":{
             "create":"Call knowledge_write with a root-relative Markdown path under a document-type directory (such as concerns/session-continuity.md), frontmatter containing type and title, and a Markdown body. The host assigns identity, number, timestamps, authorship and signatures; do not invent them.",
             "update":format!("Fetch the current record with knowledge_fetch. {UPDATE_INPUTS}"),
-            "publication":"Draft -> committed checkpoint -> draft on later edits. Use knowledge_write freely for work in progress. Use knowledge_commit deliberately to prepare cross-machine sharing, preserve substantial document changes, or record finally accepted/done work. Commit creates artifact provenance; it does not push. knowledge_fetch exposes publication_state and a matching checkpoint.",
+            "publication":"Draft -> committed checkpoint -> draft on later edits. Use knowledge_write freely for work in progress. Use knowledge_commit deliberately to prepare cross-machine sharing, preserve substantial document changes, or record finally accepted/done work. Commit creates artifact provenance. Synced Den pulls before writes and commits, then pushes the signed selection. Resolve conflicts in .bboxy. knowledge_fetch exposes publication_state and a matching checkpoint.",
             "authority":"Follow your role-filtered knowledge_write schema and task_* or artifact_* controls. This dictionary describes types and conventions; it grants no permissions and a selected provider may refuse unsupported writes.",
             "custom_types":"Oracle-class writes may also use custom types; these entries describe the built-in vocabulary rather than a closed storage schema."
         }

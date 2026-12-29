@@ -187,8 +187,11 @@ decision, and wait.
    whole job.
 2. **Tasks.** Read the task and its cited specs. The native `.bboxy` may be
    an independent public or private Git repo shared by several projects.
-   Checkpoint exact task paths with `knowledge_commit`. Check the Den remote
-   and history before any authorized push from `git -C .bboxy`. Keep task
+   For configured Den projects, clone and pull before writing (`make sync-den`
+   in Singularity). With `bboxy.sync=true`, `knowledge_commit` pulls, signs
+   the selected paths and pushes to origin/main. Resolve conflicts in Den,
+   preserve other drafts and refetch before retrying. If a commit already
+   exists, check the remote before pushing it. Never force-push. Keep task
    files out of code commits. When writing a brief, use
    the product problem, design and assumption checks in `knowledge_orient`.
    Choose a `verify` command that catches the original failure.

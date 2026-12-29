@@ -341,6 +341,7 @@ impl Workspaces {
                 ));
             }
             let root = repository.join(".bboxy");
+            super::commit::prepare(&root).map_err(|e| std::io::Error::other(e.to_string()))?;
             std::fs::create_dir_all(&root)?;
             Ok((repository, root.canonicalize()?))
         };

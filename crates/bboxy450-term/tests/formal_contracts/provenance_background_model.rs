@@ -69,6 +69,9 @@ fn publication(broken: bool) -> Model {
             ("commits", 3, 0),
             ("artifacts", 3, 0),
             ("published", 1, 0),
+            ("unsynced", 1, 0),
+            ("remote_changed", 1, 0),
+            ("overwrote_peer", 1, 0),
         ],
     );
     action(
@@ -84,13 +87,27 @@ fn publication(broken: bool) -> Model {
     action(
         &mut m,
         "ExplicitCommit",
-        all([Var(1).lt(Int(3)), Var(2).lt(Int(3))]),
+        all([Var(1).lt(Int(3)), Var(2).lt(Int(3)), eq(4, 0), eq(5, 0)]),
         &[
             (1, Var(1).plus(Int(1))),
             (2, Var(2).plus(Int(1))),
             (3, Int(1)),
+            (4, Int(1)),
         ],
     );
+    action(&mut m, "PeerPush", eq(5, 0), &[(5, Int(1))]);
+    action(&mut m, "Pull", all([eq(4, 0), eq(5, 1)]), &[(5, Int(0))]);
+    action(
+        &mut m,
+        "PushSignedSelection",
+        if broken {
+            eq(4, 1)
+        } else {
+            all([eq(4, 1), eq(5, 0)])
+        },
+        &[(4, Int(0)), (6, Var(5))],
+    );
+    safe(&mut m, "NoPushOverPeer", eq(6, 0));
     safe(
         &mut m,
         "OnlyExplicitCommitsCreateArtifacts",

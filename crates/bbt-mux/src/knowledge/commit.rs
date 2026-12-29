@@ -159,6 +159,76 @@ fn checked(root: &Path, args: &[&str], deadline: Instant) -> d::Result<String> {
     String::from_utf8(result.stdout)
         .map_err(|e| d::CommandError::new("invalid_git_result", e.to_string()))
 }
+// Only a trusted, local Git setting can opt a project into network setup.
+// A checked-in file must never redirect an existing knowledge checkout.
+pub(super) fn prepare(root: &Path) -> d::Result<()> {
+    let Some(project) = root.parent() else {
+        return Ok(());
+    };
+    if !project.join(".git").exists()
+        || root.is_symlink()
+        || (root.exists()
+            && !root
+                .read_dir()
+                .is_ok_and(|mut entries| entries.next().is_none()))
+    {
+        return Ok(());
+    }
+    let deadline = Instant::now() + Duration::from_secs(15);
+    if let Some(remote) = setting(project, "bboxy.denRemote", deadline)? {
+        checked(
+            project,
+            &[
+                "clone",
+                "--quiet",
+                "--branch",
+                "main",
+                "--single-branch",
+                "--config",
+                "bboxy.sync=true",
+                "--",
+                &remote,
+                ".bboxy",
+            ],
+            deadline,
+        )?;
+    }
+    Ok(())
+}
+
+fn setting(root: &Path, key: &str, deadline: Instant) -> d::Result<Option<String>> {
+    let result = git(root, &["config", "--local", "--get", key], deadline)?;
+    match result.status.code() {
+        Some(1) => Ok(None),
+        Some(0) => Ok(Some(
+            String::from_utf8_lossy(&result.stdout)
+                .trim_end()
+                .to_owned(),
+        )),
+        _ => Err(d::CommandError::new(
+            "den_config",
+            format!("Cannot read {key}"),
+        )),
+    }
+}
+
+pub(super) fn pull(root: &Path, deadline: Instant) -> d::Result<bool> {
+    if !root.join(".git").is_dir()
+        || setting(root, "bboxy.sync", deadline)?.as_deref() != Some("true")
+    {
+        return Ok(false);
+    }
+    if checked(root, &["branch", "--show-current"], deadline)?.trim() != "main" {
+        return Err(d::CommandError::new(
+            "den_conflict",
+            "Preserve local work and switch the Den checkout to main before writing.",
+        ));
+    }
+    checked(root, &["pull", "--quiet", "--no-rebase", "--ff-only", "--no-autostash", "origin", "main"], deadline)
+        .map_err(|e| d::CommandError::new("den_conflict", format!("Den pull failed: {e}. Inspect git -C .bboxy status -sb and origin/main. Resolve conflicting edits in Den, refetch the record and retry. Never force-push.")))?;
+    Ok(true)
+}
+
 pub(crate) fn local(root: &Path, request: d::CommitRequest) -> d::Result<d::CommitResult> {
     let deadline = Instant::now() + Duration::from_secs(15);
     validate(&request)?;
@@ -251,6 +321,19 @@ pub(crate) fn local(root: &Path, request: d::CommitRequest) -> d::Result<d::Comm
             "native knowledge must use its own Git repository",
         ));
     }
+    let sync = pull(&repository, deadline)?;
+    let base = sync
+        .then(|| checked(&repository, &["rev-parse", "HEAD"], deadline))
+        .transpose()?;
+    if sync
+        && base.as_deref()
+            != Some(checked(&repository, &["rev-parse", "FETCH_HEAD"], deadline)?.as_str())
+    {
+        return Err(d::CommandError::new(
+            "den_conflict",
+            "Den has unpublished commits. Inspect git -C .bboxy log origin/main..HEAD and resolve them before publishing selected records.",
+        ));
+    }
     let mut paths = Vec::new();
     for reference in &request.refs {
         let mut path = root.clone();
@@ -262,6 +345,21 @@ pub(crate) fn local(root: &Path, request: d::CommitRequest) -> d::Result<d::Comm
             if metadata.file_type().is_symlink() {
                 return Err(d::CommandError::new("invalid_path", "symlinks are refused"));
             }
+        }
+        if sync
+            && std::fs::read(&path)
+                .map(|bytes| crate::store::digest(&bytes))
+                .ok()
+                .as_ref()
+                != Some(&reference.digest)
+        {
+            return Err(d::CommandError::new(
+                "den_conflict",
+                format!(
+                    "{} changed during sync. Refetch and reconcile the record before committing.",
+                    reference.path
+                ),
+            ));
         }
         let path = path.strip_prefix(&repository).map_err(|_| {
             d::CommandError::new("invalid_path", "document is outside the Git repository")
@@ -312,6 +410,19 @@ pub(crate) fn local(root: &Path, request: d::CommitRequest) -> d::Result<d::Comm
     };
     checked(&repository, &args, deadline).map_err(unconfirmed)?;
     let commit = checked(&repository, &["rev-parse", "HEAD"], deadline).map_err(unconfirmed)?;
+    if sync {
+        let sha = commit.trim();
+        if Some(checked(&repository, &["rev-parse", "HEAD^"], deadline).map_err(unconfirmed)?)
+            != base
+        {
+            return Err(d::CommandError::new(
+                "commit_not_confirmed",
+                format!("Den HEAD moved. Inspect local commit {sha} before pushing."),
+            ));
+        }
+        checked(&repository, &["push", "--quiet", "--no-follow-tags", "origin", &format!("{sha}:refs/heads/main")], deadline)
+            .map_err(|e| d::CommandError::new("commit_not_confirmed", format!("Signed Den commit {sha} exists locally. Push unconfirmed: {e}. Fetch origin/main in .bboxy, check whether it contains {sha}, resolve conflicts and push the existing work. Do not repeat the commit or force-push.")))?;
+    }
     Ok(d::CommitResult {
         commit: commit.trim().into(),
         committed: request.refs,

@@ -3172,7 +3172,7 @@ test-provenance-background:
 .PHONY: test-provenance-background-formal
 test-provenance-background-formal:
 	@set -eu; . ./scripts/cache-env.sh; mkdir -p '$(abspath $(TARGET_DIR))/provenance-background/models'; \
-	BBOXY_PROVENANCE_FORMAL_OUTPUT='$(abspath $(TARGET_DIR))/provenance-background/models' cargo nextest run -E 'binary(it)&test(=formal_contracts::selected_provenance_background)' --locked --release -p bboxy450-term --test it --target-dir '$(TARGET_DIR)' ; \
+	BBOXY_PROVENANCE_FORMAL_OUTPUT='$(abspath $(TARGET_DIR))/provenance-background/models' cargo nextest run -E 'binary(it)&test(=formal_contracts::selected_provenance_background)' --locked $(profile_flag) -p bboxy450-term --test it --target-dir '$(TARGET_DIR)' ; \
 	sh scripts/qos.sh utility python3 -B -c 'import pathlib,sys; sys.path.insert(0,"scripts"); import formal; target=pathlib.Path(sys.argv[1]).resolve(); root=target/"models"; java,jar,pins=formal.tools(target); rows=[r.split("\t") for r in (root/"manifest.tsv").read_text().splitlines()]; assert len(rows)==4; [formal.check_model(root,row,set(),java,jar,pins,target) for row in rows]' '$(abspath $(TARGET_DIR))/provenance-background'
 
 .PHONY: test-provenance-workflow

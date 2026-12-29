@@ -1094,6 +1094,23 @@ impl DataSource for BboxySource<'_> {
             &path,
             request.frontmatter["type"].as_str().unwrap_or_default(),
         )?;
+        if super::commit::pull(
+            self.index.knowledge_root(),
+            std::time::Instant::now() + std::time::Duration::from_secs(15),
+        )? && self
+            .index
+            .current(&path)
+            .map_err(|e| error("den_conflict", e.to_string()))?
+            .map(|doc| doc.digest)
+            != expected
+        {
+            return Err(error(
+                "den_conflict",
+                format!(
+                    "{path} changed on origin/main. Refetch and reconcile your edits before retrying."
+                ),
+            ));
+        }
         // Resource admission precedes the effect, so a missing/escaping image
         // cannot make an applied write look like an ordinary rejected write.
         self.resources(&Document {

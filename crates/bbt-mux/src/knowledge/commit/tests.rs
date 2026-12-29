@@ -158,6 +158,42 @@ fn explicit_private_commit_is_the_artifact_boundary_and_later_edits_are_drafts()
         ],
     );
     run(&root, &["verify-commit", "HEAD"]);
+    let remote = temp.path().join("remote.git");
+    run(
+        temp.path(),
+        &[
+            "clone",
+            "--bare",
+            root.to_str().unwrap(),
+            remote.to_str().unwrap(),
+        ],
+    );
+    let project = temp.path().join("ci");
+    run(
+        temp.path(),
+        &["init", "-q", "-b", "main", project.to_str().unwrap()],
+    );
+    run(
+        &project,
+        &["config", "bboxy.denRemote", remote.to_str().unwrap()],
+    );
+    let ci = project.join(".bboxy");
+    prepare(&ci).unwrap();
+    assert_eq!(run(&ci, &["branch", "--show-current"]).trim(), "main");
+    run(
+        &root,
+        &["remote", "add", "origin", remote.to_str().unwrap()],
+    );
+    run(&root, &["config", "bboxy.sync", "true"]);
+    run(&ci, &["config", "user.name", "Peer"]);
+    run(&ci, &["config", "user.email", "peer@example.invalid"]);
+    std::fs::write(ci.join("peer"), "incoming").unwrap();
+    run(&ci, &["add", "peer"]);
+    run(
+        &ci,
+        &["-c", "commit.gpgsign=false", "commit", "-qm", "peer update"],
+    );
+    run(&ci, &["push", "origin", "main"]);
     index
         .write(
             "notes/checkpoint.md",
@@ -188,4 +224,46 @@ fn explicit_private_commit_is_the_artifact_boundary_and_later_edits_are_drafts()
             .count(),
         1
     );
+    let mut selected = reference.clone();
+    selected.digest = edited.digest;
+    let request = || d::CommitRequest {
+        refs: vec![selected.clone()],
+        message: "Sync checkpoint".into(),
+    };
+    let synced = local(&root, request()).unwrap();
+    assert_eq!(run(&remote, &["rev-parse", "main"]).trim(), synced.commit);
+    assert_eq!(run(&root, &["show", "HEAD:peer"]).trim(), "incoming");
+    assert_eq!(
+        run(&root, &["show", "--pretty=format:", "--name-only", "HEAD"]).trim(),
+        "notes/checkpoint.md"
+    );
+    assert_eq!(run(&repository, &["rev-parse", "HEAD"]), source_head);
+    std::fs::write(ci.join("notes/checkpoint.md"), "conflicting draft").unwrap();
+    assert_eq!(
+        pull(&ci, Instant::now() + Duration::from_secs(15))
+            .unwrap_err()
+            .code,
+        "den_conflict"
+    );
+    assert_eq!(
+        std::fs::read_to_string(ci.join("notes/checkpoint.md")).unwrap(),
+        "conflicting draft"
+    );
+    run(
+        &root,
+        &["remote", "set-url", "--push", "origin", "../missing.git"],
+    );
+    let next = b"unpublished checkpoint";
+    std::fs::write(root.join("notes/checkpoint.md"), next).unwrap();
+    let mut rejected = request();
+    rejected.refs[0].digest = crate::store::digest(next);
+    let error = local(&root, rejected).err().unwrap();
+    assert_eq!(error.code, "commit_not_confirmed");
+    assert!(
+        error
+            .message
+            .contains(run(&root, &["rev-parse", "HEAD"]).trim())
+    );
+    assert_eq!(local(&root, request()).err().unwrap().code, "den_conflict");
+    assert_eq!(run(&remote, &["rev-parse", "main"]).trim(), synced.commit);
 }
