@@ -6567,6 +6567,7 @@ impl Worker {
                         now_ms(),
                     )
                     .map_err(|e| e.to_string())?;
+                let deferred = documents.is_some();
                 let tasks = match documents {
                     Some(tasks) => tasks,
                     None if port.is_some() => tools::orient_documents(&source, record)?,
@@ -6612,6 +6613,10 @@ impl Worker {
                 let live = if port.is_some() { crate::knowledge::views::live_tasks(&source, record).map_err(|e| e.to_string()) } else { Err(crate::mcp::attention::SETTLING.to_owned()) };
                 let value = json!({
                     "actor":actor,"seat":self.control_seat(record),"tasks":tasks,"tools":tools,"plugins":plugins,
+                    "agent":({
+                        let template = tools::agent_template(record, self.configured_roles().ok());
+                        if deferred { json!(template) } else { tools::render_agent(template, &tasks) }
+                    }),
                     "implementation_workspace":self.implementation_workspaces.own(actor).map_err(|e|e.to_string())?.map(|r|r.view()),
                     "destinations":destinations,
                     "closed_seat_destinations_omitted":closed_destinations,

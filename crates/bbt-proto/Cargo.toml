@@ -10,6 +10,7 @@ rust-version.workspace = true
 description = "Terminal viewport and GUI wire types shared by app and logic"
 
 [dependencies]
+bboxy450-den = { version = "0.2.0", path = "../bboxy450-den" }
 bbt-plugin = { package = "bboxy450-plugin", version = "0.2.0", path = "../bbt-plugin" }
 bbt-core = { package = "bboxy450-term-core", version = "0.2.0", path = "../bbt-core" }
 bbt-ui-model = { package = "bboxy450-ui-core", version = "0.2.0", path = "../bbt-ui-model" }

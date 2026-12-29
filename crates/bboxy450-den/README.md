@@ -203,6 +203,15 @@ The host bounds input sizes and protects the output as it contains source
 and data. Reproduce a run with the same choices and bytes. Hashes identify
 content and say nothing about who supplied it.
 
+## Agent records
+
+An `agent` requires a `role`. Singularity compiles the defaults in
+`crates/bbt-proto/roles/*.den` into the launch catalog. The `goal` and
+`direction` form the default prompt. The `orient` response renders the
+effective agent with its seat name and links to the returned task cards.
+A custom prompt supersedes the default. Concerns and constraints are advice.
+The authenticated role and grants remain authoritative.
+
 ## Header records
 
 A record that is not a state machine is a keyword, a name and fields, one per line:
@@ -229,7 +238,7 @@ task DenCheckerCrate {
 }
 ```
 
-The kinds are `task`, `epic`, `report`, `decision`, `e2e`, `proposal`, `bug`, `recipe`,
+The kinds are `agent`, `task`, `epic`, `report`, `decision`, `e2e`, `proposal`, `bug`, `recipe`,
 `invariant`, `interface`, and `spec` in its prose form. A `spec` that declares `state`,
 `event`, `on` or any other machine declaration is a machine and is checked as above.
 `tests/records` has one complete record of each kind.

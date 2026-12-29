@@ -929,6 +929,7 @@ dependencies = [
 name = "bboxy450-term-proto"
 version = "0.2.0"
 dependencies = [
+ "bboxy450-den",
  "bboxy450-plugin",
  "bboxy450-term-core",
  "bboxy450-ui-core",

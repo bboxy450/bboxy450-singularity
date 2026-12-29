@@ -3614,6 +3614,15 @@ fn mcp_orient_cold_start_names_identity_allowed_tools_tasks_counts_and_actions()
         let response = rpc(&mut bridge, 3, "tools/call", json!({"name":"orient"}));
         assert_eq!(response["result"]["isError"], false, "{response}");
         let value = &response["result"]["structuredContent"];
+        let agent = &value["agent"];
+        let node = &agent["nodes"][0];
+        assert_eq!(node["kind"], "agent", "{agent}");
+        let source = node["source"].as_str().unwrap();
+        assert!(source.contains(&record.id.to_string()));
+        assert!(source.contains(&record.role.name));
+        let paths: Vec<_> = value["tasks"]["items"].as_array().unwrap().iter().map(|row| &row["path"]).collect();
+        let links: Vec<_> = agent["edges"].as_array().unwrap().iter().map(|edge| &edge["to"]).collect();
+        assert_eq!(links, paths);
         assert_eq!(value["actor"]["seat_id"], json!(record.id));
         assert_eq!(value["actor"]["swarm_id"], json!(record.swarm));
         assert_eq!(value["actor"]["process_generation"], record.generation);

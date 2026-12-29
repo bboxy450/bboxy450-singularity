@@ -2,6 +2,13 @@
 
 Read `~/.agents/AGENTS.md` first. Codex is an Executor. A direct operator request is the brief; implement its scope in your own worktree.
 
+## Den is our programming language
+
+Singularity revolves around [Den](.bboxy/specs/philosophy.md#den-is-our-programming-language).
+An agent is a record in a graph of roles, goals, concerns, constraints, tasks and evidence.
+Compile the relevant context at orientation. Keep guidance editable, preserve unknown
+fields and trace claims to their sources. Distinguish observations, bounded checks and proofs.
+
 ## Technical divination
 
 **Read the signs. Rewrite the spell.**

@@ -34,7 +34,8 @@ const RELATIONS: [&str; 4] = ["serves", "realizes", "decides", "amends"];
 const TASK_STATUS: [&str; 8] = [
     "open", "claimed", "running", "reported", "accepted", "rejected", "blocked", "done",
 ];
-const KINDS: [&str; 11] = [
+const KINDS: [&str; 12] = [
+    "agent",
     "spec",
     "interface",
     "invariant",
@@ -266,7 +267,7 @@ pub(crate) fn parse(text: &str) -> Result<(Value, String), String> {
 }
 
 /// `"text"` on one line, with the escapes the Den loader reads.
-fn quote(text: &str) -> String {
+pub(crate) fn quote(text: &str) -> String {
     let mut out = String::from("\"");
     for c in text.chars() {
         match c {

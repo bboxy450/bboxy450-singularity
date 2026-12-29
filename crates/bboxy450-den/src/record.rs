@@ -13,7 +13,8 @@ use crate::ast::Pos;
 
 /// The record keywords `load` reads. `spec` is here for its prose form; a
 /// `spec` with a state machine goes to `check`.
-pub(crate) const KINDS: [&str; 11] = [
+pub(crate) const KINDS: [&str; 12] = [
+    "agent",
     "spec",
     "interface",
     "invariant",
@@ -812,6 +813,7 @@ pub fn unmanaged(source: &str) -> String {
 /// The fields a kind cannot do without.
 fn required(record: &Record) -> &'static [&'static str] {
     match record.kind {
+        "agent" => &["role"],
         "task" => &["title", "verify", "brief"],
         "epic" | "spec" => &["intent"],
         "report" => &["task", "author", "verify"],

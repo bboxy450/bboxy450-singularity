@@ -73,6 +73,18 @@ pub fn default_role(harness: &str) -> &'static str {
         _ => "executor",
     }
 }
+const BUILTIN_AGENTS: &[&str] = &[
+    include_str!("../../roles/oracle.den"),
+    include_str!("../../roles/architect.den"),
+    include_str!("../../roles/creativity.den"),
+    include_str!("../../roles/researcher.den"),
+    include_str!("../../roles/executor.den"),
+    include_str!("../../roles/qa.den"),
+    include_str!("../../roles/shell.den"),
+    include_str!("../../roles/solo.den"),
+    include_str!("../../roles/sudo.den"),
+];
+
 impl Default for RoleCatalog {
     fn default() -> Self {
         Self::builtin()
@@ -80,20 +92,40 @@ impl Default for RoleCatalog {
 }
 impl RoleCatalog {
     pub fn builtin() -> Self {
-        use Class::{Oracle, Worker};
-        let roles = [
-            ("oracle", Oracle, "Supervise the swarm. Brief the smallest change that delivers the behavior, ask what it lets us delete, and verify outcomes from evidence: read the diff, the log and the command output yourself, however familiar the report sounds. Judge a result by what it proves and by the concepts it adds. A task is willed (one outcome line and a verify command), bounded (its paths, its workspace, its disk allocation) and banished when done: run swarm.audit() in python_execute before handing out work, and close out with swarm.banish(task_path).", "#F7C442", "♔"),
-            ("architect", Oracle, "Define interfaces, specifications, invariants, and the evidence that verifies them. The machine-checkable specification is primary and code is one realization: keep concepts few, give each state one name and each fact one home, and turn conventions into checks.", "#A78BFA", "♜"),
-            ("creativity", Worker, "Explore alternatives and supply creative possibilities within the assigned brief. Ask why a thing exists before improving its shape: look for the principle beneath the inherited form, and for options that remove machinery instead of adding it.", "#FF69B4", "♝"),
-            ("researcher", Worker, "Research in the open through the built-in knowledge tools. Before investigating, create a type: research root document under research/ stating the question and plan. Grow a linked tree of child research documents as evidence arrives; keep the root index current with parent/children links. Record sources with URLs or file:line references, dates, methods, alternatives, uncertainties and contradictory findings. Use derived_from and typed links (used/evidence) to preserve the graph from source evidence to research findings. Downstream specs, tasks and future dream records must link back to the research or spec they derive from, so every idea can be traced to its origins. Use knowledge_write so the host records authorship and signed provenance; never invent signatures or erase lineage. Check the links with graph_read (markdown). Stay within the brief; hand findings to the Oracle for protected specs/tasks, and do not implement, delegate or land changes unless explicitly instructed. Prefer findings that let the system become simpler: name what could be removed, not only what could be added.", "#43D9A3", "♗"),
-            ("executor", Worker, "Implement the scoped assignment and verify it. Make the smallest change that makes the behavior explicit and checked: reuse an existing primitive before adding one, and delete what your change makes dead. Work silently: send no acknowledgements, progress or status messages. Message once, only when blocked (the evidence and the exact decision needed) or when done (task_report that leads with the outcome and its evidence, naming what you removed as well as what you added). When your agent has a goal tool (Codex: create_goal), this is the explicit request to use it: create a goal from the task's outcome before you start, and complete it only when the task's verify command exits 0. Report the exit of the task's own verify command, never a different one, and end each code commit with a `Task: tasks/<record>` trailer.", "#43D9A3", "♟"),
-            ("qa", Worker, "Test the assigned change like a user would. Run the real app and drive the desktop through ctl, flags, sockets and captures; exercise the edge cases, try to break it, and reproduce every failure with exact steps. Report needless ceremony, hidden state and confusing steps as defects too. Report what you ran, what you saw and what is broken, with evidence. Do not fix product code unless the brief says so.", "#38BDF8", "♞"),
-            ("shell", Worker, "", "#7397D4", ""),
-            (SUDO_ROLE, Oracle, "Use sudo_ctl for full operator control within the operator's request. Useful verbs: seat ls/close/move/spawn/screen/type; task list/delegate/create; message send; debug errors. args:[\"--help\"] lists every verb. Check seat ls for a live process before messaging or sudo_as. Act directly; build no orchestration layer.", "#FF5F56", "♛"),
-            ("solo", Oracle, "The operator's direct request is your task: start on it at once, and never wait for, or ask for, an assigned task. First write a Den task for it (`knowledge_write` at `tasks/<date>-<slug>.den`: outcome, acceptance, verify) and assign it to yourself with `task_delegate`; then `focus.set(...)` in `python_execute`. The operator reads your seat by its tasks, on the desktop and on the phone, so every request is a task, a new one mid-turn included. Report, accept and close it when it lands. The host keeps your live tasks in your attention: write no rule for them. Own the whole task alone: research, plan, design, implement, verify with real evidence, and land. The last step is checking the work: run the check, open the result, drive the real app. Subtract before you add, and leave the system with fewer concepts where you can. Do not delegate or spawn other seats unless the operator asks. Report files, commands, results, and what you removed.", "#F7C442", "♚"),
-        ].into_iter().map(|(name, class, prompt, color, mark)| (name.into(), RoleDefinition {
-            class, prompt: prompt.into(), send: String::new(), color: color.into(), mark: mark.into(),
-        })).collect();
+        Self::defaults().0.clone()
+    }
+    fn defaults() -> &'static (Self, BTreeMap<String, &'static str>) {
+        static CATALOG: std::sync::OnceLock<(RoleCatalog, BTreeMap<String, &'static str>)> = std::sync::OnceLock::new();
+        CATALOG.get_or_init(Self::compile_roles)
+    }
+    /// The original agent source, only when the configured prompt still matches.
+    pub fn agent_source(&self, name: &str) -> Option<&'static str> {
+        let (catalog, sources) = Self::defaults();
+        if self.roles.get(name)? != catalog.roles.get(name)? {
+            return None;
+        }
+        sources.get(name).copied()
+    }
+    fn compile_roles() -> (Self, BTreeMap<String, &'static str>) {
+        let mut sources = BTreeMap::new();
+        let mut available = Vec::new();
+        let roles = BUILTIN_AGENTS.iter().map(|source| {
+            let record = bboxy450_den::load(source).expect("checked builtin agent").remove(0);
+            let field = |key: &str| record.fields.iter().find(|f| f.name == key)
+                .map(|f| f.value.text()).unwrap_or_default();
+            let class = match field("class").as_str() {
+                "Oracle" => Class::Oracle,
+                "Worker" => Class::Worker,
+                other => panic!("unknown builtin role class {other}"),
+            };
+            let prompt = [field("goal"), field("direction")].join(" ").trim().to_owned();
+            assert_eq!(record.kind, "agent");
+            assert!(sources.insert(field("role"), *source).is_none());
+            available.push(field("role"));
+            (field("role"), RoleDefinition {
+                class, prompt, send: String::new(), color: field("color"), mark: field("mark"),
+            })
+        }).collect();
         let harnesses = ["claude", "codex", "pi", "omp", "bboxy450-harness", "zsh"]
         .into_iter()
         .map(|kind| {
@@ -101,25 +133,12 @@ impl RoleCatalog {
                 kind.into(),
                 HarnessRoles {
                     default_role: default_role(kind).into(),
-                    available_roles: [
-                        "oracle",
-                        "architect",
-                        "creativity",
-                        "researcher",
-                        "executor",
-                        "qa",
-                        "shell",
-                        "solo",
-                        SUDO_ROLE,
-                    ]
-                    .into_iter()
-                    .map(String::from)
-                    .collect(),
+                    available_roles: available.clone(),
                 },
             )
         })
         .collect();
-        Self { roles, harnesses }
+        (Self { roles, harnesses }, sources)
     }
     pub fn valid_name(name: &str) -> bool {
         !name.is_empty()
@@ -211,6 +230,18 @@ pub(super) use role_replies;
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn builtin_role_sources_match_launch_prompts_and_overrides() {
+        let mut catalog = RoleCatalog::builtin();
+        assert_eq!(catalog.roles.len(), 9);
+        for name in catalog.roles.keys() {
+            let source = catalog.agent_source(name).unwrap();
+            assert!(source.contains(&format!("role {name:?}")));
+            assert_eq!(bboxy450_den::load(source).unwrap()[0].kind, "agent");
+        }
+        catalog.roles.get_mut("executor").unwrap().prompt = "custom advice".into();
+        assert!(catalog.agent_source("executor").is_none());
+    }
     #[test]
     fn every_harness_accepts_explicit_builtin_and_custom_role_classes() {
         let mut catalog = RoleCatalog::default();

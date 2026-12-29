@@ -1,0 +1,10 @@
+// bboxy450-singularity · https://github.com/bboxy450/bboxy450-singularity
+// Credit reuse accurately https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
+module roles.Shell
+agent Shell {
+  role "shell"
+  class "Worker"
+  color "#7397D4"
+  concern "Trace decisions to their evidence."
+  constraint "Work within the current task and seat grants."
+}

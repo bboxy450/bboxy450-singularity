@@ -36,7 +36,7 @@ pub(crate) fn catalogue(actor: &Actor) -> Value {
     let definitions = [
         (
             "orient",
-            "Read your authenticated identity, permitted tools and destinations, own tasks, unread and acknowledgement actions, operator routing and retry guidance.",
+            "Read your compiled Den agent graph (guidance), authenticated identity, permitted tools and destinations, own tasks, unread and acknowledgement actions, operator routing and retry guidance.",
             json!({}),
             json!([]),
         ),
@@ -344,6 +344,33 @@ fn execution_graph(
     Ok(
         json!({"graph":args.graph,"nodes":nodes,"edges":edges,"next":if more {selected.last()}else{None},"edges_truncated":edge_more}),
     )
+}
+
+pub(crate) fn agent_template(seat: &SeatRecord, catalog: Option<&bbt_proto::gui::RoleCatalog>) -> String {
+    use crate::knowledge::den::quote;
+    let role = &seat.role.name;
+    let mut source = if let Some(agent) = catalog.and_then(|c| c.agent_source(role)) {
+        agent.trim_end().trim_end_matches('}').to_owned()
+    } else {
+        let direction = catalog.and_then(|c| c.roles.get(role)).map(|r| r.prompt.as_str()).unwrap_or("");
+        format!("module agents.Current\nagent Current {{\n  role {}\n  direction {}\n", quote(role), quote(direction))
+    };
+    source.push_str(&format!("  name {}\n  seat seat\"{}\"\n", quote(&seat.name), seat.id));
+    source
+}
+
+/// Link only task cards already scoped by the provider. Never read through a role.
+pub(crate) fn render_agent(mut source: String, tasks: &Value) -> Value {
+    for card in tasks["items"].as_array().into_iter().flatten() {
+        if let Some(path) = card["path"].as_str() {
+            source.push_str(&format!("  link {}\n", crate::knowledge::den::quote(path)));
+        }
+    }
+    source.push_str("}\n");
+    match bboxy450_den::graph::compile("agent.den", |_| Ok(source.clone()), |_| Err("no inference during orient".into())) {
+        Ok(graph) => serde_json::from_str(&graph).unwrap_or_else(|_| json!({"unavailable":"invalid agent graph"})),
+        Err(error) => json!({"unavailable":error}),
+    }
 }
 
 pub(crate) fn orient_documents(

@@ -251,6 +251,9 @@ impl Job {
                         let tasks = tools::orient_documents(source, &record)?;
                         let empty = tasks["items"].as_array().is_some_and(Vec::is_empty);
                         let mut base = orient.expect("host orientation prepared before IO");
+                        if let Some(template) = base["agent"].take().as_str() {
+                            base["agent"] = tools::render_agent(template.to_owned(), &tasks);
+                        }
                         base["tasks"] =
                             tools::scoped_list(&actor, tasks, empty.then_some("nothing_assigned"));
                         Ok(base)
