@@ -307,7 +307,16 @@ fn link_targets(doc: &bbt_doc::Markdown) -> Vec<String> {
                 while let Some(start) = rest.find("[[") {
                     rest = &rest[start + 2..];
                     let Some(end) = rest.find("]]") else { break };
-                    out.push(rest[..end].into());
+                    // Command output can contain nested lists such as
+                    // [['id', 'stopped', False]]. Keep checking adjacent links.
+                    let target = &rest[..end];
+                    let row = target.trim_start().starts_with(['\'', '"'])
+                        && target.contains(',')
+                        && serde_yaml::from_str::<Vec<serde_yaml::Value>>(&format!("[{target}]"))
+                            .is_ok_and(|cells| cells.len() > 1);
+                    if !row {
+                        out.push(target.into());
+                    }
                     rest = &rest[end + 2..];
                 }
             }
@@ -337,11 +346,19 @@ fn link_targets(doc: &bbt_doc::Markdown) -> Vec<String> {
 #[test]
 fn corpus_link_targets_ignore_pills_and_keep_broken_links() {
     let doc = bbt_doc::parse(concat!(
-        "---\nsummary: '[[Passed]] [[missing-summary-record]]'\n---\n\n",
+        "---\nsummary: '[[Passed]] [[missing-summary-record]]'\n",
+        "evidence: >\n  [['id', 'stopped', False]] [[missing-evidence-record]]\n---\n\n",
         "[[Blocked]] [[missing-body-record]]\n",
     ));
     let targets = link_targets(&doc);
-    assert_eq!(targets, ["missing-body-record", "missing-summary-record"]);
+    assert_eq!(
+        targets,
+        [
+            "missing-body-record",
+            "missing-evidence-record",
+            "missing-summary-record"
+        ]
+    );
     for target in targets {
         assert!(bbt_doc::links::resolve([], &target).is_err(), "{target}");
     }
