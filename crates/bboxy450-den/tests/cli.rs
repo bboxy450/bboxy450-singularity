@@ -534,3 +534,26 @@ fn graph_fails_closed_for_cycles_missing_inputs_and_bad_targets() {
         );
     }
 }
+
+#[test]
+fn manifestation_checks_edges_even_when_an_input_is_cached() {
+    let plan = r#"module works.Piece
+manifest Piece {
+  intent "Make one"
+  servitor "maker"
+  ward "model"
+  witness "Count it"
+}"#;
+    let compile = |input: &str| bboxy450_den::graph::compile("root", |id| {
+        Ok(match id {
+            "root" => input,
+            "maker" => "module roles.Maker\nagent Maker {\n role \"maker\"\n}",
+            "model" => include_str!("../../../docs/den/public/slots.den"),
+            _ => panic!("unexpected read"),
+        }.to_owned())
+    }, |_| unreachable!());
+    assert!(compile(plan).unwrap().contains(r#""mode":"ward""#));
+    assert!(compile(&plan.replace("\"model\"", "\"maker\"")).unwrap_err().contains("requires machine"));
+    assert!(compile(&plan.replace("\"maker\"", "\"model\"")).unwrap_err().contains("requires agent"));
+    assert!(compile(&plan.replace("intent", "idea")).unwrap_err().contains("X354"));
+}

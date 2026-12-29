@@ -9,8 +9,10 @@ use crate::{Value, quote};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(crate) fn target<'a>(field: &str, value: &'a Value) -> Option<(&'static str, &'a str)> {
+pub(crate) fn target<'a>(record: &str, field: &str, value: &'a Value) -> Option<(&'static str, &'a str)> {
     let (kind, text) = match (field, value) {
+        ("servitor", Value::Text(v)) if record == "manifest" => ("servitor", v),
+        ("ward", Value::Text(v)) if record == "manifest" => ("ward", v),
         ("link", Value::Text(v)) => ("link", v),
         ("include", Value::Text(v)) => ("data", v),
         ("include", Value::Tagged { tag, value }) if tag == "den" => ("den", value),
@@ -49,7 +51,7 @@ pub fn compile_with(
 #[derive(Default)]
 struct Graph {
     visiting: BTreeSet<String>,
-    done: BTreeMap<String, bool>,
+    done: BTreeMap<String, &'static str>,
     selections: BTreeMap<String, String>,
     nodes: Vec<String>,
     edges: Vec<String>,
@@ -64,7 +66,7 @@ impl Graph {
         infer: &mut dyn FnMut(&str) -> Result<String, String>,
     ) -> Result<(), String> {
         if let Some(previous) = self.done.get(id) {
-            return if *previous == den {
+            return if (*previous != "data") == den {
                 Ok(())
             } else {
                 Err(format!("{id}: conflicting data and Den includes"))
@@ -91,7 +93,7 @@ impl Graph {
             payload = format!(r#","source":{}"#, quote(&text));
             for field in &record.fields {
                 for item in field.value.items() {
-                    let Some((mode, request)) = target(&field.name, item) else {
+                    let Some((mode, request)) = target(record.kind, &field.name, item) else {
                         continue;
                     };
                     let to = if mode == "infer" {
@@ -116,7 +118,15 @@ impl Graph {
                         quote(&to)
                     ));
                     if mode != "link" {
-                        self.visit(&to, mode == "den", read, infer)?;
+                        self.visit(&to, matches!(mode, "den" | "servitor" | "ward"), read, infer)?;
+                        let expected = match mode {
+                            "servitor" => "agent",
+                            "ward" => "machine",
+                            _ => continue,
+                        };
+                        if self.done[&to] != expected {
+                            return Err(format!("{id}:{}: {mode} requires {expected}, got {} at {to}", field.line, self.done[&to]));
+                        }
                     }
                 }
             }
@@ -133,7 +143,7 @@ impl Graph {
             payload
         ));
         self.visiting.remove(id);
-        self.done.insert(id.to_owned(), den);
+        self.done.insert(id.to_owned(), kind);
         Ok(())
     }
 }

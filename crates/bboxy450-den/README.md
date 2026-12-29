@@ -203,6 +203,16 @@ The host bounds input sizes and protects the output as it contains source
 and data. Reproduce a run with the same choices and bytes. Hashes identify
 content and say nothing about who supplied it.
 
+## Manifestation
+
+A `manifest` joins four declarations. `intent` names the change to make.
+`servitor` names an agent record. `ward` names a checked state machine.
+`witness` says what to observe after acting. Supply the two locators as
+quoted strings, just like an include. `graph` checks their target kinds,
+including cached nodes. The ward checks its own model. A host must connect
+observations to that model, carry out the work and collect the witness.
+A compiled graph alone cannot establish a physical result.
+
 ## Agent records
 
 An `agent` requires a `role`. Singularity compiles the defaults in
@@ -238,7 +248,7 @@ task DenCheckerCrate {
 }
 ```
 
-The kinds are `agent`, `task`, `epic`, `report`, `decision`, `e2e`, `proposal`, `bug`, `recipe`,
+The kinds are `manifest`, `agent`, `task`, `epic`, `report`, `decision`, `e2e`, `proposal`, `bug`, `recipe`,
 `invariant`, `interface`, and `spec` in its prose form. A `spec` that declares `state`,
 `event`, `on` or any other machine declaration is a machine and is checked as above.
 `tests/records` has one complete record of each kind.

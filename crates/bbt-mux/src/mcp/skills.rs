@@ -465,6 +465,7 @@ fn knowledge_orient(host: &Host, actor: &SeatActor) -> d::Result<Value> {
             "inputs":"link records an edge. include \"path\" reads KB text. include den\"path\" checks a model or expands a record. include infer\"question\" uses your choices map. No effects run.",
             "read":{"tool":"knowledge_fetch","arguments":{"locator":"tasks/Review.den","compile":true,"choices":{"Which run?":"reports/run.den"}}},
             "python":["tasks('Review.den').compile(choices={'Which run?':'reports/run.den'})","tasks('slug/bla.den').next","kb('specs/Slots.den').next","den.check(path), den.next(path, trace), den.graph(path, bind=files, choices=answers)"],
+            "manifest":"A manifest names intent, servitor (agent locator), ward (checked machine locator) and witness (evidence to collect). See https://den.bboxy450.lol/vessel.den",
             "reference":"https://den.bboxy450.lol/"
         },
         "skills":skills,"document_types":types,

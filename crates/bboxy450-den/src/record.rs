@@ -13,7 +13,8 @@ use crate::ast::Pos;
 
 /// The record keywords `load` reads. `spec` is here for its prose form; a
 /// `spec` with a state machine goes to `check`.
-pub(crate) const KINDS: [&str; 12] = [
+pub(crate) const KINDS: [&str; 13] = [
+    "manifest",
     "agent",
     "spec",
     "interface",
@@ -65,7 +66,7 @@ const MAX_DEPTH: usize = 8;
 #[non_exhaustive]
 pub struct Record {
     /// The record keyword: `task`, `epic`, `report`, `decision`, `e2e`,
-    /// `proposal`, `bug`, `recipe`, `invariant`, `interface` or `spec`.
+    /// `manifest`, `agent`, `proposal`, `bug`, `recipe`, `invariant`, `interface` or `spec`.
     pub kind: &'static str,
     pub name: String,
     /// Module path segments; a backquoted segment is stored without quotes.
@@ -814,6 +815,7 @@ pub fn unmanaged(source: &str) -> String {
 fn required(record: &Record) -> &'static [&'static str] {
     match record.kind {
         "agent" => &["role"],
+        "manifest" => &["intent", "servitor", "ward", "witness"],
         "task" => &["title", "verify", "brief"],
         "epic" | "spec" => &["intent"],
         "report" => &["task", "author", "verify"],
@@ -867,9 +869,11 @@ fn check(record: &Record) -> Vec<Diagnostic> {
         }
     }
     for field in &record.fields {
-        if matches!(field.name.as_str(), "link" | "include") {
+        if matches!(field.name.as_str(), "link" | "include")
+            || record.kind == "manifest" && matches!(field.name.as_str(), "servitor" | "ward")
+        {
             for item in field.value.items() {
-                if crate::graph::target(&field.name, item).is_none() {
+                if crate::graph::target(record.kind, &field.name, item).is_none() {
                     report(
                         "X358",
                         Some(field),

@@ -34,7 +34,8 @@ const RELATIONS: [&str; 4] = ["serves", "realizes", "decides", "amends"];
 const TASK_STATUS: [&str; 8] = [
     "open", "claimed", "running", "reported", "accepted", "rejected", "blocked", "done",
 ];
-const KINDS: [&str; 12] = [
+const KINDS: [&str; 13] = [
+    "manifest",
     "agent",
     "spec",
     "interface",
@@ -404,6 +405,8 @@ fn typed(kind: &str, map: &Map<String, Value>) -> (Vec<String>, Vec<String>) {
             .join(", ")
     };
     let words: &[&str] = match kind {
+        "manifest" => &["servitor", "ward", "witness"],
+        "agent" => &["role", "goal", "direction", "concern", "constraint"],
         "e2e" => &["function", "group", "expected", "coverage", "result", "run_by", "last_run"],
         "invariant" => &["holds", "passes", "cost"],
         _ => &[],
