@@ -2533,4 +2533,4 @@ sources = ["crates/bboxy450-term/src/movement.rs", "crates/bbt-mux/src/movement.
 implementation_tests = ["crates/bbt-mux/src/movement.rs", "crates/bboxy450-term/src/movement.rs"]
 assumptions = "One window. Each IO read returns at most once. Collapse the wait after completion into the next deadline. No wall time guarantee."
 property = "One read at a time. Leaving the deadline armed during IO permits a second dispatch before the first completion."
-checks = ["make test-formal", "make test-movement"]
+checks = ["make test-formal", "make test"]
