@@ -2543,4 +2543,4 @@ sources = ["crates/bboxy450-term/src/rich_pane.rs", "crates/bboxy450-term/src/ri
 implementation_tests = ["crates/bbt-mux/tests/mcp.rs", "crates/bboxy450-term/src/rich_pane.rs", "crates/bboxy450-term/src/keyboard.rs", "crates/bboxy450-term/tests/swarm_workdir/rich_detach.rs"]
 assumptions = "One captured text and one operation ID. Host task creation and assignment are atomic. Changed means different content at acknowledgement. Stuttering allowed, progress requires the worker, host and UI to run and a response to arrive. Session identity, replay, storage and harness scheduling use implementation tests."
 property = "Only the matching confirmed assignment may clear unchanged input. Refusal or lost acknowledgement preserves the draft. The broken control clears edits on a late success."
-checks = ["make test-formal", "make test-queued-attention"]
+checks = ["make test-formal", "make test"]

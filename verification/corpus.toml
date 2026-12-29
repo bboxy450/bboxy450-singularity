@@ -2920,3 +2920,13 @@ frontend = "project"
 name = "BrokenMovementRefresh"
 expected = "safety"
 frontend = "project"
+
+[[model]]
+name = "QueuedAttention"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenQueuedAttention"
+expected = "safety"
+frontend = "project"
