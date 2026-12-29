@@ -1255,6 +1255,15 @@ def execution_commands(root, sha, transcript, *, fixtures=False):
             source = command(["git", "show", f"{sha}:.bboxy/invariants/{gate}{suffix}"], cwd=root, check=False)
             if not source.returncode:
                 break
+        if source.returncode and (root / ".bboxy/.git").exists():
+            entry = git("ls-tree", sha, "--", ".bboxy", cwd=root).split()
+            if not entry or entry[0] != "160000":
+                continue
+            pin = entry[2]
+            for suffix in (".den", ".md"):
+                source = command(["git", "show", f"{pin}:invariants/{gate}{suffix}"], cwd=root / ".bboxy", check=False)
+                if not source.returncode:
+                    break
         if source.returncode:
             continue
         check = kb_record().text_fields(source.stdout).get("check", "")
@@ -1685,11 +1694,11 @@ def records_gate_delta(root, source, sha):
         raise Refusal("gate_log_source_mismatch: non-records tree delta")
     if command(["git", "verify-commit", sha], cwd=root, check=False).returncode:
         raise Refusal("gate_log_source_mismatch: unsigned rebased candidate")
-    delta = git("diff", "--no-renames", "--name-only", "-z", source, sha, "--", ".bboxy/", cwd=root)
+    delta = git("diff", "--ignore-submodules=none", "--no-renames", "--name-only", "-z", source, sha, "--", ".bboxy", cwd=root)
     paths = sorted(set(delta.split("\0")) - {""})
     for name in paths:
         # invariants.sh globs this directory and executes each record's check.
-        if name == ".bboxy/invariants" or name.startswith(".bboxy/invariants/"):
+        if name in {".bboxy", ".bboxy/invariants"} or name.startswith(".bboxy/invariants/"):
             raise Refusal("gate_log_source_mismatch: executable gate record: " + name)
         named = command(["git", "grep", "-F", "-l", "-e", name, sha, "--",
                          "crates", "scripts", "Makefile", "verification", "lab"], cwd=root, check=False)

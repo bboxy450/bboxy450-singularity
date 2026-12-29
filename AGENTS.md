@@ -182,6 +182,14 @@ keep a landing to one pass.
 
 ## Shared Den
 
+Singularity pins [the public Den](https://github.com/bboxy450/.bboxy-bboxy450-singularity)
+as a submodule so tests can reproduce the specs. Use `git clone --recurse-submodules`
+or `git submodule update --init -- .bboxy` on a new checkout. For ongoing authoring
+switch the clean Den checkout to its own `main` branch first. Never update a live
+Den checkout over local edits. Routine task commits need no code commit.
+Only refresh the code pin deliberately with `git add -f -- .bboxy` when changing
+the build inputs. Inspect it with `git diff --cached --ignore-submodules=none`.
+
 Native `.bboxy` has its own Git history. Name the repository `.bboxy-<project>`.
 It may be private or public. For multiple projects clone it once outside the
 code trees. From each unconfigured project run

@@ -165,10 +165,39 @@ pub(crate) fn local(root: &Path, request: d::CommitRequest) -> d::Result<d::Comm
     // Native knowledge has its own repository, optionally shared across projects;
     // never force-add .bboxy into the surrounding source repository.
     match root.join(".git").symlink_metadata() {
-        Ok(metadata) if !metadata.is_dir() || metadata.file_type().is_symlink() => {
+        // Recursive clones store the Den gitdir in the parent’s modules directory.
+        // Refuse arbitrary gitfiles, including pointers into the code index.
+        Ok(metadata) if metadata.is_file() && metadata.len() <= 4096 => {
+            let parent = root
+                .parent()
+                .ok_or_else(|| d::CommandError::new("invalid_path", "missing Den parent"))?;
+            let expected = checked(
+                parent,
+                &[
+                    "rev-parse",
+                    "--path-format=absolute",
+                    "--git-path",
+                    "modules/.bboxy",
+                ],
+                deadline,
+            )?;
+            let pointer = std::fs::read_to_string(root.join(".git"))
+                .map_err(|e| d::CommandError::new("invalid_path", e.to_string()))?;
+            let actual = pointer
+                .trim_end()
+                .strip_prefix("gitdir: ")
+                .and_then(|path| root.join(path).canonicalize().ok());
+            if actual.as_deref() != Some(Path::new(expected.trim_end())) {
+                return Err(d::CommandError::new(
+                    "invalid_path",
+                    "unexpected Den gitdir",
+                ));
+            }
+        }
+        Ok(metadata) if !metadata.is_dir() => {
             return Err(d::CommandError::new(
                 "invalid_path",
-                "native knowledge Git directory must be a private regular directory",
+                "expected a Den Git directory or registered submodule",
             ));
         }
         Ok(_) => (),

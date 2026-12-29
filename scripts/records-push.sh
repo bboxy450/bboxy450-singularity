@@ -1,6 +1,6 @@
 #!/bin/sh
 # Fail-closed push of .bboxy records (Architect, Creativity): record checks in a
-# private target, every fast record-reading invariant, commit the named paths, rebase, push, then report the hash
+# private target, every fast record-reading invariant, commit the named paths, push, then report the hash
 # that is actually on origin/main. Any non-zero step stops everything after it.
 # Usage: sh scripts/records-push.sh "<commit message>" <path>...
 set -eu
@@ -32,14 +32,20 @@ sh scripts/brand.sh
 sh scripts/images.sh
 sh scripts/cross-os.sh
 sh scripts/never-block.sh
-git add -- "$@"
-git diff --cached --quiet && { echo "records-push: nothing staged" >&2; exit 3; }
-git -c commit.gpgsign=true commit -q -m "$message"
-for attempt in 1 2 3; do
-    git fetch -q origin main
-    git rebase -q origin/main
-    if git push -q origin HEAD:main; then break; fi
-    [ "$attempt" -lt 3 ] || { echo "records-push: push rejected three times" >&2; exit 4; }
+# Commit exact Den paths only. Never fall through to the enclosing code index.
+[ -e .bboxy/.git ] || { echo "records-push: initialize .bboxy first" >&2; exit 2; }
+for path in "$@"; do
+    shift
+    case "$path" in
+        *'/../'*|.bboxy/reports/*|.bboxy/runs/*|.bboxy/log/*|.bboxy/artifacts/*|.bboxy/plugins/*|.bboxy/plugin-notices/*)
+            echo "records-push: local or invalid path" >&2; exit 2 ;;
+        .bboxy/*.den|.bboxy/*.md) set -- "$@" "${path#.bboxy/}" ;;
+        *) echo "records-push: expected a shareable .bboxy record" >&2; exit 2 ;;
+    esac
 done
-git fetch -q origin main
-printf 'records-push: on origin/main at %s\n' "$(git rev-parse --short origin/main)"
+cd .bboxy
+[ "$(git rev-parse --show-toplevel)" = "$(pwd -P)" ] || exit 2
+git --literal-pathspecs add -- "$@"
+git --literal-pathspecs commit -S --only -m "$message" -- "$@"
+git push origin HEAD:main
+git ls-remote --exit-code origin refs/heads/main
