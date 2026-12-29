@@ -371,6 +371,8 @@ help:
 	  'make build-harness               Build the in-suite seat binary; add target/debug to PATH' \
 	  'make test-harness-branding       All harness menu/row labels, marks and omission control' \
 	  'make test-harness-native         Scripted harness seat, socket delivery, rich face and bounded cleanup' \
+	  'make run-movement                Open the native read-only Movement window' \
+	  'make test-movement               Native Movement rows and offscreen captures' \
 	  'make test-inbox                  Answer a real harness question and capture the offscreen inbox' \
 	  'make test-question-answer-formal Check first-answer models with native Yarn/TLC and Java TLC' \
 	  'make test-real-sessions          Every machine-local harness session log through the face parsers; skips when none exist' \
@@ -2723,6 +2725,19 @@ test-harness-native: init-submodules
 	cargo test --locked -p bboxy450-harness --test seat_process --target-dir '$(TARGET_DIR)' non_pty_spawn_does_not_keep_a_sibling_master_alive -- --exact; \
 	$(MAKE) test-rich-controls test-rich-cancel-control test-rich-pane bench-budgets test-rich-app-detach TARGET_DIR='$(TARGET_DIR)'
 	$(MAKE) test-rich-app-input test-rich-launch-context-control test-rich-gui-handoff-control TARGET_DIR='$(TARGET_DIR)'
+
+.PHONY: run-movement
+run-movement:
+	@set -eu; . ./scripts/cache-env.sh; \
+	  cargo build --locked -p $(APP_PACKAGE) --bin $(APP) --target-dir '$(TARGET_DIR)'; \
+	  exec '$(TARGET_DIR)/debug/$(APP)' --movement
+
+.PHONY: test-movement
+test-movement:
+	@set -eu; . ./scripts/cache-env.sh; \
+	  MOVEMENT_CAPTURE="$(abspath $(TARGET_DIR))/movement" cargo nextest run \
+	    -p bboxy450-term-mux -p bboxy450-term-proto -p bboxy450-term \
+	    --lib --bin bboxy450-singularity --test gui_wire_golden -E 'test(movement_) | binary(gui_wire_golden)' --retries 0
 
 .PHONY: test-inbox
 test-inbox: build-harness

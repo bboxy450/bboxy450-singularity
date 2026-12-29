@@ -45,6 +45,7 @@ mod swarm_folder;
 mod terminal_clipboard;
 mod updater;
 mod usage_strip;
+mod movement;
 mod wheel;
 
 use bboxy450_term::launcher::{
@@ -10484,6 +10485,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .ok_or("run directory unavailable")?;
         return bboxy450_term::restart::worker(&run_dir, &mut |line| println!("{line}"))
             .map_err(|reason| format!("restart: {reason}").into());
+    }
+    if hook_args == ["--movement"] {
+        return movement::preview();
     }
     if hook_args == ["--p1-headless"] {
         let report = perf_fixture::run()?;

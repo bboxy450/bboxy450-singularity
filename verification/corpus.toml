@@ -2910,3 +2910,13 @@ frontend = "project"
 name = "BrokenWormholePressureStale"
 expected = "safety"
 frontend = "project"
+
+[[model]]
+name = "MovementRefresh"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenMovementRefresh"
+expected = "safety"
+frontend = "project"

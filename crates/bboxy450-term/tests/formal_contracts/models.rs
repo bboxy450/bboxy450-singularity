@@ -1877,8 +1877,21 @@ fn native_frame_observation(b: bool) -> Model {
     m
 }
 
+fn movement_refresh(b: bool) -> Model {
+    let mut m = model("MovementRefresh", b, &[("due", 1, 1), ("reads", 2, 0)]);
+    action(
+        &mut m,
+        "Dispatch",
+        all([eq(0, 1), ne(1, 2)]),
+        &[(0, Int(i64::from(b))), (1, Var(1).plus(Int(1)))],
+    );
+    action(&mut m, "Complete", eq(1, 1), &[(1, Int(0)), (0, Int(1))]);
+    safe(&mut m, "OneRead", ne(1, 2));
+    m
+}
+
 pub fn cases() -> Vec<(Model, &'static str)> {
-    let families: [fn(bool) -> Model; 40] = [
+    let families: [fn(bool) -> Model; 41] = [
         seat_models::diagnostic_routing,
         native_surface_resize,
         crate_publication,
@@ -1918,6 +1931,7 @@ pub fn cases() -> Vec<(Model, &'static str)> {
         restore,
         seats,
         seat_ingestion,
+        movement_refresh,
         arena,
     ];
     let mut cases = families

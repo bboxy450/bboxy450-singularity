@@ -315,3 +315,26 @@ macro_rules! seat_replies {
     };
 }
 pub(super) use seat_replies;
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Movement {
+    pub now_ms: u64,
+    pub sessions: Vec<MovementSession>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MovementSession {
+    pub session: String,
+    pub last_ms: u64,
+    /// Sparse ten-minute bins, oldest first.
+    pub bins: Vec<MovementBin>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct MovementBin {
+    pub index: u8,
+    pub calls: u32,
+    pub messages: u32,
+    pub failed: u32,
+    pub questions: u32,
+}

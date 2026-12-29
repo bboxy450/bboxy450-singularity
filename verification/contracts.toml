@@ -2524,3 +2524,13 @@ implementation_tests = ["crates/bboxy450-term-remote/tests/delivery_witness.rs"]
 assumptions = "One authenticated link, two missed beats, two normalized count and byte units. The delivery witness covers the underlying journal. Exact limits and clock timing need the scale process witness wormhole_e2e::wormhole_e2e_scale."
 property = "Transport failure or two missed beats disable writes. Overflow coalesces to one reset without dropping action receipts."
 checks = ["make test-formal", "make test"]
+
+[[contract]]
+name = "MovementRefresh"
+title = "Read-only Movement preview refresh"
+models = ["MovementRefresh", "BrokenMovementRefresh"]
+sources = ["crates/bboxy450-term/src/movement.rs", "crates/bbt-mux/src/movement.rs"]
+implementation_tests = ["crates/bbt-mux/src/movement.rs", "crates/bboxy450-term/src/movement.rs"]
+assumptions = "One window. Each IO read returns at most once. Collapse the wait after completion into the next deadline. No wall time guarantee."
+property = "One read at a time. Leaving the deadline armed during IO permits a second dispatch before the first completion."
+checks = ["make test-formal", "make test-movement"]
