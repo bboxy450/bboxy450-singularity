@@ -3107,6 +3107,25 @@ fn mcp_mutation_argument_ids_are_visible_retryable_and_cannot_spoof_authority() 
     );
 }
 
+#[test]
+fn browser_pane_placement_is_explicit_in_tools_list() {
+    let f = Fixture::new();
+    for seat in [f.own.id, f.oracle.id] {
+        let mut bridge = f.bridge(seat);
+        initialize(&mut bridge);
+        let catalogue = rpc(&mut bridge, 2, "tools/list", json!({}));
+        let tools = catalogue["result"]["tools"].as_array().unwrap();
+        let pane = tools.iter().find(|tool| tool["name"] == "browser_pane").unwrap();
+        let help = pane["description"].as_str().unwrap();
+        assert!(help.contains("new tab") && help.contains("same window"));
+        assert!(help.contains("reuse") && help.contains("agent seat"));
+        let split = &pane["inputSchema"]["properties"]["split"];
+        assert_eq!(split["enum"], json!(["right", "bottom"]));
+        let choices = split["description"].as_str().unwrap();
+        assert!(choices.contains("side by side") && choices.contains("below"));
+    }
+}
+
 #[cfg(not(all(feature = "browser", target_os = "macos")))]
 #[test]
 fn mcp_browser_tools_are_advertised_and_name_the_missing_build_flag() {
