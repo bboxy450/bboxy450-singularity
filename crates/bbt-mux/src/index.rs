@@ -455,8 +455,28 @@ impl Index {
         const GITIGNORE: &[u8] =
             b"log/\nartifacts/\nplugins/\nplugin-notices/\nreports/\nruns/\n";
         let gitignore = root.join(".gitignore");
-        if std::fs::read(&gitignore).ok().as_deref() != Some(GITIGNORE) {
-            std::fs::write(&gitignore, GITIGNORE)?;
+        // Keep project rules in a shared Den clone. Never follow a link out of it.
+        use std::io::Write;
+        use std::os::unix::fs::OpenOptionsExt;
+        let mut rules = std::fs::OpenOptions::new()
+            .read(true)
+            .append(true)
+            .create(true)
+            .custom_flags(libc::O_NOFOLLOW | libc::O_NONBLOCK)
+            .open(gitignore)?;
+        if !rules.metadata()?.is_file() {
+            return Err(invalid("Den .gitignore must be a regular file"));
+        }
+        let mut existing = Vec::new();
+        (&rules).take(MAX_DOCUMENT + 1).read_to_end(&mut existing)?;
+        if existing.len() as u64 > MAX_DOCUMENT {
+            return Err(invalid("Den .gitignore exceeds the document limit"));
+        }
+        if !existing.ends_with(GITIGNORE) {
+            if !existing.is_empty() && !existing.ends_with(b"\n") {
+                rules.write_all(b"\n")?;
+            }
+            rules.write_all(GITIGNORE)?;
         }
         let mut index = Self {
             root: root.canonicalize()?,
@@ -1548,6 +1568,26 @@ mod tests {
         std::fs::write(root.join("epics/e.den"), "module epics.e\nepic E {\n  intent \"Why now.\"\n  managed {\n    number = 7\n  }\n}\n").unwrap();
         index.scan_paths(&BTreeSet::from(["epics/e.den".into()])).unwrap();
         assert_eq!(index.documents["epics/e.den"].metadata["intent"], "Why now.");
+    }
+
+    #[test]
+    fn shared_den_keeps_custom_ignores_and_one_canonical_root() {
+        let temp = tempfile::tempdir().unwrap();
+        let den = temp.path().join("shared");
+        std::fs::create_dir(&den).unwrap();
+        let rules = den.join(".gitignore");
+        std::fs::write(&rules, "personal/").unwrap();
+        for name in ["first", "second"] {
+            let repo = temp.path().join(name);
+            std::fs::create_dir(&repo).unwrap();
+            let link = repo.join(".bboxy");
+            std::os::unix::fs::symlink(&den, &link).unwrap();
+            let index = Index::open(&link, SqliteStore::open(&repo.join("db")).unwrap()).unwrap();
+            assert_eq!(index.knowledge_root(), den.canonicalize().unwrap());
+        }
+        let contents = std::fs::read_to_string(rules).unwrap();
+        assert!(contents.starts_with("personal/\n"));
+        assert_eq!(contents.matches("reports/\n").count(), 1);
     }
 
     /// The knowledge base's machine specs (copies in `tests/fixtures/den-specs`)

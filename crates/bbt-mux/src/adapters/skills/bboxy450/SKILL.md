@@ -184,7 +184,11 @@ decision, and wait.
    stay out of your context. The seats that work this way are the fastest in
    the swarm. Reach for a single direct tool call only when one call is the
    whole job.
-2. **Tasks.** Read the task and its cited specs. When writing a brief, use
+2. **Tasks.** Read the task and its cited specs. The native `.bboxy` may be
+   an independent public or private Git repo shared by several projects.
+   Checkpoint exact task paths with `knowledge_commit`. Check the Den remote
+   and history before any authorized push from `git -C .bboxy`. Keep task
+   files out of code commits. When writing a brief, use
    the product problem, design and assumption checks in `knowledge_orient`.
    Choose a `verify` command that catches the original failure.
    Make the smallest change that

@@ -269,6 +269,7 @@ help:
 	  'make convert-kb KIND=dir [ROOT=.bboxy] [DRY_RUN=1]  Markdown records of one kind to Den, same metadata/body/signature' \
 	  'make lock                       Refresh workspace lock metadata offline' \
 	  'make lock-online                Resolve added dependencies with the registry' \
+	  'make link-den DEN=/path/to/clone  Share a separate Den repository with this project' \
 	  'make bump-harness [REV=sha]      Stage the harness pin and lock change; builds nothing' \
 	  'make stage-dream-worker         Rebuild the Dream worker at the staged harness pin and stage its tuple' \
 	  'make tools                      Install the Rust workflow tools (cargo-nextest, kache) once per machine' \
@@ -558,6 +559,13 @@ lock:
 .PHONY: lock-online
 lock-online:
 	@set -eu; . ./scripts/cache-env.sh; cargo update --workspace
+
+.PHONY: link-den test-shared-den
+link-den:
+	@python3 -I scripts/link-den.py "$$DEN"
+
+test-shared-den:
+	@python3 -I scripts/test-shared-den.py
 
 # Moving the pin builds nothing. The Dream worker tuple names the harness commit
 # it was measured at, so it goes stale on a bump: stage-dream-worker rebuilds the

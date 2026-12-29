@@ -126,7 +126,8 @@ authorized release brief.
 | `make package-crate CRATE=name` | Package/sign one crate without publishing |
 | `make publish-release` | Signed tag and GitHub app release; only on an authorized release brief |
 | `make land` = `make push` | **Lean land, the default for code changes** (see “Smart landing”). `scripts/land-fast.sh`: rebase, signed-commit check, clippy and the lib/bin tests of the crates the diff touches plus each changed integration-test file, `cargo check` of their dependents, push. `LAND_MODE=wide` also tests every dependent. Only when push is authorized. **Read [LAND.md](LAND.md) first** |
-| KB records only (`.bboxy/` and nothing else) | **No `make land`, no CI.** The bboxy KB MCP is the gate: `knowledge_write` checks Den on write, and `knowledge_commit` checkpoints. Then `git add -f` the exact record paths, make a signed commit, `git pull --rebase`, `git push origin HEAD:main`. Push KB changes often |
+| KB records only | **No code CI or land.** Use `knowledge_write`, then `knowledge_commit` on exact paths relative to the Den root. See [shared Den](#shared-den). |
+| `make link-den DEN=/absolute/path/to/clone` | Link an unconfigured project to a standalone Den checkout. |
 | `make land-full` | Full signed gate (`make test` + formal receipt) in a warm, queued gate slot; on a release, toolchain or explicit brief |
 | `make tools` | Install cargo-nextest and kache once per machine |
 
@@ -178,6 +179,23 @@ model or `verification/` changes. `make check-formal-evidence` verifies the stor
 receipt. Land with `make land`;
 [LAND.md](LAND.md) has the procedure, the measured timings behind it and the rules that
 keep a landing to one pass.
+
+## Shared Den
+
+Native `.bboxy` has its own Git history. Name the repository `.bboxy-<project>`.
+It may be private or public. For multiple projects clone it once outside the
+code trees. From each unconfigured project run
+`python3 /path/to/singularity/scripts/link-den.py /path/to/clone` before opening
+the swarm. The local symlink shares tasks, specs, skills and edits immediately.
+Only link trusted repositories with the same access requirements. To unlink,
+close the project and remove only the symlink. Never delete an existing directory.
+
+Check `git -C .bboxy status -sb` and `git -C .bboxy remote -v`. Checkpoint a task
+with `knowledge_commit` using `tasks/<name>.den`, then verify the signed commit
+and outgoing history. For an authorized publication use
+`git -C .bboxy push origin HEAD:main`. Never push private history to a public
+remote. Keep reports, logs, run evidence, plugins and artifacts local. Never
+force-add records to code. Code commits still carry the task trailer.
 
 ## Scope and evidence
 

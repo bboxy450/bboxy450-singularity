@@ -58,7 +58,7 @@ fn git(root: &Path, args: &[&str], deadline: Instant) -> d::Result<Output> {
     let failure = |e: std::io::Error| d::CommandError::new("git_unavailable", e.to_string());
     let mut stdout = tempfile::tempfile().map_err(failure)?;
     let mut stderr = tempfile::tempfile().map_err(failure)?;
-    // Bypass shell/harness Git shims for this private local store on macOS.
+    // Use system Git for the Den checkout on macOS.
     let mut command = Command::new(if cfg!(target_os = "macos") {
         "/usr/bin/git"
     } else {
@@ -162,7 +162,7 @@ fn checked(root: &Path, args: &[&str], deadline: Instant) -> d::Result<String> {
 pub(crate) fn local(root: &Path, request: d::CommitRequest) -> d::Result<d::CommitResult> {
     let deadline = Instant::now() + Duration::from_secs(15);
     validate(&request)?;
-    // Native knowledge is private local state. Give it its own repository;
+    // Native knowledge has its own repository, optionally shared across projects;
     // never force-add .bboxy into the surrounding source repository.
     match root.join(".git").symlink_metadata() {
         Ok(metadata) if !metadata.is_dir() || metadata.file_type().is_symlink() => {
@@ -174,7 +174,7 @@ pub(crate) fn local(root: &Path, request: d::CommitRequest) -> d::Result<d::Comm
         Ok(_) => (),
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
             // Copy public signing configuration, never keys or the parent's
-            // index. Native knowledge remains a private independent repository.
+            // index. Native knowledge keeps an independent history.
             let mut identity = Vec::new();
             for name in [
                 "user.name",
@@ -219,7 +219,7 @@ pub(crate) fn local(root: &Path, request: d::CommitRequest) -> d::Result<d::Comm
     if repository != root {
         return Err(d::CommandError::new(
             "invalid_path",
-            "native knowledge must use its own private Git repository",
+            "native knowledge must use its own Git repository",
         ));
     }
     let mut paths = Vec::new();

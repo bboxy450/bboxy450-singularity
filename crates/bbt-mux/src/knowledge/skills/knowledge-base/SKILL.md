@@ -126,10 +126,13 @@ acceptance. A commit never substitutes for verification or acceptance evidence.
 
 A successful commit returns `publication_state: committed`, the provider commit
 ID, exact selected records and a signed artifact receipt. Native knowledge uses
-its own private local Git repository; GitKB uses its native commit operation.
-Commit does not push or synchronize another machine by itself: delivery needs
-an explicitly authorized sync/export step. Never force-add `.bboxy` into the
-surrounding code repository. Retain the returned operation ID and inspect an
+its own Git repository. Multiple projects may link `.bboxy` to the same trusted
+checkout, conventionally `.bboxy-<project>`, with a private or public remote.
+They share one task namespace. Check `git -C .bboxy status -sb` and the remote
+before sharing. Use `knowledge_commit` with paths such as `tasks/example.den`.
+It commits locally. For an authorized push verify the selected history first,
+then run `git -C .bboxy push origin HEAD:main`. Never stage Den records in the
+surrounding code repository or publish machine-local evidence. Retain the returned operation ID and inspect an
 unknown commit outcome before retrying.
 
 ## Querying recorded provenance
