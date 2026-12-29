@@ -370,7 +370,7 @@ pub(crate) fn fetch_page(
                 }
                 let text = if !den {
                     record.body.clone()
-                } else if record.frontmatter["type"] == "spec"
+                } else if matches!(record.frontmatter["type"].as_str(), Some("spec" | "workbook" | "principle"))
                     && let Some(machine) = record.body.trim().strip_prefix("```den\n").and_then(|s| s.strip_suffix("```"))
                 {
                     machine.to_owned()

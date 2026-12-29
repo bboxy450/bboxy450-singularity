@@ -382,6 +382,7 @@ pub(crate) fn orient_documents(
 
 pub(crate) fn workbooks() -> Value {
     json!({
+        "graph": "Compile a workbook with knowledge_fetch (compile=true). From the Singularity checkout, pass the workbook node's steps to scripts.workbook.Workbook(steps, handlers, checks). Call ready(), run(name), invalidate(name). Messages signal changes. Only checked outputs unlock consumers. Persist receipts and reconcile external effects in the host.",
         "repository": "https://github.com/bboxy450/bboxy450-workbooks",
         "sources": "Settings > Workbooks manages repositories. The official repository is a removable default. From a trusted checkout run python3 sources.py in sh() to list configured sources, then pass an index to list workbooks. An empty list disables discovery.",
         "format": "A .den workbook is a sequence of executable, independently verifiable steps. Read README.md for companion files.",

@@ -91,6 +91,18 @@ pub const DOCUMENT_TYPES: &[DocumentType] = &[
         writing: "Record file:line and source references with the facts they establish. Use parent/children for a research tree, derived_from for origins, and links with rel used or evidence for sources.",
     },
     DocumentType {
+        kind: "workbook",
+        purpose: "A Den graph of checked steps.",
+        path: "workbooks/<slug>.den",
+        writing: "Declare intent and named step blocks with run, optional needs, gives and check. Reference an input as Step.port.",
+    },
+    DocumentType {
+        kind: "principle",
+        purpose: "An engineering principle distilled from evidence.",
+        path: "principles/<slug>.den",
+        writing: "State essence, scope, counterexample and witness. Pin the sources with evidence and retest each application.",
+    },
+    DocumentType {
         kind: "recipe",
         purpose: "A reusable procedure for achieving a particular purpose with a tool or workflow. It gives people and harnesses practical steps, examples and a way to check the result.",
         path: "recipes/<slug>.md",

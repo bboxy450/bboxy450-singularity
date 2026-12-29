@@ -31,3 +31,30 @@ of checking the counterexample. Only an explicit `False` permits reuse.
 The caller evaluates the witness. In `test_transfer`, the editor compares
 the delivered Y4M bytes with the reviewed bytes. One changed pixel at the
 same path invalidates approval. No prose is executed.
+
+## Solve et Coagula
+
+Run `make test-workbook-graph` from the Singularity checkout. Den resolves
+the principle through an explicit binding and orders ReviewCut before Deliver.
+The witness accepts the reviewed cut and rejects changed bytes under the same
+revision. The host supplies both handlers and checks.
+
+In Python with the trusted checkout on the import path, use the graph returned
+by `knowledge_fetch(locator=path, compile=True)`. Bind the include to its KB
+path when copying the example into the knowledge base.
+
+```python
+from scripts.workbook import Workbook
+
+steps = next(node["steps"] for node in graph["nodes"] if node["id"] == graph["root"])
+book = Workbook(steps, handlers, checks)
+for name in book.ready():
+    book.run(name)
+print(book.receipts)
+```
+
+Call ready again after each wave. Pass artifact IDs, revisions and digests
+through ports. A message can wake the host. Only a checked result makes a
+consumer ready. Invalidate a changed producer to retire dependent results.
+Receipts live in memory. The host must persist evidence in its log and
+reconcile any unknown physical effect before retrying.

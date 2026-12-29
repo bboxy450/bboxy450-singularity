@@ -34,7 +34,9 @@ const RELATIONS: [&str; 4] = ["serves", "realizes", "decides", "amends"];
 const TASK_STATUS: [&str; 8] = [
     "open", "claimed", "running", "reported", "accepted", "rejected", "blocked", "done",
 ];
-const KINDS: [&str; 13] = [
+const KINDS: [&str; 15] = [
+    "workbook",
+    "principle",
     "manifest",
     "agent",
     "spec",
@@ -177,16 +179,20 @@ fn authored(record: &Record) -> Map<String, Value> {
     out
 }
 
-/// [`authored`], and a machine spec's name as its title when it has none.
+// Flattening these records to prose would discard executable fields.
+fn source_body(record: &Record) -> bool {
+    record.machine || matches!(record.kind, "workbook" | "principle")
+}
+
 fn own(record: &Record) -> Map<String, Value> {
     let mut out = authored(record);
-    if record.machine {
+    if source_body(record) {
         out.entry("title").or_insert_with(|| json!(record.name));
     }
     out
 }
-/// A machine spec's body: its source without the `managed` block, fenced.
-fn machine_body(text: &str) -> String {
+/// A structured record's body: its source without the `managed` block, fenced.
+fn fenced_body(text: &str) -> String {
     format!(
         "```den\n{}\n```\n",
         bboxy450_den::unmanaged(text).trim_end()
@@ -210,8 +216,8 @@ fn record(text: &str) -> Result<Record, String> {
 /// prose. `Err` is the source's diagnostics, ready to return to a writer.
 pub(crate) fn source(text: &str) -> Result<(Value, String), String> {
     let record = record(text)?;
-    let body = if record.machine {
-        machine_body(text)
+    let body = if source_body(&record) {
+        fenced_body(text)
     } else {
         bboxy450_den::body(&record)
     };
@@ -230,8 +236,8 @@ pub fn markdown(text: &str) -> Result<String, String> {
 pub(crate) fn parse(text: &str) -> Result<(Value, String), String> {
     let record = record(text)?;
     let mut out = own(&record);
-    let mut body = if record.machine {
-        machine_body(text)
+    let mut body = if source_body(&record) {
+        fenced_body(text)
     } else {
         bboxy450_den::body(&record)
     };
@@ -614,9 +620,12 @@ pub(crate) fn render(
                 record.kind
             ));
         }
-        // The host writes a machine's `managed` block and nothing else.
-        Some((text, (record, _))) if record.machine => {
-            if machine_body(text) != body {
+        // Only the host-managed block can change through metadata.
+        Some((text, (record, _))) if source_body(&record) => {
+            if fenced_body(text) != body && !record.machine {
+                return Err(format!("{path}: write the complete Den source as the body"));
+            }
+            if fenced_body(text) != body {
                 return Err(format!(
                     "{path} is a machine spec: its body is its Den source, which frontmatter cannot change; write the Den source as the body instead"
                 ));
@@ -665,6 +674,9 @@ pub(crate) fn render(
             text
         }
         None => {
+            if matches!(kind, "workbook" | "principle") {
+                return Err(format!("{path}: write the complete Den source as the body"));
+            }
             let machine = |text: &str| text.trim_start().starts_with("```den");
             // A previous machine that does not parse is never replaced by a header.
             let broken_machine = |text: &str| {
@@ -697,7 +709,7 @@ pub(crate) fn render(
     };
     let (record, layout) = bboxy450_den::layout(&source).map_err(|d| refusal(&d))?;
     let own = own(&record);
-    let tail = if record.machine { "" } else { tail };
+    let tail = if source_body(&record) { "" } else { tail };
     let mut lines = Vec::new();
     let mut other = Map::new();
     for (key, value) in map {
@@ -1304,6 +1316,20 @@ mod tests {
         assert!(out.contains("specs/storage.md: skipped: its signature covers the header's written key order"), "{out}");
         assert_eq!(std::fs::read_to_string(specs.join("storage.md")).unwrap(), text);
         assert!(!specs.join("storage.den").exists());
+    }
+
+    #[test]
+    fn workbook_and_principle_keep_their_source() {
+        for (path, text) in [
+            ("workbooks/Review.den", include_str!("../../../../docs/den/principles/Review.den")),
+            ("principles/ReviewedRevision.den", include_str!("../../../../docs/den/principles/ReviewedRevision.den")),
+        ] {
+            let (mut metadata, body) = parse(text).unwrap();
+            assert!(body.contains(text));
+            metadata["number"] = json!(12);
+            let written = round(path, metadata, &body, Some(text));
+            assert_eq!(bboxy450_den::unmanaged(&written), text);
+        }
     }
 
     #[test]
