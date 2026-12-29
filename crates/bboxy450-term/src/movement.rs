@@ -849,7 +849,7 @@ fn chains(
     for (n, t) in a.tasks.iter().skip(skip).enumerate() {
         let x = r.x + (n / per) as f32 * pitch;
         let y = top + (n % per) as f32 * row;
-        if n % per % 2 == 0 {
+        if (n % per).is_multiple_of(2) {
             d.rect(
                 Rect::new(x, y, wide * STEPS as f32 + 4., row - 1.),
                 0.,
@@ -1674,7 +1674,7 @@ impl ApplicationHandler<Read> for Preview {
             }
             self.next = None;
             let proxy = self.proxy.clone();
-            let week = self.tick % 5 == 0;
+            let week = self.tick.is_multiple_of(5);
             self.tick += 1;
             bbt_rt::handle().spawn_blocking(move || {
                 let _ = proxy.send_event((
