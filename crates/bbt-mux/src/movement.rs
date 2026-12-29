@@ -149,7 +149,9 @@ fn read(home: &Path, now: u64) -> Result<Movement, Box<dyn std::error::Error>> {
             });
         }
     }
-    sessions.sort_by_key(|r| std::cmp::Reverse(r.last_ms));
+    // Birth order, newest on top: a session id is a ULID, so a row keeps its place while others work.
+    // Sorting by last activity made rows overtake each other every second (operator, 2026-12-28).
+    sessions.sort_by(|a, b| b.session.cmp(&a.session));
     Ok(Movement {
         now_ms: now,
         sessions,
@@ -194,8 +196,10 @@ mod tests {
         )
         .unwrap();
         let rows = read(root, DAY + 2).unwrap().sessions;
-        assert_eq!(rows[0].session, "A");
-        assert_eq!(rows[0].bins.last().unwrap().index, 143);
-        assert_eq!(rows[0].bins.last().unwrap().questions, 1);
+        // A is now the most recently active, and still below B: rows never overtake.
+        assert!(rows[1].last_ms > rows[0].last_ms);
+        assert_eq!(rows[1].session, "A");
+        assert_eq!(rows[1].bins.last().unwrap().index, 143);
+        assert_eq!(rows[1].bins.last().unwrap().questions, 1);
     }
 }

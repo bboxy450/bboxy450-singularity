@@ -10486,6 +10486,13 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return bboxy450_term::restart::worker(&run_dir, &mut |line| println!("{line}"))
             .map_err(|reason| format!("restart: {reason}").into());
     }
+    // --movement-shot <png> [view [x y]]: one view, optionally with the pointer at x y.
+    if let [flag, path, rest @ ..] = hook_args.as_slice()
+        && flag == "--movement-shot"
+    {
+        let at = |i: usize| rest.get(i).and_then(|s| s.parse().ok()).unwrap_or(0.);
+        return movement::shot(path, rest.first().map(String::as_str), [at(1), at(2)]);
+    }
     if hook_args == ["--movement"] || hook_args == ["--movement-check"] {
         return movement::preview(hook_args == ["--movement-check"]);
     }

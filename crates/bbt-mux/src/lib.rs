@@ -38,6 +38,7 @@ pub mod logic;
 pub mod machines;
 pub mod mcp;
 pub mod messaging;
+pub mod activity;
 pub mod movement;
 pub mod phone_door;
 pub mod wormhole;
