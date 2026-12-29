@@ -124,6 +124,18 @@ fn authored(record: &Record) -> Map<String, Value> {
                     links.push(json!({"rel":relation,"to":to}));
                 }
             }
+            ("link" | "include", value) => {
+                let inputs = out.entry("den_inputs").or_insert_with(|| json!([]));
+                for item in items(value) {
+                    let mode = match item {
+                        Den::Tagged { tag, .. } => tag.as_str(),
+                        _ => name,
+                    };
+                    if let Some(list) = inputs.as_array_mut() {
+                        list.push(json!([mode, item.text()]));
+                    }
+                }
+            }
             ("paths", value) => {
                 let paths: Vec<_> = items(value).iter().map(Den::text).collect();
                 out.insert("allowed_paths".into(), json!(paths));
@@ -518,6 +530,19 @@ fn generate(
     for key in ["title", "intent"] {
         if let Some(text) = map.get(key).and_then(Value::as_str) {
             out.push_str(&format!("  {key} {}\n", quote(text)));
+        }
+    }
+    if let Some(inputs) = map.get("den_inputs") {
+        for pair in inputs.as_array().ok_or("expected a list of Den inputs")? {
+            let field = match pair[0].as_str() {
+                Some("link") => "link ",
+                Some("include") => "include ",
+                Some("infer") => "include infer",
+                Some("den") => "include den",
+                _ => return Err("unknown Den input".into()),
+            };
+            let value = pair[1].as_str().ok_or("missing Den locator")?;
+            out.push_str(&format!("  {field}{}\n", quote(value)));
         }
     }
     for line in typed {

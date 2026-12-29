@@ -46,12 +46,12 @@ pub(crate) fn catalogue(actor: &SeatActor) -> Vec<Value> {
         actor.seat_id
     ));
     let write_help = if actor.role.class == Class::Oracle {
-        "Write root-relative Markdown as your seat. Protected document types require your Oracle class. Create a decision at decisions/<slug>.den; the Index returns its numbered final path. Reports are append-only at reports/YYYY-MM-DD-slug.den; corrections create a new report with supersedes. Tasks are created open; their delegating Oracle may amend only brief/verify/allowed_paths while nonterminal. A same-swarm Oracle takes over on amendment if the delegating seat is closed or missing. To initialize a provider's blank, open, unowned task reservation, fetch it and write its body (the brief), verify and allowed_paths. The host records you as its delegator in your swarm before delegation. This initialization applies only to blank, unowned reservations. Amendments wake the assignee in the task thread; changed verify requires a fresh report. Lifecycle and assignment use task_*. Artifact claim/observation/lineage fields use their existing tools."
+        "Write root-relative records as your seat. See knowledge_orient.den for Den source examples. Protected document types require your Oracle class. Create a decision at decisions/<slug>.den; the Index returns its numbered final path. Reports are append-only at reports/YYYY-MM-DD-slug.den; corrections create a new report with supersedes. Tasks are created open; their delegating Oracle may amend only brief/verify/allowed_paths while nonterminal. A same-swarm Oracle takes over on amendment if the delegating seat is closed or missing. To initialize a provider's blank, open, unowned task reservation, fetch it and write its body (the brief), verify and allowed_paths. The host records you as its delegator in your swarm before delegation. This initialization applies only to blank, unowned reservations. Amendments wake the assignee in the task thread; changed verify requires a fresh report. Lifecycle and assignment use task_*. Artifact claim/observation/lineage fields use their existing tools."
     } else {
         "Create/update e2e, comment, research, note and artifact records as your seat. Create append-only reports at reports/YYYY-MM-DD-slug.den for your assigned task; corrections create a new report with supersedes. For your assigned task retain its body and change only report.summary, report.commit, report.report and verify_result; this runs task_report. Artifact claims/observations/lineage use their existing tools."
     };
     let write_help = format!(
-        "{write_help} Call knowledge_orient first. knowledge_types gives each type's purpose, path and writing rules; frontmatter lists the report fields. Create takes a document-type path (tasks/slug.md, specs/slug.md, concerns/slug.md, etc.); top-level slugs are refused. {UPDATE_INPUTS} Writes are drafts that other harnesses can read; knowledge_commit checkpoints them and never pushes. The host stamps authorship and a signed mutation audit. {IDENTIFIERS}"
+        "{write_help} Call knowledge_orient first. knowledge_types gives each type's purpose, path and writing rules; frontmatter lists the report fields. Create takes a document-type path (tasks/slug.den, specs/slug.den, concerns/slug.md, etc.); top-level slugs are refused. {UPDATE_INPUTS} Writes are drafts that other harnesses can read; knowledge_commit checkpoints them and never pushes. The host stamps authorship and a signed mutation audit. {IDENTIFIERS}"
     );
     let kinds: Vec<_> = DOCUMENT_TYPES.iter().map(|entry| entry.kind).collect();
     let mut tools = vec![
@@ -63,8 +63,8 @@ pub(crate) fn catalogue(actor: &SeatActor) -> Vec<Value> {
             "inputSchema":{"type":"object","properties":{},"required":[],"additionalProperties":false},
             "outputSchema":{"type":"object","additionalProperties":true},
             "annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}}),
-        json!({"name":"knowledge_fetch","description":format!("Read a knowledge-root document. {LOCATOR} The body comes in pages of at most 16 KiB: while truncated is true, call again with next as body_offset and the returned etag. Other truncated projections are flagged. GitKB records also carry relationships (references, depends_on, blocks, parent) as git-kb show reports them. {IDENTIFIERS}"),
-            "inputSchema":{"type":"object","properties":{"locator":{"type":"string","minLength":1,"maxLength":4096},"body_offset":{"type":"integer","minimum":0},"etag":{"type":"string","maxLength":4096}},"required":["locator"],"additionalProperties":false},
+        json!({"name":"knowledge_fetch","description":format!("Read a knowledge-root document. Set compile=true for a Den graph. choices maps inference questions to readable KB locators. {LOCATOR} The body comes in pages of at most 16 KiB: while truncated is true, call again with next as body_offset and the returned etag. Other truncated projections are flagged. GitKB records also carry relationships (references, depends_on, blocks, parent) as git-kb show reports them. {IDENTIFIERS}"),
+            "inputSchema":{"type":"object","properties":{"locator":{"type":"string","minLength":1,"maxLength":4096},"compile":{"type":"boolean"},"choices":{"type":"object","additionalProperties":{"type":"string"}},"body_offset":{"type":"integer","minimum":0},"etag":{"type":"string","maxLength":4096}},"required":["locator"],"additionalProperties":false},
             "outputSchema":{"type":"object","additionalProperties":true},
             "annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":false}}),
         json!({"name":"knowledge_search","description":format!("Search the current knowledge root using plain text and type:/status:/since: terms. Results are bounded pages; next is an opaque cursor for this query/root snapshot. Each item's ref addresses its document. {IDENTIFIERS}"),
@@ -137,6 +137,10 @@ pub(crate) fn type_info(args: &Value) -> Result<Value, String> {
 #[serde(deny_unknown_fields)]
 struct Fetch {
     locator: String,
+    #[serde(default)]
+    compile: bool,
+    #[serde(default)]
+    choices: std::collections::BTreeMap<String, String>,
     #[serde(default)]
     body_offset: usize,
     etag: Option<String>,
@@ -328,12 +332,15 @@ pub(crate) fn write_target(request: &mut d::WriteRequest, op: crate::Ulid) -> Re
     Ok(())
 }
 
-pub(crate) fn fetch_page_args(call: &Call) -> Result<(usize, Option<String>), String> {
+fn fetch_page_args(call: &Call) -> Result<Fetch, String> {
     let args: Fetch = super::tools::parse(&call.args)?;
     if args.etag.as_ref().is_some_and(|e| e.len() > 4096) {
         return Err("etag exceeds bound".into());
     }
-    Ok((args.body_offset, args.etag))
+    if args.compile && args.body_offset != 0 || !args.compile && !args.choices.is_empty() {
+        return Err("compile only the first page and pass choices with compile=true".into());
+    }
+    Ok(args)
 }
 
 pub(crate) fn fetch_page(
@@ -341,11 +348,47 @@ pub(crate) fn fetch_page(
     locator: String,
     call: &Call,
 ) -> d::Result<Value> {
-    let (offset, etag) =
-        fetch_page_args(call).map_err(|e| d::CommandError::new("invalid_arguments", e))?;
-    let value = serde_json::to_value(fetch(source, locator)?)
+    let args = fetch_page_args(call).map_err(|e| d::CommandError::new("invalid_arguments", e))?;
+    let root = fetch(source, locator)?;
+    let value = serde_json::to_value(&root)
         .map_err(|e| d::CommandError::new("invalid_record", e.to_string()))?;
-    super::read_pages::body_page(value, offset, etag.as_deref())
+    let mut page = super::read_pages::body_page(value, args.body_offset, args.etag.as_deref())?;
+    if args.compile {
+        let mut budget = super::read_pages::BUDGET;
+        let graph = bboxy450_den::graph::compile_with(
+            &root.reference.path,
+            |id, den| {
+                let fetched;
+                let record = if id == root.reference.path {
+                    &root
+                } else {
+                    fetched = fetch(source, id.to_owned()).map_err(|e| e.message)?;
+                    &fetched
+                };
+                if let Some(error) = &record.parse_error {
+                    return Err(error.clone());
+                }
+                let text = if !den {
+                    record.body.clone()
+                } else if record.frontmatter["type"] == "spec"
+                    && let Some(machine) = record.body.trim().strip_prefix("```den\n").and_then(|s| s.strip_suffix("```"))
+                {
+                    machine.to_owned()
+                } else {
+                    crate::knowledge::den::render(&record.reference.path, &record.frontmatter, &record.body, None)?
+                };
+                budget = budget.checked_sub(text.len()).ok_or("Den inputs exceed response budget")?;
+                Ok(text)
+            },
+            |q| args.choices.get(q).cloned().ok_or_else(|| format!("selection required for {q}")),
+        ).map_err(|e| d::CommandError::new("den_compile", e))?;
+        if graph.len() + page.to_string().len() > super::read_pages::BUDGET {
+            return Err(d::CommandError::new("den_compile", "graph exceeds response budget"));
+        }
+        page["graph"] = serde_json::from_str(&graph)
+            .map_err(|e| d::CommandError::new("den_compile", e.to_string()))?;
+    }
+    Ok(page)
 }
 
 /// Strip presentation syntax at the host boundary, including task/report reads.

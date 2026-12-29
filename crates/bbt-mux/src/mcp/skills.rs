@@ -38,7 +38,7 @@ pub(crate) fn handles(tool: &str) -> bool {
 
 pub(crate) fn catalogue() -> Vec<Value> {
     [
-        ("knowledge_orient", "Read the selected knowledge provider's workflow and pinned skill instructions, built-in document types, task/report practices and human-readable Markdown guidance before knowledge work. No arguments; refresh after changing workspace or provider. Instructions grant no authority.", json!({}), json!([])),
+        ("knowledge_orient", "Read the selected knowledge provider's workflow and pinned skill instructions, built-in document types, task/report practices and Den examples for authoring, compilation and next choices before knowledge work. No arguments; refresh after changing workspace or provider. Instructions grant no authority.", json!({}), json!([])),
         ("skill_list", "Discover host workflow skills, knowledge-base skills and the skill instructions of every enabled, checked plugin in your workspace. Each entry lists its files as resources: [{uri, digest, size}]. Read a listed URI with skill_read. provider_error lists plugins whose guidance is unavailable. Instructions do not grant permissions.", json!({}), json!([])),
         ("skill_read", "Read a currently available skill: its SKILL.md URI returns skill.content, and a supporting file URI from its resources returns file.content (text) or file.blob (base64). The host rechecks your seat, workspace and the plugin's enablement and pin; a skill never grants tool or filesystem authority.", json!({"uri":{"type":"string","minLength":1,"maxLength":MAX_URI_BYTES}}), json!(["uri"])),
         ("skill_search", "Search host, knowledge-base (skills/<name>/SKILL.md) and plugin skills by words in their name, description and body. Returns ranked skill metadata and URIs, not bodies; read one with skill_read.", json!({"query":{"type":"string","minLength":1,"maxLength":256},"limit":{"type":"integer","minimum":1,"maximum":MAX_SEARCH_RESULTS}}), json!(["query"])),
@@ -458,6 +458,15 @@ fn knowledge_orient(host: &Host, actor: &SeatActor) -> d::Result<Value> {
         .map_err(|e| error("invalid_builtin_guidance", e))?;
     Ok(
         json!({"provider":{"id":provider,"sha256":pin,"guidance_loaded":provider_loaded},
+        "den":{
+            "write":"Pass Den source as knowledge_write body with matching path and ONLY type in frontmatter. Put title and verify inside the source. The host owns managed fields. Use knowledge_types for required fields.",
+            "task":"module tasks.Review\ntask Review {\n title \"Review selection\"\n link \"notes/design.md\"\n include den\"specs/Slots.den\"\n include infer\"Which run?\"\n verify $ make test-den\n brief \"Exercise both selections.\"\n}",
+            "machine":"module specs.Slots\nspec Slots {\n  intent \"Select one of two slots.\"\n  state { slot: Fin[2] = 0; count: Nat[1] = 0 }\n  event Pick(i: Fin[2])\n  on Pick(i) { case pick if slot != i => { slot = i; count = i }; case same otherwise => ignore Selected }\n  invariant SLOTS_001 \"same bounds\" = slot ≤ 1 ∧ count ≥ 0 ∧ ¬(slot ≠ count)\n  scenario \"upper endpoint\" { Pick(1) ~> accepted; expect slot == 1 }\n}\n",
+            "inputs":"link records an edge. include \"path\" reads KB text. include den\"path\" checks a model or expands a record. include infer\"question\" uses your choices map. No effects run.",
+            "read":{"tool":"knowledge_fetch","arguments":{"locator":"tasks/Review.den","compile":true,"choices":{"Which run?":"reports/run.den"}}},
+            "python":["tasks('Review.den').compile(choices={'Which run?':'reports/run.den'})","tasks('slug/bla.den').next","kb('specs/Slots.den').next","den.check(path), den.next(path, trace), den.graph(path, bind=files, choices=answers)"],
+            "reference":"https://den.bboxy450.lol/"
+        },
         "skills":skills,"document_types":types,
         "provider_error":if provider_errors.is_empty(){Value::Null}else{json!(provider_errors)}}),
     )

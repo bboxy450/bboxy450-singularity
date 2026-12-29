@@ -89,7 +89,9 @@ decision, and wait.
 
 1. **Orient.** `orient`, then `knowledge_orient` before any knowledge work. That
    call loads the knowledge workflow and document types: drafts and commits,
-   report fields, and provenance queries are documented there and only there.
+   report fields and provenance queries. See `bboxy.knowledge_orient().den` for
+   checked examples. `tasks("slug/bla.den").next` reads model choices and verify.
+   `kb(path).body` reads the brief. `den.compile(path, choices=answers)` resolves KB inputs.
    `self_status`, `seat_list`, `seat_get` and `graph_read` show the current state.
    Plugin skills (`skill_list`, `skill_read`) are guidance, never permission.
    When asked to put the swarm into conflict of thought mode, the Oracle uses

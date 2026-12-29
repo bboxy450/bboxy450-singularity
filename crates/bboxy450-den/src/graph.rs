@@ -25,6 +25,15 @@ pub(crate) fn target<'a>(field: &str, value: &'a Value) -> Option<(&'static str,
 pub fn compile(
     root: &str,
     mut read: impl FnMut(&str) -> Result<String, String>,
+    infer: impl FnMut(&str) -> Result<String, String>,
+) -> Result<String, String> {
+    compile_with(root, |id, _| read(id), infer)
+}
+
+/// Like compile, with the reader told whether to supply Den source or inert text.
+pub fn compile_with(
+    root: &str,
+    mut read: impl FnMut(&str, bool) -> Result<String, String>,
     mut infer: impl FnMut(&str) -> Result<String, String>,
 ) -> Result<String, String> {
     let mut graph = Graph::default();
@@ -51,7 +60,7 @@ impl Graph {
         &mut self,
         id: &str,
         den: bool,
-        read: &mut dyn FnMut(&str) -> Result<String, String>,
+        read: &mut dyn FnMut(&str, bool) -> Result<String, String>,
         infer: &mut dyn FnMut(&str) -> Result<String, String>,
     ) -> Result<(), String> {
         if let Some(previous) = self.done.get(id) {
@@ -67,7 +76,7 @@ impl Graph {
         if !self.visiting.insert(id.to_owned()) {
             return Err(format!("include cycle at {id}"));
         }
-        let text = read(id).map_err(|e| format!("{id}: {e}"))?;
+        let text = read(id, den).map_err(|e| format!("{id}: {e}"))?;
         let digest = Sha256::digest(text.as_bytes());
         let kind;
         let payload;

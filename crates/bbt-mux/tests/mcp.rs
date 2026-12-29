@@ -10052,6 +10052,35 @@ fn mcp_read_byte_pages_all_graphs_retain_the_full_corpus() {
 }
 
 #[test]
+fn knowledge_orientation_compiles_its_own_task_and_machine() {
+    let f = Fixture::new();
+    let seat = f.oracle.id;
+    let guide = data(f.call(seat, Ulid::new(), "knowledge_orient", json!({})));
+    let den = &guide["den"];
+    for (path, kind, body) in [
+        ("specs/Slots.den", "spec", den["machine"].as_str().unwrap()),
+        ("tasks/Review.den", "task", den["task"].as_str().unwrap()),
+        ("notes/run.md", "note", "# First selection"),
+    ] {
+        let reply = f.mutate(seat, Ulid::new(), "knowledge_write",
+            json!({"path":path,"frontmatter":{"type":kind},"body":body}));
+        assert_ne!(reply["isError"], true, "{path} {reply}");
+    }
+    let mut args = json!({"locator":"tasks/Review.den","compile":true});
+    let missing = f.call(seat, Ulid::new(), "knowledge_fetch", args.clone());
+    assert_eq!(missing["isError"], true, "{missing}");
+    assert!(missing.to_string().contains("Which run?"), "{missing}");
+    args["choices"] = json!({"Which run?":"notes/run.md"});
+    let reply = f.call(seat, Ulid::new(), "knowledge_fetch", args);
+    assert_ne!(reply["isError"], true, "{reply}");
+    let graph = &data(reply)["graph"];
+    assert_eq!(graph["edges"][0]["mode"], "link", "{graph}");
+    assert_eq!(graph["nodes"][0]["next"]["choices"][1]["outcome"], "accepted");
+    assert_eq!(graph["nodes"][1]["text"].as_str().unwrap().trim(), "# First selection");
+    assert_eq!(graph["nodes"].as_array().unwrap().len(), 3);
+}
+
+#[test]
 fn knowledge_orientation_loads_builtin_workflow_types_and_human_document_guidance() {
     let fixture = Fixture::new();
     let reply = fixture.call(fixture.own.id, Ulid::new(), "knowledge_orient", json!({}));
@@ -10059,6 +10088,11 @@ fn knowledge_orientation_loads_builtin_workflow_types_and_human_document_guidanc
     let value = data(reply);
     assert_eq!(value["provider"]["guidance_loaded"], true);
     assert!(value["provider_error"].is_null());
+    let den = &value["den"];
+    for key in ["task", "machine"] {
+        let report = bboxy450_den::check(den[key].as_str().unwrap());
+        assert!(report.is_sound(), "{}", report.to_text());
+    }
     let skills = value["skills"].as_array().unwrap();
     assert_eq!(skills.len(), 2);
     assert!(
