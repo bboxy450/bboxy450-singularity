@@ -97,6 +97,8 @@ pub enum UiEvent {
     FloatArtifact,
     Inbox(app_inbox::Event),
     Usage(bboxy450_usage::poller::Update),
+    /// A fresh week of recorded work for the status line and sidebar panel.
+    Movement(std::sync::Arc<bbt_mux::activity::Activity>),
     /// The title bar's update button changed state (`updater.rs`).
     Update(Option<bbt_ui::modules::title_bar::Update>),
     /// Wallet names and short balance lines for the usage popover.
@@ -8931,6 +8933,10 @@ impl ApplicationHandler<UiEvent> for App {
                 self.scene.apply_usage(update);
                 self.request_redraw();
             }
+            UiEvent::Movement(activity) => {
+                self.scene.apply_movement(activity);
+                self.request_redraw();
+            }
             UiEvent::Update(update) => self.update_arrived(update),
             UiEvent::Wallets(lines) => {
                 self.scene.apply_wallets(lines);
@@ -10834,6 +10840,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             .is_ok_and(|account| account.is_none())
     {
         app.start_usage();
+        movement::start(app.proxy.clone());
         app.start_wallets();
         app.start_updater();
     }

@@ -251,6 +251,14 @@ impl App {
         if self.titlebar_pressed(at, false) {
             return;
         }
+        // The Movement panel opens the six views in their own window.
+        if self.scene.movement_hit(self.solved_size, at) {
+            if let Ok(app) = std::env::current_exe() {
+                let cwd = std::env::current_dir().unwrap_or_else(|_| std::env::temp_dir());
+                bbt_rt::spawn_command(vec![app.into(), "--movement".into()], cwd, vec![]);
+            }
+            return;
+        }
         if self.chat_feed_toggle(at) {
             self.toggle_chat_feed();
             return;

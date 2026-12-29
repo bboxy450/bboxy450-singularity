@@ -196,6 +196,18 @@ impl TitleBar {
         usage: &UsageStrip,
         update: Option<&Update>,
     ) -> c::Element {
+        self.element_with_status(ctx, usage, update, &[])
+    }
+
+    /// The bar with a status group before the crumb. Each part is its text
+    /// and colour; a part with no colour is muted.
+    pub fn element_with_status(
+        &self,
+        ctx: ui::Context,
+        usage: &UsageStrip,
+        update: Option<&Update>,
+        status: &[(String, Option<[f32; 4]>)],
+    ) -> c::Element {
         let dots = (0..3)
             .map(|i| {
                 // .win i: 10px circles, with 6px gaps; no OS-native chrome.
@@ -299,6 +311,42 @@ impl TitleBar {
                 .into(),
             ],
         );
+        if !status.is_empty() {
+            let children = status
+                .iter()
+                .enumerate()
+                .map(|(i, (text, color))| {
+                    let mut text = c::Text::new(
+                        text.as_str(),
+                        ui::Text {
+                            weight: 400,
+                            paint: ui::Paint::solid(
+                                color.map_or(ui::Color::Muted, ui::Color::Rgba),
+                            ),
+                            line_height: 1.4,
+                            ..Default::default()
+                        },
+                    );
+                    text.wrap = false;
+                    text.ellipsis = true;
+                    named(format!("bar/status/{i}"), c::Element::Text(text)).into()
+                })
+                .collect();
+            // After the title, before the crumb.
+            bar.children.insert(
+                4,
+                named(
+                    "bar/status",
+                    c::Element::Stack(c::Stack {
+                        direction: Axis::Row,
+                        gap: ui::Length::Px(6.),
+                        align: c::Alignment::Center,
+                        children,
+                    }),
+                )
+                .into(),
+            );
+        }
         if let Some(update) = update {
             let at = bar.children.len() - 1;
             bar.children.insert(at, update_button(update).into());
@@ -378,9 +426,17 @@ fn usage_metric(metric: &UsageMetric, provider: bool) -> c::Element {
             gap: ui::Length::Px(3.),
             align: c::Alignment::Center,
             children: vec![
-                named(format!("bar/usage/{}/ring", metric.label), ring(metric, 16.)).into(),
+                named(
+                    format!("bar/usage/{}/ring", metric.label),
+                    ring(metric, 16.),
+                )
+                .into(),
                 text.into(),
-                named(format!("bar/usage/{}/name", metric.label), c::Element::Text(tag)).into(),
+                named(
+                    format!("bar/usage/{}/name", metric.label),
+                    c::Element::Text(tag),
+                )
+                .into(),
             ],
         })
     } else {
@@ -416,7 +472,13 @@ fn arc(center: f32, radius: f32, fraction: f32) -> Vec<PathCommand> {
     out
 }
 
-fn stroked(size: [f32; 2], points: Vec<PathCommand>, width: f32, paint: ui::Paint, opacity: f32) -> c::Element {
+fn stroked(
+    size: [f32; 2],
+    points: Vec<PathCommand>,
+    width: f32,
+    paint: ui::Paint,
+    opacity: f32,
+) -> c::Element {
     c::Element::Path(c::Path {
         size,
         points: points.into(),
@@ -436,11 +498,23 @@ fn stroked(size: [f32; 2], points: Vec<PathCommand>, width: f32, paint: ui::Pain
 pub fn ring(metric: &UsageMetric, size: f32) -> c::Element {
     let width = (size * 0.14).max(1.5);
     let (center, radius) = (size / 2., (size - width) / 2.);
-    let track = stroked([size; 2], arc(center, radius, 1.), width, ui::Paint::solid(ui::Color::Muted), 0.3);
+    let track = stroked(
+        [size; 2],
+        arc(center, radius, 1.),
+        width,
+        ui::Paint::solid(ui::Color::Muted),
+        0.3,
+    );
     let mut overlays = Vec::new();
     if let (Some(p), Some(color)) = (metric.percent.filter(|p| *p > 0), band_color(metric)) {
         overlays.push(c::Placed {
-            content: stroked([size; 2], arc(center, radius, p as f32 / 100.), width, ui::Paint::solid(color), 1.),
+            content: stroked(
+                [size; 2],
+                arc(center, radius, p as f32 / 100.),
+                width,
+                ui::Paint::solid(color),
+                1.,
+            ),
             left: 0.,
             bottom: 0.,
         });
@@ -493,10 +567,21 @@ pub fn progress_bar(metric: &UsageMetric, width: f32) -> c::Element {
     // The element is taller than the bar so the halo has room; the bar sits mid-height.
     let (height, thick) = (8., 4.);
     let mid = height / 2.;
-    let line = |from: f32, to: f32| vec![PathCommand::Move([from, mid]), PathCommand::Line([to.max(from + 0.01), mid])];
+    let line = |from: f32, to: f32| {
+        vec![
+            PathCommand::Move([from, mid]),
+            PathCommand::Line([to.max(from + 0.01), mid]),
+        ]
+    };
     let size = [width, height];
     let at = |p: f32| thick / 2. + (width - thick) * p.min(100.) / 100.;
-    let track = stroked(size, line(thick / 2., width - thick / 2.), thick, ui::Paint::solid(ui::Color::Muted), 0.22);
+    let track = stroked(
+        size,
+        line(thick / 2., width - thick / 2.),
+        thick,
+        ui::Paint::solid(ui::Color::Muted),
+        0.22,
+    );
     let mut overlays = Vec::new();
     let mut layer = |points, stroke, color, opacity| {
         overlays.push(c::Placed {
@@ -507,8 +592,16 @@ pub fn progress_bar(metric: &UsageMetric, width: f32) -> c::Element {
     };
     if let (Some(p), Some(color)) = (metric.percent, band_color(metric)) {
         // Pace as a ghost of the same band, so the bar itself answers "will I make it".
-        if let Some(projected) = metric.projected.filter(|projected| *projected > u16::from(p)) {
-            layer(line(thick / 2., at(f32::from(projected))), thick, color, 0.3);
+        if let Some(projected) = metric
+            .projected
+            .filter(|projected| *projected > u16::from(p))
+        {
+            layer(
+                line(thick / 2., at(f32::from(projected))),
+                thick,
+                color,
+                0.3,
+            );
         }
         if p > 0 {
             let end = at(f32::from(p));
@@ -525,7 +618,13 @@ pub fn progress_bar(metric: &UsageMetric, width: f32) -> c::Element {
 }
 
 /// Popover text at Tachyon's point sizes; `alpha` dims the foreground like its `fg(0.5)`.
-fn caption(value: impl Into<String>, size: f32, weight: u16, color: ui::Color, alpha: f32) -> c::Element {
+fn caption(
+    value: impl Into<String>,
+    size: f32,
+    weight: u16,
+    color: ui::Color,
+    alpha: f32,
+) -> c::Element {
     let mut text = c::Text::new(
         value.into(),
         ui::Text {
@@ -573,7 +672,10 @@ fn column(gap: f32, children: Vec<c::Item>) -> c::Element {
 fn rule(width: f32) -> c::Element {
     stroked(
         [width, 1.],
-        vec![PathCommand::Move([0., 0.5]), PathCommand::Line([width, 0.5])],
+        vec![
+            PathCommand::Move([0., 0.5]),
+            PathCommand::Line([width, 0.5]),
+        ],
         1.,
         ui::Paint::solid(ui::Color::Line),
         1.,
@@ -588,7 +690,16 @@ pub fn usage_breakdown(usage: &UsageStrip, width: f32) -> c::Element {
     if !sections.is_empty() {
         sections.push(rule(width).into());
     }
-    sections.push(caption("Click to refresh accounts", 10., 400, ui::Color::Foreground, 0.4).into());
+    sections.push(
+        caption(
+            "Click to refresh accounts",
+            10.,
+            400,
+            ui::Color::Foreground,
+            0.4,
+        )
+        .into(),
+    );
     named("usage/breakdown", column(9., sections))
 }
 
@@ -685,7 +796,13 @@ fn usage_sections(usage: &UsageStrip, width: f32) -> Vec<c::Item> {
                 if let Some(first) = c.get_mut(..1) {
                     first.make_ascii_uppercase();
                 }
-                caption(c, 10., 400, if hot { tone } else { fg }, if hot { 1. } else { 0.5 })
+                caption(
+                    c,
+                    10.,
+                    400,
+                    if hot { tone } else { fg },
+                    if hot { 1. } else { 0.5 },
+                )
             });
             rows.push(
                 column(
@@ -700,7 +817,11 @@ fn usage_sections(usage: &UsageStrip, width: f32) -> Vec<c::Item> {
             );
         }
         // Routine refresh states are not news; a historical or failed reading is.
-        if let Some(reason) = provider.reason.as_ref().filter(|r| !r.starts_with("Refresh")) {
+        if let Some(reason) = provider
+            .reason
+            .as_ref()
+            .filter(|r| !r.starts_with("Refresh"))
+        {
             rows.push(caption(reason.clone(), 10., 400, fg, 0.5).into());
         }
         if !sections.is_empty() {

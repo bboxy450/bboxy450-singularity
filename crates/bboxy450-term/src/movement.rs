@@ -264,6 +264,171 @@ fn tip(d: &mut DrawList, within: Rect, pointer: [f32; 2], fields: &str, ink: Ink
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Tone {
+    Plain,
+    Good,
+    Wait,
+}
+
+/// Tasks closed within `span` that were worked here, not imported.
+fn done(a: &Activity, span: u64) -> usize {
+    a.tasks
+        .iter()
+        .filter(|t| !t.imported && t.done_ms + span > a.now_ms)
+        .count()
+}
+
+/// Reported, not yet accepted or closed: these wait on a person.
+fn need(a: &Activity) -> usize {
+    a.tasks
+        .iter()
+        .filter(|t| t.done_ms == 0 && t.steps[2] == Step::Recorded && t.steps[6] == Step::Missing)
+        .count()
+}
+
+/// The status line in parts, so the title bar can colour them.
+pub fn status_parts(a: &Activity) -> Vec<(String, Tone)> {
+    let last = a.marks.last().map_or(0, |m| m.ts_ms);
+    let quiet = a.now_ms.saturating_sub(last) / 60_000;
+    let need = need(a);
+    vec![
+        match quiet {
+            0..2 => ("Moving now".into(), Tone::Good),
+            2..60 => (format!("Moving {quiet} min"), Tone::Good),
+            _ => (format!("Quiet {} h", quiet / 60), Tone::Wait),
+        },
+        (format!("· {} done/24h", done(a, DAY)), Tone::Plain),
+        (format!("· {} done/7d", done(a, WEEK)), Tone::Plain),
+        (
+            format!("· {need} need you"),
+            if need > 0 { Tone::Wait } else { Tone::Plain },
+        ),
+    ]
+}
+
+pub fn tone(theme: Theme, tone: Tone) -> Option<[f32; 4]> {
+    let ink = Ink::new(theme);
+    match tone {
+        Tone::Plain => None,
+        Tone::Good => Some(ink.ok.0),
+        Tone::Wait => Some(ink.wait.0),
+    }
+}
+
+/// Height of the sidebar panel above the swarms.
+pub const PANEL: f32 = 84.;
+const RANK: [MarkKind; 10] = [
+    MarkKind::Rejected,
+    MarkKind::Done,
+    MarkKind::Accept,
+    MarkKind::Report,
+    MarkKind::Commit,
+    MarkKind::Claim,
+    MarkKind::Task,
+    MarkKind::Spawn,
+    MarkKind::Message,
+    MarkKind::Doc,
+];
+
+/// The sidebar panel: who is moving, what got done today and what waits on a
+/// person, over the day's busiest seats at half an hour a cell.
+pub fn panel(r: Rect, theme: Theme, a: &Activity) -> DrawList {
+    const BINS: usize = 48;
+    const LANES: usize = 6;
+    let ink = Ink::new(theme);
+    let mut d = DrawList::default();
+    d.clip(r, [0.; 4]);
+    d.rect(r, 0., ink.bg);
+    let start = a.now_ms.saturating_sub(DAY);
+    let mut lanes: BTreeMap<&str, [[u16; 10]; BINS]> = BTreeMap::new();
+    let mut moving = std::collections::BTreeSet::new();
+    for m in a
+        .marks
+        .iter()
+        .filter(|m| m.ts_ms > start && !m.seat.is_empty())
+    {
+        let bin = (((m.ts_ms - start) * BINS as u64 / DAY) as usize).min(BINS - 1);
+        let lane = lanes.entry(m.seat.as_str()).or_insert([[0; 10]; BINS]);
+        lane[bin][m.kind as usize] = lane[bin][m.kind as usize].saturating_add(1);
+        if m.ts_ms + 600_000 > a.now_ms {
+            moving.insert(m.seat.as_str());
+        }
+    }
+    let need = need(a);
+    let (x, w) = (r.x + 10., (r.w - 20.).max(1.));
+    text(
+        &mut d,
+        x,
+        r.y + 7.,
+        w,
+        format!("{} moving", moving.len()),
+        ink.ok,
+    );
+    let middle = format!("{} done 24h", done(a, DAY));
+    text(
+        &mut d,
+        x + (w - middle.chars().count() as f32 * 6.7) / 2.,
+        r.y + 7.,
+        w,
+        middle,
+        ink.fg,
+    );
+    right(
+        &mut d,
+        x + w,
+        r.y + 7.,
+        format!("{need} need you"),
+        if need > 0 { ink.wait } else { ink.dim },
+    );
+    let mut keep: Vec<(&str, u32)> = lanes
+        .iter()
+        .map(|(seat, bins)| (*seat, bins.iter().flatten().map(|n| u32::from(*n)).sum()))
+        .collect();
+    keep.sort_by_key(|x| std::cmp::Reverse(x.1));
+    keep.truncate(LANES);
+    keep.sort();
+    let step = w / BINS as f32;
+    for n in 0..LANES {
+        let y = r.y + 30. + n as f32 * 8.;
+        d.rect(Rect::new(x, y, w, 6.), 0., ink.well.alpha(0.6));
+        let Some((seat, _)) = keep.get(n) else {
+            continue;
+        };
+        for (i, bin) in lanes[seat].iter().enumerate() {
+            if let Some(kind) = RANK.iter().find(|k| bin[**k as usize] > 0) {
+                d.rect(
+                    Rect::new(x + i as f32 * step, y, (step - 1.).max(1.), 6.),
+                    0.,
+                    ink.kind(*kind),
+                );
+            }
+        }
+    }
+    d.rect(Rect::new(r.x, r.y + r.h - 1., r.w, 1.), 0., ink.well);
+    d.unclip();
+    d
+}
+
+/// One reader thread for the app: a week of records every fifteen seconds.
+/// One thread, one read at a time; a slow read delays the next, never overlaps it.
+#[allow(
+    clippy::disallowed_methods,
+    reason = "the reader sleeps and reads on its own thread"
+)]
+pub fn start(proxy: crate::UiProxy) {
+    let _ = std::thread::Builder::new()
+        .name("movement".into())
+        .spawn(move || {
+            loop {
+                if let Ok(activity) = bbt_mux::activity::snapshot() {
+                    let _ = proxy.send_event(crate::UiEvent::Movement(Arc::new(activity)));
+                }
+                std::thread::sleep(Duration::from_secs(15));
+            }
+        });
+}
+
 fn inside(r: Rect, p: [f32; 2]) -> bool {
     (r.x..r.x + r.w).contains(&p[0]) && (r.y..r.y + r.h).contains(&p[1])
 }
@@ -308,31 +473,8 @@ impl Page {
         let Some(Ok(a)) = &self.activity else {
             return "Movement".into();
         };
-        let last = a.marks.last().map_or(0, |m| m.ts_ms);
-        let quiet = a.now_ms.saturating_sub(last) / 60_000;
-        let done = |span: u64| {
-            a.tasks
-                .iter()
-                .filter(|t| !t.imported && t.done_ms + span > a.now_ms)
-                .count()
-        };
-        let need = a
-            .tasks
-            .iter()
-            .filter(|t| {
-                t.done_ms == 0 && t.steps[2] == Step::Recorded && t.steps[6] == Step::Missing
-            })
-            .count();
-        let moving = match quiet {
-            0..2 => "Moving now".to_string(),
-            2..60 => format!("Moving {quiet} min"),
-            _ => format!("Quiet {} h", quiet / 60),
-        };
-        format!(
-            "{moving} · {} done/24h · {} done/7d · {need} need you",
-            done(DAY),
-            done(WEEK)
-        )
+        let parts: Vec<String> = status_parts(a).into_iter().map(|(text, _)| text).collect();
+        parts.join(" ")
     }
 
     /// All six views at once: three across when wide, two, or one.
@@ -1754,6 +1896,18 @@ mod tests {
             scroll: 0.,
         };
         assert!(page.status().contains("done/24h"));
+        if let Some(Ok(a)) = &page.activity {
+            assert_eq!(status_parts(a).len(), 4);
+            assert_eq!(
+                status_parts(a)[0].1,
+                Tone::Good,
+                "a record this minute is moving"
+            );
+            let bar = panel(Rect::new(0., 40., 300., PANEL), Theme::Dark, a);
+            bar.validate().unwrap();
+            let pixels = renderer.render_to_rgba(&bar, 300, 140, 1.).unwrap();
+            save(&root.join("movement-panel.png"), 300, 140, &pixels).unwrap();
+        }
         let mut tabs = Page::default();
         let window = Rect::new(0., 0., 1720., 1000.);
         assert!(tabs.click(window, [8. + TAB * 2.5, 10.]));

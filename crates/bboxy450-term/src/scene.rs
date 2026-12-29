@@ -248,6 +248,8 @@ fn named_suffix<'a>(layout: &'a c::Layout, name: &str) -> Option<&'a c::Layout> 
 
 pub struct Scene {
     pub usage: bbt_ui_model::usage::UsageStrip,
+    /// A week of recorded work for the status line and the sidebar panel.
+    pub movement: Option<std::sync::Arc<bbt_mux::activity::Activity>>,
     /// The title bar's update button (`updater.rs`).
     pub update: Option<ui::modules::title_bar::Update>,
     pub sidebar_scroll: f32,
@@ -489,6 +491,7 @@ impl Scene {
         )))
         .expect("embedded scene-15 fixture");
         Self {
+            movement: None,
             sidebar_scroll: 0.,
             sidebar_width: TOKENS.sidebar.width as f32,
             sidebar_layout: Default::default(),
@@ -621,8 +624,46 @@ impl Scene {
         }
     }
 
+    pub fn apply_movement(&mut self, activity: std::sync::Arc<bbt_mux::activity::Activity>) {
+        self.movement = Some(activity);
+        self.layout_cache.borrow_mut().take();
+    }
+    fn movement_panel_height(&self) -> f32 {
+        if self.live && self.movement.is_some() {
+            crate::movement::PANEL
+        } else {
+            0.
+        }
+    }
+    /// Where the Movement panel sits above the swarms, when it is shown.
+    pub fn movement_panel(&self, size: [f32; 2]) -> Option<Rect> {
+        let width = self.sidebar_width_for(size);
+        (self.movement_panel_height() > 0. && width > 1.).then(|| {
+            Rect::new(
+                0.,
+                STYLE.spacing.title_bar as f32,
+                width,
+                crate::movement::PANEL,
+            )
+        })
+    }
+    pub fn movement_hit(&self, size: [f32; 2], at: [f32; 2]) -> bool {
+        self.movement_panel(size).is_some_and(|r| {
+            (r.x..r.x + r.w).contains(&at[0]) && (r.y..r.y + r.h).contains(&at[1])
+        })
+    }
+    fn movement_status(&self) -> Vec<(String, Option<[f32; 4]>)> {
+        let theme = self.ui_context().theme;
+        self.movement
+            .iter()
+            .filter(|_| self.live)
+            .flat_map(|a| crate::movement::status_parts(a))
+            .map(|(text, tone)| (text, crate::movement::tone(theme, tone)))
+            .collect()
+    }
     pub fn inherit_usage(&mut self, previous: &mut Self) {
         self.usage = std::mem::take(&mut previous.usage);
+        self.movement = previous.movement.take();
         self.layout_cache.borrow_mut().take();
     }
 
@@ -843,6 +884,7 @@ impl Scene {
     }
     pub fn live() -> Self {
         Self {
+            movement: None,
             sidebar_scroll: 0.,
             sidebar_width: TOKENS.sidebar.width as f32,
             sidebar_layout: Default::default(),
@@ -1597,7 +1639,8 @@ impl Scene {
         let title = STYLE.spacing.title_bar as f32;
         let sidebar_width = self.sidebar_width_for(size);
         let footer_height = if self.identity.is_some() { 24. } else { 0. };
-        let sidebar_height = (size[1] - title - footer_height - dock_height).max(1.);
+        let panel = self.movement_panel_height();
+        let sidebar_height = (size[1] - title - panel - footer_height - dock_height).max(1.);
         let bounds = Rect::new(
             sidebar_width,
             title,
@@ -1788,7 +1831,12 @@ impl Scene {
                 theme: self.theme_setting.clone(),
                 ..Default::default()
             }
-            .element_with_update(ctx, &self.usage, self.update.as_ref())
+            .element_with_status(
+                ctx,
+                &self.usage,
+                self.update.as_ref(),
+                &self.movement_status(),
+            )
             .layout(Rect::new(0., 0., size[0], title), ctx, &self.metrics)
             .map_err(|e| e.to_string())?,
             {
@@ -1808,7 +1856,7 @@ impl Scene {
                         .collect(),
                     &self.metrics,
                 );
-                let rect = Rect::new(0., title, sidebar_width, sidebar_height);
+                let rect = Rect::new(0., title + panel, sidebar_width, sidebar_height);
                 if full_sidebar {
                     element.layout_unwindowed(rect, ctx, &self.metrics)
                 } else {
@@ -2078,6 +2126,13 @@ impl Scene {
             let (body, rim) = c::split_rims(c::paint(layout, ctx));
             ops.extend(body);
             rims.extend(rim);
+        }
+        if let (Some(rect), Some(activity)) = (self.movement_panel(size), &self.movement)
+            && layouts.get(1).is_some_and(|sidebar| sidebar.rect.y >= rect.y + rect.h - 0.5)
+        {
+            ops.push(c::Paint::Draw(crate::movement::panel(
+                rect, ctx.theme, activity,
+            )));
         }
         if self.live {
             // Carry each face's background through the padding, using the harness
@@ -4365,6 +4420,38 @@ mod launcher_tests {
         assert!(hits[0].1.right() <= hits[1].1.x);
     }
 
+    #[test]
+    fn movement_panel_sits_above_the_swarms_and_status_precedes_the_crumb() {
+        let mut scene = Scene::live();
+        let size = [1000., 700.];
+        let before = scene.layout(size, false).unwrap()[1].rect;
+        assert!(scene.movement_panel(size).is_none(), "no records, no panel");
+        assert!(named(&scene.layout(size, false).unwrap()[0], "bar/status").is_none());
+        let now = 60 * 86_400_000;
+        scene.apply_movement(std::sync::Arc::new(bbt_mux::activity::Activity {
+            now_ms: now,
+            marks: vec![bbt_mux::activity::Mark {
+                ts_ms: now - 1000,
+                seat: "01A".into(),
+                kind: bbt_mux::activity::MarkKind::Done,
+            }],
+            ..Default::default()
+        }));
+        let layouts = scene.layout(size, false).unwrap();
+        let panel = scene.movement_panel(size).unwrap();
+        assert_eq!(layouts[1].rect.y, before.y + crate::movement::PANEL);
+        assert_eq!(layouts[1].rect.bottom(), before.bottom());
+        assert_eq!(panel.bottom(), layouts[1].rect.y);
+        assert!(scene.movement_hit(size, [20., panel.y + 5.]));
+        assert!(!scene.movement_hit(size, [20., panel.bottom() + 5.]));
+        let status = named(&layouts[0], "bar/status").expect("status in the title bar");
+        let crumb = named(&layouts[0], "bar/crumb").expect("crumb");
+        assert!(status.rect.x < crumb.rect.x, "status comes before the crumb");
+        let plain = scene.paint(&layouts, size, None, None).len();
+        scene.movement = None;
+        let layouts = scene.layout(size, false).unwrap();
+        assert_eq!(scene.paint(&layouts, size, None, None).len() + 1, plain, "the panel is one paint");
+    }
     #[test]
     fn sidebar_width_drives_stage_and_grab_region_and_survives_narrow_layout() {
         let mut scene = Scene::new();
