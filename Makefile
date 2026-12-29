@@ -4,7 +4,7 @@
 # https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 # Retain accurate source credit on reuse:
 # https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
-# Route even interpreted test drivers through the same inherited policy.
+export BBOXY_QOS ?= off
 SHELL = $(if $(filter off,$(BBOXY_QOS)),/bin/sh,/bin/sh scripts/qos.sh make-$@)
 .DEFAULT_GOAL := help
 
@@ -518,7 +518,7 @@ help:
 	  'make publish-release            Signed tag + GitHub app release (authorization required)' \
 	  'make test-workspace-provisioning Native workspace MCP, Git/process lifecycle and model checks' \
 	  'make test-app-branding           Check app metadata and upgrade path selection' \
-	  'Overrides: PROFILE=debug|release BROWSER=0 (release without Chromium) TARGET_DIR=... INSTALL_DIR=... UNSIGNED_INSTALL_DIR=... CI_LOG=... LAND_GATE_LOG=... BBOXY_CACHE_MODE=auto|off CODEX_BIN=... PUSH_IDENTITY=... SWARM_TEST_THREADS=2 RUST_TEST_THREADS=2' \
+	  'Overrides: BBOXY_QOS=on BBOXY_CARGO_JOBS=N (release uses all CPUs) PROFILE=debug|release BROWSER=0 (release without Chromium) TARGET_DIR=... INSTALL_DIR=... UNSIGNED_INSTALL_DIR=... CI_LOG=... LAND_GATE_LOG=... BBOXY_CACHE_MODE=auto|off CODEX_BIN=... PUSH_IDENTITY=... SWARM_TEST_THREADS=2 RUST_TEST_THREADS=2' \
 	  'GitKB: GITKB_BIN=... PLUGIN_WORKSPACE=/explicit/local/project'
 
 # The Rust workflow every entry point uses: nextest runs tests, kache shares
@@ -530,6 +530,18 @@ tools:
 
 build:
 	@$(MAKE) compile PROFILE=debug
+
+.PHONY: test-release-parallelism print-build-policy
+compile-app compile bundle-files print-build-policy: export BBOXY_CARGO_JOBS ?= $(if $(filter release,$(PROFILE)),$(shell getconf _NPROCESSORS_ONLN),2)
+print-build-policy:
+	@set -eu; . ./scripts/cache-env.sh; echo "$$BBOXY_QOS $$CARGO_BUILD_JOBS"
+
+test-release-parallelism:
+	@set -eu; n=$$(getconf _NPROCESSORS_ONLN); \
+	test "$$($(MAKE) -s print-build-policy PROFILE=release)" = "off $$n"; \
+	test "$$($(MAKE) -s print-build-policy PROFILE=debug)" = "off 2"; \
+	test "$$($(MAKE) -s print-build-policy PROFILE=release BBOXY_CARGO_JOBS=3 BBOXY_QOS=on)" = "on 3"; \
+	echo "release $$n jobs, debug 2, overrides honored"
 
 build-release:
 	@$(MAKE) compile PROFILE=release
@@ -1026,7 +1038,7 @@ bundle-files test-rich-gui-handoff-control: SHELL = $(if $(filter off,$(BBOXY_QO
 bundle-files: bundle-core compile bundle-svg-fonts
 	@set -eu; $(dream_worker_env); \
 	env -u CARGO_PROFILE_DEV_DEBUG_ASSERTIONS -u CARGO_PROFILE_TEST_DEBUG_ASSERTIONS \
-	  BBOXY_DREAM_BUILD_ENTRY=bundle-files CARGO_BUILD_JOBS=2 python3 -I scripts/test-dream-c1.py --target '$(TARGET_ABS)' --worker-only; \
+	  BBOXY_DREAM_BUILD_ENTRY=bundle-files python3 -I scripts/test-dream-c1.py --target '$(TARGET_ABS)' --worker-only; \
 	cp '$(TARGET_DIR)/release/bboxy450-harness' '$(BUNDLE)/Contents/MacOS/bboxy450-harness'; \
 	cp '$(TARGET_DIR)/$(PROFILE)/bboxy450-term-remote' '$(BUNDLE)/Contents/MacOS/bboxy450-term-remote'; \
 	cp '$(TARGET_DIR)/$(PROFILE)/bboxy450-term-event_sink-wasm' '$(BUNDLE)/Contents/MacOS/bboxy450-term-event_sink-wasm'; \

@@ -3433,7 +3433,8 @@ def main():
             raise ValueError("conflicting ambient build overrides: " + ", ".join(conflicting))
         receipt["compiler"] = subprocess.check_output(["rustc", "-vV"], cwd=ROOT, text=True)
         receipt["cargo"] = subprocess.check_output(["cargo", "--version"], cwd=ROOT, text=True).strip()
-        environment = dict(os.environ, CARGO_BUILD_JOBS="2", RUST_TEST_THREADS="1",
+        jobs = os.environ.get("CARGO_BUILD_JOBS", "2") if os.environ.get("BBOXY_DREAM_BUILD_ENTRY") == "bundle-files" else "2"
+        environment = dict(os.environ, CARGO_BUILD_JOBS=jobs, RUST_TEST_THREADS="1",
                            NEXTEST_TEST_THREADS="1", BBOXY_TEST_RUNNER="nextest",
                            DREAM_C1_FIXTURES=str(fixtures), DREAM_C1_EVIDENCE=str(evidence),
                            DREAM_C1_GATE_NONCE=nonce)
@@ -3465,7 +3466,7 @@ def main():
             receipt["scope"] = "Private optimized seat fixture build only; no worker probe or consumer conformance"
             code = 0
             return code
-        worker_command = ["cargo", "build", "--locked", "--jobs", "2", "--release", "-p", "bboxy450-harness",
+        worker_command = ["cargo", "build", "--locked", "--jobs", jobs, "--release", "-p", "bboxy450-harness",
                           "--bin", "bboxy450-harness", "--target-dir", str(target)]
         receipt["build_closure_before"] = build_closure_before(
             cargo_argv=worker_command, target=target, source_hashes=receipt["source_hashes"],
