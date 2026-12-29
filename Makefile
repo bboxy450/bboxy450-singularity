@@ -3435,6 +3435,12 @@ test-workbook-sources: init-submodules
 test-den:
 	cargo run --quiet -p bboxy450-den -- check docs/den/public/slots.den
 
+.PHONY: test-workbook-graph
+test-workbook-graph:
+	cargo run --quiet --locked -p bboxy450-den -- graph docs/den/principles/Review.den --bind ReviewedRevision.den docs/den/principles/ReviewedRevision.den | python3 -B scripts/test-workbook-graph.py
+	python3 -B scripts/test-workbook.py
+	python3 -B scripts/test-distill.py
+
 .PHONY: den-paper deploy-den-paper
 den-paper: test-den
 	uv run --no-project --with markdown==3.8.2 python docs/den/build.py

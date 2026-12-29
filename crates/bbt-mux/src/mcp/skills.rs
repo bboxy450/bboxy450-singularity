@@ -459,6 +459,8 @@ fn knowledge_orient(host: &Host, actor: &SeatActor) -> d::Result<Value> {
     Ok(
         json!({"provider":{"id":provider,"sha256":pin,"guidance_loaded":provider_loaded},
         "den":{
+            "workbook":"workbook W requires intent and step blocks. Each step names run, optional needs (Step.port), gives and check. Use workbooks_orient for execution.",
+            "principle":"Solve et Coagula. Distill pinned evidence into essence, scope, counterexample and witness. Include the principle and test it again in the new work.",
             "write":"Pass Den source as knowledge_write body with matching path and ONLY type in frontmatter. Put title and verify inside the source. The host owns managed fields. Use knowledge_types for required fields.",
             "task":"module tasks.Review\ntask Review {\n title \"Review selection\"\n link \"notes/design.md\"\n include den\"specs/Slots.den\"\n include infer\"Which run?\"\n verify $ make test-den\n brief \"Exercise both selections.\"\n}",
             "machine":"module specs.Slots\nspec Slots {\n  intent \"Select one of two slots.\"\n  state { slot: Fin[2] = 0; count: Nat[1] = 0 }\n  event Pick(i: Fin[2])\n  on Pick(i) { case pick if slot != i => { slot = i; count = i }; case same otherwise => ignore Selected }\n  invariant SLOTS_001 \"same bounds\" = slot ≤ 1 ∧ count ≥ 0 ∧ ¬(slot ≠ count)\n  scenario \"upper endpoint\" { Pick(1) ~> accepted; expect slot == 1 }\n}\n",
