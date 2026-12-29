@@ -138,6 +138,12 @@ class Repository:
             del self._lifetime
         self.temp.cleanup()
 
+    def install_ci_entrypoint(self):
+        # Isolate the Den checkout from the source index and the live network.
+        self.write(".gitignore", "/.bboxy\n")
+        run("git", "clone", "-q", "--no-local", str(self.root), ".bboxy", cwd=self.root)
+        shutil.copy2(SOURCE.with_name("ci-local.sh"), self.root / "scripts/ci-local.sh")
+
     def tooling(self):
         self.state = self.root / ".git/fixture-state"
         self.state.mkdir()
@@ -194,7 +200,7 @@ data={"source":sha,"dirty":False,"tlc":pins["tlc"],"java":next(iter(pins["java"]
 archive=formal.archive_evidence(target,root)
 print("formal: receipt "+json.dumps(formal.evidence_receipt(archive,root,require_clean=False),sort_keys=True))
 ''')
-        self.write("Makefile", 'test:\n\t@sh scripts/ci-local.sh > "$(CI_LOG)" 2>&1\n\ntest-harness-source test-harness-native test-real-sessions:\n\t@true\ntest-formal:\n\t@python3 -I scripts/formal-stage.py export -- python3 -c "pass"\n\t@python3 -I scripts/formal-stage.py self-tests -- python3 -c "pass"\n\t@python3 -I scripts/formal-stage.py verify -- python3 -c "pass"\n\t@python3 -I scripts/formal-stage.py parity -- python3 -I scripts/fixture-formal.py "$(TARGET_DIR)"\n')
+        self.write("Makefile", 'test:\n\t@sh scripts/ci-local.sh > "$(CI_LOG)" 2>&1\n\nsync-den test-harness-source test-harness-native test-real-sessions:\n\t@true\ntest-formal:\n\t@python3 -I scripts/formal-stage.py export -- python3 -c "pass"\n\t@python3 -I scripts/formal-stage.py self-tests -- python3 -c "pass"\n\t@python3 -I scripts/formal-stage.py verify -- python3 -c "pass"\n\t@python3 -I scripts/formal-stage.py parity -- python3 -I scripts/fixture-formal.py "$(TARGET_DIR)"\n')
         self.write("scripts/ci-local.sh", '''#!/bin/sh
 set -eu
 sha=$(git rev-parse HEAD)
@@ -1315,7 +1321,7 @@ except Exception as error:
                          r"invariants\.sh --affected c --covered-tests [^\n]+/quarantine-coverage\.json\n")
 
     def test_ci_command_trace_executes_the_original_check_once_and_keeps_its_exit(self):
-        shutil.copy2(SOURCE.with_name('ci-local.sh'), self.repo.root / 'scripts/ci-local.sh')
+        self.repo.install_ci_entrypoint()
         self.repo.write('scripts/layering.sh', '#!/bin/sh\nprintf x >> "$BBOXY_LANDING_STATE_DIR/check-count"\nexit 23\n')
         self.repo.commit('Fixture CI trace exit')
         result = subprocess.run(['sh', 'scripts/ci-local.sh'], cwd=self.repo.root,
@@ -1716,7 +1722,7 @@ class GateReceiptTests(unittest.TestCase):
         repo = Repository()
         self.addCleanup(repo.close)
         repo.tooling()
-        shutil.copy2(SOURCE.with_name("ci-local.sh"), repo.root / "scripts/ci-local.sh")
+        repo.install_ci_entrypoint()
         control_marker = repo.state / "capability-control-ran"
         control_target = '\ntest-capability-control:\n\t@touch ' + shlex.quote(str(control_marker)) + '\n'
         scan_target = '\ntest-capability-scan:\n\t@true\n'
@@ -1733,6 +1739,7 @@ class GateReceiptTests(unittest.TestCase):
         result = subprocess.run(["sh", "scripts/ci-local.sh"], cwd=repo.root,
                                 env=environment, text=True, capture_output=True, timeout=15)
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"ci-local: Den {repo.base}", result.stdout)
         self.assertTrue(control_marker.is_file(), 'canonical CI must execute the capability control')
         self.assertIn('"make", "test-capability-control"', result.stdout)
         self.assertNotIn('"make", "test-real-sessions"', result.stdout)
@@ -1754,7 +1761,7 @@ class GateReceiptTests(unittest.TestCase):
         log.write_text(result.stdout + result.stderr)
         with self.assertRaisesRegex(landing.Refusal, 'gate_log_not_green'):
             landing.gate_proof(log, control_failed)
-        repo.write("Makefile", "test-harness-native:\n\t@true\ntest-formal:\n\t@exit 23\n" + scan_target + control_target)
+        repo.write("Makefile", "sync-den test-harness-native:\n\t@true\ntest-formal:\n\t@exit 23\n" + scan_target + control_target)
         formal_failed = repo.commit("Fixture failing formal gate")
         result = subprocess.run(["sh", "scripts/ci-local.sh"], cwd=repo.root,
                                 env=environment, text=True, capture_output=True, timeout=15)
@@ -1781,7 +1788,7 @@ class GateReceiptTests(unittest.TestCase):
         repo = Repository()
         self.addCleanup(repo.close)
         repo.tooling()
-        shutil.copy2(SOURCE.with_name("ci-local.sh"), repo.root / "scripts/ci-local.sh")
+        repo.install_ci_entrypoint()
         repo.write("scripts/ui-lint.sh", "#!/bin/sh\nexit 0\n")
         binary = Path(repo.environment["CARGO_TARGET_DIR"]) / "debug/bboxy450-singularity"
         binary.parent.mkdir(parents=True)
@@ -4012,6 +4019,7 @@ class CostTests(unittest.TestCase):
 
 
 @unittest.skipUnless(sys.platform == "darwin", "Darwin effective-priority witness")
+@patch.dict(os.environ, BBOXY_QOS="on")
 class QosTests(unittest.TestCase):
     SNAPSHOT = ('import ctypes,json,os,subprocess; '
                 'print(json.dumps(dict(background=ctypes.CDLL(None).getpriority(4,os.getpid()),'
