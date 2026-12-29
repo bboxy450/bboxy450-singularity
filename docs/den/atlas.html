@@ -1,298 +1,249 @@
 <!doctype html>
 <!-- bboxy450-singularity · Credit reuse accurately https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md -->
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Singularity · The system in Den</title>
+<title>Singularity · The graph of manifestation</title>
 <link rel="stylesheet" href="/ink.css">
 <style>
-body{background:var(--ink);color:white;margin:0;padding:var(--gap)}
-html{background:var(--ink)}
-.mark:before{filter:invert(1) grayscale(1);background:repeating-linear-gradient(0deg,black 0 3px,transparent 3px 5px)}
-header button,.orbit button,.orbit .solid{background:transparent;color:white;border-color:white}
-header button:hover,.orbit button:hover,.orbit .solid:hover{background:white;color:var(--ink)}
-.orbit{border:0;display:grid;grid-template-columns:43% 57%;align-items:center;min-height:80svh}
-h1{font-size:7vw;position:relative;z-index:1}
-.intro{padding:2vw}
-.intro p{font-size:clamp(21px,2vw,42px);line-height:1.14;letter-spacing:-.035em;max-width:22em}
-.intro small{margin-top:2em}
-#cosmos{height:min(55vw,85vh);position:relative}
-canvas{touch-action:pan-y}
-#now{position:absolute;bottom:0;width:100%;text-align:center;pointer-events:none}
-#archive{background:white;color:var(--ink);border:0;display:grid;grid-template-columns:32% 68%;padding:var(--pad);scroll-margin:1em}
-aside{padding-right:2vw}
-input{width:100%;cursor:text}
-#catalog{margin-top:1em;max-height:70vh;overflow:auto}
-#catalog a{display:block;padding:.55em;overflow-wrap:anywhere;text-decoration:none;border-top:1px solid}
-#catalog a:hover,#catalog a[aria-current=true]{background:var(--ink);color:white}
-.detail{min-width:0;padding-left:2vw;overflow-wrap:anywhere}
-.detail h2{font-size:clamp(32px,4vw,80px);line-height:1;letter-spacing:-.055em}
-summary{padding:1em 0;border-top:1px solid}
-#files,#laws{max-height:42vh;overflow:auto}
-#files summary{padding:.6em 0;border:0}#files details{border-top:1px solid #124aff33}#files p{font:inherit}#files details[open]{padding-bottom:1em}
-#files{font:14px monospace}
-#edges a{display:inline-block;margin:0 .9em .6em 0}
-#copytext{white-space:pre-wrap;overflow-wrap:anywhere;max-height:320px;overflow:auto}
-@media(max-width:820px){.orbit,#archive{grid-template-columns:100%}h1{font-size:13vw}.intro{padding:7vw 2vw}#cosmos{height:95vw}#catalog{max-height:160px}.detail{padding:2em 0 0}aside{padding:0}.intro p{font-size:20px}}
-#factory{background:white;color:var(--ink);border:0;padding:var(--pad)}
-#factory h2{font-size:clamp(32px,5vw,120px)}
-#factory input{max-width:100%;min-width:0;flex:1 1 260px}
-#factory button{padding:.65em}
-#plot{height:73svh;touch-action:none;cursor:grab}
-#inspect{display:block;text-align:center;overflow-wrap:anywhere;font:16px monospace;padding:.8em}
-#factory small{text-align:center}
-@media(max-width:820px){#plot{height:55svh}#factory .actions{font-size:13px}#factory{padding:14px}}
+:root,body{margin:0;background:var(--ink);color:white;overflow:hidden}
+canvas{position:fixed;inset:0;touch-action:none;cursor:grab}
+header,footer{position:fixed;left:0;width:100%;padding:clamp(15px,2vw,40px);text-transform:none;flex-wrap:nowrap;pointer-events:none}
+header{top:0;background:linear-gradient(var(--ink),transparent)}
+footer{bottom:0;background:linear-gradient(transparent,var(--ink))}
+:is(header,footer)>*{pointer-events:auto}
+.mark{white-space:nowrap}nav{width:auto;order:0}nav button{white-space:nowrap}.mark:before{background:repeating-linear-gradient(0deg,white 0 3px,transparent 3px 5px)}
+[hidden]{display:none!important}nav{gap:1.6em}
+button,input{color:white;border:0;background:transparent;padding:.45em 0;text-transform:none}
+button:hover,nav a:hover{background:none;text-decoration:underline}
+input{cursor:text;width:16em;max-width:40vw;border-bottom:1px solid #ffffff88}
+input::placeholder{color:white}
+#tools{display:flex;align-items:center;gap:1.25em}
+#tools button{min-width:24px;min-height:36px}
+#step{font-size:20px}
+#detail{position:fixed;right:2vw;top:12vh;width:min(420px,94vw);max-height:75dvh;overflow:auto;color:var(--ink);background:white;padding:24px;overflow-wrap:anywhere}
+#detail h2{font-size:34px;line-height:1;letter-spacing:-.05em;margin:15px 0;text-transform:none}
+#detail button{color:inherit;float:right;padding:0 0 10px 14px}
+#detail a{display:inline-block;margin:8px 14px 6px 0}
+#detail p{font-size:17px}
+#detail pre{max-height:42vh;overflow:auto}
+#detail small{margin-top:10px}
+#notice{position:fixed;bottom:12vh;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;background:white;color:var(--ink);padding:.7em 1em;pointer-events:none}
+#notice:empty{display:none}
+@media(max-width:640px){header,footer,nav,#tools{gap:10px}.mark{font-size:26px}.brand,#zoom{display:none}nav{margin-left:auto}#detail{top:auto;bottom:10dvh;right:3vw;max-height:55dvh}#tools{gap:5px}}
 </style>
-<header><a class="mark" href="/">.den</a><nav><a href="#factory">Software factory</a><a href="System.den">System.den</a><a href="/paper.html">Grimoire</a></nav><button id="pause">Pause</button></header>
-<main>
-<section class="orbit">
-<div class="intro"><h1>Singularity</h1><p>An agent is a file that thinks.</p>
-<p>Our software factory fits in 56 .den files. Walk the graph from manifest to manifestation.</p>
-<div class="actions"><a class="solid" href="#factory">Enter the graph ↓</a><a class="solid" download href="Singularity.zip">56 Den files ↓</a><button id="copy">Copy rebuild prompt</button></div>
-<small id="status" role="status">1,389 Rust files / 2 source trees / v0.3.26</small>
-</div>
-<div id="cosmos"><canvas id="sphere" aria-hidden="true"></canvas><small id="now"></small></div>
-</section>
-<section id="factory">
-<h2>Software factory</h2>
-<p>1,445 points. Inner lines trace record links and includes. Every Rust file belongs to one record. Select a point to walk the source.</p>
-<div class="actions"><input id="find" aria-label="Search all graph filenames" type="search" placeholder="Find graph.rs or Harness.den"><small id="total"></small><button id="another">Next match</button><button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button><button id="reset">Reset</button></div>
-<canvas id="plot" aria-label="Den dependency and file ownership map. Use the search box to reach any node."></canvas>
-<a id="inspect" href="#archive">Select a point or search by filename</a>
-<small>Inner links · Den records　 /　 Outer rays · Rust files　 /　 Drag to move　 /　 Shift + wheel to zoom</small>
-</section>
-<section id="archive">
-<aside><input id="search" type="search" placeholder="Find a module or file" aria-label="Find a module or file"><div id="catalog"></div></aside>
-<div class="detail"><h2 id="name"></h2><p id="desc"></p><small id="stats"></small>
-<p><a id="source">Read Den</a> · <a id="repo">Pinned tree ↗</a></p>
-<h3 id="edgeTitle">Declared dependencies</h3><div id="edges"></div>
-<details><summary id="lawlabel">Model contracts</summary><div id="laws"></div></details>
-<details open><summary id="filelabel">Rust files</summary><div id="files"></div></details>
-</div></section>
-<details id="prompt"><summary>Read the rebuild prompt</summary><p>The bundle describes the architecture. Exact reconstruction needs the pinned sources. No one-shot equivalence has been demonstrated.</p><pre id="copytext"></pre></details>
-</main>
-<footer><a href="Rebuild.den">Workbook</a><a href="Prompt.den">Prompt.den</a><a href="/llms.txt">For agents</a></footer>
+<canvas id="plot" aria-label="Singularity. Pan, pinch or zoom. Search any Den record or Rust filename and press Enter to inspect."></canvas>
+<header><a class="mark" href="/">.den</a><nav><a download href="Singularity.zip">Bundle ↓</a><button id="copy">Copy rebuild prompt</button></nav></header>
+<footer><input id="find" type="search" aria-label="Find a Den record or Rust file" placeholder="Find a file"><button id="step" hidden aria-label="Next match">→</button>
+<div id="tools"><button id="pause">Pause</button><button id="minus" aria-label="Zoom out">−</button><button id="reset" aria-label="Reset view">100%</button><button id="plus" aria-label="Zoom in">+</button></div></footer>
+<aside id="detail" hidden><button id="close">Close ×</button><div id="body"></div></aside>
+<small role="status" id="notice"></small>
 <script type="module">
 const $=id=>document.getElementById(id);
-const {parts,prompt,edges}=await fetch('map.json').then(r=>r.json());
-const keys=Object.keys(parts).sort(),c=$('sphere'),g=c.getContext('2d'),tau=2*Math.PI;
-let current='Den',hover='',t=0,frame=0,visible=true,points=[],w,h,paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
-$('copytext').textContent=prompt;
-$('copy').onclick=async()=>{try{await navigator.clipboard.writeText(prompt);$('status').textContent='Copied. Attach Singularity.zip to the same request.'}catch{$('prompt').open=true;$('prompt').scrollIntoView()}};
-function link(parent,url,text){
- const a=document.createElement('a');a.href=url;a.textContent=text;parent.append(a);return a
+const {parts,prompt,edges}=await fetch('map.json').then(r=>{if(!r.ok)throw Error();return r.json()}).catch(e=>{$('notice').textContent='Graph unavailable. Download the Den bundle above.';throw e});
+const keys=Object.keys(parts).sort(),plot=$('plot'),g=plot.getContext('2d'),tau=2*Math.PI;
+const motion=matchMedia('(prefers-reduced-motion: reduce)');
+let paused=motion.matches,noticeTimer;
+function say(s){clearTimeout(noticeTimer);$('notice').textContent=s;noticeTimer=setTimeout(()=>$('notice').textContent='',3200)}
+function add(tag,text,href){
+ const el=document.createElement(tag);el.textContent=text;if(href)el.href=href;$('body').append(el)
 }
-function route(k){return '#part/'+k}
-function catalog(){
- const q=$('search').value.trim().toLowerCase();$('catalog').replaceChildren();
- for(const k of keys){
- const v=parts[k];
- if(![k,v.name,v.summary,...v.files].some(s=>s.toLowerCase().includes(q)))continue;
- link($('catalog'),route(k),v.name.replace('bboxy450-','')).setAttribute('aria-current',k===current)
- }
- if(!$('catalog').childElementCount)$('catalog').textContent='No matching component.'
-}
+$('copy').onclick=async()=>{
+ try{await navigator.clipboard.writeText(prompt);say('Copied. Attach Singularity.zip to your request.')}
+ catch{$('body').replaceChildren();$('detail').hidden=false;add('pre',prompt)}
+};
 const cache=new Map();
 function modules(key){
  if(!cache.has(key))cache.set(key,fetch(key+'.den').then(r=>r.text()).then(text=>{
   const body=JSON.parse(text.split('\n  body ')[1].split('\n')[0]);
-  return new Map(body.split('test examples]\n').pop().split('\n').filter(Boolean).map(line=>{const [file,...rest]=JSON.parse(line);return [file,rest]}))
+  return new Map(body.split('test examples]').pop().trim().split('\n').filter(Boolean).map(line=>{const [file,...rest]=JSON.parse(line);return [file,rest]}))
  }).catch(err=>{cache.delete(key);throw err}));
  return cache.get(key)
 }
-function files(key){
- const v=parts[key],list=$('files'),query=$('search').value.trim().toLowerCase();
- const hits=v.files.filter(p=>p.toLowerCase().includes(query));
- const show=hits.length?hits:v.files;
- $('filelabel').textContent=show.length+' Rust files';list.replaceChildren();
- for(const p of show){
-  const item=document.createElement('details'),title=document.createElement('summary');title.textContent=p;item.append(title);list.append(item);
-  item.ontoggle=async()=>{
-   if(!item.open||item.children.length>1)return;
-   link(item,v.url+p,'View pinned Rust ↗');item.append(' · ');link(item,route(key)+'/'+v.files.indexOf(p),'Permalink');
-   try{
-    const [digest,doc,api,tests]=(await modules(key)).get(p);
-    for(const s of [doc,api.length?'Public names · '+api.join(', '):'',tests.length?'Test examples · '+tests.join(', '):'','SHA-256 · '+digest]){
-     if(s){const line=document.createElement('p');line.textContent=s;item.append(line)}
-    }
-   }catch{item.append(' · Module details unavailable. See the pinned source.')}
-  }
+let selected=null;
+async function inspect(){
+ const n=nodes.find(v=>v.href===location.hash);
+ selected=n;$('detail').hidden=!n;$('body').replaceChildren();if(!n)return;
+ const v=parts[n.k];add('h2',n.label.split('/').pop());
+ if(n.index<0){
+  add('p',v.summary);add('a','Read '+n.label,n.label);
+  if(v.files.length)add('small',v.files.length+' Rust files · '+v.models.length+' mapped models');
+  if(v.deps.length)add('small',n.k==='Rebuild'?'Includes':n.k==='System'?'Linked records':'Declared dependencies');
+  for(const k of v.deps)add('a',k,roots[k].href);
+  if(v.laws.length)add('small','Contracts by source overlap');
+  for(const law of v.laws)add('p',law)
+ }else{
+  add('small',n.label);add('a',n.k+'.den',roots[n.k].href);add('a','Pinned Rust ↗',v.url+n.label);
+  try{
+   const [digest,doc,api,tests]=(await modules(n.k)).get(n.label);
+   if(selected!==n)return;
+   if(doc)add('p',doc);
+   if(api.length)add('p','Public names · '+api.join(', '));
+   if(tests.length)add('p','Test examples · '+tests.join(', '));
+   add('small','SHA-256 · '+digest)
+  }catch{if(selected===n)add('small','See the pinned source for module details.')}
  }
 }
-function select(){
- const k=location.hash.split('/')[1];
- if(keys.includes(k)){current=k;$('search').value=''}
- const v=parts[current];catalog();
- $('name').textContent=v.name.replace('bboxy450-','');$('desc').textContent=v.summary;
- $('stats').textContent=v.repo+' / '+v.files.length+' files / '+v.models.length+' mapped models';
- $('source').href=current+'.den';$('source').textContent=current+'.den';$('repo').href=v.url.replace('/blob/','/tree/')+v.path;
- $('edgeTitle').textContent=k==='Rebuild'?'Includes':k==='System'||k==='Prompt'?'Record links':'Declared dependencies';$('edges').replaceChildren();for(const dep of v.deps)link($('edges'),route(dep),dep+' ↗');
- if(!v.deps.length)$('edges').textContent='No other package in these trees is declared.';
- $('laws').replaceChildren();$('lawlabel').textContent=v.laws.length+' contracts by source overlap';
- for(const law of v.laws){const p=document.createElement('p');p.textContent=law;$('laws').append(p)}
- files(current);
- const idx=location.hash.split('/')[2];
- if(keys.includes(k)){
-   let target=$('archive');
-   if(/^\d+$/.test(idx)&&Object.hasOwn(v.files,idx)){
-
-    const file=$('files').children[Number(idx)];
-    file.parentElement.parentElement.open=true;file.open=true;
-    target=file
-   }
-   target.scrollIntoView()
- }
- draw();
-}
-$('search').oninput=()=>{catalog();files(current)};addEventListener('hashchange',select);
-function draw(){
- const r=Math.min(w,h)*.391,center=h*.48;
- g.clearRect(0,0,w,h);g.save();g.translate(w/2,center);
- g.strokeStyle='white';g.fillStyle='white';
- for(let j=0;j<76;j++){
- const a=t+j*tau/76,twist=.75*Math.sin(t*2)+j*.042;
- g.beginPath();g.ellipse(0,0,r*(.95+.11*Math.sin(3*a)),r*(.2+.16*Math.cos(a*2+t)),twist,0,tau);
- g.globalAlpha=.13+.27*(1+Math.cos(a*3))/2;g.lineWidth=.8;g.stroke()
- }
- points=keys.map((k,i)=>{
- const z=2*(i+.5)/keys.length-1,b=Math.sqrt(1-z*z),a=i*2.39996+t;
- const x=b*Math.cos(a),y=b*Math.sin(a);
- return {k,x:r*(x*.91-z*.41),y:r*(z*.91+x*.41),z:y}
- });
- const chosen=hover||current,pt=points.find(p=>p.k===chosen);
- g.globalAlpha=.78;
- for(const p of points){
- if(parts[chosen].deps.includes(p.k)){g.beginPath();g.moveTo(pt.x,pt.y);g.lineTo(p.x,p.y);g.stroke()}
- }
- for(const p of points){
- g.globalAlpha=p===pt?1:.64+.34*p.z;
- g.beginPath();g.arc(p.x,p.y,p===pt?8:3.5+1.5*p.z,0,tau);g.fill()
- }
- g.globalAlpha=1;g.beginPath();g.arc(pt.x,pt.y,13,0,tau);g.stroke();
- g.font='13px monospace';const size=g.measureText(chosen).width+16;
- const left=Math.max(-w/2,Math.min(w/2-size,pt.x-size/2));
- g.fillStyle='#124aff';g.fillRect(left,pt.y-41,size,22);g.fillStyle='white';g.fillText(chosen,left+8,pt.y-26);
- g.restore();
- const caption=chosen+' / '+parts[chosen].files.length+' files ↗';if($('now').textContent!==caption)$('now').textContent=caption
-}
-function resize(){const s=Math.min(devicePixelRatio,2);w=c.clientWidth;h=c.clientHeight;c.width=w*s;c.height=h*s;g.scale(s,s);draw()}
-function animate(){frame=0;if(!visible||paused||hover||document.hidden)return;t+=.0019;draw();start()}
-function start(){if(!frame)frame=requestAnimationFrame(animate)}
-function hit(e){
- const dist=p=>Math.hypot(e.offsetX-w/2-p.x,e.offsetY-h*.48-p.y);
- const p=points.reduce((a,b)=>dist(a)<dist(b)?a:b);return dist(p)<22?p.k:''
-}
-c.onpointermove=e=>{hover=hit(e);c.style.cursor=hover?'pointer':'default';draw();start()};
-c.onpointerleave=()=>{hover='';draw();start()};
-c.onclick=e=>{const k=hit(e);if(k){if(location.hash===route(k))select();else location.hash=route(k)}};
-$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Play':'Pause';start()};
-$('pause').textContent=paused?'Play':'Pause';
-new IntersectionObserver(([e])=>{visible=e.isIntersecting;start()}).observe(c);
-addEventListener('resize',resize);document.addEventListener('visibilitychange',start);
-resize();select();start()
-// bboxy450-singularity · Credit reuse accurately https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
-// Allocation follows the source ledger. Each angular sector belongs to one Den component.
-const plot=$('plot'),pen=plot.getContext('2d'),nodes=[],roots={},gap=6;
-const total=keys.reduce((sum,k)=>sum+parts[k].files.length+gap,0);
-let angle=-Math.PI/2;
+function close(){history.replaceState(null,'',location.href.split('#')[0]);inspect();paint()}
+$('close').onclick=close;addEventListener('hashchange',inspect);
+const roots={},nodes=[],arcs=[],gap=12;
+const count=keys.reduce((s,k)=>s+parts[k].files.length+gap,0);
 function node(k,index,a,r){
- const path=parts[k].files[index],label=path||k+'.den';
- const n={k,index,label,x:Math.cos(a)*r,y:Math.sin(a)*r,href:route(k)+(path?'/'+index:'')};
+ const n={k,index,a,r,label:index<0?k+'.den':parts[k].files[index],x:r*Math.cos(a),y:r*Math.sin(a),href:'#part/'+k+(index<0?'':'/'+index)};
  nodes.push(n);return n
 }
+let angle=-tau/4;
 for(const k of keys){
- const count=parts[k].files.length,arc=tau*(count+gap)/total;
- roots[k]=node(k,-1,angle+arc/2,k==='Rebuild'?0:k==='System'?.2:.55);
- // A spiral fan leaves room for a dense crate without covering its neighbors.
- const rows=Math.min(11,Math.ceil(Math.sqrt(count)));
- const cols=Math.ceil(count/rows);
- for(let j=0;j<count;j++){
-  const row=j%rows,col=Math.floor(j/rows);
-  node(k,j,angle+arc*(col+.28+.44*row/rows)/cols,.655+.332*(row+.5)/rows)
+ const len=parts[k].files.length,step=tau/count;
+ const mid=angle+step*(len+gap)/2;
+ roots[k]=node(k,-1,mid,.694);
+ for(let i=0;i<len;i++){
+  const a=angle+step*(i+gap/2),r=.844+.047*(i%3)+.048*Math.sin(5*a)+.028*Math.cos(11*a);
+  node(k,i,a,r)
  }
- angle+=arc
+ angle+=step*(len+gap)
 }
-let zoom=1,dx=0,dy=0,pw,ph,unit,over=null,drag=null,query='',hits=[],choice=0;
+for(const [from,to] of edges){
+ const a=roots[from].a,d=((roots[to].a-a+tau*1.5)%tau)-tau/2;
+ const path=new Path2D();
+ for(let j=0;j<=48;j++){
+  const u=j/48,r=.694*(1-.40*Math.sin(Math.PI*u)*Math.abs(d)/Math.PI);
+  const x=r*Math.cos(a+d*u),y=r*Math.sin(a+d*u);
+  if(j)path.lineTo(x,y);else path.moveTo(x,y)
+ }
+ arcs.push({from,to,path})
+}
+let w,h,unit,zoom=1,dx=0,dy=0,t=0,visible=[];
 function paint(){
- const scale=unit*zoom,x=n=>pw/2+dx+n.x*scale,y=n=>ph/2+dy+n.y*scale;
- pen.clearRect(0,0,pw,ph);pen.strokeStyle='#124aff';pen.fillStyle='#124aff';
- const focus=over||hits[choice],seen=new Set(hits);
- function line(a,b){pen.moveTo(x(a),y(a));pen.lineTo(x(b),y(b))}
- for(const [type,opacity] of [['den',.08],['link',.22],['owner',.11]]){
-  pen.globalAlpha=opacity;pen.beginPath();
-  if(type==='owner'){for(const n of nodes)if(n.index>=0)line(roots[n.k],n)}
-  else for(const [a,b,mode] of edges)if(mode===type)line(roots[a],roots[b]);
-  pen.stroke()
+ const r=unit*zoom,period=2.48*r;
+ dx-=Math.round(dx/period)*period;dy-=Math.round(dy/period)*period;
+ const focus=hover||selected||hits[match];
+ $('reset').textContent=Math.round(zoom*100)+'%';
+ g.clearRect(0,0,w,h);g.fillStyle=g.strokeStyle='white';visible=[];
+ const cx=w/2+dx,cy=h/2+dy;
+ const bounds=1.14*r;
+ for(let iy=Math.ceil((-bounds-cy)/period);iy<=(h+bounds-cy)/period;iy++){
+  for(let ix=Math.ceil((-bounds-cx)/period);ix<=(w+bounds-cx)/period;ix++){
+   const x=cx+ix*period,y=cy+iy*period;
+   const central=ix===0&&iy===0;
+   const opacity=central?1:.32;
+   g.save();g.translate(x,y);g.scale(r,r);
+   g.lineWidth=.8/r;
+   for(const e of arcs){
+    g.globalAlpha=opacity*(focus?e.from===focus.k||e.to===focus.k?.94:.059:.23);g.stroke(e.path)
+   }
+   g.globalAlpha=.69*opacity;g.beginPath();
+   for(const n of nodes){
+    const px=x+n.x*r,py=y+n.y*r;
+    if(px< -r*.14||px>w+r*.14||py< -r*.14||py>h+r*.14)continue;
+    visible.push({x:px,y:py,n});
+    if(n.index<0)continue;
+    const dr=.016+.017*(n.index%3)+.032*(1+Math.cos(7*n.a+t));
+    g.moveTo(n.x,n.y);g.lineTo(n.x*(1+dr),n.y*(1+dr))
+   }
+   g.lineWidth=Math.min(2,.003*r)/r;g.stroke();
+   for(const n of Object.values(roots)){
+    const active=n.k===focus?.k;
+    g.globalAlpha=opacity;g.beginPath();g.arc(n.x,n.y,(active?5:Math.min(4,Math.max(1.7,r*.007)))/r,0,tau);g.fill();
+    if(active){g.beginPath();g.arc(n.x,n.y,10/r,0,tau);g.lineWidth=1/r;g.stroke()}
+   }
+   g.restore();
+   if(central&&Math.abs(dx)<w*.42&&Math.abs(dy)<h*.41){
+    g.textAlign='center';g.globalAlpha=1;
+    const title=focus?focus.label.split('/').pop():'Singularity';
+    g.font='500 '+Math.min(59,r*.125)+'px Helvetica,Arial,sans-serif';
+    g.fillText(title,x,y,Math.min(.68*r,w*.62));
+    if(r>140){g.font=Math.min(14,Math.max(9,r*.033))+'px monospace';g.fillText(focus?(focus.index<0?parts[focus.k].files.length+' Rust files':focus.k+'.den'):'56 .den  /  1,389 .rs',x,y+Math.min(30,.11*r),r*.65)}
+   }
+  }
  }
- if(focus){
-  pen.globalAlpha=.96;pen.beginPath();line(roots[focus.k],focus);
-  for(const [a,b] of edges)if(a===focus.k)line(roots[a],roots[b]);
-  pen.stroke()
+ const labels=[],priority=visible.filter(p=>p.n===focus);
+ for(const p of [...priority,...visible]){
+  const {n,x,y}=p;
+  const active=n===focus;
+  if(!active&&(n.index<0?zoom<1.38:zoom<5))continue;
+  if(y<80||y>h-58||x<0||x>w)continue;
+  const text=n.label.split('/').pop();
+  g.font='12px monospace';const len=g.measureText(text).width+14;
+  const a=Math.max(4,Math.min(w-len-4,x+8)),b=y-6;
+  if(labels.some(([u,v,l])=>Math.abs(b-v)<20&&a<u+l&&u<a+len))continue;
+  labels.push([a,b,len]);g.textAlign='left';g.globalAlpha=1;
+  g.fillStyle=active?'white':'#124aff';g.fillRect(a,b-13,len,19);
+  g.fillStyle=active?'#124aff':'white';g.fillText(text,a+7,b);
+  if(active){g.fillStyle='white';g.beginPath();g.arc(x,y,4,0,tau);g.fill()}
  }
- const labels=[];
- for(const n of nodes){
-  const a=x(n),b=y(n);
-  if(a<0||a>pw||b<0||b>ph)continue;
-  const main=n.index<0,active=focus===n||focus&&roots[focus.k]===n;
-  pen.globalAlpha=active||seen.has(n)?1:query?.19:main?1:.76;
-  const size=active?6:main?3.5:Math.min(3,Math.max(1,scale/245));
-  pen.beginPath();pen.arc(a,b,size,0,tau);pen.fill();
-  if(active) {pen.beginPath();pen.arc(a,b,10,0,tau);pen.stroke()}
-  if(active||(main&&(zoom>1.8||parts[n.k].files.length>35||n.k==='Rebuild'))||zoom>7||seen.has(n))labels.push(n)
- }
- pen.font='12px monospace';pen.globalAlpha=1;
- const occupied=[];
- for(const n of [focus,...labels].filter(Boolean)){
-  const text=n.label.split('/').pop(),length=pen.measureText(text).width+8;
-  const a=Math.max(1,Math.min(pw-length,x(n)+7)),b=y(n)-13;
-  if(occupied.some(([u,v,l])=>Math.abs(b-v)<17&&a<u+l&&u<a+length))continue;
-  occupied.push([a,b,length]);pen.fillStyle=n===focus?'#124aff':'white';pen.fillRect(a,b-11,length,17);
-  pen.fillStyle=n===focus?'white':'#124aff';pen.fillText(text,a+4,b+2)
- }
- $('inspect').textContent=focus?focus.k+'.den'+(focus.index<0?' · '+parts[focus.k].files.length+' files':' → '+focus.label):'Select a point or search by filename';
- $('inspect').href=focus?focus.href:'#archive';
- $('total').textContent=query?(hits.length?(choice+1)+' / '+hits.length:'No matches'):Math.round(zoom*100)+'%';
 }
-function measure(){
- const d=Math.min(2,devicePixelRatio);pw=plot.clientWidth;ph=plot.clientHeight;unit=Math.min(pw,ph)*.48;
- plot.width=pw*d;plot.height=ph*d;pen.scale(d,d);paint()
-}
-function magnify(factor,x=0,y=0){
- const z=Math.max(1,Math.min(32,zoom*factor));
- dx=z===1?0:x+(dx-x)*z/zoom;dy=z===1?0:y+(dy-y)*z/zoom;
- zoom=z;paint()
-}
-$('plus').onclick=()=>magnify(1.65);$('minus').onclick=()=>magnify(1/1.65);
-$('reset').onclick=()=>{query=$('find').value='';hits=[];over=null;choice=0;magnify(0)};
-function find(step){
- over=null;query=$('find').value.trim().toLowerCase();
- hits=query?nodes.filter(n=>n.label.toLowerCase().includes(query)):[];
- choice=hits.length?(step?(choice+step+hits.length)%hits.length:0):0;
- if(hits.length){
-  const n=hits[choice];zoom=n.index<0?2:5;dx=-n.x*zoom*unit;dy=-n.y*zoom*unit
- }else{zoom=1;dx=dy=0}
- paint()
-}
-$('find').oninput=()=>find(0);$('find').onkeydown=e=>{if(e.key==='Enter'&&hits.length)location.hash=hits[choice].href};
-$('another').onclick=()=>find(1);
+let start,hover=null,hits=[],match=0;
+const touches=new Map();
 function nearest(e){
- let best=null,limit=15;
- for(const n of nodes){
-  const distance=Math.hypot(e.offsetX-pw/2-dx-n.x*unit*zoom,e.offsetY-ph/2-dy-n.y*unit*zoom);
-  if(distance<limit){best=n;limit=distance}
+ let best=null,limit=e.pointerType==='touch'?22:13;
+ for(const p of visible){
+  const d=Math.hypot(e.clientX-p.x,e.clientY-p.y);
+  if(d<limit){best=p.n;limit=d}
  }
  return best
 }
-plot.onpointerdown=e=>{plot.setPointerCapture(e.pointerId);drag={x:e.clientX,y:e.clientY,dx,dy,moved:false}};
-plot.onpointermove=e=>{
- if(drag){
-  const a=e.clientX-drag.x,b=e.clientY-drag.y;
-  if(Math.hypot(a,b)>4)drag.moved=true;
-  dx=drag.dx+a;dy=drag.dy+b;over=null
- }else over=nearest(e);
- plot.style.cursor=over?'pointer':'grab';paint()
+function openNode(n){if(n){if(location.hash===n.href)inspect();else location.hash=n.href}else close()}
+function scaleBy(f,x=w/2,y=h/2){
+ const z=Math.max(.58,Math.min(36,zoom*f)),a=x-w/2,b=y-h/2;
+ dx=a+(dx-a)*z/zoom;dy=b+(dy-b)*z/zoom;zoom=z;hover=null;paint()
+}
+function reset(){dx=dy=0;zoom=1;hover=null;$('find').value='';hits=[];$('step').hidden=true;close();paint()}
+$('reset').onclick=reset;$('plus').onclick=()=>scaleBy(1.6);$('minus').onclick=()=>scaleBy(.625);
+function find(next){
+ const q=$('find').value.trim().toLowerCase();
+ hits=q?nodes.filter(n=>n.label.toLowerCase().includes(q)):[];
+ match=next&&hits.length?(match+1)%hits.length:0;
+ $('step').hidden=hits.length<2;hover=null;close();
+ if(!q)return reset();
+ const n=hits[match];
+ if(!n){say('No file found');return}clearTimeout(noticeTimer);$('notice').textContent=''
+ zoom=n.index<0?1.45:6;dx=-n.x*unit*zoom;dy=-n.y*unit*zoom;paint()
+}
+$('find').oninput=()=>find(false);$('step').onclick=()=>find(true);
+addEventListener('keydown',e=>{
+ if(e.key==='Escape')reset();
+ if(e.target===$('find')){if(e.key==='Enter')openNode(hits[match]);return}
+ if(e.key==='/'){e.preventDefault();$('find').focus()}
+ if(e.key==='+'||e.key==='=')scaleBy(1.6);
+ if(e.key==='-')scaleBy(.625)
+});
+plot.onpointerdown=e=>{
+ plot.setPointerCapture(e.pointerId);touches.set(e.pointerId,e);
+ start={x:e.clientX,y:e.clientY,moved:touches.size>1}
 };
-plot.onpointerup=e=>{if(drag&&!drag.moved){const n=nearest(e);if(n){over=n;paint();if(e.pointerType!=='touch')location.hash=n.href}}drag=null};
-plot.onpointercancel=()=>drag=null;
-plot.onwheel=e=>{if(!e.shiftKey)return;e.preventDefault();magnify(e.deltaY>0?.8:1.25,e.offsetX-pw/2,e.offsetY-ph/2)};
-addEventListener('resize',measure);measure();
-if(location.hash==='#factory')$('factory').scrollIntoView({behavior:'instant'});
+plot.onpointermove=e=>{
+ const last=touches.get(e.pointerId);
+ if(last){
+  const other=[...touches.values()].find(p=>p.pointerId!==e.pointerId);
+  if(other){
+   const dist=p=>Math.hypot(p.clientX-other.clientX,p.clientY-other.clientY);
+   scaleBy(dist(e)/Math.max(1,dist(last)),(e.clientX+other.clientX)/2,(e.clientY+other.clientY)/2)
+  }else{
+   if(Math.hypot(e.clientX-start.x,e.clientY-start.y)>4)start.moved=true;
+   dx+=e.clientX-last.clientX;dy+=e.clientY-last.clientY
+  }
+  hover=null;touches.set(e.pointerId,e)
+ }else hover=nearest(e);
+ plot.style.cursor=hover?'pointer':last?'grabbing':'grab';paint()
+};
+plot.onpointerup=e=>{touches.delete(e.pointerId);if(!start.moved)openNode(nearest(e));paint()};
+plot.onpointercancel=e=>touches.delete(e.pointerId);
+plot.onpointerleave=()=>{hover=null;paint()};
+plot.onwheel=e=>{e.preventDefault();scaleBy(Math.exp(-e.deltaY*.002),e.clientX,e.clientY)};
+function resize(){
+ const oldUnit=unit;
+ const d=Math.min(devicePixelRatio,2);w=innerWidth;h=innerHeight;unit=Math.min(w*.42,h*.389);
+ if(oldUnit){dx*=unit/oldUnit;dy*=unit/oldUnit}
+ plot.width=w*d;plot.height=h*d;g.scale(d,d);paint()
+}
+$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Play':'Pause';animate()};
+$('pause').textContent=paused?'Play':'Pause';
+let frame=0,last=0;
+function animate(ms=0){
+ if(frame)cancelAnimationFrame(frame);
+ if(paused||document.hidden)return;
+ if(ms-last>40&&!hover&&!touches.size&&!selected&&!hits.length){last=ms;t+=.018;paint()}
+ frame=requestAnimationFrame(animate)
+}
+addEventListener('resize',resize);addEventListener('hashchange',()=>paint());document.addEventListener('visibilitychange',animate);
+resize();inspect();paint();animate();
 </script></html>
