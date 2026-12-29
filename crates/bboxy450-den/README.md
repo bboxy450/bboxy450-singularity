@@ -1,5 +1,17 @@
 # Den specification checker
 
+Download [standalone builds](https://github.com/bboxy450/bboxy450-den/releases) or run `cargo install bboxy450-den --version 0.2.1 --locked`.
+Extract the archive and put the executable on your PATH.
+
+Run `bboxy450-den init` in an empty folder, then `bboxy450-den check .bboxy/Moon.den`.
+No Git remote or account is required. Use `init --skill` to also add
+`~/.agents/skills/den/SKILL.md`. Existing files stay untouched.
+Import `.bboxy/den.mcp.json` into a compatible harness or configure a stdio
+server with command `bboxy450-den` and argument `mcp`. It exposes
+`den_check` and `den_render` for inline source. To uninstall, remove the
+harness entry and only the generated files you no longer use.
+
+
 Den describes a finite state machine and checks whether it is sound within its bounds:
 safety by exhaustive exploration, progress under declared fairness. A `theorem` is also
 exported to Lean 4 and proved for domains of every size, and a recorded run of an

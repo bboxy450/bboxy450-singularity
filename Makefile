@@ -3435,6 +3435,19 @@ test-workbook-sources: init-submodules
 test-den:
 	cargo run --quiet -p bboxy450-den -- check docs/den/public/slots.den
 
+.PHONY: test-den-install test-den-distribution
+test-den-install:
+	cargo build --locked -p bboxy450-den
+	python3 -B scripts/test-den-install.py target/debug/bboxy450-den
+
+.PHONY: publish-den-compiler
+publish-den-compiler:
+	python3 -I scripts/crates-publisher.py --receipt '$(CRATES_PUBLISHER_RECEIPT)' --target '$(abspath $(TARGET_DIR))' --package bboxy450-den
+
+test-den-distribution: test-den-install
+	cargo install --locked --path crates/bboxy450-den --root target/den-install --debug --force
+	python3 -B scripts/test-den-install.py target/den-install/bin/bboxy450-den
+
 .PHONY: test-workbook-graph
 test-workbook-graph:
 	cargo run --quiet --locked -p bboxy450-den -- graph docs/den/principles/Review.den --bind ReviewedRevision.den docs/den/principles/ReviewedRevision.den | python3 -B scripts/test-workbook-graph.py

@@ -1,0 +1,39 @@
+<!doctype html>
+<!-- bboxy450-singularity · https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md -->
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Den · Swarm Manifestation</title>
+<style>
+*{box-sizing:border-box}body{background:#100c24;color:#fff4d9;font:18px/1.5 system-ui;text-align:center;margin:0}main{max-width:980px;padding:5vh 1rem;margin:auto}h1{font-size:clamp(2.25rem,7vw,6rem);letter-spacing:-.06em;line-height:1.04;margin:.25em 0;min-height:2.1em}span,a{color:#5cfffc}p{max-width:620px;margin:1.25em auto}button,select,.cta{display:inline-block;font:inherit;border:1px solid #7569a0;padding:.7em 1em;margin:.25em;border-radius:14px;background:#211938;color:inherit;cursor:pointer}.cta{background:#ffce68;color:#100c24;text-decoration:none;font-weight:700}pre{padding:1em;border:1px solid #635489;text-align:left;overflow:auto;width:fit-content;max-width:100%;margin:auto}footer{padding:2rem}a{margin:.5em}
+</style>
+<main><svg width="148" viewBox="-110 -110 220 220" aria-label="The Electric Fox" role="img"><circle r="104" stroke="#ffce68" fill="none"/><path fill="#2857ff" stroke="#5cfffc" stroke-width="3" d="M-96-90L-40-50 0-56 40-50 96-90 76-5 94 16 0 92-94 16-76-5Z"/><path fill="#fff4d9" d="M-92 16L-64 10 0 56 64 10 92 16 0 88Z"/><path fill="#100c24" d="M-68-8L-20 3-11 23-45 23ZM68-8L20 3 11 23 45 23ZM-13 57H13L0 74Z"/><path fill="#ffce68" d="M11-51L-22-11H-4L-8 16 19-24H4Z"/></svg>
+<h1>Vibe <span id="word">game dev</span></h1>
+<p>An agent is just a file that’s thinking.<br>Write a spell in <b>.den</b>. Give it a law it can’t break.<br>Let the Electric Fox try to break it.</p>
+<select id="os" aria-label="Download platform"></select>
+<a id="get" class="cta" href="https://github.com/bboxy450/bboxy450-den/releases">Download Den</a>
+<button id="copy">Copy agent prompt</button>
+<p id="note" role="status">Choose your platform, extract the archive and put the binary on your PATH.</p>
+<pre>bboxy450-den init --skill
+bboxy450-den check .bboxy/Moon.den</pre>
+<p>This creates a local .bboxy folder and adds a Den skill to your home directory. Omit <code>--skill</code> for project files only. Import .bboxy/den.mcp.json to connect your harness. No Git required.</p>
+<a href="Moon.den">Moon.den</a><a href="Broken.den">Broken.den · expect X601</a><a href="paper.html">The grimoire</a><a href="https://github.com/bboxy450/bboxy450-den/releases">All downloads</a><button id="pause">Pause</button></main>
+<script>
+const words=["game dev","manufacturing","DevOps","cloud ops","witchcraft","worldbuilding","robotics","cinema","architecture","sound design","city building","dungeon design","level design","pixel art","procedural worlds","speedrunning","boss fights","arcade cabinets","pinball","roguelikes","3D printing","CNC machining","laser cutting","woodwork","metalwork","ceramics","fabrication","furniture","jewelry","textiles","synths","field recording","mixing","mastering","sampling","ambient sound","drum machines","album covers","live visuals","concert lighting","screenwriting","storyboards","editing","compositing","animation","motion graphics","color grading","short films","documentaries","stop motion","illustration","painting","typography","zines","comics","murals","sculpture","collage","posters","photography","spaceflight","star maps","moon bases","telescopes","orbital mechanics","planetariums","weather balloons","radio astronomy","rocketry","satellites","greenhouses","hydroponics","gardens","aquariums","permaculture","orchards","composting","irrigation","terrariums","beekeeping","agents","swarms","inference","tool calling","prompting","local models","evals","fine-tuning","model routing","retrieval","data science","dashboards","databases","SQL","stream processing","event logs","observability","analytics","search","visualization","compilers","interpreters","type systems","theorem proving","formal methods","TLA+","Lean","Rust","WebAssembly","embedded systems","serverless","containers","deployment","reliability","backups","networking","distributed systems","build systems","release engineering","infrastructure","game engines","physics","particles","lighting","ray tracing","shaders","rendering","procedural textures","rigging","virtual reality","startups","small business","product design","operations","forecasting","accounting","supply chains","contracts","legal drafting","enterprises","novels","poetry","podcasts","newsletters","magazines","translation","bookbinding","archives","publishing","creative writing","castles","cathedrals","bridges","treehouses","tiny homes","interiors","urban design","railways","maps","landscapes","wearables","sensors","firmware","microcontrollers","circuit boards","electronics","kinetic art","drones","home automation","ham radio","math","geometry","fractals","cellular automata","simulation","optimization","graph theory","combinatorics","logic","puzzles","education","lessons","flashcards","language learning","interactive books","museum exhibits","science fairs","workshops","tutorials","classrooms","magick","alchemy","sigils","grimoires","tarot","rituals","familiars","servitors","dreams","manifestation"], by=id=>document.getElementById(id);
+let i=0,paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
+function label(){by('pause').textContent=paused?'Play':'Pause'}
+label();by('pause').onclick=()=>{paused=!paused;label()};
+setInterval(()=>{if(!paused&&!document.hidden)by('word').textContent=words[++i%words.length]},2900);
+const select=by('os'),systems={'macos-arm64':'Mac · Apple silicon','macos-x64':'Mac · Intel','linux-x64':'Linux · x64','windows-x64':'Windows · x64'};
+for(const [id,name] of Object.entries(systems))select.add(new Option(name,id));
+const ua=navigator.userAgent;
+function pick(){by('get').href='https://github.com/bboxy450/bboxy450-den/releases/download/v0.2.1/bboxy450-den-'+select.value+'.zip'}
+select.value=/Windows/.test(ua)?'windows-x64':/Linux/.test(ua)?'linux-x64':'macos-arm64';
+let chosen=false;
+select.onchange=()=>{chosen=true;pick()};pick();
+if(/Macintosh/.test(ua)&&navigator.userAgentData){
+ navigator.userAgentData.getHighEntropyValues(['architecture']).then(({architecture})=>{
+  if(!chosen&&architecture==='x86'){select.value='macos-x64';pick()}
+ }).catch(()=>{});
+}
+by('copy').onclick=async()=>{let s='Use Den from '+by('get').href+' in this project. Verify its published checksum. Run bboxy450-den init locally, check .bboxy/Moon.den, then ask me for one impossible wish and one law it must never break. Show me a failing example before we build it.';
+try{await navigator.clipboard.writeText(s);by('note').textContent='Copied. Paste into your agent.'}catch{by('note').textContent=s}};
+</script></html>

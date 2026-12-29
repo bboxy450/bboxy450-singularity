@@ -1,7 +1,7 @@
 [package]
 name = "bboxy450-den"
 description = "Parser and bounded soundness checker for Den specifications"
-version.workspace = true
+version = "0.2.1"
 edition.workspace = true
 authors.workspace = true
 rust-version.workspace = true
@@ -12,6 +12,7 @@ readme = "README.md"
 [dependencies]
 bboxy450-tlc = { path = "../bboxy450-tlc", version = "0.2.0" }
 sha2 = "0.10"
+serde_json = "1"
 
 [dev-dependencies]
 bboxy450-term-remote = { path = "../bboxy450-term-remote", version = "0.2.0" }

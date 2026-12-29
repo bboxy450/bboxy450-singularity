@@ -52,7 +52,9 @@ md = Markdown(extensions=["fenced_code", "tables", "toc", "sane_lists"],
 paper = paper.replace("@FIGURE@", '<figure><svg viewBox="0 0 580 122" role="img" aria-label="Pick one moves from zero zero to one one. Pick zero returns. Repeated choices leave the state unchanged.">\n<defs><marker id="tip" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#913422"/></marker></defs>\n<g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="133" cy="61" r="39"/><circle cx="447" cy="61" r="39"/>\n<g stroke="#913422" marker-end="url(#tip)"><path d="M169 45Q290 8 411 45"/><path d="M411 77Q290 114 169 77"/><path d="M101 39C36 -13 36 135 101 83"/><path d="M479 39C544 -13 544 135 479 83"/></g></g>\n<g text-anchor="middle" font-size="19" fill="currentColor"><text x="133" y="67">(0, 0)</text><text x="447" y="67">(1, 1)</text><text x="290" y="19">Pick(1)</text><text x="290" y="117">Pick(0)</text><text x="29" y="67">0</text><text x="551" y="67">1</text></g></svg>\n<figcaption>Figure 1. The complete reachable graph of the two-slot experiment.</figcaption></figure>')
 article = md.convert(paper + "\n\n## Appendix A. Compiler reference\n\n" + manual)
 page = (here / "template.html").read_text().replace("@TOC@", md.toc).replace("@BODY@", article)
-(public / "index.html").write_text(page)
+(public / "paper.html").write_text(page)
+(public / "index.html").write_text((here / "home.html").read_text())
+(public / "Moon.den").write_bytes((here.parents[1] / "crates/bboxy450-den/Moon.den").read_bytes())
 
 # Ripple is the physical host for the published manifest. Dimensions in mm.
 from math import cos, sin, pi, sqrt

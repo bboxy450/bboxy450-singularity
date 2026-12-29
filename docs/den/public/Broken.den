@@ -1,0 +1,16 @@
+module specs.Moon
+spec Moon {
+  intent "A castle can eat its only moon once."
+  state { meals: Nat[2] = 0 }
+  event Bite
+  on Bite {
+    case hungry if meals < 2 => { meals = meals + 1 }
+    case full otherwise => reject NoMoon
+  }
+  invariant MOON_001 "One moon means at most one meal" = meals <= 1
+  scenario "two mouths" {
+    Bite ~> accepted
+    Bite ~> rejected NoMoon
+    expect meals == 1
+  }
+}
