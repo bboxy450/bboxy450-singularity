@@ -1,0 +1,8 @@
+{
+  "name": "ReviewedRevision",
+  "essence": "Carry approval forward only for the exact bytes reviewed.",
+  "scope": "approval of immutable export bytes",
+  "counterexample": "The export changed under the same filename after review.",
+  "witness": "Compare reviewed and delivered bytes. Accept the original and reject a changed copy.",
+  "sources": ["cad.md@2004943f6dbc", "workbook.json@7fde6bbd6e44"]
+}
