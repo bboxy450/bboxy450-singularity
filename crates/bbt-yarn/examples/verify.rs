@@ -26,6 +26,9 @@ mod remote_routing;
 #[path = "../tests/protocol_temporal.rs"]
 mod temporal_protocols;
 
+#[path = "../../../verification/workbook.rs"]
+mod workbook;
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let output = std::env::args()
         .nth(1)
@@ -61,6 +64,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         (attention::BrokenAttentionTarget::model(), "safety"),
         (attention::BrokenAttentionLate::model(), "safety"),
         (attention::BrokenAttentionProgress::model(), "liveness"),
+        (workbook::Workbook::model(), "pass"),
+        (workbook::BrokenWorkbook::model(), "safety"),
         (reactor, "pass"),
         (yield_reactor, "pass"),
         (protocols::LatestResult::model(), "pass"),

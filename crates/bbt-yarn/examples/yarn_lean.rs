@@ -15,6 +15,9 @@ mod protocol_language;
 #[allow(dead_code)] // Only the declarations' Lean export is used here.
 mod remote_delivery;
 
+#[path = "../../../verification/workbook.rs"]
+mod workbook;
+
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
     let (Some(proved), Some(controls)) = (args.next(), args.next()) else {
@@ -37,6 +40,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         Path::new(&controls),
         include_str!("../../bboxy450-term-remote/src/delivery_broken.lean"),
         "fail",
+    )?;
+    workbook::Workbook::lean().export(
+        Path::new(&proved),
+        include_str!("../tests/lean/workbook.lean"),
+        "pass",
     )?;
     Ok(())
 }
