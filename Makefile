@@ -3455,7 +3455,11 @@ test-workbook-graph:
 	python3 -B scripts/test-distill.py
 
 .PHONY: den-paper deploy-den-paper
-den-paper: test-den
+.PHONY: test-den-atlas
+test-den-atlas: test-den
+	python3 -B docs/den/atlas.py
+
+den-paper: test-den-atlas
 	uv run --no-project --with markdown==3.8.2 python docs/den/build.py
 
 deploy-den-paper: den-paper

@@ -1,27 +1,106 @@
 <!doctype html>
-<!-- bboxy450-singularity · https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md -->
+<!-- bboxy450-singularity · Credit reuse accurately https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
+Inspired by the operator's Eternis Finance reference. Original Two Mouths study. -->
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Den · Swarm Manifestation</title>
-<style>
-*{box-sizing:border-box}body{background:#100c24;color:#fff4d9;font:18px/1.5 system-ui;text-align:center;margin:0}main{max-width:980px;padding:5vh 1rem;margin:auto}h1{font-size:clamp(2.25rem,7vw,6rem);letter-spacing:-.06em;line-height:1.04;margin:.25em 0;min-height:2.1em}span,a{color:#5cfffc}p{max-width:620px;margin:1.25em auto}button,select,.cta{display:inline-block;font:inherit;border:1px solid #7569a0;padding:.7em 1em;margin:.25em;border-radius:14px;background:#211938;color:inherit;cursor:pointer}.cta{background:#ffce68;color:#100c24;text-decoration:none;font-weight:700}pre{padding:1em;border:1px solid #635489;text-align:left;overflow:auto;width:fit-content;max-width:100%;margin:auto}footer{padding:2rem}a{margin:.5em}
-</style>
-<main><svg width="148" viewBox="-110 -110 220 220" aria-label="The Electric Fox" role="img"><circle r="104" stroke="#ffce68" fill="none"/><path fill="#2857ff" stroke="#5cfffc" stroke-width="3" d="M-96-90L-40-50 0-56 40-50 96-90 76-5 94 16 0 92-94 16-76-5Z"/><path fill="#fff4d9" d="M-92 16L-64 10 0 56 64 10 92 16 0 88Z"/><path fill="#100c24" d="M-68-8L-20 3-11 23-45 23ZM68-8L20 3 11 23 45 23ZM-13 57H13L0 74Z"/><path fill="#ffce68" d="M11-51L-22-11H-4L-8 16 19-24H4Z"/></svg>
-<h1>Vibe <span id="word">game dev</span></h1>
-<p>An agent is just a file that’s thinking.<br>Write a spell in <b>.den</b>. Give it a law it can’t break.<br>Let the Electric Fox try to break it.</p>
-<select id="os" aria-label="Download platform"></select>
-<a id="get" class="cta" href="https://github.com/bboxy450/bboxy450-den/releases">Download Den</a>
-<button id="copy">Copy agent prompt</button>
-<p id="note" role="status">Choose your platform, extract the archive and put the binary on your PATH.</p>
-<pre>bboxy450-den init --skill
-bboxy450-den check .bboxy/Moon.den</pre>
-<p>This creates a local .bboxy folder and adds a Den skill to your home directory. Omit <code>--skill</code> for project files only. Import .bboxy/den.mcp.json to connect your harness. No Git required.</p>
-<a href="Moon.den">Moon.den</a><a href="Broken.den">Broken.den · expect X601</a><a href="paper.html">The grimoire</a><a href="https://github.com/bboxy450/bboxy450-den/releases">All downloads</a><button id="pause">Pause</button></main>
+<title>Den — A manifestation language</title>
+<meta name="description" content="Write a law for your game, your agents or your next machine. Explore a counterexample and rebuild Singularity from Den.">
+<link rel="alternate" type="text/plain" href="/llms.txt"><link rel="stylesheet" href="/ink.css">
+<header><a class="mark" href="/">.den</a><nav><a href="/architecture/">Singularity ↗</a><a href="/paper.html">Grimoire</a><a href="/llms.txt">llms.txt</a></nav><button id="pause">Pause</button></header>
+<main>
+<section class="cover">
+<div class="white"><h1>Manifest<br><span id="word">worlds</span></h1>
+<div class="lead"><p>Den is a manifestation language. Encode your will. Bind a servitor. Cast the spell.</p>
+<div class="actions"><a class="solid" href="#cast">Get Den ↓</a><button id="copy">Copy agent prompt</button></div><small id="note" role="status"></small></div></div>
+<div class="sky"><canvas id="field" aria-hidden="true"></canvas>
+<div class="rail"><span>[ .DEN / 01 ]</span><a href="#law">Test the ward ↓</a><button id="shift">Next spell ↗</button></div></div>
+</section>
+<section id="law" class="spread">
+<div><h2>One moon.<br>Two bites.</h2><p>Set the ward. A castle may devour the moon once. Change the guard to meals &lt; 2 and cast twice. The second bite breaks the law.</p>
+<div class="actions"><button id="safe" aria-pressed="true">meals == 0</button><button id="loose" aria-pressed="false">meals &lt; 2</button></div>
+<p><button class="solid" id="bite">Take two bites ↗</button></p>
+<small>Replay a trace checked at build time. <a href="/Moon.den">Moon.den</a> / <a href="/Broken.den">Broken.den</a></small></div>
+<div class="lab" id="lab"><div class="rail"><span id="file">Moon.den</span><span id="counts">2 states / 2 transitions</span></div>
+<div class="moons" aria-hidden="true"><i></i><i></i><i></i></div>
+<div id="result" role="status">0 meals · The moon is whole.</div></div>
+</section>
+<section id="walk" class="spread">
+<div class="study"><img src="/ripple.svg" alt="Ripple, a fluted vessel generated from a Den manifest" width="480" height="510" loading="lazy"></div>
+<div><h2>Path<wbr>walking.</h2><p>Chaos magick for machines. Walk the path from intent to matter. Open each seal to inspect the spell.</p>
+<details name="seal" open><summary>01　Declare your will</summary><p>Make sound solid. <a href="/vessel.den">Ripple’s manifest</a> calls for a vessel shaped like a wave.</p></details>
+<details name="seal"><summary>02　Bind the servitor</summary><p><a href="/maker.den">Maker.den</a> gives the agent its charge. Shape the vessel from one continuous curve.</p></details>
+<details name="seal"><summary>03　Set the ward</summary><p>The <a href="/shelf.txt">shelf</a> grants 90 mm. <a href="/fit.den">Fit.den</a> rejects 100 mm. Replay the same inputs for a deterministic check.</p></details>
+<details name="seal"><summary>04　Manifest the artifact</summary><p>Read the <a href="/ripple.json">compiled graph</a>. Download the <a href="/ripple.stl">mesh</a>. The final witness is a measurement of the print.</p></details>
+</div></section>
+<a class="portal" href="/architecture/#factory"><span>Software<br>factory.</span><span>↗</span><small>56 .den files. 1,389 Rust files. One graph. Walk from manifest to manifestation and copy the prompt to rebuild Singularity.</small></a>
+<section class="spread" id="cast"><div><h2>Cast it<br>locally.</h2><p>Choose your platform. Extract the archive and put the executable on your PATH.</p>
+<div class="actions"><select id="os" aria-label="Operating system"></select><a class="solid" id="get" href="https://github.com/bboxy450/bboxy450-den/releases/tag/v0.2.1">Download Den ↓</a></div><p><a href="https://github.com/bboxy450/bboxy450-den/releases/tag/v0.2.1">Checksums and all downloads ↗</a></p></div>
+<div><pre>bboxy450-den init
+bboxy450-den check .bboxy/Moon.den</pre><p>Use any project folder. No Git required. Import <code>.bboxy/den.mcp.json</code> in your harness. Add <code>--skill</code> to init only if you want the skill in your home directory.</p>
+<p><a href="/inspiration.zip">Download a creative bundle ↓</a></p><small>Light.den and its reference artwork. Attachment graph support requires the newer source build beyond 0.2.1.</small></div></section>
+</main>
+<footer><a href="/paper.html">Read the paper</a><a href="/llms-full.txt">Agent manual</a><a href="https://github.com/bboxy450/bboxy450-singularity">GitHub ↗</a></footer>
 <script>
-const words=["game dev","manufacturing","DevOps","cloud ops","witchcraft","worldbuilding","robotics","cinema","architecture","sound design","city building","dungeon design","level design","pixel art","procedural worlds","speedrunning","boss fights","arcade cabinets","pinball","roguelikes","3D printing","CNC machining","laser cutting","woodwork","metalwork","ceramics","fabrication","furniture","jewelry","textiles","synths","field recording","mixing","mastering","sampling","ambient sound","drum machines","album covers","live visuals","concert lighting","screenwriting","storyboards","editing","compositing","animation","motion graphics","color grading","short films","documentaries","stop motion","illustration","painting","typography","zines","comics","murals","sculpture","collage","posters","photography","spaceflight","star maps","moon bases","telescopes","orbital mechanics","planetariums","weather balloons","radio astronomy","rocketry","satellites","greenhouses","hydroponics","gardens","aquariums","permaculture","orchards","composting","irrigation","terrariums","beekeeping","agents","swarms","inference","tool calling","prompting","local models","evals","fine-tuning","model routing","retrieval","data science","dashboards","databases","SQL","stream processing","event logs","observability","analytics","search","visualization","compilers","interpreters","type systems","theorem proving","formal methods","TLA+","Lean","Rust","WebAssembly","embedded systems","serverless","containers","deployment","reliability","backups","networking","distributed systems","build systems","release engineering","infrastructure","game engines","physics","particles","lighting","ray tracing","shaders","rendering","procedural textures","rigging","virtual reality","startups","small business","product design","operations","forecasting","accounting","supply chains","contracts","legal drafting","enterprises","novels","poetry","podcasts","newsletters","magazines","translation","bookbinding","archives","publishing","creative writing","castles","cathedrals","bridges","treehouses","tiny homes","interiors","urban design","railways","maps","landscapes","wearables","sensors","firmware","microcontrollers","circuit boards","electronics","kinetic art","drones","home automation","ham radio","math","geometry","fractals","cellular automata","simulation","optimization","graph theory","combinatorics","logic","puzzles","education","lessons","flashcards","language learning","interactive books","museum exhibits","science fairs","workshops","tutorials","classrooms","magick","alchemy","sigils","grimoires","tarot","rituals","familiars","servitors","dreams","manifestation"], by=id=>document.getElementById(id);
-let i=0,paused=matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+const words=["worlds","games","sigils","machines","rituals","servitors","robotics","cinema","architecture","sound design","city building","dungeon design","level design","pixel art","procedural worlds","speedrunning","boss fights","arcade cabinets","pinball","roguelikes","3D printing","CNC machining","laser cutting","woodwork","metalwork","ceramics","fabrication","furniture","jewelry","textiles","synths","field recording","mixing","mastering","sampling","ambient sound","drum machines","album covers","live visuals","concert lighting","screenwriting","storyboards","editing","compositing","animation","motion graphics","color grading","short films","documentaries","stop motion","illustration","painting","typography","zines","comics","murals","sculpture","collage","posters","photography","spaceflight","star maps","moon bases","telescopes","orbital mechanics","planetariums","weather balloons","radio astronomy","rocketry","satellites","greenhouses","hydroponics","gardens","aquariums","permaculture","orchards","composting","irrigation","terrariums","beekeeping","agents","swarms","inference","tool calling","prompting","local models","evals","fine-tuning","model routing","retrieval","data science","dashboards","databases","SQL","stream processing","event logs","observability","analytics","search","visualization","compilers","interpreters","type systems","theorem proving","formal methods","TLA+","Lean","Rust","WebAssembly","embedded systems","serverless","containers","deployment","reliability","backups","networking","distributed systems","build systems","release engineering","infrastructure","game engines","physics","particles","lighting","ray tracing","shaders","rendering","procedural textures","rigging","virtual reality","startups","small business","product design","operations","forecasting","accounting","supply chains","contracts","legal drafting","enterprises","novels","poetry","podcasts","newsletters","magazines","translation","bookbinding","archives","publishing","creative writing","castles","cathedrals","bridges","treehouses","tiny homes","interiors","urban design","railways","maps","landscapes","wearables","sensors","firmware","microcontrollers","circuit boards","electronics","kinetic art","drones","home automation","ham radio","math","geometry","fractals","cellular automata","simulation","optimization","graph theory","combinatorics","logic","puzzles","education","lessons","flashcards","language learning","interactive books","museum exhibits","science fairs","workshops","tutorials","classrooms","magick","alchemy","sigils","grimoires","tarot","rituals","familiars","servitors","dreams","manifestation"], by=id=>document.getElementById(id);
+
+const quiet=matchMedia('(prefers-reduced-motion: reduce)');
+let i=0,paused=quiet.matches,phase=0,aim=.5,pos=.5;
 function label(){by('pause').textContent=paused?'Play':'Pause'}
-label();by('pause').onclick=()=>{paused=!paused;label()};
-setInterval(()=>{if(!paused&&!document.hidden)by('word').textContent=words[++i%words.length]},2900);
+label();by('pause').onclick=()=>{paused=!paused;label();if(!paused)start()};
+function fit(){
+ const h=by('word');
+ h.style.fontSize='';const ratio=h.parentElement.clientWidth/h.offsetWidth;
+ if(ratio<1)h.style.fontSize=(parseFloat(getComputedStyle(h).fontSize)*ratio*.98)+'px';
+}
+function next(){i=(i+1)%words.length;by('word').textContent=words[i];fit();draw();
+ if(!quiet.matches&&!paused)by('word').animate([{clipPath:'inset(0 100% 0 0)',transform:'translateY(.09em)'},{clipPath:'inset(0)',transform:'translateY(0)'}],{duration:460,easing:'ease-out'})}
+by('shift').onclick=next;
+setInterval(()=>{if(!paused&&!document.hidden&&visible)next()},4800);
+const c=by('field'),ctx=c.getContext('2d');
+let width,height,visible=true,frame=0,prev=0;
+function size(){
+ fit();const scale=Math.min(devicePixelRatio,2);width=c.clientWidth;height=c.clientHeight;
+ c.width=width*scale;c.height=height*scale;ctx.scale(scale,scale);draw()
+}
+function draw(){
+ ctx.clearRect(0,0,width,height);ctx.fillStyle='white';
+ const count=Math.max(44,Math.round(width/14)),step=width/count;
+ const word=words[i],t=phase;
+ for(let j=0;j<count;j++){
+  const u=(j+.5)/count,x=width*u,a=u*6.2832;
+  const swell=Math.sin(Math.PI*u)**.7;
+  const center=height*(.5+.19*Math.sin(1.6*a+t)*swell+.16*(pos-.5)*Math.cos(a));
+  const r=height*(.04+.31*Math.abs(Math.cos(a*.9-t*.48+pos))*swell);
+  const weight=.38+(.38*word.charCodeAt(j%word.length))%1;
+  ctx.fillRect(x-.55,0,1.1,height);
+  const b=step*(.36+weight*.3);
+  ctx.fillRect(x-b/2,center-r,b,r*2);
+  const notch=height*(.49+.22*Math.sin(a*1.75-t*.73+pos*3));
+  ctx.clearRect(x-step*.48,notch-3,step*.96,6);
+  ctx.fillRect(x-step*.44,notch-1,step*.88,2);
+ }
+}
+function tick(ms){
+ frame=0;if(!visible||paused||document.hidden)return;
+ phase+=Math.min((ms-prev)*.00046,.03);prev=ms;pos+=(aim-pos)*.065;draw();start()
+}
+function start(){if(!frame&&!paused&&visible)frame=requestAnimationFrame(tick)}
+c.onpointermove=e=>{aim=e.offsetX/width};
+c.onpointerleave=()=>aim=.5;
+new IntersectionObserver(([e])=>{visible=e.isIntersecting;start()}).observe(c);
+document.addEventListener('visibilitychange',start);
+addEventListener('resize',size);size();start();
+let broken=false,timer;
+function reset(b){
+ clearTimeout(timer);broken=b;by('safe').setAttribute('aria-pressed',!b);by('loose').setAttribute('aria-pressed',b);
+ by('file').textContent=b?'Broken.den':'Moon.den';by('counts').textContent=b?'3 states / 3 transitions':'2 states / 2 transitions';
+ by('lab').className='lab';by('result').textContent='0 meals · The moon is whole.'
+}
+by('safe').onclick=()=>reset(false);by('loose').onclick=()=>reset(true);
+by('bite').onclick=()=>{
+ reset(broken);by('lab').className='lab first';by('result').textContent='Bite → accepted · 1 meal';
+ timer=setTimeout(()=>{by('lab').className=broken?'lab first fail':'lab first held';by('result').textContent=broken?'X601 · Bite → Bite · 2 meals. Law broken.':'Bite → NoMoon · 1 meal. Law held.'},paused?0:750)
+};
 const select=by('os'),systems={'macos-arm64':'Mac · Apple silicon','macos-x64':'Mac · Intel','linux-x64':'Linux · x64','windows-x64':'Windows · x64'};
 for(const [id,name] of Object.entries(systems))select.add(new Option(name,id));
 const ua=navigator.userAgent;
@@ -34,6 +113,7 @@ if(/Macintosh/.test(ua)&&navigator.userAgentData){
   if(!chosen&&architecture==='x86'){select.value='macos-x64';pick()}
  }).catch(()=>{});
 }
-by('copy').onclick=async()=>{let s='Use Den from '+by('get').href+' in this project. Verify its published checksum. Run bboxy450-den init locally, check .bboxy/Moon.den, then ask me for one impossible wish and one law it must never break. Show me a failing example before we build it.';
+by('copy').onclick=async()=>{let s='Use Den from '+by('get').href+' in this project. Verify its published checksum. Run bboxy450-den init locally, check .bboxy/Moon.den, then ask me for my intent and one law the manifestation must obey. Write a .den manifest, name the servitor and encode the law as a ward. Walk the shortest failing trace, repair it and bring back evidence from the running creation.';
 try{await navigator.clipboard.writeText(s);by('note').textContent='Copied. Paste into your agent.'}catch{by('note').textContent=s}};
+
 </script></html>
