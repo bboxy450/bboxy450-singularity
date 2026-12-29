@@ -127,6 +127,16 @@ expected = "safety"
 frontend = "project"
 
 [[model]]
+name = "Workbook"
+expected = "pass"
+frontend = "project"
+
+[[model]]
+name = "BrokenWorkbook"
+expected = "safety"
+frontend = "project"
+
+[[model]]
 # Remote supervisor link: exactly-once delivery, exported by the Yarn example.
 name = "RemoteDelivery"
 expected = "pass"
