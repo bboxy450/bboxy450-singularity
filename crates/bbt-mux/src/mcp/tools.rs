@@ -41,6 +41,12 @@ pub(crate) fn catalogue(actor: &Actor) -> Value {
             json!([]),
         ),
         (
+            "workbooks_orient",
+            "Discover shareable .den workbooks, Python steps and optional plugins.",
+            json!({}),
+            json!([]),
+        ),
+        (
             "python_execution_context",
             "Read current authenticated seat/grant, canonical KB/provider and managed source binding for the session-owned Python runtime. Guard version 1 is enforced again atomically when native tools dispatch; a preflight alone grants no authority.",
             json!({}),
@@ -345,4 +351,13 @@ pub(crate) fn orient_documents(
     seat: &SeatRecord,
 ) -> std::result::Result<Value, String> {
     views::orient(source, seat).map_err(|e| e.to_string())
+}
+
+pub(crate) fn workbooks() -> Value {
+    json!({
+        "repository": "https://github.com/bboxy450/bboxy450-workbooks",
+        "format": "A .den spec describes the outcome, steps and acceptance checks. Read README.md for companion files.",
+        "start": "Choose a trusted revision. Read the workbook and its Python before running. In python_execute use den.check(path), then sh() for the documented commands. Check outputs against acceptance.",
+        "plugins": "Inspect optional plugin sources and grants separately. Opening a workbook runs nothing."
+    })
 }

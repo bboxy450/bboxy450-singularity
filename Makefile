@@ -3388,3 +3388,7 @@ test-wormhole-e2e test-wormhole-fly: build-node
 	cargo nextest run --locked --target-dir "$$BBOXY_CARGO_TARGET_DIR" -p bboxy450-term-mux --test it -E 'test(wormhole_e2e_)'
 	$(MAKE) build-remote TARGET_DIR='$(TARGET_DIR)/node'
 	python3 -B scripts/test-wormhole-e2e.py $(TARGET_DIR)/node/debug/bboxy450-singularity $(WH_COUNT) $(if $(filter test-wormhole-fly,$@),target/linux-amd64)
+
+.PHONY: test-workbooks-orient
+test-workbooks-orient:
+	cargo nextest run -p bboxy450-term-mux --lib -E 'test(workbooks_orient)'

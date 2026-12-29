@@ -6628,6 +6628,10 @@ impl Worker {
                     None,
                 ))
             }
+            "workbooks_orient" => {
+                let _: tools::Empty = tools::parse(&call.args)?;
+                Ok(tools::workbooks())
+            }
             "self_status" => {
                 let _: tools::Empty = tools::parse(&call.args)?;
                 Ok(json!({"actor":actor,"seat":self.control_seat(record)}))

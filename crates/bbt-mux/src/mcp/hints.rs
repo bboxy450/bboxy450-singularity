@@ -288,6 +288,9 @@ fn next(call: &Call, result: &Value) -> Vec<Value> {
                     tools.iter().any(|entry| entry["name"] == name)
                 })
             };
+            if has("workbooks_orient") {
+                hints.push(tool("workbooks_orient", json!({}), "Using or sharing a .den workbook? Discover repositories, Python steps and optional plugins."));
+            }
             if has("workspace_prepare") {
                 hints.push(tool("workspace_orient",json!({}),"Load the configured providers and managed worker provisioning/launch/delegation workflow before creating a worker workspace."));
             }
@@ -490,6 +493,11 @@ pub(crate) fn remirror(mut result: Value) -> Value {
 fn project(result: Value, hints: Vec<Value>) -> Value {
     let mut projected = result.clone();
     if let Some(data) = projected["structuredContent"].as_object_mut() {
+        if let Some(tools) = data.get("tools").and_then(Value::as_array)
+            && tools.iter().any(|t| t["name"] == "orient")
+        {
+            data.insert("orient_tree".into(), orient_tree(tools));
+        }
         data.insert("hints".into(), json!(hints));
         let text = projected["structuredContent"].to_string();
         let mirror = result["content"].as_array().and_then(|content| {
@@ -788,4 +796,49 @@ fn python_run_completion_wakes_replace_live_polling_hints() {
             "python_execution_get"
         );
     }
+}
+
+fn orient_tree(tools: &[Value]) -> Value {
+    let mut children = tools
+        .iter()
+        .filter_map(|t| t["name"].as_str())
+        .filter(|n| n.ends_with("_orient"))
+        .collect::<Vec<_>>();
+    children.sort_unstable_by_key(|name| match *name {
+        "python_execute_orient" => 0,
+        "knowledge_orient" => 1,
+        _ => 2,
+    });
+    json!({"root":"orient","children":children,
+        "when":"Use Python for execution, knowledge before KB work, and other branches only as needed. artifact_wasm_orient aliases servitor_orient."})
+}
+
+#[test]
+fn workbooks_orient_tree_tracks_the_runtime_catalogue() {
+    let mut tools = vec![
+        json!({"name":"workbooks_orient"}),
+        json!({"name":"knowledge_orient"}),
+        json!({"name":"seat_list"}),
+    ];
+    assert_eq!(
+        orient_tree(&tools)["children"],
+        json!(["knowledge_orient", "workbooks_orient"])
+    );
+    tools.push(json!({"name":"python_execute_orient"}));
+    tools.push(json!({"name":"new_orient"}));
+    assert_eq!(
+        orient_tree(&tools)["children"],
+        json!([
+            "python_execute_orient",
+            "knowledge_orient",
+            "workbooks_orient",
+            "new_orient"
+        ])
+    );
+    assert!(
+        super::tools::workbooks()["repository"]
+            .as_str()
+            .unwrap()
+            .ends_with("/bboxy450-workbooks")
+    );
 }
