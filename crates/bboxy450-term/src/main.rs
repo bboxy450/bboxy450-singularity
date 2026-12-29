@@ -10486,8 +10486,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return bboxy450_term::restart::worker(&run_dir, &mut |line| println!("{line}"))
             .map_err(|reason| format!("restart: {reason}").into());
     }
-    if hook_args == ["--movement"] {
-        return movement::preview();
+    if hook_args == ["--movement"] || hook_args == ["--movement-check"] {
+        return movement::preview(hook_args == ["--movement-check"]);
     }
     if hook_args == ["--p1-headless"] {
         let report = perf_fixture::run()?;

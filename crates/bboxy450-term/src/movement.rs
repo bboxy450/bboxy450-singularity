@@ -214,9 +214,10 @@ type Rows = Result<Movement, String>;
 
 // This entry runs before desktop bootstrap. No supervisor, socket, journal
 // or account is opened. The mux reader runs in-process on an IO worker.
-pub fn preview() -> Result<(), Box<dyn std::error::Error>> {
+pub fn preview(check: bool) -> Result<(), Box<dyn std::error::Error>> {
     let events = EventLoop::<Rows>::with_user_event().build()?;
     let mut app = Preview {
+        check,
         proxy: events.create_proxy(),
         view: None,
         page: Page::default(),
@@ -233,6 +234,7 @@ pub fn preview() -> Result<(), Box<dyn std::error::Error>> {
 }
 
 struct Preview {
+    check: bool,
     proxy: EventLoopProxy<Rows>,
     view: Option<(Arc<Window>, Gpu)>,
     page: Page,
@@ -242,10 +244,14 @@ struct Preview {
     error: Option<String>,
 }
 
-fn create(events: &ActiveEventLoop) -> Result<(Arc<Window>, Gpu), Box<dyn std::error::Error>> {
+fn create(
+    events: &ActiveEventLoop,
+    check: bool,
+) -> Result<(Arc<Window>, Gpu), Box<dyn std::error::Error>> {
     let window = Arc::new(
         events.create_window(
             Window::default_attributes()
+                .with_visible(!check)
                 .with_title("Movement")
                 .with_inner_size(winit::dpi::LogicalSize::new(1140., 820.)),
         )?,
@@ -256,14 +262,25 @@ fn create(events: &ActiveEventLoop) -> Result<(Arc<Window>, Gpu), Box<dyn std::e
     });
     let surface = instance.create_surface(window.clone())?;
     let size = window.inner_size();
-    let gpu = bbt_rt::handle().block_on(Gpu::new(instance, surface, [size.width, size.height]))?;
+    let mut gpu =
+        bbt_rt::handle().block_on(Gpu::new(instance, surface, [size.width, size.height]))?;
+    // Gpu::new leaves the surface unconfigured; the first redraw can arrive before any Resized.
+    gpu.configure();
     Ok((window, gpu))
 }
 
 impl ApplicationHandler<Rows> for Preview {
     fn resumed(&mut self, events: &ActiveEventLoop) {
         if self.view.is_none() {
-            match create(events) {
+            match create(events, self.check) {
+                // Exercise the real surface before winit can deliver a resize.
+                Ok((_window, mut gpu)) if self.check => {
+                    self.error = gpu
+                        .acquire(None)
+                        .and_then(|frame| frame.ok_or_else(|| "No first Movement frame".to_owned()))
+                        .err();
+                    events.exit();
+                }
                 Ok(view) => self.view = Some(view),
                 Err(error) => {
                     self.error = Some(error.to_string());

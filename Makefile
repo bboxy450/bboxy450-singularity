@@ -2737,7 +2737,8 @@ test-movement:
 	@set -eu; . ./scripts/cache-env.sh; \
 	  MOVEMENT_CAPTURE="$(abspath $(TARGET_DIR))/movement" cargo nextest run \
 	    -p bboxy450-term-mux -p bboxy450-term-proto -p bboxy450-term \
-	    --lib --bin bboxy450-singularity --test gui_wire_golden -E 'test(movement_) | binary(gui_wire_golden)' --retries 0
+	    --lib --bin bboxy450-singularity --test gui_wire_golden -E 'test(movement_) | binary(gui_wire_golden)' --retries 0; \
+	  cargo run --locked -p $(APP_PACKAGE) --bin $(APP) --target-dir '$(TARGET_DIR)' -- --movement-check
 
 .PHONY: test-inbox
 test-inbox: build-harness
