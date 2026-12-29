@@ -228,6 +228,7 @@ impl App {
                 );
                 self.rich_panes.insert(id, pane);
             }
+            self.rich_attention(id);
             let pane = self.rich_panes.get_mut(&id).unwrap();
             pane.set_artifacts(artifacts);
             pane.set_theme(theme);
@@ -245,6 +246,59 @@ impl App {
             self.sync_text_ime();
         }
     }
+    /// Read the worker's exact draft after earlier keystrokes, never the previous frame.
+    fn rich_attention(&mut self, id: SeatId) {
+        use bboxy450_term::messaging::Reply;
+        use bbt_proto::messaging::{TaskRequest, TaskResponse};
+        let pane = &self.rich_panes[&id];
+        let Some(draft) = pane.snapshot.queued.clone() else {
+            return;
+        };
+        let op = draft.op;
+        let result = if self.backend_lost || self.closing || pane.generation != draft.generation {
+            Err("Seat changed or disconnected".to_string())
+        } else if let Some(model) = self.live_state.as_deref() {
+            if let Some(row) = model.operation_results.rows().find(|row| row.op == op) {
+                match &row.reply {
+                    Reply::Task(TaskResponse::Applied) => Ok(()),
+                    Reply::Refused(reason) | Reply::Unknown(reason) => Err(reason.clone()),
+                    _ => Err("Unexpected task response".into()),
+                }
+            } else {
+                if draft.sent.load(std::sync::atomic::Ordering::Acquire) {
+                    return;
+                }
+                let scope = model
+                    .gui_seats
+                    .iter()
+                    .find(|row| row.record.id.0 == id.0.0)
+                    .and_then(|row| {
+                        model
+                            .swarm_scope(bbt_proto::SwarmId::from_u128(row.record.swarm.0))
+                            .ok()
+                    });
+                if scope.is_some()
+                    && self.try_queue(live::UiMsg::Task {
+                        id: op,
+                        scope,
+                        request: TaskRequest::Queue {
+                            seat_id: bbt_mux::Ulid(id.0.0),
+                            generation: draft.generation,
+                            text: draft.text.clone(),
+                        },
+                    })
+                {
+                    draft.sent.store(true, std::sync::atomic::Ordering::Release);
+                    return;
+                }
+                Err("Workspace unavailable or command queue full".into())
+            }
+        } else {
+            Err("Workspace unavailable".into())
+        };
+        self.rich_panes[&id].send(Input::QueueResult(op, result));
+    }
+
     pub(super) fn rich_drain(&mut self) {
         let start = Instant::now();
         self.rich_drain_with_clock(|| start.elapsed());

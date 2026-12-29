@@ -463,6 +463,16 @@ impl Worker {
         {
             self.validate_python_context(actor.seat_id, actor.process_generation, &guard.expected)?;
         }
+        if context.call.tool == "task_queue" {
+            let args = &context.call.args;
+            let seat = self.controlled_seat(
+                serde_json::from_value(args["seat_id"].clone())?,
+                serde_json::from_value(args["generation"].clone())?,
+            )?;
+            if !context.port.binding.swarm.is_nil() && seat.swarm != context.port.binding.swarm {
+                return Err(invalid("queued task target moved to another swarm"));
+            }
+        }
         if let EffectReply::SeatControl {
             seat, generation, ..
         } = &context.reply
@@ -539,7 +549,7 @@ impl Worker {
                     };
                     if matches!(
                         context.call.tool.as_str(),
-                        "task_delegate" | "task_reassign"
+                        "task_delegate" | "task_reassign" | "task_queue"
                     ) {
                         let checked = (|| -> Result<()> {
                             let target: Ulid =

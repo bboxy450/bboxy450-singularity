@@ -1877,6 +1877,52 @@ fn native_frame_observation(b: bool) -> Model {
     m
 }
 
+// Singularity Ctrl+Enter. Keep credit with reuse per
+// https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
+fn queued_attention(b: bool) -> Model {
+    let mut m = model(
+        "QueuedAttention",
+        b,
+        &[
+            ("sent", 1, 0),
+            ("claimed", 1, 0),
+            ("changed", 1, 0),
+            ("settled", 1, 0),
+            ("cleared", 1, 0),
+        ],
+    );
+    action(&mut m, "Submit", eq(0, 0), &[(0, Int(1))]);
+    let pending = all([eq(0, 1), eq(3, 0)]);
+    action(
+        &mut m,
+        "Edit",
+        all([pending.clone(), eq(2, 0)]),
+        &[(2, Int(1))],
+    );
+    action(
+        &mut m,
+        "Claim",
+        all([pending.clone(), eq(1, 0)]),
+        &[(1, Int(1))],
+    );
+    action(&mut m, "RefuseOrLoseReply", pending.clone(), &[(3, Int(1))]);
+    action(
+        &mut m,
+        "Acknowledge",
+        all([pending, eq(1, 1)]),
+        &[
+            (3, Int(1)),
+            (4, if b { Int(1) } else { Int(1).minus(Var(2)) }),
+        ],
+    );
+    safe(
+        &mut m,
+        "OnlyClearCapturedDraft",
+        implies(eq(4, 1), all([eq(1, 1), eq(2, 0)])),
+    );
+    m
+}
+
 fn movement_refresh(b: bool) -> Model {
     let mut m = model("MovementRefresh", b, &[("due", 1, 1), ("reads", 2, 0)]);
     action(
@@ -1891,7 +1937,7 @@ fn movement_refresh(b: bool) -> Model {
 }
 
 pub fn cases() -> Vec<(Model, &'static str)> {
-    let families: [fn(bool) -> Model; 41] = [
+    let families: [fn(bool) -> Model; 42] = [
         seat_models::diagnostic_routing,
         native_surface_resize,
         crate_publication,
@@ -1932,6 +1978,7 @@ pub fn cases() -> Vec<(Model, &'static str)> {
         seats,
         seat_ingestion,
         movement_refresh,
+        queued_attention,
         arena,
     ];
     let mut cases = families

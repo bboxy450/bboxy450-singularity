@@ -676,6 +676,9 @@ pub fn rich_key(input: &Input<'_>) -> RichKey {
         {
             Some(P::Edit(E::Insert("\n".into())))
         }
+        Key::Named(NamedKey::Enter) if input.modifiers.state == ModifiersState::CONTROL => {
+            (!input.repeat).then_some(P::Queue)
+        }
         Key::Named(NamedKey::Enter) => Some(P::Enter),
         Key::Named(NamedKey::Escape) => Some(P::Cancel),
         Key::Named(NamedKey::Backspace) => Some(P::Edit(E::Delete { backwards: true })),
@@ -803,6 +806,35 @@ pub(crate) fn assert_adapter() {
     assert!(caps.caps && !caps.num);
     let keypad = macos_locks(1 << 21);
     assert!(!keypad.caps && !keypad.num);
+}
+
+#[cfg(test)]
+#[test]
+fn queued_attention_ctrl_enter_only() {
+    use crate::rich_pane::Input as P;
+    let mut input = Input {
+        logical_key: Key::Named(NamedKey::Enter),
+        unmodified_key: Key::Named(NamedKey::Enter),
+        physical_key: PhysicalKey::Code(KeyCode::Enter),
+        text: None,
+        text_all_modifiers: None,
+        location: KeyLocation::Standard,
+        state: ElementState::Pressed,
+        repeat: false,
+        modifiers: Modifiers::default(),
+    };
+    assert!(matches!(rich_key(&input), RichKey::Pane(P::Enter)));
+    input.modifiers.state = ModifiersState::SHIFT;
+    assert!(
+        matches!(rich_key(&input), RichKey::Pane(P::Edit(bbt_ui::text_edit::Command::Insert(s))) if s == "\n")
+    );
+    input.modifiers.state = ModifiersState::CONTROL;
+    assert!(matches!(rich_key(&input), RichKey::Pane(P::Queue)));
+    input.repeat = true;
+    assert!(matches!(rich_key(&input), RichKey::Consumed));
+    input.repeat = false;
+    input.state = ElementState::Released;
+    assert!(matches!(rich_key(&input), RichKey::Consumed));
 }
 
 #[cfg(test)]

@@ -2534,3 +2534,13 @@ implementation_tests = ["crates/bbt-mux/src/movement.rs", "crates/bboxy450-term/
 assumptions = "One window. Each IO read returns at most once. Collapse the wait after completion into the next deadline. No wall time guarantee."
 property = "One read at a time. Leaving the deadline armed during IO permits a second dispatch before the first completion."
 checks = ["make test-formal", "make test"]
+
+[[contract]]
+name = "QueuedAttention"
+title = "Ctrl+Enter preserves the operator draft until assignment"
+models = ["QueuedAttention", "BrokenQueuedAttention"]
+sources = ["crates/bboxy450-term/src/rich_pane.rs", "crates/bboxy450-term/src/rich_faces.rs", "crates/bboxy450-term/src/keyboard.rs", "crates/bbt-proto/src/messaging.rs", "crates/bbt-mux/src/mcp/work_items.rs", "crates/bbt-mux/src/logic/knowledge_effects.rs"]
+implementation_tests = ["crates/bbt-mux/tests/mcp.rs", "crates/bboxy450-term/src/rich_pane.rs", "crates/bboxy450-term/src/keyboard.rs", "crates/bboxy450-term/tests/swarm_workdir/rich_detach.rs"]
+assumptions = "One captured text and one operation ID. Host task creation and assignment are atomic. Changed means different content at acknowledgement. Stuttering allowed, progress requires the worker, host and UI to run and a response to arrive. Session identity, replay, storage and harness scheduling use implementation tests."
+property = "Only the matching confirmed assignment may clear unchanged input. Refusal or lost acknowledgement preserves the draft. The broken control clears edits on a late success."
+checks = ["make test-formal", "make test-queued-attention"]

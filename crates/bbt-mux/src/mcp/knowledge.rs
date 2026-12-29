@@ -566,6 +566,9 @@ pub(crate) fn write_plan(
                 .frontmatter
                 .as_object_mut()
                 .expect("validated frontmatter");
+            if metadata.contains_key("queued_by_user") {
+                return Err(denied("task_field_protected", "queued_by_user requires an operator submission"));
+            }
             if metadata.get("status").is_none() {
                 metadata.insert("status".into(), json!("open"));
             }

@@ -32,6 +32,8 @@ pub enum Input {
     Edit(ui::text_edit::Command),
     Attach(bboxy450_harness::frontends::gui::attachments::Intake),
     Enter,
+    Queue,
+    QueueResult(bbt_mux::Ulid, Result<(), String>),
     FeedDocument(String),
     Tab,
     Cancel,
@@ -64,8 +66,49 @@ impl Input {
         }
     }
 }
+/// One draft survives frame replacement and tab switches until the host acknowledges it.
+pub struct QueuedDraft {
+    pub op: bbt_mux::Ulid,
+    pub text: String,
+    pub generation: u64,
+    pub sent: AtomicBool,
+}
+impl QueuedDraft {
+    fn capture(view: &HarnessView, generation: u64) -> Result<Arc<Self>, String> {
+        let text = &view.composer.view.text;
+        if view.composer.composing()
+            || view.attachment_count() + view.pending_attachment_count() != 0
+        {
+            return Err("Finish composing and remove attachments to queue a text task".into());
+        }
+        if text.trim().is_empty() || text.len() > 65536 {
+            return Err("Enter a task of up to 64 KiB".into());
+        }
+        Ok(Arc::new(Self {
+            op: bbt_mux::Ulid::new(),
+            text: text.clone(),
+            generation,
+            sent: AtomicBool::new(false),
+        }))
+    }
+    fn complete(&self, view: &mut HarnessView, result: Result<(), String>) {
+        view.notice = Some(match result {
+            Ok(()) => {
+                if view.composer.view.text == self.text && !view.composer.composing() {
+                    view.edit(ui::text_edit::Command::SelectAll);
+                    view.edit(ui::text_edit::Command::Delete { backwards: true });
+                }
+                "Queued by user · Added to attention".into()
+            }
+            Err(reason) => format!("Check Tasks before retrying · {reason}"),
+        });
+        view.invalidate();
+    }
+}
+
 #[derive(Clone, Default)]
 pub struct Snapshot {
+    pub queued: Option<Arc<QueuedDraft>>,
     pub theme: ui::Theme,
     pub appearance_revision: u64,
     artifact_stamp: Option<(bbt_proto::gui::SwarmScope, u64)>,
@@ -115,7 +158,13 @@ impl Request {
     fn remote_allowed(&self, current: Option<Identity>, ready: bool, retired: bool) -> bool {
         let remote = matches!(
             &self.input,
-            Input::Enter | Input::FeedDocument(_) | Input::Click(_) | Input::Cancel | Input::Attach(_) | Input::Tab
+            Input::Enter
+                | Input::Queue
+                | Input::FeedDocument(_)
+                | Input::Click(_)
+                | Input::Cancel
+                | Input::Attach(_)
+                | Input::Tab
         );
         !remote || (ready && !retired && self.identity.is_some() && self.identity == current)
     }
@@ -130,6 +179,7 @@ impl bbt_rt::Waker for Signal {
 /// folds), the transcript and solved rows it showed, and its clock origin.
 /// Parked costs memory only; coming back shows it at once and streams the rest.
 pub struct Parked {
+    queued: Option<Arc<QueuedDraft>>,
     view: HarnessView,
     retained: bboxy450_harness::frontends::gui::bridge::Retained,
     image_root: Option<PathBuf>,
@@ -278,6 +328,7 @@ impl Pane {
                 .and_then(|parked| parked.image_preparation.clone())
                 .or_else(|| worker_image_root.clone().map(|root| crate::documents::images::transcript(root,images.clone())));
             bridge.set_image_preparation(image_preparation.clone());
+            let mut queued = saved.as_ref().and_then(|p| p.queued.clone());
             let (mut view, started) = match saved {
                 // Same view, same clock: what was on screen, then only newer events.
                 Some(Parked{view,retained,started,..}) => {
@@ -342,6 +393,21 @@ impl Pane {
                             if !key.is_some_and(|key|view.approval_key(key,&bridge)||view.complete(key)){view.edit(cmd);}
                         },
                         Input::Tab=>{view.run_completion(&bridge);},
+                        Input::Queue=>{
+                            if queued.is_none() {
+                                view.notice=Some(match QueuedDraft::capture(&view,generation) {
+                                    Ok(draft)=>{queued=Some(draft);"Adding to attention…".into()},
+                                    Err(reason)=>reason,
+                                });
+                                view.invalidate();
+                            }
+                        },
+                        Input::QueueResult(op,result)=>{
+                            if let Some(draft)=queued.take_if(|q|q.op==op) {
+                                draft.complete(&mut view,result);
+                            }
+                        },
+                        Input::Enter if queued.is_some()=>{},
                         Input::Enter=>{if !view.approval_key(ui::modules::approval::Key::Enter,&bridge)&&!view.run_completion(&bridge){send_draft(&mut view,&bridge);}},
                         Input::FeedDocument(text) => {
                             use bboxy450_harness::protocol::{InputBlock, Op, TurnMode};
@@ -372,7 +438,7 @@ impl Pane {
                                 }else{view.activate(action,&bridge);}
                             } else if let Some(layout)=&view.frame.layout && let Ok(regions)=ui::modules::composer::Regions::new(layout) {
                                 match regions.hit(at) {
-                                    Some(ui::modules::composer::Hit::Send)=>{if view.send_stops(&bridge.state){view.activate(Action::Interrupt,&bridge);}else{send_draft(&mut view,&bridge);}},
+                                    Some(ui::modules::composer::Hit::Send) if queued.is_none()=>{if view.send_stops(&bridge.state){view.activate(Action::Interrupt,&bridge);}else{send_draft(&mut view,&bridge);}},
                                     Some(ui::modules::composer::Hit::Body)=>{view.composer.handle(ui::modules::composer::Command::Focus(ui::modules::composer::Field::Body));view.invalidate();},
                                     _=>{},
                                 }
@@ -394,15 +460,15 @@ impl Pane {
                     let ime_caret=view.frame.layout.as_ref().and_then(|l|ui::modules::composer::Regions::new(l).ok()).and_then(|r|r.caret);
                     let mut images = view.attachment_images();
                     images.extend(view.transcript_images());
-                    let snapshot=Snapshot{theme,appearance_revision,artifact_stamp,text_runs,controls,links:view.frame.links.clone(),image_intake:bridge.image_intake_available(),images,attachment_count:view.attachment_count(),pending_attachment_count:view.pending_attachment_count(),generation,completed_inputs,notice:view.notice.clone(),retained_items:bridge.state.transcript.items.len(),order_len:bridge.state.transcript.order.len(),duplicate_durable:bridge.state.transcript.duplicate_durable,send_rect,ime_caret,focused:view.focused,composer_len:view.composer.view.text.len(),scroll:[view.frame.scroll,view.frame.max_scroll],approval_choices,paints,ready:bridge.state.ready,revision:bridge.state.revision,rect:Some(rect),projection:at.elapsed(),cursor:bridge.state.transcript.session.map(|session|(session,bridge.state.transcript.epoch,bridge.state.transcript.cursor)),error};
+                    let snapshot=Snapshot{queued:queued.clone(),theme,appearance_revision,artifact_stamp,text_runs,controls,links:view.frame.links.clone(),image_intake:bridge.image_intake_available(),images,attachment_count:view.attachment_count(),pending_attachment_count:view.pending_attachment_count(),generation,completed_inputs,notice:view.notice.clone(),retained_items:bridge.state.transcript.items.len(),order_len:bridge.state.transcript.order.len(),duplicate_durable:bridge.state.transcript.duplicate_durable,send_rect,ime_caret,focused:view.focused,composer_len:view.composer.view.text.len(),scroll:[view.frame.scroll,view.frame.max_scroll],approval_choices,paints,ready:bridge.state.ready,revision:bridge.state.revision,rect:Some(rect),projection:at.elapsed(),cursor:bridge.state.transcript.session.map(|session|(session,bridge.state.transcript.epoch,bridge.state.transcript.cursor)),error};
                     out.publish(snapshot);
                     published.store(completed_inputs, Ordering::Release);
-                    (bridge,view,rect,out,completed_inputs,voice)
+                    (bridge,view,rect,out,completed_inputs,voice,queued)
                 }).await;
-                let (b,v,r,o,c,d)=prepared;voice=d;bridge=b;view=v;rect=r;out=o;completed_inputs=c;
+                let (b,v,r,o,c,d,q)=prepared;queued=q;voice=d;bridge=b;view=v;rect=r;out=o;completed_inputs=c;
             }
             let retained=bridge.retained();
-            let _ = save_draft.send(Parked{view,retained,image_root:worker_image_root,image_preparation,artifacts:images,started});
+            let _ = save_draft.send(Parked{queued,view,retained,image_root:worker_image_root,image_preparation,artifacts:images,started});
         });
         Self {
             appearance,
@@ -696,6 +762,7 @@ mod tests {
     fn parked_draft(view: HarnessView) -> Parked {
         let bridge = Bridge::new(draft_wake());
         Parked {
+            queued: None,
             view,
             retained: bridge.retained(),
             image_root: None,
@@ -938,35 +1005,54 @@ mod tests {
         );
     }
     #[test]
+    fn queued_attention_preserves_newer_edits_and_refused_drafts() {
+        use ui::text_edit::Command::Insert;
+        let mut view = HarnessView::default();
+        assert!(QueuedDraft::capture(&view, 1).is_err());
+        view.edit(Insert("first".into()));
+        let draft = QueuedDraft::capture(&view, 1).unwrap();
+        draft.complete(&mut view, Err("offline".into()));
+        assert_eq!(view.composer.view.text, "first");
+        view.edit(Insert(" second".into()));
+        draft.complete(&mut view, Ok(()));
+        assert_eq!(view.composer.view.text, "first second");
+        QueuedDraft::capture(&view, 1)
+            .unwrap()
+            .complete(&mut view, Ok(()));
+        assert!(view.composer.view.text.is_empty());
+    }
+    #[test]
     fn cancel_requires_complete_ready_nonretired_identity() {
         let identity = Identity {
             session: serde_json::from_str("\"00000000000000000000000001\"").unwrap(),
             epoch: bboxy450_harness::protocol::Epoch(1),
             generation: 1,
         };
-        let request = Request {
-            input: Input::Cancel,
-            identity: Some(identity),
-        };
-        assert!(request.remote_allowed(Some(identity), true, false));
-        assert!(!request.remote_allowed(Some(identity), false, false));
-        assert!(!request.remote_allowed(Some(identity), true, true));
-        assert!(!request.remote_allowed(None, true, false));
-        for changed in [
-            Identity {
-                session: serde_json::from_str("\"00000000000000000000000002\"").unwrap(),
-                ..identity
-            },
-            Identity {
-                epoch: bboxy450_harness::protocol::Epoch(2),
-                ..identity
-            },
-            Identity {
-                generation: 2,
-                ..identity
-            },
-        ] {
-            assert!(!request.remote_allowed(Some(changed), true, false));
+        for input in [Input::Cancel, Input::Queue] {
+            let request = Request {
+                input,
+                identity: Some(identity),
+            };
+            assert!(request.remote_allowed(Some(identity), true, false));
+            assert!(!request.remote_allowed(Some(identity), false, false));
+            assert!(!request.remote_allowed(Some(identity), true, true));
+            assert!(!request.remote_allowed(None, true, false));
+            for changed in [
+                Identity {
+                    session: serde_json::from_str("\"00000000000000000000000002\"").unwrap(),
+                    ..identity
+                },
+                Identity {
+                    epoch: bboxy450_harness::protocol::Epoch(2),
+                    ..identity
+                },
+                Identity {
+                    generation: 2,
+                    ..identity
+                },
+            ] {
+                assert!(!request.remote_allowed(Some(changed), true, false));
+            }
         }
     }
 }

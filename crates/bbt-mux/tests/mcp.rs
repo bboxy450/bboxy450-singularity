@@ -535,6 +535,50 @@ impl Fixture {
     }
 }
 
+#[test]
+fn queued_attention_operator_creates_one_claimed_task_per_submission() {
+    use bbt_proto::GuiReply;
+    use bbt_proto::messaging::{TaskRequest, TaskResponse};
+    let f = Fixture::new();
+    let device = f.prepare_operator();
+    let text = "Inspect this change\nPreserve the draft.";
+    let request = |generation| TaskRequest::Queue {
+        seat_id: f.own.id,
+        generation,
+        text: text.into(),
+    };
+    assert!(matches!(
+        f.gui_task(request(f.own.generation + 1)),
+        GuiReply::Error { .. }
+    ));
+    for _ in 0..2 {
+        let response = f.gui_task(request(f.own.generation));
+        let GuiReply::Task {
+            op,
+            response: TaskResponse::Applied,
+        } = response
+        else {
+            panic!("queue refused: {response:?}");
+        };
+        let result = f.gui_task(TaskRequest::Status {
+            task_path: None,
+            task_id: Some(op),
+        });
+        let GuiReply::Task {
+            response: TaskResponse::Item { item },
+            ..
+        } = result
+        else {
+            panic!("task missing: {result:?}");
+        };
+        assert_eq!(item.metadata["delegated_by"], format!("operator:{device}"));
+        assert_eq!(item.metadata["assignee"], format!("seat:{}", f.own.id));
+        assert_eq!(item.metadata["status"], "claimed");
+        assert_eq!(item.metadata["queued_by_user"], true);
+        assert!(item.body.contains(text));
+    }
+}
+
 // keeps: decision #28
 #[test]
 fn gui_operator_dm_replays_once_and_tasks_share_mcp_verification() {

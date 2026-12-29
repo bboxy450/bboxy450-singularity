@@ -560,6 +560,7 @@ pub(crate) fn mutation(tool: &str) -> bool {
     matches!(
         tool,
         "task_report"
+            | "task_queue"
             | "task_delegate"
             | "task_reassign"
             | "task_accept"
@@ -779,6 +780,7 @@ pub(crate) fn call(op_id: Ulid, request: TaskRequest) -> Checked<Call> {
         TaskRequest::ImportContext {} => "task_import_context",
         TaskRequest::List { .. } => "task_list",
         TaskRequest::Status { .. } => "task_status",
+        TaskRequest::Queue { .. } => "task_queue",
         TaskRequest::Delegate { .. } => "task_delegate",
         TaskRequest::Reassign { .. } => "task_reassign",
         TaskRequest::Accept { .. } => "task_accept",
@@ -1078,6 +1080,54 @@ pub(crate) fn prepare(
             Effect::Task {
                 document: task(&args.task_path)?,
                 action: Box::new(Action::Report(args)),
+            }
+        }
+        "task_queue" => {
+            if !matches!(actor, Actor::Operator { .. }) {
+                return Err("only the signed operator can queue a user task".into());
+            }
+            #[derive(Deserialize)]
+            #[serde(deny_unknown_fields)]
+            struct Queue {
+                seat_id: Ulid,
+                generation: u64,
+                text: String,
+            }
+            let Queue {
+                seat_id,
+                generation,
+                text,
+            } = tools::parse(&call.args)?;
+            bounded(&text, 65536, "queued message")?;
+            let target = target(registry, actor, seat_id)?;
+            if target.lifecycle != Lifecycle::Open || target.generation != generation {
+                return Err("queued task target changed".into());
+            }
+            let role = target.role.name.clone();
+            validate_task_role(&target, &role)?;
+            let id = call.op_id;
+            let preview: String = text
+                .trim()
+                .lines()
+                .next()
+                .unwrap_or_default()
+                .chars()
+                .take(80)
+                .collect();
+            let document = Document {
+                id: id.to_string(),
+                path: format!("tasks/queued-{id}.den"),
+                metadata: json!({"id":id,"type":"task","status":"open","assignee":"none",
+                    "title":format!("Queued by user · {preview}"),"queued_by_user":true,"swarm":target.swarm}),
+                body: text,
+                digest: String::new(),
+                error: None,
+                links: Vec::new(),
+                written_header: None,
+            };
+            Effect::Task {
+                document,
+                action: Box::new(Action::Delegate { target, role }),
             }
         }
         "task_delegate" => {
@@ -1616,6 +1666,15 @@ fn transition(mut doc: Document, action: Action, actor: &Actor, call: &Call) -> 
                     "verify_result command does not match task verify; run `{verify}` and report its exit, or ask the delegator to amend verify"
                 ));
             }
+            // A free-form operator request has no predetermined test. Pin the first
+            // reported check. Subsequent reports and acceptance use the usual guards.
+            if doc.metadata["queued_by_user"] == true
+                && doc.metadata["verify"].is_null()
+                && matches!(delegator, Recipient::Operator(_))
+                && let Some(result) = &report.verify_result
+            {
+                doc.metadata["verify"] = json!(result.command);
+            }
             doc.metadata["status"] = json!("reported");
             doc.metadata["report"] = json!({"summary":report.summary,"commit":report.commit,"reported_by":actor.reference(),"op_id":call.op_id,"verify_revision":verify_revision(&doc.metadata)?});
             // Every change traces upward: which role on which harness produced this result.
@@ -1663,7 +1722,14 @@ fn transition(mut doc: Document, action: Action, actor: &Actor, call: &Call) -> 
             notices.push((
                 Recipient::Seat(target.id),
                 "delegate",
-                delegation_wake(&role, &path),
+                if call.tool == "task_queue" {
+                    format!(
+                        "Queued by user. {} Choose and report a check for this request.",
+                        delegation_wake(&role, &path)
+                    )
+                } else {
+                    delegation_wake(&role, &path)
+                },
             ));
         }
         Action::Reassign(target) => {
@@ -1744,7 +1810,7 @@ fn transition(mut doc: Document, action: Action, actor: &Actor, call: &Call) -> 
             path: doc.path,
             metadata: doc.metadata,
             body: doc.body,
-            expected: Some(doc.digest),
+            expected: (call.tool != "task_queue").then_some(doc.digest),
         }],
         wakes,
     })

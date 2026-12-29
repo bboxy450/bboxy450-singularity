@@ -1027,6 +1027,12 @@ pub enum Response {
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(tag = "op", rename_all = "snake_case", deny_unknown_fields)]
 pub enum TaskRequest {
+    /// Ctrl+Enter in the operator's rich seat composer. One signed task, one assignment.
+    Queue {
+        seat_id: Ulid,
+        generation: u64,
+        text: String,
+    },
     ImportContext {},
     List {
         #[serde(default, skip_serializing_if = "is_false")]

@@ -372,6 +372,7 @@ help:
 	  'make test-harness-branding       All harness menu/row labels, marks and omission control' \
 	  'make test-harness-native         Scripted harness seat, socket delivery, rich face and bounded cleanup' \
 	  'make run-movement                Open the native read-only Movement window' \
+	  'make test-queued-attention      Ctrl+Enter, draft preservation and signed task assignment' \
 	  'make test-movement               Native Movement rows and offscreen captures' \
 	  'make test-inbox                  Answer a real harness question and capture the offscreen inbox' \
 	  'make test-question-answer-formal Check first-answer models with native Yarn/TLC and Java TLC' \
@@ -2731,6 +2732,12 @@ run-movement:
 	@set -eu; . ./scripts/cache-env.sh; \
 	  cargo build --locked -p $(APP_PACKAGE) --bin $(APP) --target-dir '$(TARGET_DIR)'; \
 	  exec '$(TARGET_DIR)/debug/$(APP)' --movement
+
+.PHONY: test-queued-attention
+test-queued-attention: init-submodules
+	@set -eu; . ./scripts/cache-env.sh; \
+	  cargo nextest run --locked -p bboxy450-term-mux -p bboxy450-term \
+	    --lib --bin bboxy450-singularity --test it -E 'test(queued_attention) | test(cancel_requires_complete_ready_nonretired_identity)' --retries 0 --no-tests=fail
 
 .PHONY: test-movement
 test-movement:

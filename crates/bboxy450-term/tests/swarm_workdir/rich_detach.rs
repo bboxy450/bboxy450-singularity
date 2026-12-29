@@ -261,7 +261,7 @@ fn rich_app_routes_composer_approval_scroll_and_focus() {
     fs::write(
         &shim,
         format!(
-            "#!/usr/bin/python3\nimport os,sys\nargs=[a for a in sys.argv[1:] if a!='--yolo']\nos.execv({0},[{0},*args,'--scripted',{1},'--scripted',{2},'--scripted',{3}])\n",
+            "#!/usr/bin/python3\nimport os,sys\nargs=[a for a in sys.argv[1:] if a!='--yolo']\nos.execv({0},[{0},*args,'--scripted',{1},'--scripted',{2},'--scripted',{3},'--scripted',{3}])\n",
             serde_json::to_string(&binary).unwrap(),
             serde_json::to_string(&long).unwrap(),
             serde_json::to_string(&tool).unwrap(),
@@ -332,6 +332,25 @@ fn rich_app_routes_composer_approval_scroll_and_focus() {
         (r["focused"] == true).then_some(())
     });
     submit(&f, "Run the tool after explicit native approval");
+    // Queue work while the previous turn is waiting on approval. The task must
+    // exist before approval, but the next turn must not start until completion.
+    wait(|| rich(&f, &seat, 1)["approval_choices"][0].is_array().then_some(()));
+    f.ctl(&["ui", "input", &json!({"kind":"commit","text":"Review after approval"}).to_string()]);
+    wait(|| (rich(&f, &seat, 1)["composer_len"] == 21).then_some(()));
+    f.ctl(&["ui", "input", &json!({
+        "kind":"key","logical":"Enter","physical":"Enter","unmodified":"Enter",
+        "event":"press","modifiers":{"control":true}
+    }).to_string()]);
+    wait_with_message("Ctrl+Enter did not commit the task", || {
+        (rich(&f, &seat, 1)["composer_len"] == 0).then_some(())
+    });
+    let tasks = fs::read_dir(f.root.join("repository/.bboxy/tasks")).unwrap()
+        .flatten()
+        .filter(|entry| entry.file_name().to_string_lossy().starts_with("queued-"))
+        .collect::<Vec<_>>();
+    assert_eq!(tasks.len(), 1);
+    let task = fs::read_to_string(tasks[0].path()).unwrap();
+    assert!(task.contains("Queued by user") && task.contains("Review after approval") && task.contains(&seat));
     let approval_frame = wait(|| {
         let frame = rich_frame(&f, &seat, 1);
         let r = &frame["rich_observation"][&seat];
@@ -361,18 +380,23 @@ fn rich_app_routes_composer_approval_scroll_and_focus() {
             .iter()
             .filter(|e| e["event"]["type"] == "turn_ended")
             .count()
-            == 2)
+            == 3)
             .then_some(())
     });
     let all = events(&log);
+    let boundaries: Vec<_> = all.iter()
+        .filter_map(|e| e["event"]["type"].as_str())
+        .filter(|kind| matches!(*kind, "turn_started" | "turn_ended"))
+        .collect();
+    assert_eq!(boundaries, ["turn_started", "turn_ended"].repeat(3));
     assert_eq!(
         all.iter()
             .filter(|e| e["event"]["type"] == "turn_queued")
             .count(),
-        2
+        3
     );
     println!(
-        "rich-app-input: seat={seat} composer_turns=2 wheel_before={} wheel_after={} approval_scroll={} approval_click=[{ax},{ay}] tool=approved identity={identity_before}",
+        "rich-app-input: seat={seat} composer_turns=2 queued_tasks=1 wheel_before={} wheel_after={} approval_scroll={} approval_click=[{ax},{ay}] tool=approved identity={identity_before}",
         full["scroll"], scrolled["scroll"], approval["scroll"]
     );
 }
