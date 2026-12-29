@@ -119,6 +119,14 @@ source that names nothing is X201. Sources are listed under "Provenance" in the 
 
 Parameterless events, effects and handlers omit parentheses.
 A type is `Bool`, `Int[LO..HI]`, a declared enum, or `Set[ENUM]`.
+Two finite type constructors expand during parsing. `Fin[n]` means `Int[0..n-1]`
+for positive n. `Nat[n]` means `Int[0..n]` for nonnegative n. Supply a decimal
+literal in the signed 64-bit range. Bare Fin and Nat remain available as enum
+names. Both forms inherit integer arithmetic, range checks and exploration limits.
+
+In expressions, `≤ ≥ ≠ ∧ ∨ ¬ ⇒` denote `<= >= != && || ! ==>` in order.
+Each symbol occupies one source character. Strings and comments are unchanged.
+
 Integer bounds are inclusive, signed, and finite; enum members use `Enum.Member`.
 An enum is a finite model-checking domain, not an unbounded type.
 Initializers are closed expressions: they may use enum members and local quantifier
@@ -202,7 +210,7 @@ The kinds are `task`, `epic`, `report`, `decision`, `e2e`, `proposal`, `bug`, `r
 
 `managed { name = value }` is the one block the host writes (identity, status, assignee).
 A field the checker does not know is kept, not refused. A top-level field is written
-once, except `channel` and `gate`.
+once, except `channel`, `gate` and `evidence`.
 
 | Kind | Required fields |
 |---|---|

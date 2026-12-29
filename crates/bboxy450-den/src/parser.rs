@@ -221,6 +221,18 @@ impl Lexer {
                 TokenKind::Text(self.string(false)?)
             } else if c == '`' {
                 TokenKind::Quoted(self.string(true)?)
+            } else if let Some(op) = match c {
+                '≤' => Some("<="),
+                '≥' => Some(">="),
+                '≠' => Some("!="),
+                '∧' => Some("&&"),
+                '∨' => Some("||"),
+                '¬' => Some("!"),
+                '⇒' => Some("==>"),
+                _ => None,
+            } {
+                self.bump();
+                TokenKind::Symbol(op.into())
             } else {
                 let mut symbol = None;
                 for candidate in [
@@ -461,6 +473,16 @@ impl Parser {
         let name = self.name()?;
         let kind = match name.text.as_str() {
             "Bool" => Ty::Bool,
+            "Fin" | "Nat" if self.take("[") => {
+                let n = self.integer()?;
+                self.need("]")?;
+                // Fin counts inhabitants. Nat names the inclusive upper bound.
+                let offset = i64::from(name.text == "Fin");
+                if n < offset {
+                    return Err(syntax(name.pos, "finite domain must contain zero"));
+                }
+                Ty::Int(0, n - offset)
+            }
             "Int" => {
                 self.need("[")?;
                 let lo = self.integer()?;

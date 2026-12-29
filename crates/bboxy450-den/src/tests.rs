@@ -739,3 +739,22 @@ fn a_managed_block_changes_no_engine_output() {
     );
     assert_eq!(check(&bad).diagnostics[0].code, "X101");
 }
+
+#[test]
+fn finite_domains_and_mathematical_notation() {
+    let sample = r#"module specs.Slots
+spec Slots {
+  intent "Select one of two slots."
+  state { slot: Fin[2] = 0; count: Nat[1] = 0 }
+  event Pick(i: Fin[2])
+  on Pick(i) { case pick if slot != i => { slot = i; count = i }; case same otherwise => ignore Selected }
+  invariant SLOTS_001 "same bounds" = slot ≤ 1 ∧ count ≥ 0 ∧ ¬(slot ≠ count)
+  scenario "upper endpoint" { Pick(1) ~> accepted; expect slot == 1 }
+}"#;
+    let report = check(sample);
+    assert!(report.diagnostics.is_empty(), "{}", report.to_text());
+    for bad in ["Fin[0]", "Fin[-1]", "Nat[-1]", "Fin[-9223372036854775808]"] {
+        assert!(!check(&sample.replace("Fin[2]", bad)).diagnostics.is_empty());
+    }
+    assert!(!check(&sample.replace("Pick(1)", "Pick(2)")).diagnostics.is_empty());
+}

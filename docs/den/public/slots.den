@@ -1,0 +1,9 @@
+module specs.Slots
+spec Slots {
+  intent "Select one of two slots."
+  state { slot: Fin[2] = 0; count: Nat[1] = 0 }
+  event Pick(i: Fin[2])
+  on Pick(i) { case pick if slot != i => { slot = i; count = i }; case same otherwise => ignore Selected }
+  invariant SLOTS_001 "same bounds" = slot ≤ 1 ∧ count ≥ 0 ∧ ¬(slot ≠ count)
+  scenario "upper endpoint" { Pick(1) ~> accepted; expect slot == 1 }
+}

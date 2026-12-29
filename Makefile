@@ -3404,3 +3404,7 @@ test-workbooks-orient:
 .PHONY: test-workbook-sources
 test-workbook-sources: init-submodules
 	cargo nextest run -p bboxy450-ui -p bboxy450-term -p bboxy450-term-mux --lib -E 'test(workbook_sources) | test(workbooks_orient)'
+
+.PHONY: test-den
+test-den:
+	cargo run --quiet -p bboxy450-den -- check docs/den/public/slots.den
