@@ -1,0 +1,193 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sessions</title>
+<link rel="stylesheet" href="../lab.css">
+<style>
+body {display:flex;flex-direction:column;font:11px var(--font-mono);color:var(--fg-dim);overflow:hidden}
+header,footer {display:flex;align-items:center;gap:14px;background:var(--surface);padding:0 10px;height:30px;flex:none}
+header {border-bottom:1px solid var(--line)}
+footer {border-top:1px solid var(--line)}
+strong,b {color:var(--fg)}
+strong {font:600 13px var(--font-chrome)}
+.push {margin-left:auto}
+.calls {color:#58d7ff}
+.bad {color:var(--c-errored)}
+.ask {color:var(--c-waiting)}
+.claude {color:#d69cff}
+.codex {color:var(--accent-soft)}
+main {flex:1;display:flex;flex-direction:column;padding:0 8px;min-height:0;overflow:auto}
+.row {display:grid;grid-template-columns:112px 1fr 52px 48px;align-items:center;text-align:right;flex:1;min-height:11px}
+.row:hover {background:var(--surface-2);color:var(--fg)}
+.name {text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.name span {display:inline-block;width:16px}
+.track {position:relative;height:calc(100% - 1px);display:grid;grid-template-columns:repeat(var(--cols),minmax(0,1fr));background:color-mix(in srgb,var(--surface) 49%,transparent)}
+.track::before {content:"";position:absolute;inset:0;background:linear-gradient(to right,var(--line) 1px,transparent 1px) 0 0 / calc(600% / var(--cols)) 100%;opacity:.55;pointer-events:none}
+.track:hover {background-color:var(--surface)}
+.axis,.runs {flex:none;height:21px}
+.runs {height:46px;margin-top:6px}
+.runs .track {align-items:end}
+.axis .track {background:none;align-items:center}
+.axis .track::before {display:none}
+.hour {background:var(--fg-dim);margin-right:2px;min-height:2px}
+.tick {width:max-content}
+.cell {position:relative;grid-row:1;cursor:crosshair}
+.cell:hover,.hour:hover {outline:1px solid var(--fg)}
+.cell i {position:absolute;top:50%;transform:translateY(-50%);left:0;width:calc(100% - 1px);min-width:2px;height:var(--size);background:currentColor}
+.cell.start:not(.turn)::before {content:"";position:absolute;left:0;top:28%;height:45%;border-left:1px solid var(--fg)}
+.cell.command {border-top:2px solid var(--c-errored)}
+.cell.turn::before {content:"";position:absolute;bottom:5%;width:80%;left:0;height:1px;background:var(--fg)}
+.cell.last::after {content:"";position:absolute;top:50%;right:0;width:3px;height:3px;border-radius:50%;background:var(--fg)}
+.cell em {position:absolute;left:50%;top:12%;width:4px;height:4px;transform:translateX(-50%) rotate(45deg);border:1px solid currentColor;background:var(--bg)}
+.cell em.ask {background:currentColor;width:6px;height:6px;z-index:1}
+#tip {position:fixed;z-index:2;pointer-events:none;background:var(--surface);color:var(--fg);border:1px solid var(--line);padding:8px;white-space:pre-wrap;overflow-wrap:anywhere;max-width:min(420px,95vw);max-height:95vh;overflow:auto;line-height:1.5}
+@media(max-width:750px),(max-height:510px){
+ body {font-size:10px}
+ header,footer {height:23px;gap:8px;padding:0 5px}
+ main {padding:0 4px}
+ .row {grid-template-columns:67px 1fr 33px 32px}
+ .runs {height:24px;margin-top:2px}
+ .axis {height:16px}
+ .name span {width:11px}
+}
+</style>
+<header><strong>Sessions</strong><b id="count"></b><span class="calls" id="calls"></span><span class="bad" id="failed"></span><span class="ask" id="waiting"></span><span class="push" data-tip="Input and output tokens · not recorded">Tokens —</span><b id="stamp"></b></header>
+<main></main>
+<footer><span class="codex">■ codex</span><span class="claude">▲ claude</span><span>● agy</span><span class="push calls" data-tip="Brightness · logarithmic call count. Grey · raster bucket without calls. Click a mark to pin and scroll.">▪■ calls</span><span class="bad" data-tip="Red square · failed calls in raster. Red cap · failed command start. Counts may overlap.">■ failed</span><span>━ turn</span><span>◇ asked</span><span class="ask">◆ waiting</span><span>• last</span><span>10m</span></footer>
+<div id="tip" hidden></div>
+<script src="../tokens.js"></script>
+<script src="../lab.js"></script>
+<script src="../movement-data.js"></script>
+<script>
+Lab.prefs.theme='dark'
+Lab.applyTokens()
+const M=window.MOVEMENT, main=document.querySelector('main'), now=M.meta.generated_ms
+const step=600000, hour=6*step, start=Math.floor(Math.min(...M.session_raster_10m.map(r=>r.t))/hour)*hour
+const cols=Math.floor((now-start)/step)+1
+main.style.setProperty('--cols',cols)
+const time=t=>t==null?'not recorded':new Date(t).toISOString().replace('T',' ')
+const sum=(rows,key)=>rows.reduce((n,r)=>n+r[key],0)
+const pending=q=>!q.ended_ms && ['open','pending','waiting','running'].includes(q.status)
+function node(parent,cls,value='',detail=''){
+  const el=document.createElement('div')
+  el.className=cls
+  el.textContent=value
+  if(detail) el.dataset.tip=detail
+  parent.append(el)
+  return el
+}
+const range=time(start)+' – '+time(now)
+count.textContent=M.sessions.length
+calls.textContent=sum(M.session_raster_10m,'tool_calls')+' calls'
+failed.textContent=sum(M.session_raster_10m,'failed')+' failed'
+calls.dataset.tip=failed.dataset.tip='Session raster · '+range
+waiting.textContent=M.questions.filter(pending).length+' waiting'
+waiting.dataset.tip='Open operator questions in snapshot'
+stamp.textContent=time(now).slice(11,16)+' UTC'
+stamp.dataset.tip=range
+function lane(cls,label,total,age,detail){
+  const row=node(main,'row '+cls)
+  node(row,'name',label,detail)
+  const track=node(row,'track')
+  node(row,'',total,detail)
+  node(row,'',age,detail)
+  return track
+}
+const runs=lane('runs','Runs / h','','','Python runs across all sessions · no session ID recorded')
+const axis=lane('axis','UTC','Calls','Last','10-minute columns · '+range)
+const hours=[]
+for(let t=start;t<=now;t+=hour){
+  const rows=M.runs_1h.filter(r=>r.t===t)
+  hours.push({t,rows,n:sum(rows,'n')})
+}
+const peak=Math.max(...hours.map(h=>h.n))
+for(const [i,{t,rows,n}] of hours.entries()){
+  const col=i*6+1
+  if(n){
+    const bar=node(runs,'hour','',[time(t),...rows.map(r=>r.status+' · '+r.n+' runs · '+r.calls+' calls')].join('\n'))
+    bar.style.gridColumn=col+' / span '+Math.min(6,cols-col+1)
+    bar.style.height=n/peak*100+'%'
+  }
+  if(i%2===0 && cols-col>=5){
+    const tick=node(axis,'tick',time(t).slice(11,13),time(t))
+    tick.style.gridColumn=col
+  }
+}
+const symbols={codex:'■',claude:'▲',agy:'●'}
+const sessions=M.sessions.slice().sort((a,b)=>b.last_ms-a.last_ms)
+const maxCalls=Math.max(...M.session_raster_10m.map(r=>r.tool_calls))
+for(const [index,s] of sessions.entries()){
+  const seat=M.seats.find(x=>x.session===s.session)
+  const own=rows=>rows.filter(x=>x.session===s.session)
+  const raster=own(M.session_raster_10m)
+  const mins=Math.floor((now-s.last_ms)/60000)
+  const age=mins<60?mins+'m':mins<1440?Math.floor(mins/60)+'h':Math.floor(mins/1440)+'d'
+  const title=s.profile+' · '+(seat?.name??'seat not recorded')+' · '+s.session
+  const info=[title,s.cwd,s.branch??'branch not recorded','Start '+time(s.started_ms),'Last '+time(s.last_ms),s.turns+' turns','Calls in raster · '+range].join('\n')
+  const track=lane('',seat?.name??String(index+1).padStart(2,'0'),raster.length?sum(raster,'tool_calls'):'—',age,info)
+  const glyph=document.createElement('span')
+  glyph.className=s.profile
+  glyph.textContent=symbols[s.profile]
+  track.previousSibling.prepend(glyph)
+  const cells=new Map()
+  function mark(t,kind,detail){
+    if(t==null || t<start || t>now) return
+    const col=Math.floor((t-start)/step)+1
+    if(!cells.has(col)){
+      const el=node(track,'cell','',title+'\n'+time(start+(col-1)*step)+' · 10m')
+      el.style.gridColumn=col
+      cells.set(col,el)
+    }
+    const el=cells.get(col)
+    el.classList.add(kind)
+    el.dataset.tip+='\n'+detail
+    return el
+  }
+  for(const r of raster){
+    const el=mark(r.t,r.failed?'bad':r.tool_calls?'calls':'message',
+      r.tool_calls+' calls · '+r.failed+' failed · '+r.questions+' questions\n'+r.user_messages+' user · '+r.agent_messages+' agent messages')
+    const square=document.createElement('i')
+    square.style.opacity=r.tool_calls ? .35+.65*Math.log1p(r.tool_calls)/Math.log1p(maxCalls):.55
+    el.append(square)
+  }
+  mark(s.started_ms,'start','Session start '+time(s.started_ms))
+  mark(s.last_ms,'last','Last record '+time(s.last_ms))
+  for(const t of own(M.turns)){
+    mark(t.started_ms,'turn','↳ '+time(t.started_ms)+' '+t.turn)
+    mark(t.ended_ms,'turn','↲ '+time(t.ended_ms)+' '+t.reason)
+  }
+  for(const f of own(M.failed_commands)){
+    mark(f.started_ms,'command',time(f.started_ms)+' '+f.label+' · '+f.status+' · exit '+(f.exit_code??'not recorded'))
+  }
+  for(const q of own(M.questions)){
+    const el=mark(q.started_ms,'question',time(q.started_ms)+' '+q.status+' · '+q.body.split('","schema"')[0].replace(/^.*?"message":"/,''))
+    if(el){
+      const diamond=el.querySelector('em')||el.appendChild(document.createElement('em'))
+      if(pending(q)) diamond.className='ask'
+    }
+  }
+}
+function size(){
+  main.style.setProperty('--size',Math.max(2,axis.clientWidth/cols-1)+'px')
+}
+size()
+window.addEventListener('resize',size)
+let pinned=false
+document.onclick=e=>{
+  if(tip.contains(e.target)) return
+  pinned=!pinned && !tip.hidden
+  tip.style.pointerEvents=pinned?'auto':'none'
+  if(!pinned) tip.hidden=true
+}
+document.onpointermove=e=>{
+  if(pinned) return
+  const target=e.target.closest('[data-tip]')
+  tip.hidden=!target
+  if(!target) return
+  tip.textContent=target.dataset.tip
+  tip.scrollTop=0
+  tip.style.left=Math.max(0,Math.min(e.clientX+12,innerWidth-tip.offsetWidth-4))+'px'
+  tip.style.top=Math.max(0,Math.min(e.clientY+12,innerHeight-tip.offsetHeight-4))+'px'
+}
+document.documentElement.onpointerleave=()=>{if(!pinned) tip.hidden=true}
+</script>

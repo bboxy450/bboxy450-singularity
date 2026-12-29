@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Code</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../lab.css">
+<script src="../tokens.js"></script>
+<script src="../lab.js"></script>
+<script src="../movement-data.js"></script>
+<style>
+body { display:flex; flex-direction:column; --seat:var(--accent-soft); --left:130px; --right:145px }
+main { flex:1; display:flex; flex-direction:column; padding:0 10px 6px; font:12px var(--font-mono); color:var(--fg-dim) }
+#key,.row { display:flex; align-items:center }
+#key { justify-content:space-between; height:34px; font-size:11px }
+#key span { display:flex; align-items:center; gap:5px }
+i { display:inline-block; width:8px; height:8px; background:var(--ink) }
+.dual { border-bottom:2px solid var(--asked) }
+.row { flex:1; min-height:0 }
+.label { width:var(--left); padding-right:10px; text-align:right }
+.total { width:var(--right); padding-left:10px; display:flex; justify-content:space-between }
+.track { position:relative; flex:1; height:calc(100% - 2px); background:color-mix(in srgb,var(--fg-dim) 7%,var(--bg)) }
+.track::after { content:""; position:absolute; inset:0; background:linear-gradient(90deg,var(--line) 1px,transparent 1px) 0 0 / calc(100% / 7) 100%; pointer-events:none }
+.group { color:var(--fg); flex:none; height:26px; font-weight:bold }
+.group .track { height:1px; background:var(--line) }
+.hist { height:60px; flex:none }
+.hist .track { background:none; display:flex; align-items:end; padding-bottom:19px }
+.hist b { flex:1; background:var(--fg); border-right:1px solid var(--bg) }
+.hist small { position:absolute; bottom:2px; padding-left:4px }
+.mark { position:absolute; z-index:1; cursor:crosshair }
+.mark:hover { outline:1px solid var(--fg); outline-offset:1px; z-index:2 }
+.row:has(.mark:hover) { color:var(--fg) }
+.row:has(.mark:hover) .track { background:var(--surface) }
+#tip { position:fixed; z-index:3; pointer-events:none; padding:9px 12px; background:var(--surface); border:1px solid var(--accent-soft); border-radius:var(--r-row); max-width:min(435px,95vw); white-space:pre-wrap; overflow-wrap:anywhere; font:11px/1.45 var(--font-mono) }
+#tip::first-line { font-weight:bold; color:var(--accent-soft) }
+@media(max-width:760px),(max-height:510px) {
+ body { --left:103px; --right:97px }
+ main { padding:0 4px 3px; font-size:10px }
+ .total { padding-left:4px }
+ .label { padding-right:5px }
+ #key { font-size:10px; height:24px }
+ #key span { gap:3px }
+ .hist { height:40px }
+ .group { height:17px }
+}
+</style>
+<body>
+<header class="strip"><strong class="name">Code</strong><span class="title">origin/main</span><span id="count" class="mono"></span></header>
+<main><div id="key"></div></main>
+<div id="tip" hidden></div>
+<script>
+Lab.prefs.theme = 'dark'
+Lab.prefs.density = 'cozy'
+Lab.applyTokens()
+const {el} = Lab
+const {commits, tasks, task_events, meta} = window.MOVEMENT
+const main = document.querySelector('main')
+const tip = document.querySelector('#tip')
+const colors = TOKENS.color.doc
+document.body.style.setProperty('--asked', colors.invariant)
+const kinds = {
+  'Task': [colors.spec, 'Task trailer · no matching done transition recorded'],
+  'Done ✓': [colors.task, 'Claim before done · verify exit 0'],
+  'Done ?': [colors.epic, 'Claim before done · no verify exit 0 recorded'],
+  'Import': [colors.note, 'Done without a prior claim in this root'],
+  'Asked': [colors.invariant, 'Asked trailer · gold edge when both trailers are present'],
+  'None': [colors.bug, 'Neither trailer recorded']
+}
+const missing = 'not recorded'
+const time = ms => new Date(ms).toISOString()
+const start = meta.generated_ms - meta.window_ms
+const hour = 3600000
+const key = path => path.replace(/\.(den|md)$/, '')
+const docs = new Map(tasks.map(t => [key(t.path), t]))
+const claims = new Map(), done = new Map()
+for (const e of task_events) {
+  if (e.knowledge_root_id !== meta.knowledge_root_id) continue
+  if (e.to === 'claimed') claims.set(e.task, Math.min(claims.get(e.task) ?? Infinity, e.ts_ms))
+  if (e.to === 'done') done.set(e.task, Math.max(done.get(e.task) ?? 0, e.ts_ms))
+}
+function trace(c, t) {
+  if (!c.task) return c.asked ? 'Asked' : 'None'
+  if (!t || !done.has(t.id)) return 'Task'
+  if (!(claims.get(t.id) < done.get(t.id))) return 'Import'
+  return t.verify_exit === 0 ? 'Done ✓' : 'Done ?'
+}
+function area(path) {
+  if (path === 'crates/bbt-doc') return 'bbt-doc'
+  if (path.startsWith('crates/')) return path.split('/')[1].replace(/^(bbt-|bboxy450-)/, '')
+  if (path.startsWith('plugins')) return 'plugins'
+  if (path.endsWith('.md')) return 'docs'
+  if (path.startsWith('Cargo.') || path === 'Makefile') return 'build'
+  return path
+}
+function primary(c) {
+  const files = new Map()
+  for (const [path,n] of Object.entries(c.areas)) {
+    const name = area(path)
+    files.set(name, (files.get(name) || 0) + n)
+  }
+  return [...files].sort((a,b) => b[1]-a[1])[0]?.[0] ?? '—'
+}
+const rows = new Map()
+const bins = Array.from({length:meta.window_ms/hour}, () => [])
+const counts = Object.fromEntries(Object.keys(kinds).map(k => [k,0]))
+for (const c of [...commits].sort((a,b) => a.ts_ms-b.ts_ms)) {
+  const t = c.task && docs.get(key(c.task))
+  const kind = trace(c,t)
+  const both = c.task && c.asked
+  counts[kind]++
+  if (both) counts.Asked++
+  const label = primary(c)
+  if (!rows.has(c.repo)) rows.set(c.repo,new Map())
+  const repo = rows.get(c.repo)
+  if (!repo.has(label)) repo.set(label,[])
+  const paths = Object.entries(c.areas).map(([p,n]) => p+' ×'+n).join(' · ')
+  const detail = [
+    c.repo+' · '+time(c.ts_ms), c.subject, c.sha+' · '+c.author,
+    c.files+' files   +'+c.insertions+'   −'+c.deletions,
+    paths || 'Area · '+missing,
+    'Task · '+(c.task || missing), 'Asked · '+(c.asked || missing),
+    t?.title, kinds[kind][1],
+    'Done · '+(done.has(t?.id) ? time(done.get(t.id)) : missing)+'   Verify exit · '+(t?.verify_exit ?? missing)
+  ].filter(Boolean).join('\n')
+  const mark = el('i',{class:'mark'+(both?' dual':''),'data-tip':detail})
+  mark.style.setProperty('--ink',kinds[kind][0])
+  repo.get(label).push({c,mark})
+  bins[Math.floor((c.ts_ms-start)/hour)].push(c)
+}
+document.querySelector('#count').textContent = commits.length+' commits'
+for (const [name,[ink,detail]] of Object.entries(kinds)) {
+  const swatch = el('i')
+  swatch.style.setProperty('--ink',ink)
+  document.querySelector('#key').append(el('span',{'data-tip':detail},swatch,name+' '+counts[name]))
+}
+function row(label,records,type='') {
+  const sum = field => records.reduce((n,c) => n+c[field],0)
+  const track = el('div',{class:'track'})
+  const total = el('div',{class:'total','data-tip':'Whole commits · '+records.length+'\nInsertions / deletions'},
+    el('span',{style:'color:'+colors.task},'+'+sum('insertions')),
+    el('span',{style:'color:'+colors.bug},'−'+sum('deletions')))
+  main.append(el('div',{class:'row '+type},el('div',{class:'label','data-tip':label==='—' ? 'Area · not recorded' : label+' · '+records.length+' commits'},label),track,total))
+  return track
+}
+const hist = row('Commits/h',commits,'hist')
+const peak = Math.max(...bins.map(b=>b.length))
+bins.forEach((bin,i) => {
+  const at = start+i*hour
+  hist.append(el('b',{style:'height:'+100*bin.length/peak+'%',
+    'data-tip':time(at)+' · '+bin.length+' commits\n'+bin.map(c=>c.sha.slice(0,8)).join(' ')}))
+  if (i%24===0) hist.append(el('small',{style:'left:'+100*i/bins.length+'%','data-tip':time(at)},'−'+(bins.length-i)/24+'d'))
+})
+const lanes = []
+for (const [repo,areas] of [...rows].sort((a,b)=>b[1].size-a[1].size)) {
+  const records = commits.filter(c=>c.repo===repo)
+  row(repo.replace('bboxy450-','')+' '+records.length,records,'group')
+  for (const [label,items] of [...areas].sort((a,b)=>b[1].length-a[1].length)) {
+    const track = row(label,items.map(item=>item.c))
+    track.append(...items.map(item=>item.mark))
+    lanes.push({track,items})
+  }
+}
+// Keep neighboring commits individually reachable in bursts.
+function layout() {
+  for (const {track,items} of lanes) {
+    const w = track.clientWidth, h = track.clientHeight
+    const placed = []
+    for (const {c,mark} of items) {
+      const size = Math.round(4+Math.log2(1+c.insertions+c.deletions)*Math.min(1.25,Math.max(0,h-5)/14))
+      const x = Math.round((c.ts_ms-start)/meta.window_ms*w)
+      let left = Math.max(0,Math.min(w-size,x-Math.floor(size/2)))
+      let top = Math.floor((h-size)/2)
+      const free = (l,t) => l>=0 && l+size<=w && t>=0 && t+size<=h &&
+        placed.every(p=> l>p.right || l+size<p.left || t>p.bottom || t+size<p.top)
+      search: for (let dx=0;dx<w;dx++) {
+        for (const l of [left+dx,left-dx]) {
+          for (const t of [top,0,h-size]) {
+            if (free(l,t)) { left=l; top=t; break search }
+          }
+        }
+      }
+      placed.push({left,top,right:left+size,bottom:top+size})
+      Object.assign(mark.style,{left:left+'px',top:top+'px',width:size+'px',height:size+'px'})
+    }
+  }
+}
+new ResizeObserver(layout).observe(main)
+document.addEventListener('pointermove',e=>{
+  const target = e.target.closest('[data-tip]')
+  tip.hidden = !target
+  if (!target) return
+  tip.textContent = target.dataset.tip
+  tip.style.left = Math.min(e.clientX+12,innerWidth-tip.offsetWidth-5)+'px'
+  tip.style.top = (e.clientY+tip.offsetHeight+14<innerHeight ? e.clientY+12 : Math.max(0,e.clientY-tip.offsetHeight-10))+'px'
+})
+document.addEventListener('pointerleave',()=>tip.hidden=true)
+</script>
+</body>
+</html>

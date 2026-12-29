@@ -1,5 +1,5 @@
 // Singularity · https://github.com/bboxy450/bboxy450-singularity
-// Views inspired by bboxy450-movement-lab (window, tab-field and tab-wild).
+// The sidebar panel and the Movement pane. The six views are the pages in site/movement/.
 (() => {
   const { el } = Lab;
   const random = C.rng('movement');
@@ -9,14 +9,39 @@
   const totals = el('div', { class: 'mv-counts' });
   const mini = el('div', { class: 'mv-chart' });
   const panel = el('div', { class: 'mv-mini' }, totals, mini);
-  const chart = el('div', { class: 'mv-chart' });
-  const legend = el('div', { class: 'mv-key' }, kinds.map((name, i) =>
-    el('span', { style: '--ink:var(--' + colors[i] + ')' }, name)));
-  let view = 'Field';
-  const tabs = el('div', { class: 'seg' }, ['Field', 'Score'].map(name =>
-    el('button', { onclick: () => { view = name; draw(); } }, name)));
-  const pane = el('section', { class: 'pane movement', 'aria-label': 'Movement' },
-    el('div', { class: 'mv-bar' }, tabs, legend), chart);
+  // The title bar line and the panel totals are counted from the same generated records the tabs read.
+  const status = el('span', { class: 'mv-status' });
+  function count() {
+    const M = movementData(Date.now()), now = M.meta.generated_ms, claimed = new Set();
+    let day = 0, week = 0, last = 0;
+    for (const e of M.task_events) {
+      last = Math.max(last, e.ts_ms);
+      if (e.to === 'claimed') claimed.add(e.task);
+      if (e.to === 'done' && claimed.has(e.task)) { week++; if (e.ts_ms > now - 86400000) day++; }
+    }
+    const need = M.questions.filter(q => !q.ended_ms).length + M.tasks.filter(t => t.status === 'reported').length;
+    const quiet = Math.floor((now - last) / 60000), working = M.seats.length - 1;
+    const pace = quiet < 2 ? 'Moving now' : quiet < 60 ? 'Moving ' + quiet + ' min' : 'Quiet ' + Math.floor(quiet / 60) + ' h';
+    status.replaceChildren(el('b', { class: quiet < 60 ? 'go' : '' }, pace), ' · ' + day + ' done/24h · ' + week + ' done/7d · ', el('b', { class: 'ask' }, need + ' need you'));
+    totals.replaceChildren(el('span', {}, working + ' moving'), day + ' done 24h', el('span', {}, need + ' need you'));
+    const title = document.querySelector('.titlebar.app-bar .ttl');
+    if (title && !status.isConnected) title.after(status);
+  }
+  // Each view is its own page reading window.MOVEMENT, the way a tab in the app reads the records tap.
+  // Two frames: the hidden one loads the next minute of data, then they swap, so a refresh never blanks the pane.
+  const views = ['Field', 'Chains', 'Provenance', 'Code', 'Sessions', 'Score'];
+  const frames = [0, 1].map(() => el('iframe', { class: 'mv-frame', title: 'Movement' }));
+  let view = 'Field', front = 0, hover = false;
+  function load() {
+    const back = frames[1 - front];
+    back.onload = () => { frames[front].classList.remove('on'); back.classList.add('on'); front = 1 - front; };
+    back.src = 'movement/' + view.toLowerCase() + '.html';
+  }
+  const tabs = el('div', { class: 'seg' }, views.map(name =>
+    el('button', { onclick: () => { view = name; draw(); load(); } }, name)));
+  const pane = el('section', { class: 'pane movement', 'aria-label': 'Movement',
+    onpointerenter: () => { hover = true; }, onpointerleave: () => { hover = false; } },
+    el('div', { class: 'mv-bar' }, tabs), el('div', { class: 'mv-views' }, frames));
 
   // One column per simulated quarter hour. Reports end a burst, questions hold it.
   function advance() {
@@ -40,42 +65,19 @@
   }
 
   function draw() {
-    const moving = lanes.filter(l => l.active).length;
-    const waiting = lanes.filter(l => l.waiting).length;
-    const done = lanes.reduce((n, l) => n + l.cells.filter(k => k === 2).length, 0);
-    totals.replaceChildren(el('span', {}, moving + ' moving'), done + ' done 24h', el('span', {}, waiting + ' need you'));
     for (const button of tabs.children) {
       const selected = button.textContent === view;
       button.classList.toggle('on', selected);
       button.setAttribute('aria-pressed', selected);
     }
-    const score = view === 'Score';
-    chart.classList.toggle('score', score);
-    chart.replaceChildren();
     mini.replaceChildren();
     for (const { name, cells, active, waiting } of lanes) {
-      const status = name + ' · ' + (waiting ? 'needs you' : active ? 'moving' : 'idle');
-      const row = el('div', { class: 'mv-track' + (active ? ' moving' : ''), title: status });
-      const small = row.cloneNode();
-      const counts = kinds.map(() => 0);
+      const row = el('div', { class: 'mv-track' + (active ? ' moving' : ''), title: name + ' · ' + (waiting ? 'needs you' : active ? 'moving' : 'idle') });
       cells.forEach((k, i) => {
-        if (k === null) return;
-        counts[k]++;
-        const title = name + ' · ' + kinds[k] + ' · ' + (i === 95 ? 'now' : (95 - i) * 15 + 'm ago');
-        if (i >= 48) small.append(cell(k, title, i - 47));
-        if (!score) row.append(cell(k, title, i + 1));
+        if (k !== null && i >= 48) row.append(cell(k, name + ' · ' + kinds[k] + ' · ' + (i === 95 ? 'now' : (95 - i) * 15 + 'm ago'), i - 47));
       });
-      if (score) {
-        counts.forEach((count, k) => {
-          for (let i = 0; i < count; i++) row.append(cell(k, name + ' · ' + kinds[k] + ' × ' + count, 'auto'));
-        });
-      }
-      mini.append(small);
-      chart.append(el('span', { title: name }, C.firstName(name) + (score ? ' · ' + counts[2] + ' done' : '')), row);
+      mini.append(row);
     }
-    const axis = score ? ['0', '24', '48', '72', '96'] : ['−24h', '−18h', '−12h', '−6h', 'now'];
-    chart.append(el('span', {}, score ? 'events' : ''), el('div', { class: 'mv-axis' },
-      axis.map(t => el('span', {}, t))));
   }
 
   // Compose before the showcase measures its glow rectangles on each render.
@@ -87,15 +89,20 @@
       }
       for (let i = 0; i < 96; i++) advance();
       draw();
+      load();
+      count();
     }
     const node = sidebar(model, opts);
     node.prepend(panel);
     return node;
   };
   C.splitView = (tree, opts) => el('div', { class: 'mv-stack' }, pane, splitView(tree, opts));
+  let beat = 0;
   setInterval(() => {
     if (document.hidden || document.getElementById('app').classList.contains('paused')) return;
     advance();
     draw();
+    if (++beat % 25 === 0) { count(); if (!hover) load(); }
+    if (!status.isConnected) count();
   }, 1200);
 })();

@@ -1,0 +1,255 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Score</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="../lab.css">
+<script src="../tokens.js"></script><script src="../lab.js"></script>
+<script src="../movement-data.js"></script>
+<style>
+  /* the page is the tab body: one strip, one legend row, one drawing */
+  html, body { height: 100%; overflow: hidden; }
+  #tab { height: 100%; display: flex; flex-direction: column; background: var(--bg); }
+  #tab .strip .name { flex: none; }
+  #legend { flex: none; display: flex; gap: 12px; align-items: center; height: 18px; padding: 0 8px; overflow: hidden; flex-wrap: wrap; white-space: nowrap; line-height: 18px; font-size: var(--t-small); color: var(--fg-dim); }
+  #legend span { flex: none; cursor: default; }
+  #legend b { color: var(--fg); font-weight: 600; font-family: var(--font-mono); }
+  #legend i { display: inline-block; width: 8px; height: 8px; margin-right: 4px; vertical-align: -1px; }
+  #legend i.short { height: 4px; vertical-align: 0; background: var(--fg-dim); }
+  #legend i.tall { background: var(--fg-dim); width: 4px; margin-right: 2px; }
+  #legend i.spawn { box-shadow: inset 0 0 0 1px var(--fg); width: 4px; }
+  #legend i.gap { width: 14px; border: 1px dashed color-mix(in srgb, var(--fg-dim) 70%, transparent); background: repeating-linear-gradient(135deg, color-mix(in srgb, var(--fg) 30%, transparent) 0 1.5px, transparent 1.5px 5px); }
+  #score { flex: 1; min-height: 0; display: block; }
+  #score text { font-family: var(--font-chrome); fill: var(--fg-dim); font-size: 9.5px; }
+  #score text.lbl { fill: var(--fg); font-weight: 600; cursor: default; }
+  #score text.lbl.hot { fill: var(--accent-soft); }
+  #score text.mono { font-family: var(--font-mono); font-size: 9px; }
+  #score text .n { fill: var(--fg-dim); font-weight: 400; font-family: var(--font-mono); font-size: 9px; }
+  #score .lane { fill: color-mix(in srgb, var(--fg) 5%, transparent); }
+  #score .tick { stroke: color-mix(in srgb, var(--fg) 10%, transparent); stroke-width: 1; }
+  #score .now { stroke: var(--fg); stroke-width: 1; }
+  #score .brk { fill: url(#hatch); }
+  #score .spawn { fill: none; stroke: color-mix(in srgb, var(--fg) 70%, transparent); stroke-width: 1; }
+  #score .blank { fill: none; stroke: var(--fg-dim); stroke-width: 1; stroke-dasharray: 2 1; }
+  #score .bad { fill: var(--c-errored); }
+  #score .pend { fill: none; stroke: var(--c-errored); stroke-width: 1; }
+  #score .r0 { fill: color-mix(in srgb, var(--fg) 30%, transparent); }
+  #score .r1 { fill: color-mix(in srgb, var(--fg) 62%, transparent); }
+  #score .r2 { fill: #7B8CFF; }
+  #score .r3 { fill: #58D7FF; }
+  #score .r4 { fill: var(--c-ok); }
+  #score .m { cursor: default; }
+  #score .dim { opacity: .12; }
+  .r0b { background: color-mix(in srgb, var(--fg) 30%, transparent); } .r1b { background: color-mix(in srgb, var(--fg) 62%, transparent); }
+  .r2b { background: #7B8CFF; } .r3b { background: #58D7FF; } .r4b { background: var(--c-ok); } .badb { background: var(--c-errored); }
+  #tip { position: fixed; z-index: 9; display: none; max-width: 340px; padding: 6px 8px; pointer-events: none; background: var(--surface-2); color: var(--fg); border: 1px solid var(--line); border-radius: var(--r-chip); font-size: var(--t-small); line-height: 1.45; box-shadow: 0 6px 18px rgba(0,0,0,.5); }
+  #tip b { font-weight: 600; } #tip em { font-style: normal; color: var(--fg-dim); } #tip code { font-family: var(--font-mono); font-size: 10px; word-break: break-all; }
+</style></head>
+<body class="live">
+<div id="tab"><div class="strip" id="strip"></div><div id="legend"></div><svg id="score"></svg></div>
+<div id="tip"></div>
+<script>
+(function () {
+  const M = window.MOVEMENT, T = window.TOKENS;
+  Lab.prefs.theme = 'dark'; Lab.prefs.density = 'cozy'; Lab.applyTokens();
+
+  // ---------- records ----------
+  const NOW = M.meta.generated_ms, ROOT = M.meta.knowledge_root_id, MIN = 6e4, BIN = 10 * MIN, HOUR = 36e5, DAY = 24 * HOUR;
+  const NR = 'not recorded', ZERO = '00000000000000000000000000';
+  const RUNG = ['sender-stored', 'recipient-stored', 'native-queued', 'hinted', 'application-acknowledged'];
+  const SHORT = ['sent', 'stored', 'queued', 'hinted', 'acked'];
+  const RSAY = ['the sender\'s side stored the message', 'the recipient\'s inbox stored it', 'it was queued into the recipient\'s harness', 'the recipient was hinted that it is waiting', 'the recipient called message_ack: the only rung that shows the model read it'];
+  const p2 = n => String(n).padStart(2, '0');
+  const hm = ms => { const d = new Date(ms); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
+  const md = ms => { const d = new Date(ms); return p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
+  const full = ms => { const d = new Date(ms); return d.getFullYear() + '-' + md(ms) + ' ' + hm(ms) + ':' + p2(d.getSeconds()); };
+  const span = ms => ms < HOUR ? Math.round(ms / MIN) + ' min' : ms < 2 * DAY ? (ms / HOUR).toFixed(1) + ' h' : (ms / DAY).toFixed(1) + ' d';
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  const sid = s => s && s.startsWith('seat:') ? s.slice(5) : (s || null);
+  const open = new Map(M.seats.map(s => [s.id, s]));
+  const short = id => id == null ? '?' : open.has(id) ? open.get(id).name.split(' ')[0] : id.slice(-4);
+  const who = id => id == null ? NR : id === ZERO ? '<code>' + ZERO + '</code> <em>all zeros: host or operator, which one ' + NR + '</em>' : '<code>' + id + '</code>' + (open.has(id) ? ' ' + esc(open.get(id).name) : ' <em>name ' + NR + ', seat closed</em>');
+
+  const receipts = M.receipts.filter(r => r.recipient), blank = M.receipts.filter(r => !r.recipient);
+  const taskById = new Map(M.tasks.map(t => [t.id, t]));
+  const rejected = M.task_events.filter(e => e.knowledge_root_id === ROOT && e.to === 'rejected')      // this knowledge root only
+    .map(e => ({ t: e.ts_ms, e, task: taskById.get(e.task), seat: sid((taskById.get(e.task) || {}).assignee) }));
+  const sessSeat = new Map(M.seats.filter(s => s.session).map(s => [s.session, s.id]));
+  const calls = new Map(M.tool_calls_24h.map(c => [c.label, c]));
+
+  // staves: one per seat that a receipt was addressed to, loudest first
+  const staffMap = new Map();
+  const staffOf = id => { let s = staffMap.get(id); if (!s) staffMap.set(id, s = { id, list: [], n: [0, 0, 0, 0, 0], spawns: [], rej: [], sent: 0 }); return s; };
+  for (const r of receipts) { const s = staffOf(r.recipient), k = RUNG.indexOf(r.evidence); s.list.push(r); if (k >= 0) s.n[k]++; }
+  const staves = [...staffMap.values()].sort((a, b) => b.list.length - a.list.length);
+  for (const r of receipts) if (r.sender !== r.recipient && staffMap.has(r.sender)) staffMap.get(r.sender).sent++;
+  // quiet rows: seats with a spawn or a rejection and no receipt addressed to them
+  const quietMap = new Map();
+  const rowOf = id => staffMap.get(id) || quietMap.get(id) || (quietMap.set(id, { id, spawns: [], rej: [], quiet: true }), quietMap.get(id));
+  for (const s of M.seat_spawns) rowOf(s.seat).spawns.push(s);
+  for (const r of rejected) if (r.seat) rowOf(r.seat).rej.push(r);
+  const quiet = [...quietMap.values()].sort((a, b) => Math.min(...a.spawns.map(s => s.ts_ms), Infinity) - Math.min(...b.spawns.map(s => s.ts_ms), Infinity));
+  // failed commands: one lane per tool that failed twice or more, one for the rest
+  const failBy = new Map();
+  for (const f of M.failed_commands) failBy.set(f.label, (failBy.get(f.label) || []).concat(f));
+  const lanes = [...failBy.entries()].filter(([, l]) => l.length > 1).sort((a, b) => b[1].length - a[1].length).map(([label, list]) => ({ label, list }));
+  const rest = [...failBy.entries()].filter(([, l]) => l.length < 2).flatMap(([, l]) => l);
+  if (rest.length) lanes.push({ label: null, list: rest });
+
+  // ---------- time: a column per ten minutes, only where a record exists ----------
+  const bins = new Set([Math.floor(NOW / BIN)]);
+  for (const r of M.receipts) bins.add(Math.floor(r.ts_ms / BIN));
+  for (const s of M.seat_spawns) bins.add(Math.floor(s.ts_ms / BIN));
+  for (const f of M.failed_commands) bins.add(Math.floor(f.started_ms / BIN));
+  for (const r of rejected) bins.add(Math.floor(r.t / BIN));
+  const cols = [];                                       // { bin } or { brk: true, from, to }
+  { let prev = null; for (const b of [...bins].sort((a, c) => a - c)) {
+      if (prev != null) { if (b - prev <= 4) for (let x = prev + 1; x < b; x++) cols.push({ bin: x }); else cols.push({ brk: true, from: (prev + 1) * BIN, to: b * BIN }); }
+      cols.push({ bin: b }); prev = b; } }
+  const nCol = cols.filter(c => !c.brk).length, nBrk = cols.length - nCol;
+
+  // ---------- strip and legend ----------
+  const tips = [];
+  const tip = html => tips.push(html) - 1;
+  const tot = [0, 0, 0, 0, 0]; for (const r of receipts) { const k = RUNG.indexOf(r.evidence); if (k >= 0) tot[k]++; }
+  const strip = document.getElementById('strip');
+  strip.style.background = T.color.dark.accent_soft;
+  strip.innerHTML = '<span class="name">Score</span><span class="title">' + M.receipts.length + ' receipts</span>';
+  strip.dataset.tip = tip('<b>Score</b><br>Each seat is a staff of five lines, one per rung of the delivery evidence ladder, lowest at the bottom. A mark is one receipt on the line of the rung it records, left to right in arrival order. A message heard is a mark on the top line. The top staff is every seat together, in time.<br><em>Window ' + full(Math.min(...M.receipts.map(r => r.ts_ms))) + ' to snapshot ' + full(NOW) + '. Receipts carry no message id, so rungs of one message cannot be joined: ' + NR + '.</em>');
+  const wakeN = receipts.filter(r => r.wake === 'now').length;
+  const L = document.getElementById('legend');
+  L.innerHTML = SHORT.map((s, k) => '<span data-tip="' + tip('<b>' + RUNG[k] + '</b> · rung ' + (k + 1) + ' of 5<br>' + RSAY[k] + '<br><em>' + tot[k] + ' of ' + receipts.length + ' receipts</em>') + '"><i class="r' + k + 'b"></i><b>' + tot[k] + '</b> ' + s + '</span>').join('')
+    + '<span data-tip="' + tip('<b>wake</b><br>Tall mark: the receipt asked to wake the recipient now (' + wakeN + '). Short mark: no wake (' + (receipts.length - wakeN) + ').') + '"><i class="tall"></i><i class="short"></i>wake</span>'
+    + '<span data-tip="' + tip('<b>seat spawned</b><br>' + M.seat_spawns.length + ' spawn events for ' + new Set(M.seat_spawns.map(s => s.seat)).size + ' seats. A seat closing is ' + NR + ' in the snapshot.') + '"><i class="spawn"></i><b>' + M.seat_spawns.length + '</b> spawn</span>'
+    + '<span data-tip="' + tip('<b>failed command</b><br>A tool call or shell command a session ran that failed. Recorded per session, so the seat is known only for open seats.') + '"><i class="badb"></i><b>' + M.failed_commands.length + '</b> failed</span>'
+    + '<span data-tip="' + tip('<b>task rejected</b><br>A reported → rejected transition in this knowledge root: a red bar at the end of the assignee\'s staff and on the last line of the time staff.') + '"><i class="badb" style="width:3px"></i><b>' + rejected.length + '</b> rejected</span>'
+    + '<span data-tip="' + tip('<b>gap</b><br>Hatched: not a record. Time with no receipt, spawn, failure or rejection is folded away; hover a gap for its length.') + '"><i class="gap"></i>gap</span>';
+
+  // ---------- drawing ----------
+  // the seat it hangs under: whoever addressed it first, before it addressed them (itself and the all-zero sender apart)
+  const firstAt = new Map();
+  for (const r of receipts) { const k = r.sender + '>' + r.recipient; if (!firstAt.has(k) || r.ts_ms < firstAt.get(k)) firstAt.set(k, r.ts_ms); }
+  for (const st of staves) {
+    st.lines = [0, 1, 2, 3, 4].map(k => st.list.filter(r => r.evidence === RUNG[k]).sort((a, c) => a.ts_ms - c.ts_ms));
+    const from = [...new Set(st.list.map(r => r.sender))].filter(p => p !== st.id && p !== ZERO && firstAt.get(p + '>' + st.id) < (firstAt.get(st.id + '>' + p) || Infinity));
+    st.parent = from.sort((a, c) => firstAt.get(a + '>' + st.id) - firstAt.get(c + '>' + st.id))[0] || null;
+    st.first = Math.min(...st.list.map(r => r.ts_ms));
+  }
+  const CAP = 12, BASE = tips.length, svg = document.getElementById('score');
+  const groups = new Map(); for (const st of staves.slice().sort((a, c) => a.first - c.first)) (groups.get(st.parent) || groups.set(st.parent, []).get(st.parent)).push(st);
+  if (groups.has(null)) groups.get(null).sort((a, c) => c.list.length - a.list.length);
+  const glist = [...groups].sort((a, c) => (c[0] == null) - (a[0] == null) || c[1].length - a[1].length);
+  const bandCells = new Map();
+  const cellOf = t => { const b = Math.floor(t / BIN); return bandCells.get(b) || bandCells.set(b, { r: [[], [], [], [], []], blank: [], spawn: [], fail: [], rej: [] }).get(b); };
+  for (const r of receipts) { const k = RUNG.indexOf(r.evidence); if (k >= 0) cellOf(r.ts_ms).r[k].push(r); }
+  for (const r of blank) cellOf(r.ts_ms).blank.push(r);
+  for (const sp of M.seat_spawns) cellOf(sp.ts_ms).spawn.push(sp);
+  for (const f of M.failed_commands) cellOf(f.started_ms).fail.push(f);
+  for (const r of rejected) cellOf(r.t).rej.push(r);
+
+  function draw() {
+    tips.length = BASE;
+    const W = svg.clientWidth, H = svg.clientHeight, narrow = W < 640, wide = W >= 960;
+    const GUT = narrow ? 34 : 54, X0 = GUT, PW = W - GUT - 6, BW = 7, LBL = 11, tg = narrow ? 8 : 16, FL = wide ? LBL : 0;
+    const failW = (ln, u) => Math.max(ln.list.length * u, wide ? ((ln.label || 'other').replace(/^bboxy\./, '').length + 6) * 5.4 : 0) + 14;
+    // place everything for a line height; the largest one that fits the rectangle wins
+    const plan = lh => {
+      const u = lh, lb = Math.max(2, Math.round(lh * .8)), g = Math.max(4, Math.round(lh * 1.3)), items = [], heads = [], qs = [], fs = [];
+      let y = 13 + 8 * lb + Math.round(g * 1.5);
+      for (const [parent, list] of glist) {
+        let x = X0, rowH = 0; heads.push({ parent, y, n: list.length });
+        for (const st of list) {
+          const lead = Math.min(3, st.spawns.length) * 4 + 1, tail = st.rej.length * 4, mx = Math.max(...st.n);
+          let w = Math.max(CAP, mx) * u + lead + tail + 2, rows = 1;
+          if (w > PW) { rows = Math.ceil(mx * u / (PW - lead - tail - 2)); w = PW; }
+          if (x > X0 && x + w > X0 + PW) { x = X0; y += rowH; rowH = 0; }
+          items.push({ st, x, y, w, rows, lead, tail }); rowH = Math.max(rowH, LBL + 5 * rows * lh + g); x += w + tg;
+        }
+        y += rowH;
+      }
+      const qy = y; { let x = X0; for (const q of quiet) { const w = q.spawns.length * u + q.rej.length * 4; if (x > X0 && x + w > X0 + PW) { x = X0; y += lh + 2; } qs.push({ q, x, y }); x += w + 4; } y += lh + 2 + g; }
+      const fy = y; { let x = X0; for (const ln of lanes) { const w = failW(ln, u); if (x > X0 && x + w > X0 + PW + 14) { x = X0; y += FL + lh + 3; } fs.push({ ln, x, y }); x += w; } y += FL + lh + 3; }
+      return { lh, u, lb, g, items, heads, qs, fs, qy, fy, total: y + 2 };
+    };
+    let P = null; for (let lh = 16; lh >= 2; lh--) { P = plan(lh); if (P.total <= H) break; }
+    const { lh, u, lb, g } = P, mh = Math.max(1.5, lh - 1), ln1 = lh > 3 ? 1 : .5;
+    const R = v => Math.round(v * 2) / 2;
+    let s = '', y = 13;
+    const rect = (cls, bx, by, bw, bh, ti, extra) => '<rect class="m ' + cls + '" x="' + R(bx) + '" y="' + R(by) + '" width="' + R(Math.max(1, bw)) + '" height="' + R(Math.max(1, bh)) + '" data-tip="' + ti + '"' + (extra || '') + '/>';
+    const outl = (cls, bx, by, bw, bh, ti, extra) => '<rect class="m ' + cls + '" x="' + (Math.floor(bx) + .5) + '" y="' + (Math.floor(by) + .5) + '" width="' + Math.max(1, Math.round(bw) - 1) + '" height="' + Math.max(1, Math.round(bh) - 1) + '" data-tip="' + ti + '"' + (extra || '') + '/>';
+    const lane = (lx, ly, lw, hh) => '<rect class="lane" x="' + R(lx) + '" y="' + R(ly) + '" width="' + R(lw) + '" height="' + R(hh) + '"/>';
+    const gl = (txt, ly, ti, cls, extra) => '<text class="' + (cls || '') + '" x="' + (GUT - 5) + '" y="' + R(ly) + '" text-anchor="end"' + (ti != null ? ' data-tip="' + ti + '"' : '') + (extra || '') + '>' + esc(txt) + '</text>';
+    const receiptTip = r => '<b>receipt · ' + esc(r.evidence) + '</b> · rung ' + (RUNG.indexOf(r.evidence) + 1) + ' of 5<br><em>' + full(r.ts_ms) + '</em><br>from ' + who(r.sender) + (r.sender === r.recipient ? ' <em>to itself</em>' : '<br>to ' + who(r.recipient)) + '<br>wake <b>' + esc(r.wake) + '</b> · sender class ' + esc(r.class) + '<br><em>message id ' + NR + '</em>';
+    const spawnTip = (sp, n) => '<b>seat spawned</b><br><em>' + full(sp.ts_ms) + '</em><br>' + who(sp.seat) + '<br><em>' + n + ' spawn events for this seat · close ' + NR + '</em>';
+    const rejTip = r => '<b>task rejected</b><br><em>' + full(r.t) + '</em><br>' + esc(r.task ? r.task.title : r.e.path) + '<br><code>' + esc(r.e.path) + '</code><br>assignee ' + who(r.seat) + (r.task && r.task.verify_exit != null ? '<br>verify exit ' + r.task.verify_exit + ' on the task record' : '');
+    const failTip = f => '<b>failed · ' + esc(f.label.length > 90 ? f.label.slice(0, 90) + '…' : f.label) + '</b><br><em>' + full(f.started_ms) + '</em><br>status ' + esc(f.status) + ' · exit ' + (f.exit_code == null ? NR : f.exit_code) + ' · ' + f.duration_ms + ' ms<br>session <code>' + f.session + '</code><br>seat ' + (sessSeat.has(f.session) ? who(sessSeat.get(f.session)) : '<em>' + NR + '</em>');
+    const tally = (list, f) => { const by = new Map(); for (const v of list) by.set(f(v), (by.get(f(v)) || 0) + 1); return [...by].sort((a, c) => c[1] - a[1]).map(([id, n]) => short(id) + ' ×' + n).join(', '); };
+
+    // ---- every seat on one staff, in time: a column per ten minutes that holds a record ----
+    const cw = Math.min(26, (PW - nBrk * BW) / nCol), bandH = 8 * lb, hh = lb - (lb > 3 ? 1 : .5), bw = Math.max(1, cw - (cw > 3 ? 1 : .5));
+    let x = X0, ax = ''; const days = [], hours = []; let lastDay = '';
+    for (let k = 0; k < 8; k++) s += lane(X0, y + k * lb, nCol * cw + nBrk * BW, hh);
+    for (const c of cols) {
+      if (c.brk) { ax += '<rect class="m brk" x="' + R(x + 1) + '" y="' + y + '" width="' + (BW - 2) + '" height="' + bandH + '" data-tip="' + tip('<b>gap · ' + span(c.to - c.from) + '</b><br><em>' + full(c.from) + ' to ' + full(c.to) + '</em><br>no receipt, spawn, failure or rejection recorded; folded away, not a record') + '"/>'; x += BW; continue; }
+      const t = c.bin * BIN, d = md(t), v = bandCells.get(c.bin), at = '<em>' + full(t).slice(0, 16) + ' to ' + hm(t + BIN) + '</em>', dat = ' data-bin="' + c.bin + '"';
+      if (d !== lastDay) { days.push({ x, say: d }); lastDay = d; } else if (new Date(t).getMinutes() === 0) hours.push({ x, say: hm(t) });
+      if (v) {
+        for (let k = 0; k < 5; k++) if (v.r[k].length) s += rect('r' + k, x, y + (4 - k) * lb, bw, hh, tip('<b>' + v.r[k].length + ' · ' + RUNG[k] + '</b> · rung ' + (k + 1) + ' of 5<br>' + at + '<br>to ' + tally(v.r[k], r => r.recipient) + '<br>from ' + tally(v.r[k], r => r.sender) + '<br>wake now ' + v.r[k].filter(r => r.wake === 'now').length + ' of ' + v.r[k].length), dat);
+        if (v.blank.length) s += outl('blank', x, y, Math.min(bw, 5), 5 * lb - 1, tip('<b>' + v.blank.length + ' receipt</b><br>' + at + '<br>sender, recipient, evidence and wake: ' + NR));
+        if (v.spawn.length) s += outl('spawn', x, y + 5 * lb, bw, hh, tip('<b>' + v.spawn.length + ' spawned</b><br>' + at + '<br>' + tally(v.spawn, q => q.seat)), dat);
+        if (v.fail.length) s += rect('bad', x, y + 6 * lb, bw, hh, tip('<b>' + v.fail.length + ' failed</b><br>' + at + '<br>' + v.fail.slice(0, 8).map(f => esc(f.label.slice(0, 44))).join('<br>') + (v.fail.length > 8 ? '<br>…' : '')), dat);
+        if (v.rej.length) s += rect('bad', x, y + 7 * lb, bw, hh, tip(v.rej.map(rejTip).join('<br>')), dat);
+      }
+      x += cw;
+    }
+    let taken = days.map(d => d.x);
+    for (const d of days) ax += '<text class="lbl mono" x="' + R(d.x) + '" y="9">' + d.say + '</text>';
+    for (const hr of hours) if (taken.every(tx => Math.abs(tx - hr.x) > 36) && hr.x < x - 24) { ax += '<text class="mono" x="' + R(hr.x) + '" y="9">' + hr.say + '</text>'; taken.push(hr.x); }
+    ax += '<line class="now" x1="' + R(x) + '" y1="' + (y - 3) + '" x2="' + R(x) + '" y2="' + (y + bandH) + '"><title>snapshot ' + full(NOW) + '</title></line>';
+    s += gl('all', y + 2.5 * lb + 3, tip('<b>every seat, in time</b><br>One column per ten minutes that holds a record. Five lines for the five rungs, then spawns, failed commands, rejected tasks.<br><em>hover a column: only its receipts stay lit below</em>'), 'lbl');
+
+    // ---- one staff per seat: five lines, receipts in arrival order ----
+    for (const h of P.heads) if (h.parent) s += gl('▸' + short(h.parent), h.y + LBL + lh * 2.5 + 3, tip('<b>' + h.n + ' seats first addressed by</b> ' + who(h.parent)), 'mono', ' data-seat="' + h.parent + '"');
+    for (const it of P.items) { const st = it.st, sx = it.x, sy = it.y + LBL, sw = it.w, rh = it.rows * lh;
+      s += '<text class="lbl' + (open.has(st.id) ? '' : ' mono') + '" x="' + sx + '" y="' + R(it.y + 8) + '" data-seat="' + st.id + '" data-tip="' + tip('<b>seat</b> ' + who(st.id) + '<br>' + st.list.length + ' receipts addressed to it · ' + st.sent + ' it sent to other seats<br>' + st.n.map((n, k) => SHORT[k] + ' ' + n).join(' · ') + '<br>' + st.spawns.length + ' spawn events' + (st.rej.length ? ' · ' + st.rej.length + ' rejected tasks' : '') + (st.parent ? '<br>first addressed by ' + short(st.parent) : '') + '<br><em>marks in arrival order, left to right · hover: only what this seat sent stays lit</em>') + '">' + esc(short(st.id)) + '<tspan class="n" dx="5">' + (st.n[4] ? st.n[4] + '/' : '') + st.list.length + '</tspan></text>';
+      for (let k = 0; k < 5; k++) s += lane(sx, sy + (4 - k) * rh, sw, rh - ln1);
+      st.spawns.slice(0, 3).forEach((sp, i) => { s += outl('spawn', sx + i * 4, sy, 3, rh * 5 - ln1, tip(spawnTip(sp, st.spawns.length))); });
+      st.rej.forEach((r, i) => { s += rect('bad', sx + sw - it.tail + i * 4, sy, 3, rh * 5 - ln1, tip(rejTip(r))); });
+      for (let k = 0; k < 5; k++) st.lines[k].forEach((r, i) => { const sh = r.wake !== 'now', mhh = sh ? Math.max(1, mh / 2) : mh;
+        s += rect('r' + k, sx + it.lead + Math.floor(i / it.rows) * u, sy + (4 - k) * rh + (i % it.rows) * lh + (sh ? mh - mhh : 0), Math.max(1, u - 1), mhh, tip(receiptTip(r)), ' data-s="' + r.sender + '" data-b="' + Math.floor(r.ts_ms / BIN) + '"'); });
+    }
+    // ---- seats that were spawned and never addressed: one outline mark per spawn, a cluster per seat ----
+    s += gl(narrow ? String(quiet.length) : quiet.length + ' quiet', P.qy + lh - 1, tip('<b>' + quiet.length + ' quiet seats</b><br>A spawn record and no receipt addressed to them in the window. One outline mark per spawn, one cluster per seat.'));
+    for (const { q, x: qx, y: qy } of P.qs) {
+      q.spawns.forEach((sp, i) => { s += outl('spawn', qx + i * u, qy, Math.max(2, u - 1), lh, tip(spawnTip(sp, q.spawns.length)), ' data-b="' + Math.floor(sp.ts_ms / BIN) + '"'); });
+      q.rej.forEach((r, i) => { s += rect('bad', qx + q.spawns.length * u + i * 4, qy, 3, lh, tip(rejTip(r))); }); }
+    // ---- failed commands: a cluster per tool ----
+    s += gl(narrow ? '✕' : 'failed', P.fy + FL + lh - 1, null, '', ' style="fill:var(--c-errored)"');
+    for (const { ln, x: fx, y: fy } of P.fs) {
+      const c = ln.label && calls.get(ln.label), say = ln.label ? ln.label.replace(/^bboxy\./, '') : 'other';
+      if (wide) s += '<text class="mono" x="' + R(fx) + '" y="' + R(fy + 8) + '" data-tip="' + tip('<b>' + esc(ln.label || 'tools that failed once') + '</b><br>' + ln.list.length + ' failed in the window' + (c ? '<br>' + c.failed + ' failed of ' + c.n + ' calls in the last 24 h' : '') + (ln.label ? '' : '<br>' + [...new Set(ln.list.map(f => esc(f.label.slice(0, 40))))].join('<br>'))) + '">' + esc(say) + ' ' + ln.list.length + (c ? '/' + c.n : '') + '</text>';
+      ln.list.slice().sort((a, c2) => a.started_ms - c2.started_ms).forEach((f, i) => { s += f.status === 'failed' ? rect('bad', fx + i * u, fy + FL, Math.max(1, u - 1), lh, tip(failTip(f)), ' data-b="' + Math.floor(f.started_ms / BIN) + '"') : outl('pend', fx + i * u, fy + FL, Math.max(2, u - 1), lh, tip(failTip(f))); }); }
+    svg.setAttribute('viewBox', '0 0 ' + W + ' ' + H);
+    svg.innerHTML = '<defs><pattern id="hatch" width="5" height="5" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><rect width="1.5" height="5" style="fill:color-mix(in srgb, var(--fg) 38%, transparent)"/></pattern></defs>' + s + ax;
+  }
+  draw();
+  let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(draw, 60); });
+
+  // ---------- hover: the record behind the mark; the pointer is the only thing that moves anything ----------
+  const tipEl = document.getElementById('tip');
+  const clear = () => { svg.querySelectorAll('.dim').forEach(n => n.classList.remove('dim')); svg.querySelectorAll('.hot').forEach(n => n.classList.remove('hot')); };
+  let cur = null;
+  document.addEventListener('mousemove', e => {
+    const n = e.target.closest && e.target.closest('[data-tip]');
+    if (!n) { tipEl.style.display = 'none'; if (cur) { clear(); cur = null; } return; }
+    if (n !== cur) { clear(); cur = n; tipEl.innerHTML = tips[+n.dataset.tip];
+      if (n.dataset.seat) svg.querySelectorAll('[data-s]').forEach(m => { if (!m.dataset.s.split(' ').includes(n.dataset.seat)) m.classList.add('dim'); });
+      if (n.dataset.bin) svg.querySelectorAll('[data-b]').forEach(m => { if (m.dataset.b !== n.dataset.bin) m.classList.add('dim'); });
+      if (n.dataset.s) for (const id of n.dataset.s.split(' ')) svg.querySelectorAll('text[data-seat="' + id + '"]').forEach(l => l.classList.add('hot')); }
+    tipEl.style.display = 'block';
+    const r = tipEl.getBoundingClientRect(), px = e.clientX + 14 + r.width > innerWidth ? e.clientX - r.width - 10 : e.clientX + 14, py = e.clientY + 16 + r.height > innerHeight ? e.clientY - r.height - 10 : e.clientY + 16;
+    tipEl.style.left = Math.max(2, px) + 'px'; tipEl.style.top = Math.max(2, py) + 'px';
+  });
+  document.addEventListener('mouseleave', () => { tipEl.style.display = 'none'; clear(); cur = null; });
+})();
+</script>
+</body></html>

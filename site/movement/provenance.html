@@ -1,0 +1,144 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Provenance</title>
+<link rel="stylesheet" href="../lab.css">
+<style>
+body {display:flex; flex-direction:column; overflow:hidden}
+header,aside {display:flex; align-items:center; gap:14px; padding:0 12px; white-space:nowrap}
+header {background:var(--accent-soft); color:var(--on-accent); height:24px; font-weight:600}
+header span {margin-left:auto}
+aside {height:30px; font-size:11px}
+svg {flex:1; min-height:0; width:100%; font:10px var(--font-mono); fill:var(--fg-dim)}
+rect {shape-rendering:crispEdges}
+[data-tip]:hover {cursor:crosshair; stroke:var(--fg); stroke-width:1}
+#tip {position:fixed; pointer-events:none; background:var(--surface); border:1px solid var(--accent-soft);
+ padding:8px; white-space:pre-line; overflow-wrap:anywhere; max-width:min(420px,90vw); font-size:12px}
+@media(max-height:500px){aside{height:22px} svg{font-size:9px}}
+@media(max-width:670px){aside{gap:8px;font-size:10px}}
+</style>
+<header>Provenance <span></span></header>
+<aside></aside>
+<svg></svg>
+<div hidden id="tip"></div>
+<script src="../tokens.js"></script>
+<script src="../lab.js"></script>
+<script src="../movement-data.js"></script>
+<script>
+Lab.prefs.theme='dark'
+Lab.applyTokens()
+const M=window.MOVEMENT, totals=M.artifact_totals, C=TOKENS.color
+const inferred=C.doc.artifact, reported=C.doc.epic, gap=C.state.waiting
+const svg=document.querySelector('svg'), tip=document.querySelector('#tip')
+const hour=3600000, day=24*hour, now=M.meta.generated_ms
+const iso=t=>new Date(t).toISOString(), date=t=>iso(t).slice(0,10)
+const recent=M.artifacts_recent.slice().reverse()
+const latest=Date.parse(recent.at(-1).updated)
+const gaps=M.provenance_events.filter(e=>e.subject==='activity/provenance/gap')
+const count=list=>list.reduce((sum,r)=>sum+r.n,0).toLocaleString('en-US')
+const missing='not recorded'
+const artifact=a=>[a.name??a.kind,a.id,a.updated,a.grade+' · claimed: '+(a.claimed??missing),
+  a.last?.ref??missing,'Seat: '+(a.last?.seat??missing)].join('\n')
+const gapInfo=g=>iso(g.ts_ms)+'\n'+g.subject+'\n'+g.payload
+document.querySelector('header span').textContent='Last artifact   '+iso(latest).slice(5,16).replace('T',' ')+' UTC   ·   '+Math.floor((now-latest)/hour)+'h ago'
+document.querySelector('aside').innerHTML=`
+  <b>${count(totals.by_day)} artifacts</b>
+  <span style="color:${inferred}">■ ${count(totals.by_grade_kind.filter(a=>a.grade==='inferred'))} inferred</span>
+  <span style="color:${reported}">■ ${count(totals.by_grade_kind.filter(a=>a.grade==='reported'))} reported</span>
+  <span>▣ ${count(totals.claimed.filter(a=>a.claimed))} claimed</span>
+  <span style="color:${gap}">◆ ${gaps.length} gaps</span>`
+let tips
+function draw(){
+  const W=svg.clientWidth,H=svg.clientHeight, left=66, width=W-left-12
+  const fg='var(--fg)',dim='var(--fg-dim)',lane='rgba(255,255,255,.045)'
+  tips=[]
+  let html='<defs><pattern id="h" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 4L4 0" stroke="currentColor"/></pattern></defs>'
+  const info=s=>s?' data-tip="'+(tips.push(s)-1)+'"':''
+  function rect(x,y,w,h,color,s){
+    html+=`<rect x="${x}" y="${y}" width="${w}" height="${h}" fill="${color}"${info(s)}/>`
+  }
+  function label(x,y,text,color=dim,anchor='start',s){
+    html+=`<text x="${x}" y="${y}" fill="${color}" text-anchor="${anchor}"${info(s)}>${text}</text>`
+  }
+  function mark(x,y,size,color,s,a){
+    rect(x,y,size,size,color,s)
+    if(a?.claimed) rect(x+size/4,y+size/4,size/2,size/2,fg,s)
+    if(a?.claimed===null) rect(x,y,size,size*.4,'url(#h)',s)
+  }
+
+  // UTC day totals and the independently addressable tail of the same series.
+  const first=Date.parse(totals.by_day.at(-1).day)
+  const days=Math.floor((now-first)/day)+1, dx=width/days
+  const axis=Math.round(H*.105)+10, bottom=Math.max(axis+34,Math.round(H*.30))
+  const peak=Math.max(...totals.by_day.map(d=>d.n))
+  label(10,axis-5,'Daily',fg,'start','Artifact updates · logarithmic height · daily totals only')
+  label(10,axis+15,'Latest',fg)
+  label(10,axis+27,recent.length)
+  for(let i=0;i<days;i++){
+    const key=date(first+i*day), x=left+i*dx
+    const n=totals.by_day.find(d=>d.day===key)?.n
+    const records=recent.filter(a=>a.updated.startsWith(key))
+    const notices=gaps.filter(g=>date(g.ts_ms)===key)
+    rect(x,1,dx-1,bottom-16,lane)
+    if(n){
+      const h=4+(axis-24)*Math.log(n)/Math.log(peak)
+      rect(x,axis-h-3,dx-1,h,'url(#h)',key+' UTC · '+n+' (daily artifact total)\nIndividual records available: '+records.length)
+      if(n===peak) label(x,axis-h-7,n.toLocaleString('en-US'),fg)
+    }
+    const cols=Math.max(1,Math.ceil(Math.sqrt(records.length*(dx-1)/(bottom-axis-22))))
+    const size=Math.min(6,(dx-1)/cols,(bottom-axis-22)/Math.ceil(records.length/cols))
+    records.forEach((a,j)=>mark(x+j%cols*size,axis+3+Math.floor(j/cols)*size,size*.8,
+      a.grade==='reported'?reported:inferred,artifact(a),a))
+    notices.forEach((g,j)=>rect(x+j*dx/notices.length,axis-2,dx/notices.length-1,4,gap,gapInfo(g)))
+    if(i%7===0 && (days-i)*dx>66) label(x,bottom-3,key.slice(5))
+  }
+  label(W-12,bottom-3,date(now).slice(5),fg,'end')
+
+  // Each hour is a row. Within each stream, pack events in timestamp order.
+  const start=Math.floor(latest/hour)*hour, rows=Math.floor((now-start)/hour)+1
+  const top=bottom+29, dy=(H-top-5)/rows
+  const streams=[
+    ['Artifacts',recent,a=>Date.parse(a.updated),inferred,artifact,.19],
+    ['Commits',M.commits,c=>c.ts_ms,C.subject.cloud,c=>[c.repo,c.sha,c.subject,c.task??c.asked??missing].join('\n'),.28],
+    ['Reports',M.reports,r=>Date.parse(r.created),reported,r=>r.path+'\n'+r.task+'\nVerify exit: '+(r.verify?.exit_code??missing),.18],
+    ['Writes',M.doc_writes,d=>d.ts_ms,C.doc.task,d=>'Document write\n'+d.doc,.35]
+  ]
+  label(10,top-9,'UTC',fg,'start','Snapshot '+iso(now))
+  for(let i=0;i<rows;i++){
+    const t=start+i*hour,y=top+i*dy
+    if(dy>=11 || i%2===0) label(5,y+dy/2+3,iso(t).slice(8,13).replace('T',' ')+':00',i===0||t%day===0?fg:dim,'start',iso(t))
+    gaps.filter(g=>g.ts_ms>=t&&g.ts_ms<t+hour).forEach((g,j)=>rect(left-10+j*5,y+dy/2-3,4,6,gap,gapInfo(g)))
+  }
+  let x=left
+  for(const [name,data,time,color,details,fraction] of streams){
+    const w=width*fraction-10
+    const events=data.filter(e=>time(e)>=start&&time(e)<=now).sort((a,b)=>time(a)-time(b))
+    const bins=Array.from({length:rows},()=>[])
+    for(const event of events) bins[Math.floor((time(event)-start)/hour)].push(event)
+    const max=Math.max(...bins.map(b=>b.length))
+    let step=Math.min(9,Math.floor(dy-1))
+    while(step>2 && Math.floor(w/step)*Math.floor((dy-1)/step)<max) step--
+    label(x,top-9,name,color)
+    label(x+w,top-9,events.length,fg,'end')
+    for(let i=0;i<rows;i++){
+      const t=start+i*hour,y=top+i*dy
+      const items=bins[i]
+      rect(x,y,w,dy-1,lane,iso(t)+'\n'+name+' · '+items.length+' recorded'+(i===rows-1?' through '+iso(now):''))
+      const cols=Math.floor(w/step), offset=(dy-Math.ceil(items.length/cols)*step)/2
+      items.forEach((e,j)=>mark(x+j%cols*step,y+offset+Math.floor(j/cols)*step,step-1,
+        e.grade==='reported'?reported:color,name==='Artifacts'?details(e):iso(time(e))+'\n'+details(e),e))
+    }
+    x+=width*fraction
+  }
+  svg.innerHTML=html
+}
+new ResizeObserver(draw).observe(svg)
+svg.onpointermove=e=>{
+  const s=tips[e.target.dataset.tip]
+  tip.hidden=!s
+  if(!s)return
+  tip.textContent=s
+  tip.style.left=Math.min(e.clientX+12,innerWidth-tip.offsetWidth-6)+'px'
+  tip.style.top=(e.clientY+tip.offsetHeight+15>innerHeight?e.clientY-tip.offsetHeight-10:e.clientY+10)+'px'
+}
+svg.onpointerleave=()=>tip.hidden=true
+</script>

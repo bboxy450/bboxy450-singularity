@@ -1,0 +1,432 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Field</title>
+<link rel="stylesheet" href="../lab.css">
+<style>
+  /* the page is the tab body: one pane, one strip, one canvas, one legend row */
+  html, body { height: 100%; margin: 0; overflow: hidden; background: var(--bg); }
+  #tab { height: 100%; min-height: 0; box-sizing: border-box; }
+  /* ---- new: only what the app does not have yet ---- */
+  .strip .seg { display: inline-flex; gap: 1px; flex: none; margin: 0; padding: 0; border: 0; background: none; border-radius: 0; }
+  .strip .seg b { font-weight: 500; padding: 1px 5px; border-radius: 3px; cursor: pointer; opacity: .72; font-family: var(--font-mono); font-size: var(--t-small); }
+  .strip .seg b.on { background: rgba(0,0,0,.34); opacity: 1; }
+  .strip .seg b.hatch { background-image: repeating-linear-gradient(135deg, rgba(255,255,255,.35) 0 1.5px, transparent 1.5px 5px); }
+  .strip .num { display: inline-flex; align-items: center; gap: 4px; flex: none; font-family: var(--font-mono); font-size: var(--t-small); }
+  .strip .num i { width: 7px; height: 7px; display: inline-block; }
+  .strip .title { text-align: right; font-family: var(--font-mono); font-size: var(--t-small); }
+  #stage { position: relative; flex: 1; min-height: 0; }
+  #stage canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+  #over { cursor: crosshair; }
+  #legend { flex: none; display: flex; gap: 11px; align-items: center; padding: 3px 8px 4px; font-size: var(--t-small); color: var(--fg-dim); white-space: nowrap; overflow: hidden; }
+  #legend span { cursor: pointer; display: inline-flex; align-items: center; gap: 4px; }
+  #legend span.off { opacity: .3; }
+  #legend i { width: 8px; height: 8px; display: inline-block; box-sizing: border-box; }
+  .hat { background-image: repeating-linear-gradient(135deg, var(--hc, var(--fg-dim)) 0 1.5px, transparent 1.5px 4px); }
+  #tip { position: fixed; z-index: 9; pointer-events: none; display: none; max-width: 380px; background: var(--surface-2); border: 1px solid var(--line); color: var(--fg-dim); font-size: var(--t-small); line-height: 1.45; padding: 5px 8px; border-radius: 4px; box-shadow: 0 6px 22px rgba(0,0,0,.5); }
+  #tip b { color: var(--fg); font-weight: 600; }
+  #tip div { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #tip div.wrap { white-space: normal; }
+  #tip i { width: 7px; height: 7px; display: inline-block; margin: 0 5px 0 0; box-sizing: border-box; }
+  #tip .m { font-family: var(--font-mono); }
+  #tip .w { color: var(--c-waiting); }
+  @media (max-width: 640px) { #legend { gap: 7px; } #legend em { display: none; } .strip .title { display: none; } }
+</style>
+<script src="../tokens.js"></script><script src="../lab.js"></script>
+<script src="../movement-data.js"></script>
+</head><body>
+<div id="tab" class="pane focused">
+  <div class="strip" id="strip"></div>
+  <div id="stage"><canvas id="base"></canvas><canvas id="over"></canvas></div>
+  <div id="legend"></div>
+</div>
+<div id="tip"></div>
+<script>
+(function () {
+  const M = window.MOVEMENT, T = window.TOKENS;
+  Lab.applyTokens();
+  const $ = id => document.getElementById(id), css = getComputedStyle(document.documentElement), tok = k => css.getPropertyValue(k).trim();
+  $('tab').style.setProperty('--seat', T.color.dark.accent_soft);
+  const FG = tok('--fg'), DIM = tok('--fg-dim'), OK = tok('--c-ok'), WAIT = tok('--c-waiting'), ERR = tok('--c-errored'), ACC = tok('--accent');
+  const MONO = tok('--font-mono') || 'ui-monospace, Menlo, monospace', CHROME = tok('--font-chrome') || 'system-ui, sans-serif';
+  const rgba = (hex, a) => { const n = parseInt(hex.slice(1), 16); return 'rgba(' + (n >> 16) + ',' + (n >> 8 & 255) + ',' + (n & 255) + ',' + a + ')'; };
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+  // ---------- time ----------
+  const NOW = M.meta.generated_ms, ROOT = M.meta.knowledge_root_id, MIN = 6e4, HOUR = 36e5, DAY = 24 * HOUR, WEEK = 7 * DAY, NR = 'not recorded';
+  const p2 = n => String(n).padStart(2, '0');
+  const hm = ms => { const d = new Date(ms); return p2(d.getHours()) + ':' + p2(d.getMinutes()); };
+  const md = ms => { const d = new Date(ms); return p2(d.getMonth() + 1) + '-' + p2(d.getDate()); };
+  const stamp = ms => md(ms) + ' ' + hm(ms);
+  const ago = ms => ms == null ? NR : ms < 9e4 ? 'now' : ms < HOUR ? Math.round(ms / MIN) + 'm' : ms < 2 * DAY ? Math.round(ms / HOUR) + 'h' : Math.round(ms / DAY) + 'd';
+  const before = ms => ms < 9e4 ? 'at the snapshot' : ago(ms) + ' before the snapshot';
+  const sid = s => s && s.startsWith('seat:') ? s.slice(5) : null;
+
+  // ---------- kinds of record, in priority order: the first one present colours a cell ----------
+  // o: outline only · h: hatched (drawn apart because it is not work)
+  const K = {
+    rejected: { c: ERR, w: 'rejected', say: 'task rejected' },
+    ask: { c: WAIT, w: 'ask', say: 'question to the operator' },
+    fail: { c: ERR, o: 1, w: 'fail', say: 'failed command' },
+    done: { c: OK, w: 'done', say: 'done by work · verify exit 0' },
+    done0: { c: OK, o: 1, say: 'done by work · no verify exit 0 on record' },
+    report: { c: '#B07BFF', w: 'report', say: 'report' },
+    commit: { c: '#58D7FF', w: 'commit', say: 'commit' },
+    import: { c: OK, h: 1, say: 'done with no claim before it · an import, not work' },
+    task: { c: ACC, w: 'task', say: 'task moved' },
+    spawn: { c: FG, o: 1, w: 'spawn', say: 'seat spawned' },
+    doc: { c: rgba(FG, .55), w: 'doc', say: 'document written' },
+    live: { c: '#4FD1C5', w: 'live', say: 'session activity or seat state' },
+    msg: { c: rgba(FG, .26), w: 'msg', say: 'message receipt' },
+  };
+  const RANK = {}; Object.keys(K).forEach((k, i) => RANK[k] = i);
+  const WORK = new Set(['task', 'done', 'done0', 'rejected', 'report', 'commit', 'doc']);
+
+  // ---------- records: every event the snapshot can place in time; seat is null when no record ties it to one ----------
+  const tasks = new Map(M.tasks.map(t => [t.id, t])), byPath = new Map(M.tasks.map(t => [t.path.replace(/\.den$/, ''), t]));
+  const open = new Map(M.seats.map(s => [s.id, s]));
+  const sessSeats = new Map(); for (const s of M.seats) { if (!sessSeats.has(s.session)) sessSeats.set(s.session, []); sessSeats.get(s.session).push(s.id); }
+  const seatOfSession = x => { const l = sessSeats.get(x); return l && l.length === 1 ? l[0] : null; };   // a session shared by several seats names none of them
+  const ev = [];
+  const perTask = new Map();
+  for (const e of M.task_events) {
+    if (e.knowledge_root_id !== ROOT) continue;                                    // this knowledge root only
+    const t = tasks.get(e.task), r = { t: e.ts_ms, kind: e.to === 'rejected' ? 'rejected' : 'task', to: e.to, seat: t ? sid(t.assignee) : null, say: (e.from || 'new') + ' → ' + e.to, what: t ? t.title : e.path, ref: e.path, task: e.task };
+    ev.push(r); if (!perTask.has(e.task)) perTask.set(e.task, []); perTask.get(e.task).push(r);
+  }
+  for (const [id, list] of perTask) {                                              // done, counted honestly
+    list.sort((a, b) => a.t - b.t); let claimed = false;
+    for (const e of list) {
+      if (e.to === 'claimed' || e.to === 'reported' || e.to === 'accepted') claimed = true;
+      if (e.to === 'done') { const t = tasks.get(id); e.kind = !claimed ? 'import' : t && t.verify_exit === 0 ? 'done' : 'done0'; }
+    }
+  }
+  for (const r of M.reports) ev.push({ t: Date.parse(r.created), kind: 'report', seat: sid(r.author), say: 'verify exit ' + (r.verify && r.verify.exit_code != null ? r.verify.exit_code : NR), what: r.path, ref: r.path });
+  for (const c of M.commits) { const t = c.task ? byPath.get(c.task) : null; ev.push({ t: c.ts_ms, kind: 'commit', seat: t ? sid(t.assignee) : null, say: c.sha.slice(0, 7) + ' ' + c.repo, what: c.subject + (c.task ? ' · Task ' + c.task : c.asked ? ' · Asked' : ' · no trailer'), ref: c.sha }); }
+  for (const s of M.seat_spawns) ev.push({ t: s.ts_ms, kind: 'spawn', seat: s.seat, say: 'seat', what: s.seat, ref: s.seat });
+  let msgNoSeat = 0;
+  for (const r of M.receipts) { const z = x => !x || /^0+$/.test(x), seat = !z(r.sender) ? r.sender : !z(r.recipient) ? r.recipient : null; if (!seat) { msgNoSeat++; continue; } ev.push({ t: r.ts_ms, kind: 'msg', seat, say: r.evidence || 'evidence ' + NR, what: (z(r.sender) ? 'operator' : r.sender.slice(0, 8)) + ' → ' + (z(r.recipient) ? 'operator' : r.recipient.slice(0, 8)) + ' · wake ' + (r.wake || NR) }); }
+  for (const d of M.doc_writes) ev.push({ t: d.ts_ms, kind: 'doc', seat: null, say: 'document ' + d.doc.slice(0, 8), what: 'writer ' + NR, ref: d.doc });
+  for (const c of M.session_raster_10m) { const n = c.tool_calls + c.agent_messages + c.user_messages; if (n) ev.push({ t: c.t, dur: 10 * MIN, n, kind: 'live', seat: seatOfSession(c.session), sess: c.session, say: c.tool_calls + ' tool calls · ' + c.agent_messages + ' agent · ' + c.user_messages + ' user messages', what: '10-minute total · session ' + c.session.slice(-6) }); }
+  for (const s of M.seat_states) ev.push({ t: s.ts_ms, kind: 'live', seat: s.seat, say: 'seat state ' + (s.state || NR) + ' · ' + (s.grade || 'grade ' + NR), what: s.detail || '' });
+  for (const f of M.failed_commands) ev.push({ t: f.started_ms, kind: 'fail', seat: seatOfSession(f.session), sess: f.session, say: f.label, what: f.status + ' · exit ' + (f.exit_code ?? NR) + ' · ' + f.duration_ms + ' ms · session ' + f.session.slice(-6) });
+  for (const q of M.questions) { let m = ''; try { m = JSON.parse(q.body).message || ''; } catch { } ev.push({ t: q.started_ms, kind: 'ask', seat: seatOfSession(q.session), sess: q.session, say: q.status + (q.ended_ms ? ' in ' + Math.round((q.ended_ms - q.started_ms) / 1000) + ' s' : ' · open'), what: m.slice(0, 140) }); }
+  ev.sort((a, b) => a.t - b.t);
+
+  // ---------- rows: a seat is a row for as long as a record names it ----------
+  const stale = M.tasks.filter(t => t.status === 'claimed' && !open.has(sid(t.assignee)));
+  const waiting = M.tasks.filter(t => t.status === 'reported' || t.status === 'rejected');
+  const needOf = id => M.tasks.filter(t => sid(t.assignee) === id && (t.status === 'reported' || t.status === 'rejected' || (t.status === 'claimed' && !open.has(id))));
+  const bySeat = new Map(); for (const e of ev) if (e.seat) { if (!bySeat.has(e.seat)) bySeat.set(e.seat, []); bySeat.get(e.seat).push(e); }
+  const roleOf = new Map(); for (const t of M.tasks) { const a = sid(t.assignee); if (a && t.role && !roleOf.has(a)) roleOf.set(a, t.role); }
+  const ids = new Set([...open.keys(), ...bySeat.keys(), ...stale.map(t => sid(t.assignee))]);
+  const lastT = l => l.length ? l[l.length - 1].t : null;
+  const real = [...ids].sort().map(id => { const s = open.get(id), list = bySeat.get(id) || []; return { id, name: s ? s.name : 'seat ' + id.slice(0, 8), open: !!s, seat: s, role: s ? s.role : roleOf.get(id) || null, roleFrom: s ? 'seat record' : roleOf.has(id) ? 'role of its task' : null, host: s ? s.where : null, swarm: null, list, last: lastT(list), needs: needOf(id) }; });
+  const lane = (id, name, f, needs) => { const list = ev.filter(e => !e.seat && f(e)); return { id, name, lane: true, list, last: lastT(list), needs: needs || [] }; };
+  const lanes = [
+    lane('lane-commit', 'commits with no seat on record', e => e.kind === 'commit'),
+    lane('lane-doc', 'document writes · writer ' + NR, e => e.kind === 'doc'),
+    lane('lane-task', 'task transitions and reports with no seat', e => WORK.has(e.kind) && e.kind !== 'commit' && e.kind !== 'doc' || e.kind === 'import', waiting.filter(t => !t.assignee)),
+    lane('lane-session', 'sessions no single seat owns', e => e.kind === 'live' || e.kind === 'fail' || e.kind === 'ask'),
+  ];
+  // Replay: synthetic rows that prove the raster at 1,000. Each re-times the real records of one closed seat inside the 7 days.
+  let replay = null;
+  function buildReplay() {
+    const src = real.filter(r => !r.open && r.list.length).sort((a, b) => b.list.length - a.list.length), n = 1000 - real.length, cut = [.22, .40, .56, .70, .82, .90, .96, 1];
+    replay = [];
+    for (let i = 0; i < n; i++) {
+      const s = src[i % src.length], off = ((i * 37) % 167 + 1) * HOUR, f = ((i * 7919) % n) / n;
+      const list = s.list.map(e => ({ ...e, t: NOW - (((NOW - e.t + off) % WEEK + WEEK) % WEEK), orig: e.t })).sort((a, b) => a.t - b.t);
+      replay.push({ id: 'replay-' + (i + 1), name: 'replay ' + (i + 1), replay: true, src: s.id, role: s.role, host: 'replay-host-' + (1 + (i * 31) % 5), swarm: 'replay ' + 'ABCDEFGH'[cut.findIndex(c => f < c)], list, last: lastT(list), needs: [] });
+    }
+  }
+
+  // ---------- state of the view ----------
+  const ZOOMS = [['1h', HOUR, 1], ['6h', 6 * HOUR, 5], ['24h', DAY, 10], ['3d', 3 * DAY, 10], ['7d', WEEK, 10]];   // name, span, smallest column in minutes
+  const GROUPS = [['swarm', 'swarm'], ['host', 'host'], ['role', 'role']];
+  const S = { zoom: 2, by: 'role', age: true, k: false, tEnd: NOW, scroll: 0, shut: new Set(), mute: new Set(), sel: null, hover: null };
+  const q = new URLSearchParams(location.search);                                  // deep links for captures: ?z=7d&by=host&k=1&age=0
+  if (q.get('z')) S.zoom = Math.max(0, ZOOMS.findIndex(z => z[0] === q.get('z')));
+  if (q.get('by')) S.by = q.get('by'); if (q.get('k')) S.k = true; if (q.get('age') === '0') S.age = false;
+
+  // ---------- selection: the one thing this tab says to other tabs ----------
+  const bus = 'BroadcastChannel' in window ? new BroadcastChannel('bboxy.selection') : null;
+  function select(sel, quiet) {
+    S.sel = sel;
+    if (!quiet) {
+      const out = sel ? { v: 1, from: 'field', kind: sel.kind, seat: sel.seat || null, group: sel.group || null, t0: sel.t0 ?? null, t1: sel.t1 ?? null, replay: !!sel.replay, records: (sel.records || []).slice(0, 50).map(e => ({ kind: e.kind, t: e.orig || e.t, ref: e.ref || null })) } : { v: 1, from: 'field', kind: null };
+      window.LAST_SELECTION = out;
+      if (bus) bus.postMessage(out);
+      if (window.parent !== window) window.parent.postMessage({ bboxy: 'selection', ...out }, '*');
+      window.dispatchEvent(new CustomEvent('bboxy:selection', { detail: out }));
+    }
+    paintStrip(); drawOver();
+  }
+  if (bus) bus.onmessage = m => { const d = m.data; if (d && d.from !== 'field') select(d.kind ? { kind: d.kind, seat: d.seat, group: d.group, t0: d.t0, t1: d.t1, remote: d.from } : null, true); };
+
+  // ---------- strip: name, the controls, three numbers, the selection ----------
+  const strip = $('strip'), tipEl = $('tip');
+  function paintStrip() {
+    const [t0, t1] = win(), inWin = e => e.t >= t0 && e.t < t1;
+    const lastWork = lastT(ev.filter(e => WORK.has(e.kind))), doneW = ev.filter(e => (e.kind === 'done' || e.kind === 'done0') && inWin(e)).length, imp = ev.filter(e => e.kind === 'import' && inWin(e)).length;
+    const silent = real.filter(r => r.open && !r.list.length).length, lastArt = Math.max(...M.artifacts_recent.map(a => Date.parse(a.updated))), prov = NOW - lastArt > DAY ? 1 : 0;
+    const rep = M.tasks.filter(t => t.status === 'reported').length, rej = M.tasks.filter(t => t.status === 'rejected').length, need = rep + rej + stale.length + silent + prov;
+    const seg = (key, items, cur) => '<span class="seg">' + items.map(([v, w, tip, cls]) => '<b data-act="' + key + ':' + v + '" class="' + (cur(v) ? 'on ' : '') + (cls || '') + '" data-tip="' + esc(tip) + '">' + w + '</b>').join('') + '</span>';
+    const s = S.sel, selSay = !s ? '' : (s.remote ? s.remote + ' ▸ ' : '▸ ') + [s.seat ? (open.get(s.seat) || {}).name || s.seat.slice(0, 8) : s.group ? s.group.key : '', s.t0 != null ? stamp(s.t0) : '', s.records ? s.records.length : ''].filter(x => x !== '').join(' · ');
+    strip.innerHTML = '<span class="name" data-tip="<b>Field</b><div class=wrap>A row per seat, a column per ' + binSay() + ', a mark per record. The right edge is the snapshot, ' + stamp(NOW) + '. Nothing is drawn after it.</div><div class=wrap>Keys: 1 to 5 zoom · g group · s sort · k replay rows · c fold all · arrows pan · Esc clears the selection</div>">Field</span>'
+      + seg('z', ZOOMS.map((z, i) => [i, z[0], 'window of ' + z[0] + ' · key ' + (i + 1)]), v => v === S.zoom)
+      + seg('by', GROUPS.map(g => [g[0], g[1], 'group rows by ' + (g[0] === 'host' ? 'machine' : g[0]) + ' · click a group to fold it to one density row']), v => v === S.by)
+      + seg('age', [[1, 'age', 'sort by evidence age: the freshest record on top. Off: birth order of the seat']], () => S.age)
+      + seg('k', [[1, '1k', 'add ' + (1000 - real.length) + ' replay rows to reach 1,000. Replay is synthetic: real records of closed seats, re-timed. Always hatched', 'hatch']], () => S.k)
+      + '<span class="title">' + esc(selSay) + '</span>'
+      + '<span class="num" data-tip="<b>last work record ' + ago(NOW - lastWork) + ' before the snapshot</b><div>' + stamp(lastWork) + ' · a task transition, commit, report or document write</div>"><i style="background:' + (NOW - lastWork < HOUR ? OK : WAIT) + '"></i>' + ago(NOW - lastWork) + '</span>'
+      + '<span class="num" data-tip="<b>' + doneW + ' tasks done by work in this window</b><div>a claim came before done · this knowledge root only</div><div>' + imp + ' more went to done with no claim: imports, drawn hatched, not counted</div>"><i style="background:' + OK + '"></i>' + doneW + '</span>'
+      + '<span class="num" data-tip="<b>' + need + ' need you</b><div>' + rep + ' reported, waiting for accept</div><div>' + rej + ' rejected, no new brief</div><div>' + stale.length + ' claimed by a seat that is gone</div><div>' + silent + ' open seats with no record in 7 d</div><div>' + (prov ? 'provenance not fed: last artifact record ' + ago(NOW - lastArt) + ' ago' : 'provenance fed') + '</div>"><i style="background:' + WAIT + '"></i>' + need + '</span>';
+  }
+  strip.addEventListener('click', e => {
+    const a = e.target.dataset && e.target.dataset.act; if (!a) return; const [k, v] = a.split(':');
+    if (k === 'z') setZoom(+v); else if (k === 'by') { S.by = v; S.scroll = 0; } else if (k === 'age') S.age = !S.age; else if (k === 'k') { S.k = !S.k; S.scroll = 0; }
+    render();
+  });
+  function setZoom(i) { S.zoom = i; S.tEnd = Math.min(NOW, Math.max(S.tEnd, NOW - WEEK + ZOOMS[i][1])); }
+
+  // legend: one row; a click mutes a kind
+  const sw = (k, extra) => { const d = K[k]; return '<i ' + (d.h ? 'class="hat" style="--hc:' + d.c + ';box-shadow:inset 0 0 0 1px ' + rgba(OK, .4) + '"' : 'style="' + (d.o ? 'box-shadow:inset 0 0 0 1px ' + d.c : 'background:' + d.c) + '"') + (extra || '') + '></i>'; };
+  function paintLegend() {
+    const one = (k, more) => '<span data-k="' + k + '" class="' + (S.mute.has(k) ? 'off' : '') + '" data-tip="<b>' + esc(K[k].say) + '</b><div>click to hide or show</div>">' + sw(k) + (more || '') + '<em style="font-style:normal">' + K[k].w + '</em></span>';
+    $('legend').innerHTML = one('task')
+      + '<span data-k="done" class="' + (S.mute.has('done') ? 'off' : '') + '" data-tip="<b>done, three ways</b><div>solid: done by work, verify exit 0</div><div>outline: done by work, no verify exit 0 on record</div><div>hatched: done with no claim before it, an import, not counted</div>">' + sw('done') + sw('done0') + sw('import') + '<em style="font-style:normal">done</em></span>'
+      + ['rejected', 'report', 'commit', 'doc', 'msg', 'spawn', 'live', 'ask', 'fail'].map(k => one(k)).join('')
+      + '<span data-tip="<b>needs you</b><div>a reported or rejected task, or a claim held by a seat that is gone</div>"><i style="background:' + WAIT + ';width:6px;height:6px"></i><em style="font-style:normal">need</em></span>'
+      + '<span data-tip="<b>replay</b><div class=wrap>Anything hatched is not a record of this window: a replay row, or a done that was an import.</div>"><i class="hat" style="width:16px;box-shadow:inset 0 0 0 1px ' + rgba(FG, .25) + '"></i><em style="font-style:normal">replay</em></span>';
+  }
+  $('legend').addEventListener('click', e => { const s = e.target.closest('span[data-k]'); if (!s) return; const k = s.dataset.k, set = k === 'done' ? ['done', 'done0', 'import'] : [k]; for (const x of set) S.mute.has(x) ? S.mute.delete(x) : S.mute.add(x); render(); });
+  document.addEventListener('mousemove', e => { const t = e.target.closest && e.target.closest('[data-tip]'); if (t) showTip(t.dataset.tip, e.clientX, e.clientY); else if (e.target.id !== 'over') hideTip(); });
+  function showTip(html, x, y) { tipEl.innerHTML = html; tipEl.style.display = 'block'; const w = tipEl.offsetWidth, h = tipEl.offsetHeight; tipEl.style.left = Math.max(4, Math.min(innerWidth - w - 4, x + 14)) + 'px'; tipEl.style.top = (y + 18 + h > innerHeight ? Math.max(4, y - h - 10) : y + 18) + 'px'; }
+  function hideTip() { tipEl.style.display = 'none'; }
+
+  // ---------- geometry ----------
+  const base = $('base'), over = $('over'), g = base.getContext('2d'), go = over.getContext('2d');
+  let L = null;                                                                    // the current layout
+  const win = () => { const [, span, floor] = ZOOMS[S.zoom]; return [S.tEnd - span, S.tEnd, span, floor]; };
+  const binSay = () => { const m = L ? L.bw / MIN : 10; return m < 60 ? m + ' min' : m / 60 + ' h'; };
+  function bins(list, t0, bw, n) {                                                 // column → { k: top kind, n, es: the records }
+    const m = new Map(), end = t0 + bw * n;
+    for (const e of list) {
+      if (e.t >= end) break; const te = e.t + (e.dur || 0); if (te < t0 || S.mute.has(e.kind)) continue;
+      const c0 = Math.max(0, Math.floor((e.t - t0) / bw)), c1 = e.dur ? Math.min(n - 1, Math.floor((te - 1 - t0) / bw)) : c0;
+      for (let c = c0; c <= c1; c++) { let x = m.get(c); if (!x) m.set(c, x = { k: e.kind, n: 0, es: [] }); x.n += e.n || 1; x.es.push(e); if (RANK[e.kind] < RANK[x.k]) x.k = e.kind; }
+    }
+    return m;
+  }
+  const merge = (into, m) => { for (const [c, v] of m) { const x = into.get(c); if (!x) into.set(c, { k: v.k, n: v.n, es: v.es.slice() }); else { x.n += v.n; for (const e of v.es) x.es.push(e); if (RANK[v.k] < RANK[x.k]) x.k = v.k; } } };
+  const roleColor = r => T.color.role[r] || (r === 'solo' ? T.color.role.oracle : DIM);
+
+  function layout() {
+    const W = over.clientWidth, H = over.clientHeight, dpr = window.devicePixelRatio || 1;
+    for (const c of [base, over]) { c.width = W * dpr; c.height = H * dpr; c.getContext('2d').setTransform(dpr, 0, 0, dpr, 0, 0); }
+    const GUT = W >= 900 ? 104 : W >= 640 ? 80 : 58, AGE = W >= 900 ? 96 : W >= 640 ? 66 : 42, X0 = GUT, X1 = W - AGE;
+    const [, , span, floor] = win();
+    let bw = floor * MIN; for (const m of [1, 5, 10, 30, 60, 120]) { if (m < floor) continue; bw = m * MIN; if ((X1 - X0) / (span / bw) >= 3) break; }
+    const n = Math.round(span / bw), tA = Math.ceil(S.tEnd / bw) * bw, t0 = tA - n * bw, cw = (X1 - X0) / n;
+    const OVH = H >= 500 ? 26 : 16, yOV = 4, yAX = yOV + OVH + 3, yALL = yAX + 12, ALLH = 9, yR = yALL + ALLH + 5, avail = H - yR - 2;
+    // groups
+    if (S.k && !replay) buildReplay();
+    const rows = S.k ? real.concat(replay) : real, by = S.by, groups = new Map();
+    const grp = (key, d) => { if (!groups.has(key)) groups.set(key, { key, rows: [], cells: new Map(), ...d }); return groups.get(key); };
+    grp('lanes', { label: 'no seat', color: DIM, fixed: 0, tip: 'records no seat can be tied to' }).rows = lanes;
+    if (by === 'host') for (const m of M.machines.machines) grp(m.id.replace(/^ssh:/, ''), { label: m.id.replace(/^ssh:/, ''), color: T.color.section.hosts, tip: m.id + ' · configured · no seat and no event on record' });
+    for (const r of rows) {
+      const v = r[by] || null, key = (r.replay ? 'replay:' : '') + (v || '–');
+      grp(key, { label: v || '–', replay: !!r.replay, color: by === 'role' ? roleColor(v) : by === 'host' ? T.color.section.hosts : r.replay ? 'hsl(' + (v.charCodeAt(7) * 47 % 360) + ' 46% 52%)' : T.color.subject.swarm, tip: v ? null : (by === 'host' ? 'machine' : by) + ' ' + NR + ' for these seats' }).rows.push(r);
+    }
+    const all = new Map();
+    for (const G of groups.values()) {
+      for (const r of G.rows) { r.cells = bins(r.list, t0, bw, n); merge(G.cells, r.cells); }
+      G.last = Math.max(-1, ...G.rows.map(r => r.last ?? -1)); G.needs = G.rows.reduce((a, r) => a + r.needs.length, 0);
+      G.show = G.rows.filter(r => r.lane || r.open || r.needs.length || r.cells.size);
+      if (G.key !== 'lanes') G.show.sort(S.age ? (a, b) => (b.last ?? -1) - (a.last ?? -1) || (a.id < b.id ? -1 : 1) : (a, b) => a.id < b.id ? -1 : 1);
+      if (!G.replay) merge(all, G.cells);
+    }
+    const order = [...groups.values()].sort((a, b) => (a.fixed === 0 ? -1 : b.fixed === 0 ? 1 : 0) || (a.replay ? 1 : 0) - (b.replay ? 1 : 0) || (a.label === '–' ? 1 : 0) - (b.label === '–' ? 1 : 0) || (S.age ? b.last - a.last : 0) || (a.label < b.label ? -1 : 1));
+    // row heights: the largest base that fits; below one pixel the field scrolls
+    const HH = 11, GAP = 3, hOf = (r, b) => r.open ? Math.max(b, 9) : r.lane ? Math.max(b, 6) : b;
+    const total = b => order.reduce((s, G) => s + HH + GAP + (S.shut.has(by + ':' + G.key) ? 0 : G.show.reduce((a, r) => a + hOf(r, b), 0)), 0);
+    let b = 13; while (b > 1 && total(b) > avail) b--;
+    const items = []; let y = 0;
+    for (const G of order) {
+      const shut = S.shut.has(by + ':' + G.key);
+      items.push({ head: true, G, y, h: HH, shut }); y += HH;
+      if (!shut) for (const r of G.show) { const h = hOf(r, b); items.push({ row: r, G, y, h }); y += h; }
+      y += GAP;
+    }
+    const maxScroll = Math.max(0, y - avail); S.scroll = Math.max(0, Math.min(S.scroll, maxScroll));
+    L = { W, H, GUT, AGE, X0, X1, bw, n, t0, t1: t0 + n * bw, cw, OVH, yOV, yAX, yALL, ALLH, yR, avail, items, all, order, maxScroll, b, rows: rows.length, shown: items.filter(i => i.row && !i.row.lane).length };
+  }
+  const cx = c => L.X0 + Math.round(c * L.cw), cwid = c => Math.max(1, cx(c + 1) - cx(c) - (L.cw >= 3 ? 1 : 0));
+  const tx = t => L.X0 + (t - L.t0) / (L.t1 - L.t0) * (L.X1 - L.X0);
+  const ovx = t => L.X0 + (t - (NOW - WEEK)) / WEEK * (L.X1 - L.X0);
+  const AGE0 = MIN, agex = a => { const x0 = L.X1 + 9, x1 = L.W - 18; return x0 + Math.log(Math.max(AGE0, Math.min(WEEK, a)) / AGE0) / Math.log(WEEK / AGE0) * (x1 - x0); };
+
+  // ---------- drawing ----------
+  let hatchFG, hatchOK; const SURFACE = [];
+  function mkHatch(col) { const c = document.createElement('canvas'); c.width = c.height = 5; const x = c.getContext('2d'); x.strokeStyle = col; x.lineWidth = 1.2; x.beginPath(); x.moveTo(-1, 6); x.lineTo(6, -1); x.moveTo(-1, 1); x.lineTo(1, -1); x.moveTo(4, 6); x.lineTo(6, 4); x.stroke(); return g.createPattern(c, 'repeat'); }
+  function text(s, x, y, o) { o = o || {}; g.font = (o.bold ? '600 ' : '') + (o.size || 9.5) + 'px ' + (o.mono ? MONO : CHROME); g.fillStyle = o.color || DIM; g.textAlign = o.align || 'left'; g.textBaseline = 'alphabetic'; if (o.max && g.measureText(s).width > o.max) { while (s.length > 1 && g.measureText(s + '…').width > o.max) s = s.slice(0, -1); s += '…'; } g.fillText(s, x, y); SURFACE.push(s); }
+  function mark(k, x, y, w, h, a) {
+    const d = K[k]; g.globalAlpha = a;
+    if (d.h) { g.fillStyle = hatchOK; g.fillRect(x, y, w, h); if (w >= 4 && h >= 4) { g.strokeStyle = rgba(OK, .45); g.lineWidth = 1; g.strokeRect(x + .5, y + .5, w - 1, h - 1); } }
+    else if (d.o && w >= 3 && h >= 3) { g.strokeStyle = d.c; g.lineWidth = 1; g.strokeRect(x + .5, y + .5, w - 1, h - 1); }
+    else if (d.o) { g.fillStyle = d.c; g.fillRect(x, y, 1, h); }
+    else { g.fillStyle = d.c; g.fillRect(x, y, w, h); }
+    g.globalAlpha = 1;
+  }
+  function draw() {
+    const { W, H, GUT, X0, X1, n, items, yR } = L; SURFACE.length = 0;
+    hatchFG = hatchFG || mkHatch(rgba(FG, .38)); hatchOK = hatchOK || mkHatch(OK);
+    g.clearRect(0, 0, W, H);
+    // rows, clipped under the fixed head
+    g.save(); g.beginPath(); g.rect(0, yR, W, H - yR); g.clip();
+    for (const it of items) {
+      const y = yR + it.y - S.scroll; if (y + it.h < yR || y > H) continue;
+      const G = it.G, rep = G.replay, mh = it.h >= 3 ? it.h - 1 : it.h;
+      if (rep) { g.fillStyle = hatchFG; g.globalAlpha = .5; g.fillRect(0, y, GUT - 9, it.h); g.globalAlpha = 1; }
+      g.fillStyle = G.color; g.fillRect(GUT - 6, y, 3, it.head ? it.h - 1 : it.h);
+      if (it.head) {
+        g.fillStyle = rgba(FG, .09); g.fillRect(X0, y, X1 - X0, it.h - 1);
+        let mx = 1; for (const v of G.cells.values()) mx = Math.max(mx, v.n);
+        for (const [c, v] of G.cells) mark(v.k === 'spawn' || v.k === 'fail' || v.k === 'done0' ? (v.k === 'done0' ? 'done' : v.k === 'fail' ? 'rejected' : 'msg') : v.k, cx(c), y + 1, cwid(c), it.h - 3, (rep ? .6 : 1) * (.35 + .65 * Math.log(1 + v.n) / Math.log(1 + mx)));
+        g.fillStyle = FG; g.beginPath(); if (it.shut) { g.moveTo(3, y + 2); g.lineTo(8, y + 5); g.lineTo(3, y + 8); } else { g.moveTo(2, y + 3); g.lineTo(9, y + 3); g.lineTo(5.5, y + 8); } g.fill();
+        text(G.label, 13, y + 9, { bold: true, color: G.label === '–' ? DIM : FG, size: 10, max: GUT - (GUT < 70 ? 22 : 46) });
+        if (GUT >= 70) text(String(it.shut ? G.rows.length : G.show.length), GUT - 10, y + 9, { mono: true, align: 'right', size: 9 });
+        if (G.last > 0) { g.fillStyle = NOW - G.last < HOUR ? OK : FG; g.fillRect(Math.round(agex(NOW - G.last)) - 1, y + 1, 3, it.h - 3); }
+        if (G.needs) { g.fillStyle = WAIT; g.fillRect(W - 12, y + 1, 7, 7); }
+      } else {
+        const r = it.row;
+        if (it.h >= 3) { g.fillStyle = rgba(FG, rep ? .03 : .05); g.fillRect(X0, y, X1 - X0, mh); }
+        for (const [c, v] of r.cells) mark(v.k, cx(c), y, cwid(c), mh, (rep ? .62 : 1) * (v.k === 'live' ? .35 + .65 * Math.min(1, Math.log(1 + v.n) / Math.log(60)) : 1));
+        if (r.open) {
+          const st = r.seat.state; g.fillStyle = st === 'active' ? OK : st ? DIM : 'transparent'; g.fillRect(4, y + 2, 5, 5);
+          if (!st) { g.fillStyle = DIM; g.fillRect(4, y + 4, 5, 1); }
+          text(r.name.split(' ')[0], GUT - 10, y + 8, { align: 'right', color: FG, size: 9.5, max: GUT - 24 });
+        }
+        if (r.last != null) { const a = NOW - r.last; g.fillStyle = a < HOUR ? OK : a < DAY ? rgba(FG, .85) : DIM; g.globalAlpha = rep ? .6 : 1; g.fillRect(Math.round(agex(a)), y, 2, mh); g.globalAlpha = 1; }
+        if (r.needs.length) { const s = Math.max(2, Math.min(6, mh)); g.fillStyle = WAIT; g.fillRect(W - 12, y, s + 1, s); }
+      }
+    }
+    g.restore();
+    if (L.maxScroll) { g.fillStyle = rgba(FG, .3); g.fillRect(W - 2, yR + S.scroll / (L.maxScroll + L.avail) * L.avail, 2, L.avail * L.avail / (L.maxScroll + L.avail)); }
+    // head: seven days at a glance, the window on it, the axis, the total row
+    const nb = 168, real_ = new Array(nb).fill(0), rep_ = new Array(nb).fill(0), top = new Array(nb).fill(null), put = (arr, e) => { const i = Math.floor((e.t - (NOW - WEEK)) / HOUR); if (i >= 0 && i < nb && !S.mute.has(e.kind)) { arr[i] += 1; return i; } return -1; };
+    for (const e of ev) { const i = put(real_, e); if (i >= 0 && (e.kind === 'done' || e.kind === 'done0' || e.kind === 'rejected') && (top[i] == null || RANK[e.kind] < RANK[top[i]])) top[i] = e.kind; }
+    if (S.k) for (const r of replay) for (const e of r.list) put(rep_, e);
+    const mx = Math.max(1, ...real_.map((v, i) => v + rep_[i])), bwid = (X1 - X0) / nb, bh = L.OVH - 3;
+    g.fillStyle = rgba(FG, .1); g.fillRect(ovx(L.t0), L.yOV, ovx(Math.min(NOW, L.t1)) - ovx(L.t0), L.OVH);
+    for (let i = 0; i < nb; i++) {
+      const x = X0 + Math.round(i * bwid), w = Math.max(1, Math.round((i + 1) * bwid) - Math.round(i * bwid) - 1), a = Math.sqrt(real_[i] / mx) * bh, b2 = (Math.sqrt((real_[i] + rep_[i]) / mx) - Math.sqrt(real_[i] / mx)) * bh;
+      if (a) { g.fillStyle = FG; g.fillRect(x, L.yOV + bh - a, w, a); } if (b2 > .3) { g.fillStyle = hatchFG; g.fillRect(x, L.yOV + bh - a - b2, w, b2); }
+      if (top[i]) { g.fillStyle = K[top[i]].c; g.fillRect(x, L.yOV + bh + 1, w, 2); }
+    }
+    g.strokeStyle = FG; g.lineWidth = 1; g.strokeRect(Math.round(ovx(L.t0)) + .5, L.yOV - .5, Math.round(ovx(Math.min(NOW, L.t1)) - ovx(L.t0)) - 1, L.OVH + 1);
+    const span = L.t1 - L.t0, step = span <= HOUR ? 10 * MIN : span <= 6 * HOUR ? HOUR : span <= DAY ? 3 * HOUR : span <= 3 * DAY ? 12 * HOUR : DAY, minGap = 30;
+    if (span >= DAY) { const d = new Date(L.t0); d.setHours(24, 0, 0, 0); for (let t = d.getTime(); t < L.t1; t += DAY) { g.fillStyle = rgba(FG, .2); g.fillRect(Math.round(tx(t)), L.yAX + 10, 1, H); } }
+    let lastX = 1e9;
+    for (let k = 1; NOW - k * step > L.t0; k++) {
+      const t = NOW - k * step; if (t >= L.t1) continue; const x = Math.round(tx(t)), dt = k * step;
+      g.fillStyle = rgba(FG, .08); g.fillRect(x, L.yAX + 10, 1, H);
+      if (lastX - x >= minGap && x - X0 > 12) { text('−' + (dt < HOUR ? dt / MIN + 'm' : dt % DAY === 0 ? dt / DAY + 'd' : dt / HOUR + 'h'), x, L.yAX + 8, { mono: true, align: 'center', size: 9 }); lastX = x; }
+    }
+    if (NOW <= L.t1 && NOW > L.t0) { g.fillStyle = FG; g.fillRect(Math.round(tx(NOW)), L.yAX + 10, 1, H); }
+    for (const [a, s] of [[HOUR, '1h'], [DAY, '1d']]) { const x = Math.round(agex(a)); g.fillStyle = rgba(FG, .1); g.fillRect(x, L.yAX + 10, 1, H); if (L.AGE >= 60) text(s, x, L.yAX + 8, { mono: true, align: 'center', size: 9 }); }
+    g.fillStyle = rgba(FG, .09); g.fillRect(X0, L.yALL, X1 - X0, L.ALLH);
+    let am = 1, tot = 0; for (const v of L.all.values()) { am = Math.max(am, v.n); tot += v.n; }
+    for (const [c, v] of L.all) { g.fillStyle = FG; g.globalAlpha = .3 + .7 * Math.log(1 + v.n) / Math.log(1 + am); g.fillRect(cx(c), L.yALL, cwid(c), L.ALLH); } g.globalAlpha = 1;
+    text(tot.toLocaleString('en-US'), GUT - 10, L.yALL + 8, { mono: true, align: 'right', color: FG, size: 9 });
+    text(String(L.shown), GUT - 10, L.yAX + 8, { mono: true, align: 'right', size: 9 });
+    drawOver();
+  }
+  function drawOver() {
+    if (!L) return; const { W, H, X0, X1, yR } = L; go.clearRect(0, 0, W, H);
+    const band = (it, col) => { const y = yR + it.y - S.scroll; if (y + it.h < yR || y > H) return; go.fillStyle = col; go.fillRect(0, Math.max(yR, y), W, it.h); };
+    const colBand = (t0, t1, col) => { const a = Math.max(X0, tx(t0)), b = Math.min(X1, tx(t1)); if (b > a) { go.fillStyle = col; go.fillRect(Math.round(a), L.yALL, Math.max(1, Math.round(b - a)), H); } };
+    const h = S.hover, s = S.sel;
+    if (h && h.it) band(h.it, rgba(FG, .08)); if (h && h.col != null) colBand(L.t0 + h.col * L.bw, L.t0 + (h.col + 1) * L.bw, rgba(FG, .08));
+    if (s) {
+      const it = s.seat ? L.items.find(i => i.row && i.row.id === s.seat) : s.group ? L.items.find(i => i.head && i.G.key === s.group.key) : null;
+      if (it) band(it, rgba(ACC, .3)); if (s.t0 != null) colBand(s.t0, s.t1, rgba(ACC, .3));
+      if (it && s.t0 != null && s.kind === 'mark') { const y = yR + it.y - S.scroll; go.strokeStyle = FG; go.lineWidth = 1; go.strokeRect(Math.round(tx(s.t0)) - .5, y - .5, Math.max(3, Math.round(tx(s.t1) - tx(s.t0))), it.h); }
+    }
+  }
+  function render() { layout(); paintStrip(); paintLegend(); draw(); }
+
+  // ---------- pointer: hover names the record, a click selects ----------
+  function at(x, y) {
+    const col = x >= L.X0 && x < L.X1 ? Math.min(L.n - 1, Math.floor((x - L.X0) / L.cw)) : null;
+    if (y < L.yAX) return { zone: 'ov', t: NOW - WEEK + (x - L.X0) / (L.X1 - L.X0) * WEEK };
+    if (y < L.yR - 2) return { zone: col != null ? 'all' : 'head', col };
+    const yy = y - L.yR + S.scroll, it = L.items.find(i => yy >= i.y && yy < i.y + i.h);
+    if (!it) return { zone: 'void', col };
+    return { zone: x < L.X0 ? 'gut' : x >= L.W - 14 ? 'need' : x >= L.X1 ? 'age' : 'cell', it, col };
+  }
+  const recLine = e => '<div><span class="m">' + (e.orig ? stamp(e.orig) : hm(e.t)) + '</span> ' + sw(e.kind) + '<b>' + esc(K[e.kind].say) + '</b> ' + esc(e.say) + (e.what ? ' · ' + esc(e.what) : '') + '</div>';
+  const cellTip = (who, col, v, rep) => { const a = L.t0 + col * L.bw, es = v.es.slice().sort((p, q) => RANK[p.kind] - RANK[q.kind] || p.t - q.t); return '<b>' + esc(who) + '</b> <span class="m">' + md(a) + ' ' + hm(a) + '–' + hm(a + L.bw) + '</span> · ' + v.n + (v.n === 1 ? ' record' : ' records') + (rep ? '<div class="w">replay · not a record of this time · source seat ' + rep.slice(0, 8) + ', original times shown</div>' : '') + es.slice(0, 8).map(recLine).join('') + (es.length > 8 ? '<div>+' + (es.length - 8) + ' more</div>' : ''); };
+  const needLines = l => l.slice(0, 6).map(t => '<div class="w">' + t.status + (t.status === 'claimed' ? ', owner gone' : '') + ' · ' + esc(t.title) + ' · ' + md(Date.parse(t.updated)) + '</div>').join('') + (l.length > 6 ? '<div>+' + (l.length - 6) + ' more</div>' : '');
+  function rowTip(r) {
+    if (r.lane) return '<b>' + esc(r.name) + '</b><div>' + r.cells.size + ' lit columns in this window · last record ' + ago(r.last == null ? null : NOW - r.last) + '</div>' + needLines(r.needs);
+    const s = r.seat;
+    return '<b>' + esc(r.name) + '</b> <span class="m">' + r.id + '</span>'
+      + (r.replay ? '<div class="w">replay · synthetic row · re-times the records of seat ' + r.src.slice(0, 8) + '</div>' : '<div>' + (r.open ? 'open' + (s.state ? ' · ' + s.state + ' · ' + s.grade + (s.detail ? ' · ' + esc(s.detail) : '') : ' · state ' + NR) : r.needs.some(t => t.status === 'claimed') ? 'gone, still holds a claim' : 'closed · close time ' + NR) + '</div>')
+      + '<div>role ' + (r.role ? r.role + (r.roleFrom && !r.open ? ' (' + r.roleFrom + ')' : '') : NR) + ' · machine ' + (r.host || NR) + ' · swarm ' + (r.swarm || NR) + '</div>'
+      + '<div>' + r.list.reduce((a, e) => a + (e.n || 1), 0) + ' records in 7 d · ' + r.list.filter(e => e.t >= L.t0 && e.t < L.t1).reduce((a, e) => a + (e.n || 1), 0) + ' in this window · last ' + (r.last == null ? 'none' : stamp(r.last) + ', ' + before(NOW - r.last)) + '</div>' + needLines(r.needs);
+  }
+  function groupTip(G, shut) { return '<b>' + esc(G.label === '–' ? S.by + ' ' + NR : G.label) + '</b>' + (G.replay ? ' <span class="w">replay</span>' : '') + '<div>' + G.show.length + ' of ' + G.rows.length + ' rows have a record in this window, an open seat or a need</div><div>last record ' + (G.last > 0 ? before(NOW - G.last) : 'none') + ' · ' + G.needs + ' need you</div>' + (G.tip ? '<div>' + esc(G.tip) + '</div>' : '') + '<div>click to ' + (shut ? 'unfold' : 'fold to this density row') + '</div>'; }
+  over.addEventListener('mousemove', e => {
+    const b = over.getBoundingClientRect(), x = e.clientX - b.left, y = e.clientY - b.top, p = at(x, y); let html = '';
+    if (drag) { panTo(p.zone === 'ov' ? p.t : NOW - WEEK + (x - L.X0) / (L.X1 - L.X0) * WEEK); return; }
+    S.hover = { it: p.it, col: p.zone === 'cell' || p.zone === 'all' ? p.col : null };
+    if (p.zone === 'ov') { const a = Math.floor(p.t / HOUR) * HOUR, n = ev.filter(v => v.t >= a && v.t < a + HOUR), w = n.filter(v => WORK.has(v.kind)).length; html = p.t < NOW - WEEK || p.t > NOW ? '' : '<b>' + stamp(a) + '–' + hm(a + HOUR) + '</b><div>' + n.length + ' records · ' + w + ' of them work · ' + n.filter(v => v.kind === 'done' || v.kind === 'done0').length + ' done by work</div><div>seven days, one bar per hour · click or drag to move the window</div>'; }
+    else if (p.zone === 'all') { const v = L.all.get(p.col), a = L.t0 + p.col * L.bw; html = v ? cellTip('all real rows', p.col, v) : '<b>all real rows</b> <span class="m">' + md(a) + ' ' + hm(a) + '–' + hm(a + L.bw) + '</span><div>no record</div>'; html += '<div>click to select this column</div>'; }
+    else if (p.zone === 'head') html = x < L.X0 ? '<b>' + L.shown + ' of ' + L.rows + ' seat rows drawn</b><div>a row is drawn when it has a record in this window, is open, or holds a need</div><div>below it: records in this window, replay left out</div>' : '<b>evidence age</b><div class="wrap">Each row has one tick: the time from its last record to the snapshot, on a log scale from 1 minute at the line to 7 days at the edge. Ticks near the line are moving.</div>';
+    else if (p.it && p.it.head) { const v = p.zone === 'cell' && p.it.G.cells.get(p.col); html = v ? cellTip(p.it.G.label === '–' ? S.by + ' ' + NR : p.it.G.label, p.col, v, p.it.G.replay && v.es[0].seat && 'several') : groupTip(p.it.G, p.it.shut); }
+    else if (p.it) {
+      const r = p.it.row, v = p.zone === 'cell' && r.cells.get(p.col);
+      html = v ? cellTip(r.name, p.col, v, r.src) : p.zone === 'age' ? '<b>' + esc(r.name) + '</b><div>last record ' + (r.last == null ? 'none in 7 d' : before(NOW - r.last) + ' · ' + stamp(r.last)) + '</div>' : p.zone === 'need' && r.needs.length ? '<b>' + esc(r.name) + '</b>' + needLines(r.needs) : rowTip(r);
+    }
+    html ? showTip(html, e.clientX, e.clientY) : hideTip(); drawOver();
+  });
+  over.addEventListener('mouseleave', () => { S.hover = null; hideTip(); drawOver(); });
+  let drag = false;
+  const panTo = t => { const span = ZOOMS[S.zoom][1]; S.tEnd = Math.min(NOW, Math.max(NOW - WEEK + span, t + span / 2)); render(); };
+  window.addEventListener('mouseup', () => { drag = false; });
+  over.addEventListener('mousedown', e => {
+    const b = over.getBoundingClientRect(), p = at(e.clientX - b.left, e.clientY - b.top);
+    if (p.zone === 'ov') { drag = true; panTo(p.t); return; }
+    const a = p.col != null ? L.t0 + p.col * L.bw : null;
+    if (p.zone === 'all') return select({ kind: 'column', t0: a, t1: a + L.bw, records: (L.all.get(p.col) || { es: [] }).es });
+    if (!p.it) return select(null);
+    if (p.it.head) {
+      const G = p.it.G, v = p.zone === 'cell' && G.cells.get(p.col), group = { by: S.by, key: G.key };
+      if (v) return select({ kind: 'mark', group, t0: a, t1: a + L.bw, records: v.es, replay: G.replay });
+      const k = S.by + ':' + G.key; S.shut.has(k) ? S.shut.delete(k) : S.shut.add(k); render(); return select({ kind: 'group', group, replay: G.replay });
+    }
+    const r = p.it.row, v = p.zone === 'cell' && r.cells.get(p.col);
+    if (v) select({ kind: 'mark', seat: r.id, t0: a, t1: a + L.bw, records: v.es, replay: r.replay });
+    else select(S.sel && S.sel.kind === 'row' && S.sel.seat === r.id ? null : { kind: 'row', seat: r.id, records: r.list, replay: r.replay });
+  });
+  over.addEventListener('wheel', e => {
+    e.preventDefault();
+    if (e.shiftKey || Math.abs(e.deltaX) > Math.abs(e.deltaY)) { const d = e.shiftKey ? e.deltaY : e.deltaX; S.tEnd = Math.min(NOW, Math.max(NOW - WEEK + ZOOMS[S.zoom][1], S.tEnd + d / 600 * ZOOMS[S.zoom][1])); render(); }
+    else if (L.maxScroll) { S.scroll = Math.max(0, Math.min(L.maxScroll, S.scroll + e.deltaY)); draw(); }
+  }, { passive: false });
+  window.addEventListener('keydown', e => {
+    const k = e.key;
+    if (k >= '1' && k <= '5') setZoom(+k - 1); else if (k === 'g') { S.by = GROUPS[(GROUPS.findIndex(x => x[0] === S.by) + 1) % 3][0]; S.scroll = 0; } else if (k === 's') S.age = !S.age; else if (k === 'k') { S.k = !S.k; S.scroll = 0; }
+    else if (k === 'c') { const keys = L.order.map(G => S.by + ':' + G.key); keys.every(x => S.shut.has(x)) ? keys.forEach(x => S.shut.delete(x)) : keys.forEach(x => S.shut.add(x)); }
+    else if (k === 'ArrowLeft' || k === 'ArrowRight') S.tEnd = Math.min(NOW, Math.max(NOW - WEEK + ZOOMS[S.zoom][1], S.tEnd + (k === 'ArrowLeft' ? -1 : 1) * ZOOMS[S.zoom][1] / 4));
+    else if (k === 'Escape') return select(null); else return;
+    render();
+  });
+  new ResizeObserver(render).observe($('stage'));
+  // self-audit for captures: every string drawn on the surface, and how many rows are held
+  window.FIELD = { words: () => [...SURFACE, ...strip.innerText.split(/\s+/), ...$('legend').innerText.split(/\s+/)].filter(Boolean), state: () => ({ rows: L.rows, shown: L.shown, base: L.b, bin_min: L.bw / MIN, cols: L.n, scroll: L.maxScroll, msgNoSeat }), select };
+})();
+</script>
+</body></html>

@@ -1,0 +1,149 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Chains</title>
+<link rel="stylesheet" href="../lab.css">
+<style>
+body {margin:0;height:100dvh;display:flex;flex-direction:column;overflow:hidden;background:var(--bg);color:var(--fg);font:11px var(--font-chrome)}
+header,footer {display:flex;align-items:center;gap:1.3em;padding:0 12px;height:26px;background:var(--surface);white-space:nowrap}
+header b {font-size:13px}
+#summary {margin-left:auto}
+#totals {display:grid;grid-template-columns:repeat(7,1fr);padding:9px 0}
+#totals div {padding-left:14%;border-left:1px solid var(--line)}
+strong {display:block;font:600 21px var(--font-mono)}
+svg {width:100%;flex:1;min-height:0;display:block}
+text {fill:var(--fg-dim);font:10px var(--font-mono)}
+g:hover .lane {fill:var(--accent-soft);opacity:.34}
+footer {color:var(--fg-dim)}
+#tip {position:fixed;background:var(--surface);border:1px solid var(--accent-soft);padding:9px 12px;pointer-events:none;max-width:min(370px,85vw);white-space:pre-line;overflow-wrap:anywhere;line-height:1.45;box-shadow:0 4px 20px #0008}
+#tip::first-line {font-weight:bold;color:var(--accent-soft)}
+@media(max-height:500px){
+ header,footer {height:21px}
+ #totals {padding:4px 0}
+ strong {font-size:15px}
+}
+</style>
+<header><b>Chains</b><span id="count"></span><span id="summary"></span></header>
+<div id="totals"></div>
+<svg id="matrix" shape-rendering="crispEdges"></svg>
+<footer><span>■ Recorded</span><span>□ Claimed</span><span style="color:var(--c-errored)">■ Failed</span><span>Blank · missing</span><span id="imports"></span></footer>
+<div id="tip" hidden></div>
+<script src="../tokens.js"></script>
+<script src="../lab.js"></script>
+<script src="../movement-data.js"></script>
+<script>
+Lab.applyTokens()
+const d=window.MOVEMENT, $=id=>document.getElementById(id)
+const names=['Brief','Claim','Report','Exit 0','Main','Artifact','Accept']
+const colors=['var(--fg-dim)',TOKENS.color.doc.spec,TOKENS.color.doc.epic,'var(--c-ok)',TOKENS.color.doc.invariant,TOKENS.color.doc.artifact,'var(--fg)']
+const key=s=>s.replace(/\[\[|\]\]/g,'').replace(/\.(den|md)$/,'')
+const paths=new Map()
+function row(path){
+  const k=key(path)
+  if(!paths.has(k)) paths.set(k,{path:k,events:[],reports:[],commits:[]})
+  return paths.get(k)
+}
+for(const t of d.tasks) row(t.path).task=t
+for(const e of d.task_events) if(e.knowledge_root_id===d.meta.knowledge_root_id) row(e.path).events.push(e)
+const aliases=new Map()
+for(const p of d.reports){
+  const t=d.tasks.find(t=>t.report && key(t.report)===key(p.path))
+  if(t) aliases.set(p.task,t.path)
+}
+for(const p of d.reports) if(p.task) row(aliases.get(p.task)||p.task).reports.push(p)
+for(const c of d.commits) if(c.task) row(c.task).commits.push(c)
+const rows=[...paths.values()], iso=t=>new Date(t).toISOString()
+let passed=0, other=0, imports=0
+for(const r of rows){
+  const {task:t,events,reports,commits}=r
+  events.sort((a,b)=>a.ts_ms-b.ts_ms)
+  const last=status=>events.findLast(e=>e.to===status)
+  const done=last('done'), claim=last('claimed'), accepted=last('accepted')
+  const report=reports.sort((a,b)=>Date.parse(b.created)-Date.parse(a.created))[0]
+  const exit=t?.verify_exit ?? report?.verify?.exit_code
+  if(done){
+    r.imported=!events.some(e=>e.to==='claimed' && e.ts_ms<done.ts_ms)
+    if(r.imported) imports++
+    else if(exit===0) passed++
+    else other++
+  }
+  r.time=Math.max(Date.parse(t?.updated)||0,Date.parse(report?.created)||0,...events.concat(commits).map(e=>e.ts_ms))
+  commits.sort((a,b)=>b.ts_ms-a.ts_ms)
+  const hash=t?.report_commit || report?.commits?.[0]
+  const art=d.artifacts_recent.find(a=>commits.some(c=>a.last?.ref==='git:commit/'+c.sha))
+  const event=e=>e && e.to+' · '+iso(e.ts_ms)
+  // Solid, hollow and failed marks carry their own source for inspection.
+  r.cells=[
+    t && ['solid',t.path+' · '+t.status+'\n'+t.updated],
+    claim ? ['solid',event(claim)+'\n'+(t?.assignee||'Assignee not recorded')] :
+      t?.assignee && ['ring',t.assignee+'\nClaim event not recorded'],
+    report ? ['solid',report.path+'\n'+report.created] : t?.report && ['ring',t.report+'\nReport document not recorded'],
+    exit!=null && [exit===0?'solid':'fail','Exit '+exit+' · '+(t?.verify_exit!=null?t.path:report.path)+'\n'+((t?.verify_exit!=null?t.verify:report.verify.command)||'Command not recorded').slice(0,220)],
+    commits.length ? ['solid',commits.length+' on main · latest\n'+commits[0].repo+' · '+iso(commits[0].ts_ms)+'\n'+commits[0].sha] :
+      hash && ['ring',hash+'\nOn origin/main not recorded'],
+    art && ['solid',art.id+' · '+art.grade+'\n'+art.last.ref+'\nDirect task link not recorded'],
+    t?.status==='rejected' ? ['fail',event(last('rejected'))||'Rejected · '+t.updated] :
+      (accepted || t?.status==='accepted') && ['solid',event(accepted)||'Accepted · '+t.updated]
+  ]
+}
+rows.sort((a,b)=>Number(!!b.imported)-Number(!!a.imported)||a.time-b.time)
+$('count').textContent=rows.length+' paths'
+$('summary').textContent='7d   ·   Done '+(passed+other)+'   /   Exit 0  '+passed+'   /   Other '+other
+$('imports').textContent='▨ Imports '+imports
+$('totals').innerHTML=names.map((n,i)=>`<div data-col="${i}" style="color:${colors[i]}">${n}<strong>${rows.filter(r=>r.cells[i]?.[0]==='solid').length}</strong></div>`).join('')
+const svg=$('matrix')
+let width,step
+function draw(){
+  const w=svg.clientWidth,h=svg.clientHeight
+  const banks=h<500?6:w<850?3:4
+  const size=Math.ceil(rows.length/banks), pitch=(h-20)/size
+  width=w/banks
+  const gutter=width<160?6:45
+  step=(width-gutter-6)/7
+  let s='<defs><pattern id="hatch" width="4" height="4" patternUnits="userSpaceOnUse"><path d="M0 4L4 0" stroke="var(--fg-dim)"/></pattern></defs>'
+  for(let i=0;i<rows.length;i++){
+    const r=rows[i],j=i%size,x=Math.floor(i/size)*width
+    const y=Math.round(18+j*pitch),height=Math.round(18+(j+1)*pitch)-y
+    const mid=k=>Math.round(x+gutter+(k+.5)*step)
+    if(!j) colors.forEach((c,k)=>s+=`<rect x="${mid(k)-4}" y="6" width="8" height="3" fill="${c}"/>`)
+    s+=`<g data-row="${i}"><rect class="lane" x="${x+2}" y="${y}" width="${width-5}" height="${height}" fill="var(--fg)" opacity="${j%10===0?.11:j%2?.035:.06}"/>`
+    if(r.imported) s+=`<rect x="${x+2}" y="${y}" width="${gutter}" height="${height}" fill="url(#hatch)"/>`
+    if(gutter>6 && j%10===0 && !r.imported) s+=`<text x="${x+6}" y="${y+8}">${iso(r.time).slice(5,10)}</text>`
+    r.cells.forEach((cell,k)=>{
+      if(!cell)return
+      const type=cell[0], side=Math.min(8,Math.max(3,height-1))
+      const color=type==='fail'?'var(--c-errored)':colors[k]
+      const left=mid(k)-Math.floor(side/2)
+      s+=`<rect x="${left}" y="${y}" width="${side}" height="${side}" fill="${color}"/>`
+      if(type==='ring') s+=`<rect x="${left+1}" y="${y+1}" width="${side-2}" height="${side-2}" fill="var(--bg)"/>`
+    })
+    s+='</g>'
+  }
+  svg.innerHTML=s
+}
+new ResizeObserver(draw).observe(svg)
+const tip=$('tip')
+document.onpointermove=e=>{
+  const g=e.target.closest('g[data-row]'), col=e.target.closest('[data-col]')
+  let info
+  if(g){
+    const i=+g.dataset.row,r=rows[i]
+    const k=7-Math.ceil((width-e.clientX%width-6)/step)
+    info=(r.task?.title||r.path)+'\n'+(r.task?.path||r.path)+'\n'+iso(r.time)
+    if(r.imported) info+='\nImport · claim before done not recorded'
+    if(names[k]) info+='\n'+names[k]+' · '+(r.cells[k]?.[1]||'not recorded')
+  }else if(col){
+    const k=+col.dataset.col
+    info=names[k]+' · recorded paths\n'+['Task document','Claim transition','Report document','Verify exit zero','Task trailer on origin/main','Recent artifact referencing a main commit','Acceptance transition or accepted status'][k]
+  }else if(e.target.id==='imports') info='Done without a preceding claim in this root’s seven-day event window'
+  else if(e.target.closest('header')) info='Root '+d.meta.knowledge_root_id+'\nSeven days ending '+iso(d.meta.generated_ms)+'\nOther · nonzero or unrecorded exit. Imports excluded from Done.'
+  tip.hidden=!info
+  if(!info)return
+  tip.textContent=info
+  tip.style.left=Math.min(e.clientX+14,innerWidth-tip.offsetWidth-5)+'px'
+  tip.style.top=Math.max(0,e.clientY+tip.offsetHeight+14>innerHeight?e.clientY-tip.offsetHeight-10:e.clientY+12)+'px'
+}
+document.documentElement.onpointerleave=()=>tip.hidden=true
+</script>
+</html>
