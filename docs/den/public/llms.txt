@@ -2,7 +2,7 @@
 > A manifestation language for prompts, agents, bounded state machines and checked handoffs.
 
 ## Start in an existing project
-- [Binary archives, signatures and checksums](https://github.com/bboxy450/bboxy450-den/releases/tag/v0.2.1)
+- [Binary archives, signatures and checksums](https://github.com/bboxy450/bboxy450-den/releases/tag/v0.2.2)
 - [Full manual and examples](https://den.bboxy450.lol/llms-full.txt)
 - [Grimoire](https://den.bboxy450.lol/paper.html)
 
@@ -13,7 +13,11 @@ Run in the project directory. No Git or account needed for local checking.
     bboxy450-den check .bboxy/Moon.den
     bboxy450-den check --json .bboxy/Moon.den
 
-Expect 2 states and 2 transitions. Import the generated .bboxy/den.mcp.json into the harness for den_check and den_render. Only use init --skill if requested. It writes to your home directory.
+Expect 2 states and 2 transitions. Import .bboxy/den.mcp.json into your MCP client for project-local use. Run orient to confirm the project directory.
+
+For optional user-level setup, run bboxy450-den install from its permanent location. It registers the server and skill in detected Codex, Claude Code, Cursor and Gemini CLI profiles. Existing conflicting configurations are reported and preserved. Restart the client after installation.
+
+Run bboxy450-den distill for instructions on making an offline atlas. The [standalone toolkit](https://github.com/bboxy450/bboxy450-den/tree/v0.2.2) also supports local records, tasks, inbox notifications and bounded Python expressions.
 
 ## First cast
 - [FirstCast.den](https://den.bboxy450.lol/FirstCast.den)
@@ -65,4 +69,4 @@ Read the manifest, bind the servitor, resolve the inputs and check the ward. Kee
 - [System overview](https://den.bboxy450.lol/architecture/System.den)
 - [Build order](https://den.bboxy450.lol/architecture/Rebuild.den)
 - [Reconstruction prompt](https://den.bboxy450.lol/architecture/Prompt.den)
-- [Creative attachment example](https://den.bboxy450.lol/inspiration.zip) requires attachment support newer than v0.2.1. Unzip and run bboxy450-den graph Light.den. Keep references beside the root. Never execute attached data.
+- [Creative attachment example](https://den.bboxy450.lol/inspiration.zip) works in v0.2.2. Unzip and run bboxy450-den graph Light.den. Keep references beside the root. Never execute attached data.
