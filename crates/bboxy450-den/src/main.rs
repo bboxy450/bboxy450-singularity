@@ -61,7 +61,7 @@ fn json_string(value: &str) -> String {
     result
 }
 
-const USAGE: &str = "usage: bboxy450-den init [--skill]\n       bboxy450-den mcp\n       bboxy450-den check [--json] [--root DIR] PATH...\n       bboxy450-den render --markdown [--out DIR] [--overwrite] [--no-mermaid] PATH...\n       bboxy450-den lean --out DIR [--expect-fail] PATH...\n       bboxy450-den replay SPEC TRACE...\n       bboxy450-den next SPEC [TRACE]\n       bboxy450-den graph ROOT [--bind LOCATOR FILE]... [--choose QUESTION LOCATOR]...\n       bboxy450-den evidence [--check] [--root DIR] [--today YYYY-MM-DD] [--hash LOCATOR]... [PATH...]";
+const USAGE: &str = "usage: bboxy450-den init [--skill]\n       bboxy450-den mcp\n       bboxy450-den distill [SUBJECT_DIR --out REPORT.html]\n       bboxy450-den check [--json] [--root DIR] PATH...\n       bboxy450-den render --markdown [--out DIR] [--overwrite] [--no-mermaid] PATH...\n       bboxy450-den lean --out DIR [--expect-fail] PATH...\n       bboxy450-den replay SPEC TRACE...\n       bboxy450-den next SPEC [TRACE]\n       bboxy450-den graph ROOT [--bind LOCATOR FILE]... [--choose QUESTION LOCATOR]...\n       bboxy450-den evidence [--check] [--root DIR] [--today YYYY-MM-DD] [--hash LOCATOR]... [PATH...]";
 
 /// `replay SPEC TRACE...`: each trace file is a recorded run in scenario-step
 /// syntax; exit 1 when the spec does not allow one of them.
@@ -428,6 +428,7 @@ fn graph(mut args: impl Iterator<Item = std::ffi::OsString>) -> Result<bool, Str
     }
 }
 
+mod distill;
 mod standalone;
 
 fn run() -> Result<bool, String> {
@@ -452,6 +453,7 @@ fn run() -> Result<bool, String> {
             println!("{USAGE}");
             return Ok(true);
         }
+        Some(verb) if verb == OsStr::new("distill") => return distill::run(args),
         Some(verb) if verb == OsStr::new("graph") => return graph(args),
         Some(verb) if verb == OsStr::new("next") => {
             let spec = fs::read_to_string(args.next().ok_or(USAGE)?).map_err(|e| e.to_string())?;

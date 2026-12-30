@@ -180,4 +180,4 @@ with tempfile.TemporaryDirectory() as tmp:
     assert bad.returncode==1 and b'within bundle' in bad.stderr
 print('Attachment digest, missing file and escaping symlink checked')
 
-(dest/'index.html').write_text((base/'atlas.html').read_text())
+(dest/'index.html').write_text((root/'crates/bboxy450-den/atlas.html').read_text())

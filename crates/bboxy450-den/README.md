@@ -578,3 +578,5 @@ recipe Light {
   attachment "refs/rhythm.svg"
 }
 ```
+
+For an interactive report on any subject run bboxy450-den distill for instructions. Write linked Den recipes then run bboxy450-den distill SUBJECT --out atlas.html to render the map offline.

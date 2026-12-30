@@ -557,3 +557,33 @@ manifest Piece {
     assert!(compile(&plan.replace("\"maker\"", "\"model\"")).unwrap_err().contains("requires agent"));
     assert!(compile(&plan.replace("intent", "idea")).unwrap_err().contains("X354"));
 }
+
+#[test]
+fn distill_guide_builds_an_offline_atlas_and_rejects_dangling_links() {
+    let temp = Temp::new();
+    let guide = cli(&["distill".as_ref()]);
+    assert!(guide.status.success());
+    let guide = String::from_utf8(guide.stdout).unwrap();
+    let page = temp.0.join("atlas.html");
+    let render = || cli(&["distill".as_ref(), temp.0.as_os_str(), "--out".as_ref(), page.as_os_str()]);
+    for name in ["System.den", "Mix.den"] {
+        let marker = format!("\n{name}\n");
+        let source = guide.split_once(&marker).unwrap().1.split("\n\n").next().unwrap();
+        fs::write(temp.0.join(name), source.replace("Midnight radio", "</script><script>alert(1)</script>")).unwrap();
+        if name == "System.den" {
+            let missing = render();
+            assert!(!missing.status.success());
+            assert!(String::from_utf8_lossy(&missing.stderr).contains("missing Mix.den"));
+            assert!(!page.exists());
+        }
+    }
+    assert!(render().status.success());
+    let html = fs::read_to_string(&page).unwrap();
+    assert!(html.contains(r#"["System","Mix","link"]"#));
+    assert!(html.contains("Show 04"));
+    assert!(!html.contains("</script><script>"));
+    assert!(html.contains(r"\u003c/script>"));
+    assert!(!html.contains("id=\"pause\""));
+    assert!(!html.contains("href=\"/ink.css\""));
+    assert!(!render().status.success());
+}

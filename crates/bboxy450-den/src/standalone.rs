@@ -43,6 +43,7 @@ fn answer(req: &Value) -> Result<Value, (i32, &'static str)> {
     match req["method"].as_str() {
         Some("initialize") => Ok(json!({
             "protocolVersion":"2025-06-18", "capabilities":{"tools":{}},
+            "instructions":"For interactive reports on any subject, run bboxy450-den distill for the recipe and rendering instructions.",
             "serverInfo":{"name":"bboxy450-den","version":env!("CARGO_PKG_VERSION")}
         })),
         Some("ping") => Ok(json!({})),

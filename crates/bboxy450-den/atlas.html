@@ -1,9 +1,35 @@
+<!--
+Copyright 2026 Boxy (bboxy450) and contributors.
+SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
+Project: bboxy450-term — https://github.com/bboxy450/bboxy450-term
+License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
+Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
+Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+-->
 <!doctype html>
 <!-- bboxy450-singularity · Credit reuse accurately https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md -->
-<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en"><link rel="icon" href="data:,"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Singularity · The graph of manifestation</title>
-<link rel="stylesheet" href="/ink.css">
 <style>
+*{box-sizing:border-box}
+:root{--ink:#124aff;--gap:clamp(12px,1.45vw,32px);--pad:clamp(20px,3vw,72px);background:white;color:var(--ink);font:16px/1.35 'Helvetica Neue',Helvetica,Arial,sans-serif;scroll-behavior:smooth}
+body{margin:var(--gap)}
+button,a,input,summary{font:inherit;color:inherit;cursor:pointer}
+a{text-underline-offset:.2em}
+button,.solid,input{display:inline-block;line-height:1.25;border:1px solid;padding:.8em 1em;background:white;color:var(--ink);border-radius:0;text-decoration:none}
+button:hover,.solid,[aria-pressed=true]{background:var(--ink);color:white;border-color:var(--ink)}
+.solid:hover{background:white;color:var(--ink)}
+:focus-visible{outline:3px double currentColor;outline-offset:4px}
+header,nav,footer,.rail,.actions{display:flex;align-items:center;justify-content:space-between;gap:1rem;flex-wrap:wrap}
+header,footer,.rail,small,code,pre{font:clamp(12px,1vw,17px)/1.4 'SF Mono',Consolas,monospace}
+header,footer,.rail{text-transform:uppercase}
+header{padding:0 0 var(--gap)}
+header a,.rail a{text-decoration:none}
+header a:hover,.rail a:hover{text-decoration:underline}
+.mark{font:700 2.25rem/.9 Helvetica,Arial,sans-serif;letter-spacing:-.085em;text-transform:none}
+.mark:before{content:"";display:inline-block;background:repeating-linear-gradient(0deg,var(--ink) 0 3px,white 3px 5px);width:.86em;height:.74em;margin:0 .28em 0 .1em;transform:skew(-22deg)}
+nav{gap:3vw;margin-left:auto}
+header button,.rail button{font:inherit;text-transform:inherit;padding:.4em .9em}
 :root,body{margin:0;background:var(--ink);color:white;overflow:hidden}
 canvas{position:fixed;inset:0;touch-action:none;cursor:grab}
 header,footer{position:fixed;left:0;width:100%;padding:clamp(15px,2vw,40px);text-transform:none;flex-wrap:nowrap;pointer-events:none}
@@ -23,9 +49,9 @@ input::placeholder{color:white}
 #detail h2{font-size:34px;line-height:1;letter-spacing:-.05em;margin:15px 0;text-transform:none}
 #detail button{color:inherit;float:right;padding:0 0 10px 14px}
 #detail a{display:inline-block;margin:8px 14px 6px 0}
-#detail p{font-size:17px}
+#detail p{font-size:17px;white-space:pre-wrap}
 #detail pre{max-height:42vh;overflow:auto}
-#detail small{margin-top:10px}
+#detail small{display:block;margin-top:10px}
 #notice{position:fixed;bottom:12vh;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;background:white;color:var(--ink);padding:.7em 1em;pointer-events:none}
 #notice:empty{display:none}
 @media(max-width:640px){header,footer,nav,#tools{gap:10px}.mark{font-size:26px}.brand,#zoom{display:none}nav{margin-left:auto}#detail{top:auto;bottom:10dvh;right:3vw;max-height:55dvh}#tools{gap:5px}}
@@ -33,48 +59,84 @@ input::placeholder{color:white}
 <canvas id="plot" aria-label="Singularity. Pan, pinch or zoom. Search any Den record or Rust filename and press Enter to inspect."></canvas>
 <header><a class="mark" href="/">.den</a><nav><a download href="Singularity.zip">Bundle ↓</a><button id="copy">Copy rebuild prompt</button></nav></header>
 <footer><input id="find" type="search" aria-label="Find a Den record or Rust file" placeholder="Find a file"><button id="step" hidden aria-label="Next match">→</button>
-<div id="tools"><button id="pause">Pause</button><button id="minus" aria-label="Zoom out">−</button><button id="reset" aria-label="Reset view">100%</button><button id="plus" aria-label="Zoom in">+</button></div></footer>
+<div id="tools"><button id="minus" aria-label="Zoom out">−</button><button id="reset" aria-label="Reset view">100%</button><button id="plus" aria-label="Zoom in">+</button></div></footer>
 <aside id="detail" hidden><button id="close">Close ×</button><div id="body"></div></aside>
 <small role="status" id="notice"></small>
+<script type="application/json" id="atlas">null</script>
 <script type="module">
 const $=id=>document.getElementById(id);
-const {parts,prompt,edges}=await fetch('map.json').then(r=>{if(!r.ok)throw Error();return r.json()}).catch(e=>{$('notice').textContent='Graph unavailable. Download the Den bundle above.';throw e});
+const local=JSON.parse($('atlas').textContent);
+const {parts,prompt,edges}=local??await fetch('map.json').then(r=>{if(!r.ok)throw Error();return r.json()}).catch(e=>{$('notice').textContent='Graph unavailable. Download the Den bundle above.';throw e});
 const keys=Object.keys(parts).sort(),plot=$('plot'),g=plot.getContext('2d'),tau=2*Math.PI;
+function ledger(rows){
+ return new Map(rows.trim().split('\n').filter(Boolean).map(line=>{const [file,...rest]=JSON.parse(line);return [file,rest]}))
+}
+const ledgers=new Map();
+if(local)for(const k of keys){
+ const v=parts[k], [body,rows]=v.body.split('Rust source ledger [path,sha256,module notes,public names,test examples]\n');
+ if(!rows)continue;
+ try{
+  const entries=ledger(rows);
+  if([...entries.keys()].every(file=>typeof file==='string')){
+   ledgers.set(k,entries);v.body=body;v.files.push(...entries.keys())
+  }
+ }catch{ /* A prose example stays readable even when it is not a ledger. */ }
+}
+const sparse=keys.length<=12;
+const subject=local?.title??'Singularity',unitName=n=>local?(n===1?' reference':' references'):' Rust files';
+const totals=keys.length+' .den  /  '+keys.reduce((n,k)=>n+parts[k].files.length,0).toLocaleString('en-US')+(local?' refs':' .rs');
+function download(data){return URL.createObjectURL(new Blob([data],{type:'text/plain;charset=utf-8'}))}
+if(local){
+ document.title=subject+' · Den';
+ plot.setAttribute('aria-label',subject+'. Pan, pinch or zoom. Search a record or reference.');
+ $('find').setAttribute('aria-label','Find a record or reference');
+ $('find').placeholder='Find a record';
+ document.querySelector('.mark').href='#';
+ const bundle=document.querySelector('nav a');
+ bundle.href=download(JSON.stringify(local.sources,null,2));bundle.download='records.json';
+}
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
-let paused=motion.matches,noticeTimer;
+let noticeTimer;
 function say(s){clearTimeout(noticeTimer);$('notice').textContent=s;noticeTimer=setTimeout(()=>$('notice').textContent='',3200)}
 function add(tag,text,href){
- const el=document.createElement(tag);el.textContent=text;if(href)el.href=href;$('body').append(el)
+ const el=document.createElement(tag);el.textContent=text;if(href)el.href=href;
+ if(local&&href&&Object.hasOwn(local.sources,href)){
+  if(!cache.has(href))cache.set(href,download(local.sources[href]));el.href=cache.get(href);el.download=href;el.textContent='Download '+href;
+ }$('body').append(el)
 }
 $('copy').onclick=async()=>{
- try{await navigator.clipboard.writeText(prompt);say('Copied. Attach Singularity.zip to your request.')}
+ try{await navigator.clipboard.writeText(prompt);say(local?'Copied. Attach records.json to your request.':'Copied. Attach Singularity.zip to your request.')}
  catch{$('body').replaceChildren();$('detail').hidden=false;add('pre',prompt)}
 };
 const cache=new Map();
 function modules(key){
  if(!cache.has(key))cache.set(key,fetch(key+'.den').then(r=>r.text()).then(text=>{
   const body=JSON.parse(text.split('\n  body ')[1].split('\n')[0]);
-  return new Map(body.split('test examples]').pop().trim().split('\n').filter(Boolean).map(line=>{const [file,...rest]=JSON.parse(line);return [file,rest]}))
+  return ledger(body.split('test examples]').pop())
  }).catch(err=>{cache.delete(key);throw err}));
  return cache.get(key)
 }
 let selected=null;
 async function inspect(){
  const n=nodes.find(v=>v.href===location.hash);
- if(n&&!motion.matches&&!paused&&$('detail').hidden)$('detail').animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:240,easing:'ease-out'});
+ if(n&&!motion.matches&&$('detail').hidden)$('detail').animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:240,easing:'ease-out'});
  selected=n;$('detail').hidden=!n;$('body').replaceChildren();if(!n)return;
  const v=parts[n.k];add('h2',n.label.split('/').pop());
  if(n.index<0){
   add('p',v.summary);add('a','Read '+n.label,n.label);
-  if(v.files.length)add('small',v.files.length+' Rust files · '+v.models.length+' mapped models');
-  if(v.deps.length)add('small',n.k==='Rebuild'?'Includes':n.k==='System'?'Linked records':'Declared dependencies');
+  if(v.files.length)add('small',v.files.length+unitName(v.files.length)+(local?'':' · '+v.models.length+' mapped models'));
+  if(local&&v.files.length<=32)for(const [i,label] of v.files.entries())add('a',label,n.href+'/'+i);
+  if(v.deps.length)add('small',local?'Linked records':n.k==='Rebuild'?'Includes':n.k==='System'?'Linked records':'Declared dependencies');
   for(const k of v.deps)add('a',k,roots[k].href);
   if(v.laws.length)add('small','Contracts by source overlap');
-  for(const law of v.laws)add('p',law)
+  for(const law of v.laws)add('p',law);
+  if(local&&v.body)add('p',v.body)
  }else{
-  add('small',n.label);add('a',n.k+'.den',roots[n.k].href);add('a','Pinned Rust ↗',v.url+n.label);
+  add('small',n.label);add('a',n.k+'.den',roots[n.k].href);
+  if(!local)add('a','Pinned Rust ↗',v.url+n.label);
+  else if(!ledgers.get(n.k)?.has(n.label))return;
   try{
-   const [digest,doc,api,tests]=(await modules(n.k)).get(n.label);
+   const [digest,doc,api,tests]=(local?ledgers.get(n.k):await modules(n.k)).get(n.label);
    if(selected!==n)return;
    if(doc)add('p',doc);
    if(api.length)add('p','Public names · '+api.join(', '));
@@ -85,7 +147,7 @@ async function inspect(){
 }
 function close(){history.replaceState(null,'',location.href.split('#')[0]);inspect();paint()}
 $('close').onclick=close;addEventListener('hashchange',inspect);
-const roots={},nodes=[],arcs=[],gap=3;
+const roots=Object.create(null),nodes=[],arcs=[],gap=3;
 const count=keys.reduce((s,k)=>s+parts[k].files.length+gap,0);
 function node(k,index,a,r){
  const n={k,index,a,r,label:index<0?k+'.den':parts[k].files[index],x:r*Math.cos(a),y:r*Math.sin(a),href:'#part/'+k+(index<0?'':'/'+index)};
@@ -130,10 +192,18 @@ function paint(){
    const opacity=1-fade;
    if(opacity<.005)continue;
    g.save();g.translate(x,y);g.scale(r,r);
-   g.lineWidth=.8/r;
+   if(sparse){
+    g.globalAlpha=opacity*.55;
+    g.lineWidth=1.3/r;
+    for(let i=0;i<144;i++){
+     const a=tau*i/144,extent=.88+.04*Math.cos(6*a+t)+.03*Math.sin(11*a-t);
+     g.beginPath();g.moveTo(.79*Math.cos(a),.79*Math.sin(a));g.lineTo(extent*Math.cos(a),extent*Math.sin(a));g.stroke()
+    }
+   }
+   g.lineWidth=(sparse?2:.8)/r;
    for(const e of arcs){
     const lit=focus && (e.from===focus.k||e.to===focus.k);
-    g.globalAlpha=opacity*(lit ? .94 : focus ? .10 : .255);g.stroke(e.path)
+    g.globalAlpha=opacity*(lit ? .94 : focus ? .10 : sparse ? .7 : .255);g.stroke(e.path)
    }
    g.globalAlpha=.88*opacity;g.beginPath();
    for(const n of nodes){
@@ -151,16 +221,20 @@ function paint(){
    g.lineWidth=Math.min(2.2,.00265*r)/r;g.stroke();
    for(const n of Object.values(roots)){
     const active=n.k===focus?.k;
-    g.globalAlpha=opacity;g.beginPath();g.arc(n.x,n.y,(active?5:Math.min(4,Math.max(1.7,r*.007)))/r,0,tau);g.fill();
+    g.globalAlpha=opacity;g.beginPath();g.arc(n.x,n.y,(active||sparse?5:Math.min(4,Math.max(1.7,r*.007)))/r,0,tau);g.fill();
     if(active){g.beginPath();g.arc(n.x,n.y,10/r,0,tau);g.lineWidth=1/r;g.stroke()}
    }
    g.restore();
    if(central&&Math.abs(dx)<w*.42&&Math.abs(dy)<h*.41){
     g.textAlign='center';g.globalAlpha=1;
-    const title=focus&&!selected?focus.label.split('/').pop():'Singularity';
+    const title=focus&&!selected?focus.label.split('/').pop():subject;
     g.font='500 '+Math.min(68,r*.155)+'px Helvetica,Arial,sans-serif';
-    g.letterSpacing='-0.055em';g.fillText(title,x,y,Math.min(.70*r,w*.62));g.letterSpacing='0px';
-    if(r>108){g.font=Math.min(14,Math.max(9,r*.033))+'px monospace';g.fillText(focus&&!selected?(focus.index<0?parts[focus.k].files.length+' Rust files':focus.k+'.den'):'56 .den  /  1,389 .rs',x,y+Math.min(30,.11*r),r*.65)}
+    g.letterSpacing='-0.055em';
+    const max=Math.min(.82*r,w*.62);
+    const size=Math.min(68,r*.155)*Math.min(1,max/g.measureText(title).width);
+    g.font='500 '+Math.max(12,size)+'px Helvetica,Arial,sans-serif';
+    g.fillText(title,x,y,max);g.letterSpacing='0px';
+    if(r>108){g.font=Math.min(14,Math.max(9,r*.033))+'px monospace';g.fillText(focus&&!selected?(focus.index<0?parts[focus.k].files.length+unitName(parts[focus.k].files.length):focus.k+'.den'):totals,x,y+Math.min(30,.11*r),r*.65)}
    }
   }
  }
@@ -169,11 +243,11 @@ function paint(){
   const {n,x,y}=p;
   const active=n===focus;
   if(active&&zoom<=1.1)continue;
-  if(!active&&(n.index<0?zoom<1.38:zoom<5))continue;
+  if(!active&&(n.index<0?!sparse&&zoom<1.38:zoom<5))continue;
   if(y<80||y>h-58||x<0||x>w)continue;
   const text=n.label.split('/').pop();
   g.font='12px monospace';const len=g.measureText(text).width+14;
-  const a=Math.max(4,Math.min(w-len-4,x+8)),b=y-6;
+  const a=Math.max(4,Math.min(w-len-4,sparse&&x>w/2?x-len-8:x+8)),b=y-6;
   if(labels.some(([u,v,l])=>Math.abs(b-v)<20&&a<u+l&&u<a+len))continue;
   labels.push([a,b,len]);g.textAlign='left';g.globalAlpha=1;
   g.fillStyle=active?'white':'#124aff';g.fillRect(a,b-13,len,19);
@@ -201,7 +275,7 @@ function reset(){dx=dy=0;zoom=1;hover=null;$('find').value='';hits=[];$('step').
 $('reset').onclick=reset;$('plus').onclick=()=>scaleBy(1.6);$('minus').onclick=()=>scaleBy(.625);
 function find(next){
  const q=$('find').value.trim().toLowerCase();
- hits=q?nodes.filter(n=>n.label.toLowerCase().includes(q)):[];
+ hits=q?nodes.filter(n=>n.label.toLowerCase().includes(q)||(local&&n.index<0&&parts[n.k].summary.toLowerCase().includes(q))):[];
  match=next&&hits.length?(match+1)%hits.length:0;
  $('step').hidden=hits.length<2;hover=null;close();
  if(!q)return reset();
@@ -248,19 +322,16 @@ function resize(){
  if(oldUnit){dx*=unit/oldUnit;dy*=unit/oldUnit}
  plot.width=w*d;plot.height=h*d;g.scale(d,d);paint()
 }
-$('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Play':'Pause';animate()};
-$('pause').textContent=paused?'Play':'Pause';
 let frame=0,last=0;
-motion.addEventListener('change',e=>{if(e.matches&&!paused)$('pause').click()});
 function animate(ms=0){
  if(frame)cancelAnimationFrame(frame);
- if(paused||document.hidden)return;
+ if(motion.matches||document.hidden)return;
  const dt=Math.min(48,Math.max(0,ms-last));last=ms;
  const mix=1-Math.exp(-dt/125);
  for(const key of ['x','y','a'])pointer[key]+=(aim[key]-pointer[key])*mix;
  if(!touches.size&&zoom<5){t+=dt*.00048;paint()}
  frame=requestAnimationFrame(animate)
 }
-addEventListener('resize',resize);addEventListener('hashchange',()=>paint());document.addEventListener('visibilitychange',animate);
+addEventListener('resize',resize);addEventListener('hashchange',()=>paint());for(const [target,event] of [[document,'visibilitychange'],[motion,'change']])target.addEventListener(event,()=>animate());
 resize();inspect();paint();animate();
 </script></html>
