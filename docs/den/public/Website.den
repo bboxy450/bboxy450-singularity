@@ -9,10 +9,11 @@ recipe Website {
   precision "A record link, an include and a file owner are different facts. Show pinned code and its digest. Never count repeated projections as new files."
   download "Each build is a link. Show all four without script, on phones and on unknown hardware. Promote the detected desktop build above one disclosure. Freeze the choice on interaction. One checksum file covers all builds."
   rhythm "Obtain on white. Run on cobalt. Anchor the arrow to the right edge of the build name. Preserve a 44 px touch target, keyboard focus and two unwrapped command lines at 360 px."
-  witness "Check 360, 390 and 1440 CSS pixels. No horizontal overflow. One graph, one search. Tab to search, press Enter, compare the source digest. Check both Moon traces."
+  witness "Check 360, 390 and 1440 CSS pixels. No horizontal overflow. One graph, one search. Tab to search, press Enter, compare the source digest. Try Bonk then Fireball. Protect the last heart and try again. The same pair must end the first round and leave two hearts in the second."
   include den"Selection.den"
   include "ink.css"
   include "architecture/map.json"
+  link "LastHeart.den"
   link "architecture/Rebuild.den"
   link "architecture/System.den"
 }

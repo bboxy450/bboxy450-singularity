@@ -53,7 +53,39 @@ paper = paper.replace("@FIGURE@", '<figure><svg viewBox="0 0 580 122" role="img"
 article = md.convert(paper + "\n\n## Appendix A. Compiler reference\n\n" + manual)
 page = (here / "template.html").read_text().replace("@TOC@", md.toc).replace("@BODY@", article)
 (public / "paper.html").write_text(page)
-(public / "index.html").write_text((here / "home.html").read_text())
+# Build the playable choices from Den. The bad move comes from the actual counterexample.
+import re
+heart = public / 'LastHeart.den'
+checker = 'target/debug/bboxy450-den'
+play = {}
+with tempfile.TemporaryDirectory() as tmp:
+    trace = Path(tmp)/'play.trace'
+    for hp in (3,2,1):
+        trace.write_text('Bonk ~> accepted\n' * (3-hp))
+        state = json.loads(subprocess.check_output([checker,'next',heart,trace]))
+        assert state['state'] == f'hearts = {hp}'
+        play[hp] = {}
+        for choice in state['choices']:
+            if choice['outcome']=='accepted':
+                value = int(re.fullmatch(r'Accepted\(hearts = (\d+)\)',choice['result'])[1])
+                assert 0 < value < hp
+            else:
+                assert choice['outcome']=='rejected' and 'LastHeart' in choice['result']
+                value = hp
+            play[hp][choice['call']]=value
+        assert set(play[hp])=={'Bonk','Fireball'}
+    assert play == {3:{'Bonk':2,'Fireball':1},2:{'Bonk':1,'Fireball':2},1:{'Bonk':1,'Fireball':1}}
+    mutant = Path(tmp)/'Bug.den'
+    mutant.write_text(heart.read_text().replace('hearts > 2','hearts >= 2'))
+    broken = subprocess.run([checker,'check','--json',mutant],capture_output=True)
+    diagnostic, = json.loads(broken.stdout)['report']['diagnostics']
+    assert broken.returncode==1 and diagnostic['code']=='X601'
+    combo = re.findall(r'(\w+) takes \w+ \(hearts = (\d+)\)',diagnostic['message'])
+    assert combo==[('Bonk','2'),('Fireball','0')]
+    print('LastHeart: Bonk then Fireball loses the last heart only in the broken model')
+page=(here/'home.html').read_text()
+assert page.count('@MATCH@')==1
+(public/'index.html').write_text(page.replace('@MATCH@',json.dumps(dict(moves=play,combo=combo))))
 (public / "Moon.den").write_bytes((here.parents[1] / "crates/bboxy450-den/Moon.den").read_bytes())
 
 # Ripple is the physical host for the published manifest. Dimensions in mm.
@@ -165,4 +197,4 @@ for platform in ('macos-arm64', 'macos-x64', 'linux-x64', 'windows-x64'):
     assert install.count(f'/bboxy450-den-{platform}.zip"') == 1
 assert install.count('<details') == 1 and install.count('id="copyRun"') == 1
 commands = install.split('<pre id="commands">', 1)[1].split('</pre>', 1)[0]
-assert commands.splitlines() == ['bboxy450-den init', 'bboxy450-den check .bboxy/Moon.den']
+assert commands.splitlines() == ['bboxy450-den init', 'bboxy450-den check LastHeart.den']

@@ -15,6 +15,13 @@ Run in the project directory. No Git or account needed for local checking.
 
 Expect 2 states and 2 transitions. Import the generated .bboxy/den.mcp.json into the harness for den_check and den_render. Only use init --skill if requested. It writes to your home directory.
 
+## Play the last heart
+- [LastHeart.den](https://den.bboxy450.lol/LastHeart.den) gives chat two attacks. Download the file to your project.
+
+    bboxy450-den check LastHeart.den
+
+Expect 3 states and 6 transitions. In a disposable copy, change hearts > 2 to hearts >= 2. Check the copy. Expect X601 after Bonk then Fireball. Test the same moves in the real game before claiming the rule holds there.
+
 ## Learn by breaking a law
 - [Moon.den](https://den.bboxy450.lol/Moon.den) holds meals <= 1.
 - [Broken.den](https://den.bboxy450.lol/Broken.den) fails with X601 after Bite then Bite.

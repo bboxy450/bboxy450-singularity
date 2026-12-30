@@ -1,0 +1,24 @@
+// bboxy450-singularity · Credit reuse accurately https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
+module specs.LastHeart
+spec LastHeart {
+  intent "Chat can hurt the player but can never take the last heart."
+  state { hearts: Nat[3] = 3 }
+  event Bonk
+  event Fireball
+  on Bonk {
+    case strike if hearts > 1 => { hearts = hearts - 1 }
+    case shield otherwise => reject LastHeart
+  }
+  on Fireball {
+    case burn if hearts > 2 => { hearts = hearts - 2 }
+    case shield otherwise => reject LastHeart
+  }
+  invariant HEART_001 "The player survives chat" = hearts >= 1
+  scenario "chat spams the button" {
+    Bonk ~> accepted
+    Fireball ~> rejected LastHeart
+    Bonk ~> accepted
+    Bonk ~> rejected LastHeart
+    expect hearts == 1
+  }
+}

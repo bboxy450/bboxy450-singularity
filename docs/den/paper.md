@@ -1,6 +1,6 @@
 ## A spell you can inspect
 
-In chaos magick, a servitor takes on a charge. In Den that charge lives in a file. We call the practice **pathwalking**. Start at the manifestation, walk back to its inputs, then cast again with one decision changed. Which law holds? Which witness must you earn again?
+**Pathwalking** means following an idea from the first sentence to the thing you can hold. Try it with a vase. Change its width, see which shelf it fits, then check the print. In Den, the agent doing the work is called a **servitor**.
 
 Make sound solid. Give the vessel a fluted wall. Make it fit the shelf. Here is the spell.
 
