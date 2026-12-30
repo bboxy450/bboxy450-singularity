@@ -3,25 +3,48 @@
 <title>Den — A manifestation language</title>
 <meta name="description" content="Everything is a Den file. Write an intent, bind a servitor, check a ward and follow the evidence from source to a 3D model.">
 <style>
-*{box-sizing:border-box}html{scroll-padding:2rem;background:white;color:#0d226b;--red:#124aff}body{max-width:1160px;margin:auto;padding:0 4%;font:19px/1.64 Helvetica,Arial,sans-serif}a{color:var(--red);text-underline-offset:3px;overflow-wrap:anywhere}header,footer{display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid;padding:20px 0;font:15px Helvetica}header a,nav a{text-decoration:none}header b{font-size:24px}main{display:grid;grid-template-columns:240px minmax(0,740px);gap:6%;padding:48px 0}nav{position:sticky;top:2rem;align-self:start;max-height:91vh;overflow:auto;font:14px/1.4 system-ui}nav ul{list-style:none;padding:0}nav li{margin:.65em 0}nav a{color:#494e47}a:hover,nav a:hover{color:var(--red);text-decoration:underline}h1,h2,h3{font-weight:normal;line-height:1.12;text-wrap:balance}h1{margin:0;font-size:clamp(36px,4.4vw,59px);letter-spacing:-.035em}h1 span{display:block;font-size:1.8em;color:var(--red);letter-spacing:-.065em;margin-bottom:12px}h2{border-top:1px solid #b6b7ac;padding-top:22px;margin-top:2em;font-size:1.67em}h2:target{color:var(--red)}article{min-width:0;overflow-wrap:anywhere}.by{font-style:italic;color:#54594e;margin:1.6em 0}pre,code{font: .82em/1.6 ui-monospace,monospace;background:#eef3ff}pre{padding:1em;overflow:auto;border-left:2px solid var(--red)}pre code{font-size:1em}table{width:100%;border-collapse:collapse;font-size:.9em}td,th{padding:.42em;text-align:left;vertical-align:top;border-bottom:1px solid #cdcec3}th{border-top:2px solid}footer{border-top:1px solid;margin-top:1em}figure{margin:2em 0 0}svg{width:100%;color:#374639}figcaption{font:italic 16px Helvetica;text-align:center}summary{cursor:pointer;font-weight:bold}
-@media(max-width:850px){main{display:block;padding:20px 0}nav{position:static;max-height:34vh;margin-bottom:24px}body{font-size:17px}table{font-size:15px}header{font-size:13px}}
-@media print{nav,header,footer{display:none}main{display:block}body{font-size:11pt}pre{white-space:pre-wrap}h2{break-after:avoid}tr,figure{break-inside:avoid}}
-header b{font-size:32px;letter-spacing:-.055em}header a{font:14px system-ui}
-.invocation{margin-top:26px;background:#124aff;color:white;display:grid;grid-template-columns:1.06fr 1fr;align-items:center;padding:34px 4%;border-radius:3px}
-.invocation h1{font-size:clamp(54px,6.9vw,88px);line-height:.99;letter-spacing:-.058em}
-.invocation em,.invocation a{color:white}.invocation p{line-height:1.45;max-width:27em}
-.invocation img{width:100%;display:block}.invocation figure{margin:0}.invocation figcaption{color:#f2c798;font:13px ui-monospace,monospace}
-.actions{display:flex;align-items:center;gap:20px;flex-wrap:wrap;font:15px system-ui;margin-top:26px}
-.actions a:first-child{background:#ffd194;color:#301829;border-radius:3px;padding:12px 17px;text-decoration:none}
-article>h2:first-of-type{margin-top:0}article>h1{font-size:2em}
-@media(max-width:760px){.invocation{grid-template-columns:1fr;padding:30px 6%}.invocation img{max-height:350px}.invocation h1{font-size:clamp(44px,12vw,70px)}.actions{gap:14px}.invocation figure{margin-top:22px}table{display:block;overflow:auto}header a{font-size:12px}}
-@media print{.invocation{background:white;color:black}.invocation img{max-height:200px}}
+*{box-sizing:border-box}
+:root{background:white;--ink:#124aff;--gap:clamp(12px,1.45vw,32px);scroll-padding:3rem}
+body{margin:var(--gap);font:clamp(17px,1.36vw,22px)/1.55 'Helvetica Neue',Helvetica,Arial,sans-serif;color:var(--ink)}
+a{color:inherit;text-underline-offset:.18em;overflow-wrap:anywhere}
+header,footer,.actions{display:flex;align-items:center;gap:1.5rem}
+header,footer,nav,.actions,figcaption{font:clamp(12px,1vw,16px)/1.5 ui-monospace,monospace}
+header,footer{padding:.45em 0 1.4em;justify-content:space-between}
+header a,nav a{text-decoration:none}
+header a:hover,nav a:hover{text-decoration:underline}
+.mark{margin-right:auto;font:700 2.25rem/.9 Helvetica,Arial,sans-serif;letter-spacing:-.085em}
+.mark:before{content:"";display:inline-block;background:repeating-linear-gradient(0deg,var(--ink) 0 3px,white 3px 5px);width:.86em;height:.74em;margin:0 .28em 0 .1em;transform:skew(-22deg)}
+.invocation{display:grid;grid-template-columns:1fr 1fr;background:var(--ink);padding:var(--gap);gap:var(--gap)}
+.invocation>div{background:white;padding:clamp(24px,4vw,80px);display:flex;flex-direction:column;align-items:start;justify-content:space-between}
+h1,h2,h3{font-weight:500;line-height:.96;letter-spacing:-.065em;text-wrap:balance}
+h1{margin:0;font-size:8.4vw;text-transform:uppercase}
+.invocation p{font-size:clamp(20px,2.1vw,36px);line-height:1.14;letter-spacing:-.04em;max-width:24ch;margin:2em 0}
+.actions{flex-wrap:wrap;gap:1em 2em}
+figure{margin:1.5em 0}figcaption{text-align:center;margin-top:.6em}
+.invocation figure{display:grid;place-items:center;position:relative;isolation:isolate;margin:0;color:white;overflow:hidden}
+.invocation img{width:70%;height:auto}
+.invocation figcaption{position:absolute;bottom:0;margin:0;background:var(--ink);padding:.3em .7em;font-size:clamp(10px,1vw,15px)}
+.invocation figure:before{content:"";position:absolute;z-index:-1;width:86%;aspect-ratio:1;background:repeating-conic-gradient(white 0 .28deg,transparent .3deg 1.5deg);mask:radial-gradient(circle closest-side,transparent 73%,#000 74% 96%,transparent 97%);animation:orbit 90s linear infinite}
+@keyframes orbit{to{transform:rotate(1turn)}}
+@media(prefers-reduced-motion:reduce){.invocation figure:before{animation:none}}
+main{display:grid;grid-template-columns:minmax(190px,23%) minmax(0,72ch);gap:7%;max-width:1460px;margin:4vw auto;padding:0 3vw}
+nav{position:sticky;top:2rem;max-height:88vh;overflow:auto;align-self:start}
+nav ul{list-style:none;padding:0}nav ul ul{padding-left:1em}
+nav li{margin:.65em 0}nav a[aria-current]{text-decoration:underline;font-weight:bold}
+summary{cursor:pointer;text-transform:uppercase;border-bottom:1px solid;padding-bottom:1em}
+article{min-width:0;overflow-wrap:anywhere}
+h2{border-top:2px solid;padding-top:.5em;margin:1.6em 0 .65em;font-size:clamp(36px,4vw,76px)}
+article>h2:first-child{margin-top:0}h3{font-size:1.7em;letter-spacing:-.04em;line-height:1.05}
+pre,code{font:.86em/1.6 ui-monospace,monospace}pre{padding:1.2em;overflow:auto;background:var(--ink);color:white}pre code{font-size:1em}
+svg{width:100%}table{width:100%;border-collapse:collapse;font-size:.9em}td,th{text-align:left;vertical-align:top;padding:.5em;border-bottom:1px solid}footer{border-top:1px solid;padding-top:1em}
+@media(max-width:850px){.invocation,main{display:block}.invocation figure{aspect-ratio:1}.invocation p{margin:1.3em 0}h1{font-size:15vw}nav{position:static;margin:2em 0;max-height:none}header{gap:1em}.mark{font-size:28px}table{display:block;overflow:auto}}
+@media print{nav,header{display:none}main{display:block}.invocation figure:before{animation:none}}
 </style>
-<header id="top"><a href="/"><b>.den</b></a><a href="/architecture/">Singularity ↗</a><a href="https://github.com/bboxy450/bboxy450-singularity">GitHub ↗</a></header>
+<header id="top"><a class="mark" href="/">.den</a><a href="/architecture/">Atlas</a><a href="/llms.txt">Agent manual</a></header>
 <section class="invocation">
-<div><h1>Manifest<br>in <em>Den.</em></h1>
-<p>Den is a <em>manifestation language</em>. Describe a shape. Give it a limit. Check the fit before you print.</p>
-<div class="actions"><a href="vessel.den" download>Read the manifest</a><a href="ripple.stl" download>Download the STL</a></div></div>
+<div><h1>Manifest<br>in Den.</h1>
+<p>Write a prompt. Give it a measurable limit. Follow it all the way to a printed vase.</p>
+<div class="actions"><a href="vessel.den" download>Read the manifest</a><a href="ripple.stl" download>Download STL</a></div></div>
 <figure><img src="ripple.svg" alt="Ripple, a hollow vessel with twelve spiralling flutes" width="480" style="max-width:100%">
 <figcaption>Ripple · Ø 90 × 120 mm · 34,848 triangles</figcaption></figure>
 </section>

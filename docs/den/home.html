@@ -5,7 +5,7 @@ Inspired by the operator's Eternis Finance reference. Original Two Mouths study.
 <title>Den — A manifestation language</title>
 <meta name="description" content="Den is a verifiable prompt system. Turn an idea into a blueprint, run its tasks and track the evidence.">
 <link rel="alternate" type="text/plain" href="/llms.txt"><link rel="stylesheet" href="/ink.css">
-<header><a class="mark" href="/">.den</a><nav><a href="/architecture/">Singularity ↗</a><a href="/paper.html">Grimoire</a><a href="/llms.txt">llms.txt</a></nav><button id="pause">Pause</button></header>
+<header><a class="mark" href="/">.den</a><nav><a href="/architecture/">Singularity ↗</a><a href="/paper.html">Grimoire</a><a href="/llms.txt">llms.txt</a></nav></header>
 <main>
 <section class="cover">
 <div class="white"><h1>Manifest<br><span id="word">worlds</span></h1>
@@ -66,19 +66,17 @@ Inspired by the operator's Eternis Finance reference. Original Two Mouths study.
 const words=["worlds","games","sigils","machines","rituals","servitors","robotics","cinema","architecture","sound design","city building","dungeon design","level design","pixel art","procedural worlds","speedrunning","boss fights","arcade cabinets","pinball","roguelikes","3D printing","CNC machining","laser cutting","woodwork","metalwork","ceramics","fabrication","furniture","jewelry","textiles","synths","field recording","mixing","mastering","sampling","ambient sound","drum machines","album covers","live visuals","concert lighting","screenwriting","storyboards","editing","compositing","animation","motion graphics","color grading","short films","documentaries","stop motion","illustration","painting","typography","zines","comics","murals","sculpture","collage","posters","photography","spaceflight","star maps","moon bases","telescopes","orbital mechanics","planetariums","weather balloons","radio astronomy","rocketry","satellites","greenhouses","hydroponics","gardens","aquariums","permaculture","orchards","composting","irrigation","terrariums","beekeeping","agents","swarms","inference","tool calling","prompting","local models","evals","fine-tuning","model routing","retrieval","data science","dashboards","databases","SQL","stream processing","event logs","observability","analytics","search","visualization","compilers","interpreters","type systems","theorem proving","formal methods","TLA+","Lean","Rust","WebAssembly","embedded systems","serverless","containers","deployment","reliability","backups","networking","distributed systems","build systems","release engineering","infrastructure","game engines","physics","particles","lighting","ray tracing","shaders","rendering","procedural textures","rigging","virtual reality","startups","small business","product design","operations","forecasting","accounting","supply chains","contracts","legal drafting","enterprises","novels","poetry","podcasts","newsletters","magazines","translation","bookbinding","archives","publishing","creative writing","castles","cathedrals","bridges","treehouses","tiny homes","interiors","urban design","railways","maps","landscapes","wearables","sensors","firmware","microcontrollers","circuit boards","electronics","kinetic art","drones","home automation","ham radio","math","geometry","fractals","cellular automata","simulation","optimization","graph theory","combinatorics","logic","puzzles","education","lessons","flashcards","language learning","interactive books","museum exhibits","science fairs","workshops","tutorials","classrooms","magick","alchemy","sigils","grimoires","tarot","rituals","familiars","servitors","dreams","manifestation"], by=id=>document.getElementById(id);
 
 const quiet=matchMedia('(prefers-reduced-motion: reduce)');
-let i=0,paused=quiet.matches,phase=0,aim=.5,pos=.5;
-function label(){by('pause').textContent=paused?'Play':'Pause'}
-quiet.addEventListener('change',e=>{if(e.matches){paused=true;label()}});
-label();by('pause').onclick=()=>{paused=!paused;label();if(!paused)start()};
+let i=0,phase=0,aim=.5,pos=.5;
+quiet.addEventListener('change',()=>{draw();start()});
 function fit(){
  const h=by('word');
  h.style.fontSize='';const ratio=h.parentElement.clientWidth/h.offsetWidth;
  if(ratio<1)h.style.fontSize=(parseFloat(getComputedStyle(h).fontSize)*ratio*.98)+'px';
 }
 function next(){i=(i+1)%words.length;by('word').textContent=words[i];fit();draw();
- if(!quiet.matches&&!paused)by('word').animate([{clipPath:'inset(0 100% 0 0)',transform:'translateY(.09em)'},{clipPath:'inset(0)',transform:'translateY(0)'}],{duration:460,easing:'ease-out'})}
+ if(!quiet.matches)by('word').animate([{clipPath:'inset(0 100% 0 0)',transform:'translateY(.09em)'},{clipPath:'inset(0)',transform:'translateY(0)'}],{duration:460,easing:'ease-out'})}
 by('shift').onclick=next;
-setInterval(()=>{if(!paused&&!document.hidden&&visible)next()},4800);
+setInterval(()=>{if(!quiet.matches&&!document.hidden&&visible)next()},4800);
 const c=by('field'),ctx=c.getContext('2d');
 const weights=[];let blend=1;
 let width,height,visible=true,frame=0,prev=0;
@@ -96,7 +94,7 @@ function draw(){
   const center=height*(.5+.19*Math.sin(1.6*a+t)*swell+.16*(pos-.5)*Math.cos(a));
   const r=height*(.04+.31*Math.abs(Math.cos(a*.9-t*.48+pos))*swell);
   const target=.38+(.38*word.charCodeAt(j%word.length))%1;
-  const weight=weights[j]=paused?target:(weights[j]??target)+(target-(weights[j]??target))*blend;
+  const weight=weights[j]=quiet.matches?target:(weights[j]??target)+(target-(weights[j]??target))*blend;
   ctx.fillRect(x-.55,0,1.1,height);
   const b=step*(.36+weight*.3);
   ctx.fillRect(x-b/2,center-r,b,r*2);
@@ -106,10 +104,10 @@ function draw(){
  }
 }
 function tick(ms){
- frame=0;if(!visible||paused||document.hidden)return;
+ frame=0;if(!visible||quiet.matches||document.hidden)return;
  const dt=Math.min(ms-prev,48);prev=ms;blend=1-Math.exp(-dt/230);phase+=dt*.00042;pos+=(aim-pos)*(1-Math.exp(-dt/190));draw();start()
 }
-function start(){if(!frame&&!paused&&visible)frame=requestAnimationFrame(tick)}
+function start(){if(!frame&&!quiet.matches&&visible)frame=requestAnimationFrame(tick)}
 c.onpointermove=e=>{aim=e.offsetX/width};
 c.onpointerleave=()=>aim=.5;
 new IntersectionObserver(([e])=>{visible=e.isIntersecting;start()}).observe(c);

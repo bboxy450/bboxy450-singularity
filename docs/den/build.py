@@ -162,7 +162,9 @@ design = json.loads(subprocess.check_output(['target/debug/bboxy450-den','graph'
 assert [e['to'] for e in design['edges'] if e['mode']!='link']==assets
 page=(here.parents[1]/'crates/bboxy450-den/atlas.html').read_text()
 assert page.count('<canvas ')==page.count('type="search"')==1
-assert 'id="pause"' not in page and page == (public/'architecture/index.html').read_text()
+assert page == (public/'architecture/index.html').read_text()
+for html in public.rglob('*.html'):
+    assert 'id="pause"' not in html.read_text() and '>Pause<' not in html.read_text(), html
 ink=(public/'ink.css').read_text().split('--ink:#')[1][:6]
 channels=[int(ink[i:i+2],16)/255 for i in (0,2,4)]
 linear=[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in channels]
