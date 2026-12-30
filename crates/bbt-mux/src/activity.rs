@@ -253,7 +253,32 @@ fn commits(repo: &Path, name: &str, out: &mut Vec<Commit>) {
     close(out, &mut areas);
 }
 
-fn read(run: &Path, repo: &Path, now: u64) -> Result<Activity, Box<dyn std::error::Error>> {
+// Finder launches in /. Use the registered Singularity checkout for the
+// Singularity and harness charts unless launched from an explicit project.
+fn project_dir(run: &Path, cwd: &Path) -> rusqlite::Result<PathBuf> {
+    let account = run.join("account/object.sqlite");
+    if cwd.join(".bboxy").is_dir() || !account.is_file() {
+        return Ok(cwd.to_owned());
+    }
+    let db = Connection::open_with_flags(account, OpenFlags::SQLITE_OPEN_READ_ONLY)?;
+    let mut query = db.prepare(
+        "select distinct json_extract(cast(value as text), '$.workdir') as dir
+         from kv where key like 'swarm/%' and dir is not null
+         and not coalesce(json_extract(cast(value as text), '$.archived'), 0) order by dir",
+    )?;
+    for dir in query.query_map([], |row| row.get::<_, String>(0))? {
+        let dir = PathBuf::from(dir?);
+        if dir.is_absolute()
+            && dir.join("crates/bboxy450-term/Cargo.toml").is_file()
+            && dir.join(".bboxy").is_dir()
+        {
+            return Ok(dir);
+        }
+    }
+    Ok(cwd.to_owned())
+}
+
+fn read(run: &Path, repo: &Path, now: u64) -> crate::store::Result<Activity> {
     let from = now.saturating_sub(WEEK);
     let db = Connection::open_in_memory_with_flags(
         OpenFlags::SQLITE_OPEN_READ_WRITE | OpenFlags::SQLITE_OPEN_URI,
@@ -262,19 +287,15 @@ fn read(run: &Path, repo: &Path, now: u64) -> Result<Activity, Box<dyn std::erro
         now_ms: now,
         ..Default::default()
     };
-    let index = recent(run, "index-")
-        .into_iter()
-        .next()
-        .map(|(_, path)| path);
-    let root = index
-        .as_ref()
-        .and_then(|p| {
-            p.file_name()?
-                .to_str()?
-                .strip_prefix("index-")
-                .map(String::from)
-        })
-        .unwrap_or_default();
+    let project = project_dir(run, repo)?;
+    let repo = project.as_path();
+    let root = repo
+        .join(".bboxy")
+        .canonicalize()
+        .ok()
+        .map(|path| crate::knowledge::roots::root_identity(&path))
+        .transpose()?;
+    let index = root.as_ref().map(|id| run.join(format!("index-{id}")));
     // Per task path: [claimed, reported, accepted, done, rejected] timestamps.
     let mut seen: BTreeMap<String, [u64; 5]> = BTreeMap::new();
     let key = |path: &str| {
@@ -307,7 +328,7 @@ fn read(run: &Path, repo: &Path, now: u64) -> Result<Activity, Box<dyn std::erro
             let (to, path, event_root): (Option<String>, Option<String>, Option<String>) =
                 (r.get(2)?, r.get(3)?, r.get(4)?);
             // Task events span every knowledge root on the account; count this root only.
-            if event_root.as_deref() != Some(root.as_str()) {
+            if root.is_none() || event_root != root {
                 continue;
             }
             let (slot, kind) = match to.as_deref() {
@@ -531,9 +552,29 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let run = dir.path();
         let now = 30 * DAY;
-        for sub in ["account", "index-R", "index-other", "swarm-S"] {
+        for sub in ["account", "index-other", "swarm-S"] {
             std::fs::create_dir(run.join(sub)).unwrap();
         }
+        // Finder launches outside the repository. A different store was touched last.
+        let repo = run.join("project");
+        std::fs::create_dir_all(repo.join("crates/bboxy450-term")).unwrap();
+        std::fs::write(repo.join("crates/bboxy450-term/Cargo.toml"), "").unwrap();
+        std::fs::create_dir(repo.join(".bboxy")).unwrap();
+        let root =
+            crate::knowledge::roots::root_identity(&repo.join(".bboxy").canonicalize().unwrap())
+                .unwrap();
+        let account = Connection::open(run.join("account/object.sqlite")).unwrap();
+        account
+            .execute_batch("create table kv(key, value)")
+            .unwrap();
+        account
+            .execute(
+                "insert into kv values ('swarm/S', json_object('workdir', ?1))",
+                [repo.to_str().unwrap()],
+            )
+            .unwrap();
+        let index = format!("index-{root}");
+        std::fs::create_dir(run.join(&index)).unwrap();
         let events = |sub: &str, rows: &[(u64, &str, &str)]| {
             let db = Connection::open(run.join(sub).join("events.sqlite")).unwrap();
             db.execute_batch("CREATE TABLE events(seq integer primary key, ts, subject, payload)")
@@ -552,15 +593,13 @@ mod tests {
             )
         };
         let t = now - DAY;
-        events("index-other", &[]);
-        std::thread::sleep(std::time::Duration::from_millis(20));
-        events("index-R", &[(t, "doc/1/written", "{\"seat\":\"A\"}")]);
+        events(&index, &[(t, "doc/1/written", "{\"seat\":\"A\"}")]);
         events(
             "account",
             &[
-                (t, "task/1/status", &status("claimed", "worked", "R")),
-                (t + 1, "task/1/status", &status("done", "worked", "R")),
-                (t + 2, "task/2/status", &status("done", "imported", "R")),
+                (t, "task/1/status", &status("claimed", "worked", &root)),
+                (t + 1, "task/1/status", &status("done", "worked", &root)),
+                (t + 2, "task/2/status", &status("done", "imported", &root)),
                 (
                     t + 3,
                     "task/3/status",
@@ -576,7 +615,7 @@ mod tests {
                 "{\"payload\":{\"recipient\":\"B\",\"sender\":\"A\",\"evidence\":\"hinted\",\"wake\":\"now\"}}",
             )],
         );
-        let kv = Connection::open(run.join("index-R/object.sqlite")).unwrap();
+        let kv = Connection::open(run.join(&index).join("object.sqlite")).unwrap();
         kv.execute_batch(
             "CREATE TABLE kv(key, value);
              insert into kv values ('doc/tasks/worked.den', '{\"path\":\"tasks/worked.den\",\"metadata\":{\"status\":\"done\",\"verify_result\":{\"exit_code\":0}}}'),
@@ -584,6 +623,11 @@ mod tests {
                ('doc/artifacts/x', '{\"metadata\":{\"updated\":\"1970-01-30T00:00:00Z\",\"grade\":\"reported\"}}');",
         )
         .unwrap();
+        events("index-other", &[]);
+        let explicit = run.join("elsewhere");
+        std::fs::create_dir_all(explicit.join(".bboxy")).unwrap();
+        assert_eq!(project_dir(run, &explicit).unwrap(), explicit);
+        assert_eq!(project_dir(run, run).unwrap(), repo);
         let a = read(run, run, now).unwrap();
         assert_eq!(a.tasks.len(), 2, "the other root's task is not counted");
         let worked = a.tasks.iter().find(|t| t.path == "tasks/worked").unwrap();
