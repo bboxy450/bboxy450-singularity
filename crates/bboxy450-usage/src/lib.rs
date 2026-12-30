@@ -254,7 +254,11 @@ impl Window {
             return None;
         }
         let elapsed = 1. - remaining / seconds;
-        (elapsed >= 0.1).then(|| self.used / elapsed)
+        if elapsed >= 0.1 {
+            Some(self.used / elapsed)
+        } else {
+            None
+        }
     }
 }
 /// Tachyon `worstFirst`: the window closest to blocking the user moves to the front,
