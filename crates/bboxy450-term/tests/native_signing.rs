@@ -42,6 +42,8 @@ fn fixture_command(program: &str) -> Command {
     ] {
         command.env_remove(var);
     }
+    // The fixture stubs cache-env.sh, so provide its Cargo job budget directly.
+    command.env("CARGO_BUILD_JOBS", "2");
     command
 }
 

@@ -37,6 +37,31 @@ fn assert_den_task(f: &Fixture, status: &str) -> bbt_mux::index::Document {
 }
 
 #[test]
+fn task_title_is_required_on_create() {
+    let f = Fixture::new();
+    for title in [
+        None,
+        Some(json!(null)),
+        Some(json!(42)),
+        Some(json!("")),
+        Some(json!(" \t\n\u{2003}")),
+    ] {
+        let mut fields = json!({"type":"task","verify":"true"});
+        if let Some(value) = title {
+            fields["title"] = value;
+        }
+        let reply = f.mutate(
+            f.oracle.id,
+            Ulid::new(),
+            "knowledge_write",
+            json!({"path":PATH,"frontmatter":fields,"body":"brief"}),
+        );
+        assert_eq!(reply["isError"], true, "{reply}");
+        assert!(reply.to_string().contains("requires a title"), "{reply}");
+    }
+}
+
+#[test]
 fn den_task_is_written_read_searched_verified_and_run_through_its_lifecycle() {
     let f = Fixture::new();
     let source = format!("{HEAD}  \"\"\"\n{TAIL}}}\n");
