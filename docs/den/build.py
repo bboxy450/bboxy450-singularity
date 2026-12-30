@@ -60,7 +60,13 @@ book = json.loads(subprocess.check_output([
 steps = book["nodes"][0]["steps"]
 assert [(s["name"], s["needs"]) for s in steps] == [
     ("Fit", []), ("Shape", ["Fit.width"]), ("Measure", ["Shape.mesh"])]
-(public / "index.html").write_text((here / "home.html").read_text())
+workbook = public / "FirstCast.den"
+game = json.loads(subprocess.check_output(["target/debug/bboxy450-den", "graph", workbook]))
+assert [step["name"] for step in game["nodes"][0]["steps"]] == [
+    "Ask", "Engine", "Project", "Play", "Test", "Deliver"]
+page = (here / "home.html").read_text()
+assert page.count("@WORKBOOK@") == 1
+(public / "index.html").write_text(page.replace("@WORKBOOK@", json.dumps(workbook.read_text()).replace("<", "\\u003c")))
 (public / "Moon.den").write_bytes((here.parents[1] / "crates/bboxy450-den/Moon.den").read_bytes())
 
 # Ripple is the physical host for the published manifest. Dimensions in mm.
@@ -171,6 +177,6 @@ assert '<details id="builds" open>' in install and install.count('/SHA256SUMS"')
 for platform in ('macos-arm64', 'macos-x64', 'linux-x64', 'windows-x64'):
     assert install.count(f'/bboxy450-den-{platform}.zip"') == 1
 assert install.count('<details') == 1 and install.count('id="copyRun"') == 1
-commands = install.split('<pre id="commands">', 1)[1].split('</pre>', 1)[0]
 assert width == 90 and 'Measure the print<span>Pending' in home
-assert commands.splitlines() == ['bboxy450-den init', 'bboxy450-den check Ripple.den']
+assert 'href="/FirstCast.den"' in install and 'id="idea"' in install
+assert 'class="portal"' in home and '↗' not in home.split('class="portal"')[1].split('</section>')[0]

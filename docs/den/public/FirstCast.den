@@ -1,0 +1,40 @@
+// bboxy450-singularity · Credit reuse accurately https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
+module workbooks.FirstCast
+workbook FirstCast {
+  intent "Turn one player's idea into a game they can launch, play and restart. Carry the brief and earlier results into each step."
+  step Ask {
+    run "If the player supplied an idea, use it. Otherwise ask exactly: What video game do you want to make? Wait for their reply before changing files. Shape it into a small playable scope. Name the player action, goal, controls, challenge, ending or milestone, and one rule that must always hold."
+    gives "brief"
+    check "The player's idea is recorded in their own words with a concrete first minute of play."
+  }
+  step Engine {
+    needs "Ask.brief"
+    run "Inspect the workspace, OS and CPU. Reuse a compatible project engine if present. Otherwise use the requested engine or default to the stable standard Godot editor with GDScript. If missing, get the matching build from https://godotengine.org/download/ or the requested engine's official distribution. Verify its published checksum or signature before running. Extract locally without admin access. Record the executable path and exact version."
+    gives "editor"
+    check "Run the engine version command. Record its output and the verified download source if installed. Stop on a mismatch or missing required license."
+  }
+  step Project {
+    needs "Engine.editor"
+    run "Preserve existing work. For a new game create a named project folder, assets, scenes, scripts and tests. Configure the entry scene, viewport, input and dependencies. In Godot create project.godot, set the main scene and import assets. Save the launch command with its working directory."
+    gives "project"
+    check "Open the correct project in the selected engine and load its entry scene without import or parse errors."
+  }
+  step Play {
+    needs "Project.project"
+    run "Build one polished playable loop around the player's signature idea. Wire input, feedback, challenge, progress and a restart. Use original or permitted assets. Put the controls on screen."
+    gives "game"
+    check "A player can start, act, reach a milestone and restart without editing files."
+  }
+  step Test {
+    needs "Play.game"
+    run "Run an unattended smoke test in the actual engine. Drive the core action, exercise the forbidden move and restart twice. Check that progress resets. Inspect a rendered frame if available. Fix failures and rerun. Record commands, results and gaps."
+    gives "evidence"
+    check "The game starts, inputs affect play, the rule holds and restart restores the intended state. Mark untested behavior pending."
+  }
+  step Deliver {
+    needs "Test.evidence"
+    run "Save the project and a short README with engine version, launch command, controls and test evidence. Verify the command from the documented directory. Provide a local playable build when export tools are available. Do not publish."
+    gives "handoff"
+    check "Report the tested launch command, project path, controls, any build path and remaining limitations."
+  }
+}

@@ -15,6 +15,11 @@ Run in the project directory. No Git or account needed for local checking.
 
 Expect 2 states and 2 transitions. Import the generated .bboxy/den.mcp.json into the harness for den_check and den_render. Only use init --skill if requested. It writes to your home directory.
 
+## First cast
+- [FirstCast.den](https://den.bboxy450.lol/FirstCast.den)
+
+Ask what game to build if no idea was supplied. The agent executes the six steps from engine setup to a tested local handoff. Inspect the plan with bboxy450-den graph FirstCast.den.
+
 ## Blueprinting
 - [Manifest](https://den.bboxy450.lol/vessel.den)
 - [Tasks](https://den.bboxy450.lol/Ripple.den)

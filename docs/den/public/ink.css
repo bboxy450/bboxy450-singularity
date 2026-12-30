@@ -19,10 +19,10 @@ header a:hover,.rail a:hover{text-decoration:underline}
 nav{gap:3vw;margin-left:auto}
 header button,.rail button{font:inherit;text-transform:inherit;padding:.4em .9em}
 main{display:grid;gap:var(--gap)}
-section,.portal{border:var(--gap) solid var(--ink)}
+section{border:var(--gap) solid var(--ink)}
 .white,.spread{display:grid;grid-template-columns:1.7fr 1fr;align-items:center}
 .white{padding:var(--pad);min-height:clamp(325px,43vh,640px)}
-h1,h2,.portal span{margin:0;font-weight:500;line-height:.85;letter-spacing:-.074em;font-size:11.3vw;text-transform:uppercase}
+h1,h2{margin:0;font-weight:500;line-height:.85;letter-spacing:-.074em;font-size:11.3vw;text-transform:uppercase}
 h1{min-width:0;font-size:9.5vw}
 #word{display:inline-block;white-space:nowrap;vertical-align:bottom}
 .lead p{font-size:clamp(23px,2.5vw,64px);letter-spacing:-.045em;line-height:1.05;margin:0 0 1em;max-width:20em}
@@ -37,12 +37,12 @@ canvas{display:block;width:100%;height:100%}
 #field{height:clamp(220px,36vh,760px)}
 .spread{grid-template-columns:1fr 1fr}
 .spread>div{padding:var(--pad);min-width:0}
-h2,.portal span{font-size:7vw}
+h2{font-size:7vw}
 .spread p,.detail p{font-size:clamp(18px,1.48vw,32px);letter-spacing:-.025em;max-width:38em}
-.portal{display:grid;grid-template-columns:1fr auto;text-decoration:none;padding:var(--pad);position:relative;overflow:hidden}
-.portal:before{content:"";position:absolute;inset:0 0 0 58%;background:repeating-linear-gradient(-45deg,transparent 0 15px,white 15px 23px);mask:repeating-linear-gradient(0deg,#000 0 6px,transparent 6px 14px);transition:transform 1s}
-.portal:hover:before{transform:translateX(-6%) skew(-10deg)}
-.portal span{position:relative;background:var(--ink);width:max-content}
+.portal{padding:var(--pad);position:relative;overflow:hidden}
+.portal:before{content:"";position:absolute;inset:0 0 0 58%;background:repeating-linear-gradient(-45deg,transparent 0 15px,white 15px 23px);mask:repeating-linear-gradient(0deg,#000 0 6px,transparent 6px 14px);pointer-events:none}
+.portal a{display:inline-block;text-decoration:none}
+.portal a:hover,.portal a:focus-visible{text-decoration:underline;text-decoration-thickness:.035em;text-underline-offset:.05em}
 .portal small{margin-top:3em;max-width:45vw}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid;padding:1.25em}
 footer{padding:2em 0}
@@ -50,7 +50,7 @@ footer{padding:2em 0}
 .white,.spread{grid-template-columns:100%;gap:22px}
 .white{min-height:360px}
 h1{font-size:15vw}
-h2,.portal span{font-size:11vw}
+h2{font-size:11vw}
 nav{order:3;width:100%}
 .actions>*{font-size:14px}
 .rail{gap:6px;font-size:11px}
@@ -91,12 +91,17 @@ nav{order:3;width:100%}
 #options a:hover,#copyRun:hover,#cast summary:hover{text-decoration:underline}
 .commands{align-self:stretch;color:white;background:var(--ink);display:flex;flex-direction:column;justify-content:center}
 .commands h3{margin:0;font-size:clamp(31px,3vw,58px);line-height:1;letter-spacing:-.05em;font-weight:500;text-transform:uppercase}
-.commands p{margin:12px 0 1.5em;font-size:clamp(16px,1.4vw,25px)}
-#commands{margin:0;padding:1em 0;border:none;border-top:1px solid #ffffff88;border-bottom:1px solid #ffffff88;font-size:clamp(13px,1.28vw,25px);line-height:1.65}
-#copyRun{background:none;color:white;align-self:start;gap:.7em;margin-top:6px}
-#copyRun[hidden]{display:none}
-#copyRun:after{content:'⧉';font:20px Arial}
-@media(max-width:820px){#cast h2{font-size:clamp(32px,11.5vw,58px);gap:.8rem;white-space:nowrap}#cast h2 span{font-size:12px}#cast{grid-template-columns:100%}#cast .commands{padding-bottom:10px}#commands{font-size:clamp(10px,3.6vw,18px)}.lead p{text-wrap:balance}}
+#firstCast label{display:block;margin:1em 0 .6em;font-size:clamp(18px,1.5vw,26px)}
+#idea,#manual{display:block;width:100%;font:inherit;color:white;cursor:text;background:none;padding:.8em;border:1px solid #ffffffaa}
+#idea::placeholder{color:#ffffffcf}
+#manual{height:10em;margin-top:.75em}
+#manual[hidden],#copyRun[hidden]{display:none}
+#firstCast .actions{gap:1.2em;margin:.85em 0}
+#copyRun{background:white;color:var(--ink);padding:12px 16px;text-align:center}
+#copyRun:focus-visible{outline-color:white}
+#firstCast a{display:flex;align-items:center;min-height:44px}
+#feedback{min-height:2.8em}
+@media(max-width:820px){#cast h2{font-size:clamp(32px,11.5vw,58px);gap:.8rem;white-space:nowrap}#cast h2 span{font-size:12px}#cast{grid-template-columns:100%}#cast .commands{padding-bottom:10px}.lead p{text-wrap:balance}}
 @media(prefers-reduced-motion:reduce){#get:after{content:"↓";transition:none}}
 
 @media(max-width:540px){

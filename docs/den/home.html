@@ -31,7 +31,10 @@ Inspired by the operator's Eternis Finance reference. Original Two Mouths study.
 <details name="seal"><summary>03　Make it fit</summary><p>The <a href="/shelf.txt">shelf</a> is 90 mm deep. A 100 mm vase sticks out. <a href="/fit.den">Den catches it</a> before you waste a print.</p></details>
 <details name="seal"><summary>04　Bring it home</summary><p><a href="/ripple.stl" download>Download the 90 mm vase</a>. Print it, then measure the widest point.</p></details>
 </div></section>
-<a class="portal" href="/architecture/#factory"><span>Software<br>factory.</span><span>↗</span><small>Explore Singularity in 56 Den files. Take the bundle and the prompt to rebuild it.</small></a>
+<section class="portal">
+<h2><a href="/architecture/">Software<br>factory.</a></h2>
+<small>Explore Singularity in 56 Den files. Take the bundle and the prompt to rebuild it.</small>
+</section>
 <section id="cast">
 <div class="binary">
 <h2>Get Den<span>v0.2.1</span></h2>
@@ -47,10 +50,14 @@ Inspired by the operator's Eternis Finance reference. Original Two Mouths study.
 </div>
 <div class="commands">
 <h3>First cast</h3>
-<p>Put Den on your PATH. Save <a href="/Ripple.den" download>Ripple.den</a> in your project.</p>
-<pre id="commands">bboxy450-den init
-bboxy450-den check Ripple.den</pre>
-<button hidden id="copyRun">Copy commands</button>
+<form id="firstCast">
+<label for="idea">What video game do you want to make?</label>
+<input id="idea" placeholder="A midnight taxi game for ghosts" maxlength="500">
+<div class="actions"><button type="submit" id="copyRun" hidden>Copy game prompt</button>
+<a href="/FirstCast.den" download>FirstCast.den</a></div>
+<small id="feedback" role="status">Paste into your agent for engine setup, a playable game and tests.</small>
+<textarea id="manual" readonly hidden aria-label="Game prompt"></textarea>
+</form>
 </div>
 </section></main>
 <footer><a href="/Website.den">Website.den</a><a href="/inspiration.zip">Light.den + art ↓</a><a href="/llms-full.txt">Agent manual</a><a href="https://github.com/bboxy450/bboxy450-singularity">GitHub ↗</a></footer>
@@ -136,11 +143,19 @@ function suggest(hints={}){
 suggest();
 navigator.userAgentData?.getHighEntropyValues?.(['architecture','bitness']).then(suggest).catch(()=>{});
 by('copyRun').hidden=false;
-by('copyRun').onclick=async()=>{
- const button=by('copyRun'),code=by('commands');
- try{await navigator.clipboard.writeText(code.textContent);button.textContent='Copied ✓'}
- catch{getSelection().selectAllChildren(code);button.textContent='Selected for copying'}
- setTimeout(()=>button.textContent='Copy commands',2200)
+by('firstCast').onsubmit=async e=>{
+ e.preventDefault();
+ const idea=by('idea').value.trim();
+ const brief=idea?'The player supplied this game idea: '+JSON.stringify(idea):'First ask me what video game I want to make. Wait for my reply.';
+ const prompt=brief+'\nExecute this Den workbook locally, in order. Carry each result forward and report only checks you ran.\n\n'+@WORKBOOK@;
+ by('manual').hidden=true;
+ try{
+  await navigator.clipboard.writeText(prompt);
+  by('feedback').textContent=idea?'Copied. Paste into your coding agent.':'Copied. Your agent will ask for your game idea.'
+ }catch{
+  const box=by('manual');box.value=prompt;box.hidden=false;box.focus();box.select();
+  by('feedback').textContent='Copy the selected prompt into your coding agent.'
+ }
 };
 by('copy').onclick=async()=>{let s='Use the matching desktop build from https://github.com/bboxy450/bboxy450-den/releases/tag/v0.2.1 in this project. Verify its published checksum. Run bboxy450-den init in my project. Refine my idea into a .den manifest with measurable constraints. Break it into tasks with inputs, outputs and checks. See https://den.bboxy450.lol/Ripple.den for an example. Execute the tasks, record evidence and leave unverified work pending.';
 try{await navigator.clipboard.writeText(s);by('note').textContent='Copied. Paste into your agent.'}catch{by('note').textContent=s}};
