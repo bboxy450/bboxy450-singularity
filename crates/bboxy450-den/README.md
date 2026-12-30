@@ -560,3 +560,21 @@ compares the native checker with Java TLC, state for state. See `tests/sound` fo
 (progress, two theorems), Turnstile (a named enum and an integer) and RemoteDelivery,
 `tests/records` for the header kinds, `tests/unsound` for one broken control per code
 (`tests/unsound/records` for the record codes), and `tests/unproved` for the Lean controls.
+
+## Creative references
+
+Ship this record as Light.den beside a refs/ directory. Zip both together.
+Use `bboxy450-den graph Light.den` on a build with attachment support. A source-only
+check validates names. Graph compilation reads each asset once and emits the byte
+count and SHA-256 without interpreting the bytes. Paths start at the root file’s
+directory. Use forward slashes. Absolute paths, traversal, missing files, symlinks
+outside the bundle and assets over 32 MiB fail. Hosts provide their own byte reader
+with graph::compile_bundle. Keep permission and origin notes in the record.
+
+```den
+module recipes.Light
+recipe Light {
+  title "Borrow the rhythm of the bars and the silence between them"
+  attachment "refs/rhythm.svg"
+}
+```

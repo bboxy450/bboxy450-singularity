@@ -49,7 +49,7 @@ paper = paper.replace("@CONTEXT@", "\n".join(line for line in (public / "context
 paper = paper.replace("@VESSEL@", (public / "vessel.den").read_text().split("module works.Ripple", 1)[-1].strip())
 md = Markdown(extensions=["fenced_code", "tables", "toc", "sane_lists"],
               extension_configs={"toc": {"toc_depth": "2"}})
-paper = paper.replace("@FIGURE@", '<figure><svg viewBox="0 0 580 122" role="img" aria-label="Pick one moves from zero zero to one one. Pick zero returns. Repeated choices leave the state unchanged.">\n<defs><marker id="tip" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#913422"/></marker></defs>\n<g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="133" cy="61" r="39"/><circle cx="447" cy="61" r="39"/>\n<g stroke="#913422" marker-end="url(#tip)"><path d="M169 45Q290 8 411 45"/><path d="M411 77Q290 114 169 77"/><path d="M101 39C36 -13 36 135 101 83"/><path d="M479 39C544 -13 544 135 479 83"/></g></g>\n<g text-anchor="middle" font-size="19" fill="currentColor"><text x="133" y="67">(0, 0)</text><text x="447" y="67">(1, 1)</text><text x="290" y="19">Pick(1)</text><text x="290" y="117">Pick(0)</text><text x="29" y="67">0</text><text x="551" y="67">1</text></g></svg>\n<figcaption>Figure 1. The complete reachable graph of the two-slot experiment.</figcaption></figure>')
+paper = paper.replace("@FIGURE@", '<figure><svg viewBox="0 0 580 122" role="img" aria-label="Pick one moves from zero zero to one one. Pick zero returns. Repeated choices leave the state unchanged.">\n<defs><marker id="tip" markerWidth="7" markerHeight="7" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6Z" fill="#124aff"/></marker></defs>\n<g fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="133" cy="61" r="39"/><circle cx="447" cy="61" r="39"/>\n<g stroke="#124aff" marker-end="url(#tip)"><path d="M169 45Q290 8 411 45"/><path d="M411 77Q290 114 169 77"/><path d="M101 39C36 -13 36 135 101 83"/><path d="M479 39C544 -13 544 135 479 83"/></g></g>\n<g text-anchor="middle" font-size="19" fill="currentColor"><text x="133" y="67">(0, 0)</text><text x="447" y="67">(1, 1)</text><text x="290" y="19">Pick(1)</text><text x="290" y="117">Pick(0)</text><text x="29" y="67">0</text><text x="551" y="67">1</text></g></svg>\n<figcaption>Figure 1. The complete reachable graph of the two-slot experiment.</figcaption></figure>')
 article = md.convert(paper + "\n\n## Appendix A. Compiler reference\n\n" + manual)
 page = (here / "template.html").read_text().replace("@TOC@", md.toc).replace("@BODY@", article)
 (public / "paper.html").write_text(page)
@@ -111,14 +111,58 @@ print("Ripple", width, "mm diameter", H, "mm tall", len(faces), "triangles, pair
 
 # Project the same rings for the page. Draw each layer over the preceding one.
 svg = ['<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 480 510">',
-       '<g fill="none" stroke="#ad6c48" stroke-width=".7"><circle cx="240" cy="248" r="213"/><circle cx="240" cy="248" r="205"/><path d="M240 5V490M8 248H472M76 84L404 412M404 84L76 412" stroke-dasharray="2 5"/></g>']
+       '<g fill="none" stroke="#fff" stroke-width=".7"><circle cx="240" cy="248" r="213"/><circle cx="240" cy="248" r="205"/><path d="M240 5V490M8 248H472M76 84L404 412M404 84L76 412" stroke-dasharray="2 5"/></g>']
 def project(pt):
     x,y,z=pt
     return f"{240+3.1*x:.1f},{434-3*z+0.82*y:.1f}"
 for line in rings[:len(outer)]:
-    svg.append('<polygon fill="#361934" stroke="#e1a369" stroke-width="1" points="'+' '.join(map(project,line))+'"/>')
+    svg.append('<polygon fill="#124aff" stroke="#fff" stroke-width="1" points="'+' '.join(map(project,line))+'"/>')
 for i in range(N//2+1):
-    svg.append('<polyline fill="none" stroke="#f6ce8f" stroke-width=".48" points="'+' '.join(project(line[i]) for line in rings[:len(outer)])+'"/>')
-svg.append('<polygon fill="#211425" stroke="#ffc487" stroke-width="2" points="'+' '.join(map(project,rings[len(outer)]))+'"/>')
-svg.append('<path fill="#ffd38e" d="M25 235l3 10 10 3-10 3-3 10-3-10-10-3 10-3zM455 235l3 10 10 3-10 3-3 10-3-10-10-3 10-3z"/></svg>')
+    svg.append('<polyline fill="none" stroke="#fff" stroke-width=".48" points="'+' '.join(project(line[i]) for line in rings[:len(outer)])+'"/>')
+svg.append('<polygon fill="#124aff" stroke="#fff" stroke-width="2" points="'+' '.join(map(project,rings[len(outer)]))+'"/>')
+svg.append('<path fill="#fff" d="M25 235l3 10 10 3-10 3-3 10-3-10-10-3 10-3zM455 235l3 10 10 3-10 3-3 10-3-10-10-3 10-3z"/></svg>')
 (public/"ripple.svg").write_text("".join(svg))
+
+for name, count in [('Moon',2), ('Broken',3)]:
+    result = subprocess.run(['target/debug/bboxy450-den','check','--json',public/(name+'.den')],text=True,capture_output=True)
+    verdict=json.loads(result.stdout)['report']
+    spec,=verdict['records']
+    assert spec['states']==spec['transitions']==count and result.returncode==count-2
+    if count==3:
+        assert verdict['diagnostics'][0]['code']=='X601'
+        assert verdict['diagnostics'][0]['message'].count('Bite takes hungry')==2
+(public/'llms-full.txt').write_text('\n\n'.join([(public/'llms.txt').read_text(),manual,paper,(public/'architecture/System.den').read_text()]))
+
+# Verify the design inputs and a broken control for asynchronous selection.
+model = public / 'Selection.den'
+check = ['target/debug/bboxy450-den', 'check', '--json']
+result = json.loads(subprocess.check_output([*check, model]))['report']['records'][0]
+assert (result['states'], result['transitions']) == (4,16)
+with tempfile.TemporaryDirectory() as tmp:
+    mutant = Path(tmp)/model.name
+    mutant.write_text(model.read_text().replace('manual == 0 && shown', 'shown'))
+    bad = subprocess.run([*check,mutant],capture_output=True)
+    assert bad.returncode==1 and b'X601' in bad.stdout and b'SELECT_001' in bad.stdout
+assets = ['Selection.den','ink.css','architecture/map.json']
+bindings = [arg for name in assets for arg in ('--bind',name,public/name)]
+design = json.loads(subprocess.check_output(['target/debug/bboxy450-den','graph', public/'Website.den',*bindings]))
+assert [e['to'] for e in design['edges'] if e['mode']!='link']==assets
+page=(here/'atlas.html').read_text()
+assert page.count('<canvas ')==page.count('type="search"')==1
+ink=(public/'ink.css').read_text().split('--ink:#')[1][:6]
+channels=[int(ink[i:i+2],16)/255 for i in (0,2,4)]
+linear=[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in channels]
+contrast=1.05/(.05+sum(v*k for v,k in zip(linear,(.2126,.7152,.0722))))
+assert contrast>=4.5
+print(f'Website.den · selection 4/16 · mutation X601 · white/ink {contrast:.2f}:1')
+
+# Keep the installation surface in sync with the compiled design record.
+home = (public / 'index.html').read_text()
+install = home.split('id="cast"', 1)[1].split('</section>', 1)[0]
+assert '<select' not in install and install.count('data-build=') == 4
+assert '<details id="builds" open>' in install and install.count('/SHA256SUMS"') == 1
+for platform in ('macos-arm64', 'macos-x64', 'linux-x64', 'windows-x64'):
+    assert install.count(f'/bboxy450-den-{platform}.zip"') == 1
+assert install.count('<details') == 1 and install.count('id="copyRun"') == 1
+commands = install.split('<pre id="commands">', 1)[1].split('</pre>', 1)[0]
+assert commands.splitlines() == ['bboxy450-den init', 'bboxy450-den check .bboxy/Moon.den']

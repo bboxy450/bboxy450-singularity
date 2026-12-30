@@ -1,6 +1,8 @@
 ## A spell you can inspect
 
-Imagine a vessel that looks like a sound wave. The first act is creative. The next is precise. Who will shape it? Which shelf must it fit? What would count as proof?
+In chaos magick, a servitor takes on a charge. In Den that charge lives in a file. We call the practice **pathwalking**. Start at the manifestation, walk back to its inputs, then cast again with one decision changed. Which law holds? Which witness must you earn again?
+
+Make sound solid. Give the vessel a fluted wall. Make it fit the shelf. Here is the spell.
 
 ```text
 @VESSEL@

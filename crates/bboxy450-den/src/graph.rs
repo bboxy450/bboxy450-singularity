@@ -9,10 +9,20 @@ use crate::{Value, quote};
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 
-pub(crate) fn target<'a>(record: &str, field: &str, value: &'a Value) -> Option<(&'static str, &'a str)> {
+pub(crate) fn target<'a>(
+    record: &str,
+    field: &str,
+    value: &'a Value,
+) -> Option<(&'static str, &'a str)> {
     let (kind, text) = match (field, value) {
         ("servitor", Value::Text(v)) if record == "manifest" => ("servitor", v),
         ("ward", Value::Text(v)) if record == "manifest" => ("ward", v),
+        ("attachment", Value::Text(v))
+            if v.split('/').all(|part| !matches!(part, "" | "." | ".."))
+                && !v.contains(['\\', ':', '\0']) =>
+        {
+            ("attachment", v)
+        }
         ("link", Value::Text(v)) => ("link", v),
         ("include", Value::Text(v)) => ("data", v),
         ("include", Value::Tagged { tag, value }) if tag == "den" => ("den", value),
@@ -35,11 +45,23 @@ pub fn compile(
 /// Like compile, with the reader told whether to supply Den source or inert text.
 pub fn compile_with(
     root: &str,
+    read: impl FnMut(&str, bool) -> Result<String, String>,
+    infer: impl FnMut(&str) -> Result<String, String>,
+) -> Result<String, String> {
+    compile_bundle(root, read, infer, |_| {
+        Err("attachment reader required".into())
+    })
+}
+
+/// Attachment names are relative to the bundle root. Hosts supply opaque bytes.
+pub fn compile_bundle(
+    root: &str,
     mut read: impl FnMut(&str, bool) -> Result<String, String>,
     mut infer: impl FnMut(&str) -> Result<String, String>,
+    mut asset: impl FnMut(&str) -> Result<Vec<u8>, String>,
 ) -> Result<String, String> {
     let mut graph = Graph::default();
-    graph.visit(root, true, &mut read, &mut infer)?;
+    graph.visit(root, true, &mut read, &mut infer, &mut asset)?;
     Ok(format!(
         r#"{{"root":{},"nodes":[{}],"edges":[{}]}}"#,
         quote(root),
@@ -64,9 +86,10 @@ impl Graph {
         den: bool,
         read: &mut dyn FnMut(&str, bool) -> Result<String, String>,
         infer: &mut dyn FnMut(&str) -> Result<String, String>,
+        asset: &mut dyn FnMut(&str) -> Result<Vec<u8>, String>,
     ) -> Result<(), String> {
         if let Some(previous) = self.done.get(id) {
-            return if (*previous != "data") == den {
+            return if *previous != "attachment" && (*previous != "data") == den {
                 Ok(())
             } else {
                 Err(format!("{id}: conflicting data and Den includes"))
@@ -138,15 +161,43 @@ impl Graph {
                         quote(request),
                         quote(&to)
                     ));
-                    if mode != "link" {
-                        self.visit(&to, matches!(mode, "den" | "servitor" | "ward"), read, infer)?;
+                    if mode == "attachment" {
+                        if self.done.get(&to) == Some(&"attachment") {
+                            continue;
+                        }
+                        if self.done.contains_key(&to) || self.visiting.contains(&to) {
+                            return Err(format!("{to}: conflicting attachment and input"));
+                        }
+                        if self.done.len() + self.visiting.len() >= 1024 {
+                            return Err("graph exceeds 1024 inputs".into());
+                        }
+                        let bytes =
+                            asset(&to).map_err(|e| format!("{id}:{}: {to}: {e}", field.line))?;
+                        self.nodes.push(format!(
+                            r#"{{"id":{},"kind":"attachment","bytes":{},"sha256":"{:x}"}}"#,
+                            quote(&to),
+                            bytes.len(),
+                            Sha256::digest(&bytes)
+                        ));
+                        self.done.insert(to, "attachment");
+                    } else if mode != "link" {
+                        self.visit(
+                            &to,
+                            matches!(mode, "den" | "servitor" | "ward"),
+                            read,
+                            infer,
+                            asset,
+                        )?;
                         let expected = match mode {
                             "servitor" => "agent",
                             "ward" => "machine",
                             _ => continue,
                         };
                         if self.done[&to] != expected {
-                            return Err(format!("{id}:{}: {mode} requires {expected}, got {} at {to}", field.line, self.done[&to]));
+                            return Err(format!(
+                                "{id}:{}: {mode} requires {expected}, got {} at {to}",
+                                field.line, self.done[&to]
+                            ));
                         }
                     }
                 }
@@ -166,5 +217,35 @@ impl Graph {
         self.visiting.remove(id);
         self.done.insert(id.to_owned(), kind);
         Ok(())
+    }
+}
+
+#[test]
+fn creative_references_are_opaque_relative_and_required() {
+    let compile = |name: &str| {
+        compile_bundle(
+            "root",
+            |_, _| {
+                Ok(format!(
+                    "module recipes.Art\nrecipe Art {{\n title \"Light\"\n attachment \"{name}\"\n}}\n"
+                ))
+            },
+            |_| unreachable!(),
+            |id| {
+                if id == "ref/a.png" {
+                    Ok(vec![255, 0])
+                } else {
+                    Err("absent".into())
+                }
+            },
+        )
+    };
+    let json = compile("ref/a.png").unwrap();
+    assert!(
+        json.contains(r#""bytes":2"#) && json.contains(&format!("{:x}", Sha256::digest([255, 0])))
+    );
+    assert!(compile("missing").unwrap_err().contains("absent"));
+    for bad in ["../a", "/a", "x/../a", "C:/a"] {
+        assert!(compile(bad).unwrap_err().contains("X358"));
     }
 }

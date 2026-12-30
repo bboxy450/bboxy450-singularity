@@ -1,0 +1,54 @@
+# Den
+> A manifestation language for prompts, agents, bounded state machines and checked handoffs.
+
+## Start in an existing project
+- [Binary archives, signatures and checksums](https://github.com/bboxy450/bboxy450-den/releases/tag/v0.2.1)
+- [Full manual and examples](https://den.bboxy450.lol/llms-full.txt)
+- [Grimoire](https://den.bboxy450.lol/paper.html)
+
+Verify the release archive, extract it and put bboxy450-den on PATH.
+Run in the project directory. No Git or account needed for local checking.
+
+    bboxy450-den init
+    bboxy450-den check .bboxy/Moon.den
+    bboxy450-den check --json .bboxy/Moon.den
+
+Expect 2 states and 2 transitions. Import the generated .bboxy/den.mcp.json into the harness for den_check and den_render. Only use init --skill if requested. It writes to your home directory.
+
+## Learn by breaking a law
+- [Moon.den](https://den.bboxy450.lol/Moon.den) holds meals <= 1.
+- [Broken.den](https://den.bboxy450.lol/Broken.den) fails with X601 after Bite then Bite.
+- [Context recipe](https://den.bboxy450.lol/context.den)
+- [Slots](https://den.bboxy450.lol/slots.den)
+- [Cases](https://den.bboxy450.lol/vectors.json)
+
+Download those last three files to one directory, then run
+
+    bboxy450-den graph context.den --bind model:slots slots.den --choose "Which cases exercise the slot bounds?" cases:v1 --bind cases:v1 vectors.json
+
+Links stay inert. Den includes parse as records. Inference chooses among explicit inputs. Check actual game behavior separately. A bounded pass covers only the model.
+
+## Website as Den
+- [Design record](https://den.bboxy450.lol/Website.den)
+- [Platform selection model](https://den.bboxy450.lol/Selection.den)
+
+    bboxy450-den check Selection.den
+
+Expect 4 states and 16 transitions. A late browser hint must preserve the last explicit platform choice.
+
+## Pathwalking
+Read the manifest, bind the servitor, resolve the inputs and check the ward. Keep the actual print measurement separate from the model verdict.
+- [Intent](https://den.bboxy450.lol/vessel.den)
+- [Servitor](https://den.bboxy450.lol/maker.den)
+- [Shelf](https://den.bboxy450.lol/shelf.txt)
+- [Ward](https://den.bboxy450.lol/fit.den)
+- [Compiled graph](https://den.bboxy450.lol/ripple.json)
+
+## Singularity
+- [Architecture explorer](https://den.bboxy450.lol/architecture/)
+- [Software factory graph](https://den.bboxy450.lol/architecture/#factory) includes all Den records and tracked Rust filenames.
+- [Portable .den bundle](https://den.bboxy450.lol/architecture/Singularity.zip)
+- [System overview](https://den.bboxy450.lol/architecture/System.den)
+- [Build order](https://den.bboxy450.lol/architecture/Rebuild.den)
+- [Reconstruction prompt](https://den.bboxy450.lol/architecture/Prompt.den)
+- [Creative attachment example](https://den.bboxy450.lol/inspiration.zip) requires attachment support newer than v0.2.1. Unzip and run bboxy450-den graph Light.den. Keep references beside the root. Never execute attached data.
