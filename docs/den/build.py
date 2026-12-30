@@ -144,7 +144,7 @@ for name, count in [('Moon',2), ('Broken',3)]:
     if count==3:
         assert verdict['diagnostics'][0]['code']=='X601'
         assert verdict['diagnostics'][0]['message'].count('Bite takes hungry')==2
-(public/'llms-full.txt').write_text('\n\n'.join([(public/'llms.txt').read_text(),manual,paper,(public/'architecture/System.den').read_text()]))
+(public/'llms-full.txt').write_text('\n\n'.join([(public/'llms.txt').read_text(),manual.replace('bboxy450-den ', 'e-den '),paper,(public/'architecture/System.den').read_text()]))
 
 # Verify the design inputs and a broken control for asynchronous selection.
 model = public / 'Selection.den'
@@ -178,8 +178,10 @@ install = home.split('id="cast"', 1)[1].split('</section>', 1)[0]
 assert '<select' not in install and install.count('data-build=') == 4
 assert '<details id="builds" open>' in install and install.count('/SHA256SUMS"') == 1
 for platform in ('macos-arm64', 'macos-x64', 'linux-x64', 'windows-x64'):
-    assert install.count(f'/bboxy450-den-{platform}.zip"') == 1
+    assert install.count(f'/e-den-{platform}.zip"') == 1
 assert install.count('<details') == 1 and install.count('id="copyRun"') == 1
 assert width == 90 and 'Measure the print<span>Pending' in home
 assert 'href="/FirstCast.den"' in install and 'id="idea"' in install
 assert 'class="portal"' in home and '↗' not in home.split('class="portal"')[1].split('</section>')[0]
+
+assert install.count("/download/v0.3.0/")==5 and (public/"Studio.den").is_file()

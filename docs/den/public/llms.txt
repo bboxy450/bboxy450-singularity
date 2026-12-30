@@ -2,34 +2,45 @@
 > A manifestation language for prompts, agents, bounded state machines and checked handoffs.
 
 ## Start in an existing project
-- [Binary archives, signatures and checksums](https://github.com/bboxy450/bboxy450-den/releases/tag/v0.2.2)
+- [Binary archives, signatures and checksums](https://github.com/bboxy450/bboxy450-den/releases/tag/v0.3.0)
 - [Full manual and examples](https://den.bboxy450.lol/llms-full.txt)
 - [Grimoire](https://den.bboxy450.lol/paper.html)
 
-Verify the release archive, extract it and put bboxy450-den on PATH.
+Verify the release archive, extract it and put e-den on PATH.
 Run in the project directory. No Git or account needed for local checking.
 
-    bboxy450-den init
-    bboxy450-den check .bboxy/Moon.den
-    bboxy450-den check --json .bboxy/Moon.den
+With a configured model provider, run a prompt in a trusted project. This can spend model credits. It saves start.den and runs it. The second command runs the saved Grimoire again.
+
+    e-den "Design a rain gauge and review it"
+    e-den start.den
+
+Download [Studio.den](https://den.bboxy450.lol/Studio.den) and inspect its graph offline with e-den graph Studio.den. Use e-den schema for the harness protocol and e-den Studio.den --json for ordered session events. Role, prompt, dependency and acceptance fields are visible in the file. Access and cost annotations are instructions only.
+
+[Octopus.den](https://den.bboxy450.lol/Octopus.den) is a five-step architecture review. Inspect it with e-den graph Octopus.den. It asks roles to design and challenge proposed features. It provisions no services.
+
+Optional local checking
+
+    e-den init
+    e-den check .bboxy/Moon.den
+    e-den check --json .bboxy/Moon.den
 
 Expect 2 states and 2 transitions. Import .bboxy/den.mcp.json into your MCP client for project-local use. Run orient to confirm the project directory.
 
-For optional user-level setup, run bboxy450-den install from its permanent location. It registers the server and skill in detected Codex, Claude Code, Cursor and Gemini CLI profiles. Existing conflicting configurations are reported and preserved. Restart the client after installation.
+For optional user-level setup, run e-den install from its permanent location. It registers the server and skill in detected Codex, Claude Code, Cursor and Gemini CLI profiles. Existing conflicting configurations are reported and preserved. Restart the client after installation.
 
-Run bboxy450-den distill for instructions on making an offline atlas. The [standalone toolkit](https://github.com/bboxy450/bboxy450-den/tree/v0.2.2) also supports local records, tasks, inbox notifications and bounded Python expressions.
+Run e-den distill for instructions on making an offline atlas. The [standalone toolkit](https://github.com/bboxy450/bboxy450-den/tree/v0.3.0) also supports local records, tasks, inbox notifications and bounded Python expressions.
 
 ## First cast
 - [FirstCast.den](https://den.bboxy450.lol/FirstCast.den)
 
-Ask what game to build if no idea was supplied. The agent executes the six steps from engine setup to a tested local handoff. Inspect the plan with bboxy450-den graph FirstCast.den.
+Ask what game to build if no idea was supplied. The agent executes the six steps from engine setup to a tested local handoff. Inspect the plan with e-den graph FirstCast.den.
 
 ## Blueprinting
 - [Manifest](https://den.bboxy450.lol/vessel.den)
 - [Tasks](https://den.bboxy450.lol/Ripple.den)
 
-    bboxy450-den check Ripple.den
-    bboxy450-den graph Ripple.den
+    e-den check Ripple.den
+    e-den graph Ripple.den
 
 Check the width, build the mesh, then measure the print. Record evidence separately for each step. A closed mesh does not establish the physical dimensions of a print.
 
@@ -42,7 +53,7 @@ Check the width, build the mesh, then measure the print. Record evidence separat
 
 Download those last three files to one directory, then run
 
-    bboxy450-den graph context.den --bind model:slots slots.den --choose "Which cases exercise the slot bounds?" cases:v1 --bind cases:v1 vectors.json
+    e-den graph context.den --bind model:slots slots.den --choose "Which cases exercise the slot bounds?" cases:v1 --bind cases:v1 vectors.json
 
 Links stay inert. Den includes parse as records. Inference chooses among explicit inputs. Check actual game behavior separately. A bounded pass covers only the model.
 
@@ -50,7 +61,7 @@ Links stay inert. Den includes parse as records. Inference chooses among explici
 - [Design record](https://den.bboxy450.lol/Website.den)
 - [Platform selection model](https://den.bboxy450.lol/Selection.den)
 
-    bboxy450-den check Selection.den
+    e-den check Selection.den
 
 Expect 4 states and 16 transitions. A late browser hint must preserve the last explicit platform choice.
 
@@ -69,4 +80,4 @@ Read the manifest, bind the servitor, resolve the inputs and check the ward. Kee
 - [System overview](https://den.bboxy450.lol/architecture/System.den)
 - [Build order](https://den.bboxy450.lol/architecture/Rebuild.den)
 - [Reconstruction prompt](https://den.bboxy450.lol/architecture/Prompt.den)
-- [Creative attachment example](https://den.bboxy450.lol/inspiration.zip) works in v0.2.2. Unzip and run bboxy450-den graph Light.den. Keep references beside the root. Never execute attached data.
+- [Creative attachment example](https://den.bboxy450.lol/inspiration.zip) works in v0.3.0. Unzip and run e-den graph Light.den. Keep references beside the root. Never execute attached data.

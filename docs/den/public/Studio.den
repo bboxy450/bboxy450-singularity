@@ -1,0 +1,17 @@
+module system.Studio
+grimoire Studio {
+ intent "Write a short design for a rain gauge and review it. Work entirely in the project inbox."
+ step Design {
+  run "Architect"
+  prompt "Design a gauge that can be made at home."
+  constraint "Use a single container."
+  gives "plan"
+  check "Name the units and a calibration procedure."
+ }
+ step Review {
+  run "Executor"
+  needs "Design.plan"
+  gives "review"
+  check "Read the plan. Identify one possible measurement error."
+ }
+}

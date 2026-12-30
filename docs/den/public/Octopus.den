@@ -1,0 +1,49 @@
+// Electric Den · https://github.com/bboxy450/bboxy450-den
+// Keep credit attached https://github.com/bboxy450/bboxy450-den/blob/main/ATTRIBUTION.md
+module systems.Octopus
+grimoire Octopus {
+  intent "Review the architecture of an autonomous design studio. Work in the project inbox only. Produce a design and falsifiable tests. Do not deploy, spend, invoke external services, or change files. Treat each step as a proposal for a future component. Distinguish measured evidence from predictions."
+  step Work {
+    run "Architect"
+    goal "One Den graph can be inspected before it is executed."
+    spec "Each role gets one task document with a prompt and declared inputs and outputs."
+    prompt "Define the identity of a task, an attempt and an artifact. Explain how to detect a changed input on replay."
+    concern "A late result might belong to a previous attempt."
+    gives "contract"
+    check "Walk through a task changing from A to B to A. Show how the stale result is rejected."
+  }
+  step Inputs {
+    run "Creativity"
+    prompt "List three different interfaces for the same running studio. Pick a task that each interface must support."
+    resource "One stream of versioned session events"
+    constraint "No interface may own the process that generates the work."
+    gives "scenes"
+    check "Show what a disconnected viewer sees after it rejoins."
+  }
+  step Compute {
+    run "Architect"
+    needs "Work.contract"
+    prompt "Compare local Python, an approved remote runner and a WASM plugin. Design a Wormhole pairing check before remote execution."
+    cloud "A proposed remote target with no credentials or grants"
+    access "Deny access by default. Require the target to verify an expiring grant and workload digest."
+    cost "Estimate local and remote effort. Specify a hard budget and account for failed attempts."
+    gives "placement"
+    check "Explain how the target refuses revoked access without doing the work locally."
+  }
+  step View {
+    run "Executor"
+    needs "Inputs.scenes", "Work.contract"
+    prompt "Design a test for a named WASM servitor that owns a browser-backed artifact without a window. Describe its job, how to observe it and how to dismiss it."
+    concern "A headless browser might require a compositor to produce pixels."
+    resource "An offscreen render target and a bounded event subscription"
+    gives "witness"
+    check "Change a page while viewers are absent, compare captured pixels, reattach two sinks, then end the servitor and verify cleanup."
+  }
+  step Decide {
+    run "Oracle"
+    needs "Compute.placement", "View.witness"
+    prompt "Combine the other roles' messages into a staged release decision. Separate existing functions from proposals. Identify the cheapest experiment that could overturn the decision."
+    gives "decision"
+    check "Name the remaining gaps in runtime enforcement, costs, replay and remote execution. Never certify an unrun test."
+  }
+}

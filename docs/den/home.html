@@ -3,14 +3,14 @@
 Inspired by the operator's Eternis Finance reference. Original Two Mouths study. -->
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Den — A manifestation language</title>
-<meta name="description" content="Den is a verifiable prompt system. Turn an idea into a blueprint, run its tasks and track the evidence.">
+<meta name="description" content="Turn a prompt into a Grimoire. Run it again from one file. Turn an idea into a blueprint, run its tasks and track the evidence.">
 <link rel="alternate" type="text/plain" href="/llms.txt"><link rel="stylesheet" href="/ink.css">
 <header><a class="mark" href="/">.den</a><nav><a href="/architecture/">Singularity ↗</a><a href="/paper.html">Grimoire</a><a href="/llms.txt">llms.txt</a></nav></header>
 <main>
 <section class="cover">
 <div class="white"><h1>Manifest<br><span id="word">worlds</span></h1>
-<div class="lead"><p>Den is a verifiable prompt system.</p>
-<div class="actions"><a class="solid" href="#cast">Get Den ↓</a><button id="copy">Copy agent prompt</button></div><small id="note" role="status"></small></div></div>
+<div class="lead"><p>Turn a prompt into a Grimoire. Run it again from one file.</p>
+<div class="actions"><a class="solid" href="#cast">Get e-den ↓</a><button id="copy">Copy command</button></div><small id="note" role="status"></small></div></div>
 <div class="sky"><canvas id="field" aria-hidden="true"></canvas>
 <div class="rail"><span>[ .DEN / 01 ]</span><a href="#blueprint">See the blueprint ↓</a><button id="shift">Next spell ↗</button></div></div>
 </section>
@@ -37,16 +37,20 @@ Inspired by the operator's Eternis Finance reference. Original Two Mouths study.
 </section>
 <section id="cast">
 <div class="binary">
-<h2>Get Den<span>v0.2.2</span></h2>
+<h2>e-den<span>v0.3.0</span></h2>
 <details id="builds" open><summary>Desktop builds</summary>
 <div id="options">
-<a data-build="macos-arm64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.2.2/bboxy450-den-macos-arm64.zip">Mac · Apple silicon</a>
-<a data-build="macos-x64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.2.2/bboxy450-den-macos-x64.zip">Mac · Intel</a>
-<a data-build="linux-x64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.2.2/bboxy450-den-linux-x64.zip">Linux · x64</a>
-<a data-build="windows-x64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.2.2/bboxy450-den-windows-x64.zip">Windows · x64</a>
+<a data-build="macos-arm64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.3.0/e-den-macos-arm64.zip">Mac · Apple silicon</a>
+<a data-build="macos-x64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.3.0/e-den-macos-x64.zip">Mac · Intel</a>
+<a data-build="linux-x64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.3.0/e-den-linux-x64.zip">Linux · x64</a>
+<a data-build="windows-x64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.3.0/e-den-windows-x64.zip">Windows · x64</a>
 </div>
-<a id="hashes" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.2.2/SHA256SUMS">Checksums ↗</a>
+<a id="hashes" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.3.0/SHA256SUMS">Checksums ↗</a>
 </details>
+<pre id="edenCommand">e-den "Design a rain gauge and review it"</pre>
+<small>Electric Den saves <strong>start.den</strong> and runs it with your configured harness provider. Model calls can cost money. Run it again with <strong>e-den start.den</strong>.</small>
+<p><a href="/Studio.den" download>Studio.den ↓</a> · <a href="https://github.com/bboxy450/bboxy450-den/tree/v0.3.0">CLI guide ↗</a></p>
+<small>Inspect two roles with <strong>e-den graph Studio.den</strong>. Or explore <a href="/Octopus.den" download>Octopus.den ↓</a>, a five-step architecture review. Run trusted files only.</small>
 </div>
 <div class="commands">
 <h3>First cast</h3>
@@ -155,7 +159,9 @@ by('firstCast').onsubmit=async e=>{
   by('feedback').textContent='Copy the selected prompt into your coding agent.'
  }
 };
-by('copy').onclick=async()=>{let s='Use the matching desktop build from https://github.com/bboxy450/bboxy450-den/releases/tag/v0.2.2 in this project. Verify its published checksum. Run bboxy450-den init in my project. Refine my idea into a .den manifest with measurable constraints. Break it into tasks with inputs, outputs and checks. See https://den.bboxy450.lol/Ripple.den for an example. Execute the tasks, record evidence and leave unverified work pending.';
-try{await navigator.clipboard.writeText(s);by('note').textContent='Copied. Paste into your agent.'}catch{by('note').textContent=s}};
-
+by('copy').onclick=async()=>{
+ const command=by('edenCommand').textContent;
+ try{await navigator.clipboard.writeText(command);by('note').textContent='Copied. Run it in your project with e-den installed.'}
+ catch{by('note').textContent=command}
+};
 </script></html>
