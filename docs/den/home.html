@@ -42,11 +42,12 @@ Inspired by the operator's Eternis Finance reference. Original Two Mouths study.
 <div id="options">
 <a data-build="macos-arm64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.3.0/e-den-macos-arm64.zip">Mac · Apple silicon</a>
 <a data-build="macos-x64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.3.0/e-den-macos-x64.zip">Mac · Intel</a>
-<a data-build="linux-x64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.3.0/e-den-linux-x64.zip">Linux · x64</a>
-<a data-build="windows-x64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.3.0/e-den-windows-x64.zip">Windows · x64</a>
+<a data-build="linux-x64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.3.0/e-den-linux-x64.zip">Linux / WSL · x64</a>
+<a data-build="windows-x64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.3.0/e-den-windows-x64.zip">Windows · local tools only</a>
 </div>
 <a id="hashes" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.3.0/SHA256SUMS">Checksums ↗</a>
 </details>
+<small>On Windows, run the Linux build inside WSL for prompts and Grimoire execution. The native Windows build includes checking, graphs, MCP and Python.</small>
 <pre id="edenCommand">e-den "Design a rain gauge and review it"</pre>
 <small>Electric Den saves <strong>start.den</strong> and runs it with your configured harness provider. Model calls can cost money. Run it again with <strong>e-den start.den</strong>.</small>
 <p><a href="/Studio.den" download>Studio.den ↓</a> · <a href="https://github.com/bboxy450/bboxy450-den/tree/v0.3.0">CLI guide ↗</a></p>
@@ -122,7 +123,7 @@ function detect(ua,platform='',arch='',bits='',touch=0){
  const os=platform||ua;
  if(/macOS|Macintosh|MacIntel/i.test(os))return arch==='x86'?'macos-x64':'macos-arm64';
  if(/arm|aarch64|i[3-6]86|Win32/i.test(arch+' '+ua)||bits==='32')return '';
- return /Windows|Win32/i.test(os)?'windows-x64':/Linux/i.test(os)?'linux-x64':''
+ return /Windows|Win32/i.test(os)?'':/Linux/i.test(os)?'linux-x64':''
 }
 const builds=by('builds'),options=by('options'),links=[...options.children];
 let chosen=false;

@@ -9,6 +9,8 @@
 Verify the release archive, extract it and put e-den on PATH.
 Run in the project directory. No Git or account needed for local checking.
 
+Use macOS or Linux for harness execution. On Windows use the Linux x64 build inside WSL. Native Windows provides local checking, graphs, MCP and embedded Python only.
+
 With a configured model provider, run a prompt in a trusted project. This can spend model credits. It saves start.den and runs it. The second command runs the saved Grimoire again.
 
     e-den "Design a rain gauge and review it"
