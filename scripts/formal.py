@@ -497,6 +497,9 @@ def archive_evidence(target, root=ROOT):
                 if path.is_file():
                     plain = path.with_suffix("") if path.suffix == ".zst" else path
                     if plain.suffix in GRAPH_SUFFIXES:
+                        # Match model_stream: a fresh export supersedes its compressed sibling.
+                        if path != plain and plain.is_file():
+                            continue
                         store_graph(plain, staged / "models" / plain.name, store)
                     else:
                         shutil.copyfile(path, staged / "models" / path.name)

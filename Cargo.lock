@@ -716,7 +716,7 @@ dependencies = [
 
 [[package]]
 name = "bboxy450-term"
-version = "0.3.26"
+version = "0.3.27"
 dependencies = [
  "arc-swap",
  "bboxy450-cef",

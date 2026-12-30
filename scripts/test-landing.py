@@ -1628,6 +1628,18 @@ class FormalRetentionTests(unittest.TestCase):
         self.assertEqual(snapshot(), before)
         self.assertFalse(self.store.with_name(self.store.name + "-archive").exists())
 
+    def test_fresh_graph_takes_precedence_over_a_compressed_sibling(self):
+        target = Path(self.repo.environment["CARGO_TARGET_DIR"]) / "refreshed"
+        shutil.copytree(self.live, target)
+        evidence = target / "evidence.json"
+        evidence.write_bytes(evidence.read_bytes() + b"\n")
+        fresh = target / "models/Fixture.states"
+        fresh.write_bytes(self.graph)
+        Path(str(fresh) + ".zst").write_bytes(b"stale")
+        archive = self.formal.archive_evidence(target, self.repo.root)
+        self.assertEqual(self.formal.model_digest(archive / "models/Fixture.states"),
+                         hashlib.sha256(self.graph).hexdigest())
+
     def test_graphs_round_trip_shrink_and_dedupe_across_receipts(self):
         compressed = self.live / "models/Fixture.states.zst"
         self.assertFalse((self.live / "models/Fixture.states").exists())
