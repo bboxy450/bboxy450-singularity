@@ -1,0 +1,37 @@
+// Electric Den https://github.com/bboxy450/bboxy450-den
+// Keep credit attached https://github.com/bboxy450/bboxy450-den/blob/main/ATTRIBUTION.md
+module examples.Releases
+grimoire Releases {
+  intent "Watch for new releases. Report changes without installing anything."
+  event Published {
+    source "New releases of bboxy450/bboxy450-den on GitHub"
+    fields "tag", "channel"
+  }
+  subscribe Stable {
+    on "Published"
+    when "channel=stable"
+    trigger "Review"
+  }
+  subscribe Preview {
+    on "Published"
+    when "channel=preview"
+    trigger "Note"
+  }
+  step Review {
+    run "Architect"
+    prompt "Review compatibility for this release."
+    gives "summary"
+    check "Name the tag and any breaking changes."
+  }
+  step Announce {
+    run "Executor"
+    needs "Review.summary"
+    gives "notice"
+    check "Write a project inbox note with the reviewed tag."
+  }
+  step Note {
+    run "Creativity"
+    gives "idea"
+    check "Suggest one experiment for the preview."
+  }
+}

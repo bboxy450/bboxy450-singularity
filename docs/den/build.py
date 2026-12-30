@@ -184,4 +184,6 @@ assert width == 90 and 'Measure the print<span>Pending' in home
 assert 'href="/FirstCast.den"' in install and 'id="idea"' in install
 assert 'class="portal"' in home and '↗' not in home.split('class="portal"')[1].split('</section>')[0]
 
-assert install.count("/download/v0.3.0/")==5 and (public/"Studio.den").is_file()
+assert install.count("/download/v0.4.0/") == 6 and "/SHA256SUMS.asc" in install
+for sample in ("Studio.den", "Octopus.den", "Anthropic.den", "Releases.den"):
+    assert f'href="/{sample}"' in install and (public / sample).is_file()
