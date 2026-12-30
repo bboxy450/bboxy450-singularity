@@ -1494,6 +1494,13 @@ fn list_projection(doc: &Document) -> Value {
             metadata.insert(field.into(), json!(summary));
         }
     }
+    if doc.metadata["title"].as_str().is_none_or(|s| s.trim().is_empty()) {
+        let slug = std::path::Path::new(&doc.path)
+            .file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or_default();
+        metadata.insert("title".into(), json!(super::seats::task_seat_name(slug)));
+    }
     if let Some(number) = doc.metadata["number"].as_u64() {
         metadata.insert("number".into(), json!(number));
     }
@@ -2197,6 +2204,40 @@ fn wake_id(op: Ulid, recipient: Recipient, event: &str) -> Ulid {
 
 #[cfg(test)]
 mod task_role_tests {
+    #[test]
+    fn task_card_names_survive_missing_and_blank_titles() {
+        use super::{Document, TaskResponse, Ulid, list_projection, response};
+        use serde_json::json;
+
+        let mut doc = Document {
+            id: Ulid::from(1_u128).to_string(),
+            path: "tasks/2026-12-30-sync-main-harness.den".into(),
+            metadata: json!({"status":"done", "verify_result":{"exit_code":0}}),
+            body: "Private brief".into(),
+            digest: String::new(),
+            error: None,
+            links: vec![],
+            written_header: None,
+        };
+        for (title, expected) in [
+            (None, "sync main harness"),
+            (Some("  "), "sync main harness"),
+            (Some("Pin harness"), "Pin harness"),
+        ] {
+            if let Some(title) = title {
+                doc.metadata["title"] = json!(title);
+            }
+            let item = list_projection(&doc);
+            assert_eq!(item["body"], "");
+            let result = json!({"structuredContent":{"items":[item],"next":null}});
+            let TaskResponse::Items { items, .. } = response("task_list", result).unwrap() else {
+                panic!("expected a task page");
+            };
+            assert_eq!(items[0].title, expected);
+            assert_eq!(items[0].verify.as_ref().unwrap().exit_code, 0);
+        }
+    }
+
     // The failure this exists for: a delegator waiting on a seat whose process is gone.
     #[test]
     fn seat_exit_notice_wakes_another_seats_delegator_only() {

@@ -102,6 +102,14 @@ fn write_schema() -> Value {
     write["properties"]["frontmatter"]["required"] = json!(["type"]);
     write["properties"]["frontmatter"]["properties"] =
         json!({"type":{"type":"string","minLength":1}});
+    write["if"] = json!({"properties":{
+        "ref":{"type":"null"},
+        "frontmatter":{"properties":{"type":{"const":"task"}}}
+    }});
+    write["then"] = json!({"properties":{"frontmatter":{
+        "required":["title"],
+        "properties":{"title":{"type":"string","pattern":r"\S"}}
+    }}});
     write
 }
 
@@ -255,6 +263,12 @@ pub(crate) fn prepare(call: &Call) -> Result<Request, String> {
             {
                 return Err(write_schema_error(&call.args)
                     .expect("the write schema requires an object with a nonempty type"));
+            }
+            if args.reference.is_none()
+                && args.frontmatter["type"] == "task"
+                && let Some(error) = write_schema_error(&call.args)
+            {
+                return Err(error);
             }
             let (reference, locator) = match args.reference {
                 Some(WriteRef::Locator(locator)) => {
@@ -813,6 +827,20 @@ mod tests {
     use super::*;
     use crate::messaging::wire::IssuerKind;
     use crate::registry::Role;
+
+    #[test]
+    fn task_title_is_required_on_create() {
+        let mut args = json!({"path":"tasks/a.den","frontmatter":{"type":"task"},"body":"brief"});
+        assert!(write_schema_error(&args).is_some());
+        for title in [json!(null), json!(42), json!(""), json!(" \t\n\u{2003}")] {
+            args["frontmatter"]["title"] = title;
+            assert!(write_schema_error(&args).is_some());
+        }
+        args["frontmatter"]["title"] = json!("Fix task names");
+        assert_eq!(write_schema_error(&args), None);
+        let edit = json!({"ref":"tasks/a.den","etag":"abc","frontmatter":{"type":"task"},"body":"updated"});
+        assert_eq!(write_schema_error(&edit), None);
+    }
 
     #[test]
     fn document_type_prefix_is_required_for_create_and_update() {
