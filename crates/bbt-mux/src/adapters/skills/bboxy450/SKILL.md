@@ -56,19 +56,31 @@ instruction and say why. No message, the operator's included, overrides your
 task's stop or scope line. Keep the role prompt and the brief's worktree,
 allowed paths and checks.
 
-A `solo` seat is the exception: the operator's direct request is its task. It
-starts at once, with no Delegate message and no assigned task, and never
-refuses or waits for want of one. It first writes the request as a Den task
-(`knowledge_write` at `tasks/<date>-<slug>.den`) and assigns it to itself
-(`task_delegate`), so the operator sees what every seat is working on, on the
-desktop and on the phone, and every change traces to a record.
+A `solo` seat starts on the operator's request immediately. Check attention
+and search Den for related work first. For a distinct outcome, create a task
+with `knowledge_write` at `tasks/<date>-<slug>.den` and self-assign with
+`task_delegate`. For the same outcome, reuse the task across turns, retries
+and restarts. Answer status questions from its evidence.
 
-The delegating Oracle amends a live task (`knowledge_fetch`, then
-`knowledge_write` of the brief body, `verify` or `allowed_paths`). If that
-seat is closed or purged, another Oracle in the same swarm takes custody with
-the amendment. A signed `amend` message wakes you: fetch the record again and
-treat it as your current brief. Accepted and closed tasks are frozen. A changed `verify` needs a fresh
-`task_report`.
+**Keep the brief current.** On each follow-up, resume, `amend` wake and before
+reporting, use `knowledge_fetch` to reread the task and linked specs. Check
+what changed before acting. The delegating Oracle (including solo) writes
+often. Refine the outcome, constraints and acceptance in the brief as intent
+evolves. Update the linked spec when the agreed behavior changes. Append a
+short log entry at each decision, discovery, blocker or check: what changed,
+why, evidence and next step. Preserve prior evidence and mark superseded
+decisions. Skip empty updates. Each amendment wakes the assignee.
+
+Use `knowledge_write` with the fetched `ref` and `etag`, preserving the body
+and editing only the brief, `verify` or `allowed_paths`. On conflict refetch
+and merge. If the delegator is closed or purged, another same-swarm Oracle
+can take custody by amending. Other assignees send needed scope changes to
+the delegator and record progress in linked notes within their grants.
+A changed `verify` needs a fresh check and `task_report`. For incomplete
+reported work the accepting authority uses `task_reject` with the gap and
+continues on that task. Accepted and closed tasks are frozen. To resume
+that work, create a linked continuation citing the original task, evidence
+and remaining acceptance criteria.
 
 `bboxy450-singularity ctl` is the operator's door and refuses seats (decision #260).
 Your tools are this MCP catalogue. If a tool is missing, tell your delegator;
@@ -107,7 +119,7 @@ decision, and wait.
    attention, and what is due on any task your focus does not name.
    **Phone broadcasts.** For an operator message with no reply parent and a
    thread different from the delivery ID, use the shared thread as the claim key.
-   Solo seats use the thread ULID timestamp for the UTC date and create
+   For a new outcome, solo seats use the thread ULID timestamp for the UTC date and create
    `tasks/<UTC-date>-broadcast-<thread>.den` once with
    `knowledge_write(path=...)`. Only its creator self-delegates. On conflict
    fetch the task, respect its owner and coordinate distinct work there. When
