@@ -172,7 +172,7 @@ impl Worker {
                 seat,
                 generation,
                 url,
-            } => (seat, generation, "browser_pane", json!({"url":url})),
+            } => (seat, generation, "browser_window_open", json!({"url":url})),
             BrowserWindow::Close { pane } => {
                 #[cfg(all(feature = "browser", target_os = "macos"))]
                 if let Some(pane) = self.browsers.pane(pane) {

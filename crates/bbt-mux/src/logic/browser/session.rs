@@ -136,17 +136,32 @@ impl Action {
     pub(super) fn parse(call: &Call) -> std::result::Result<Self, String> {
         use mcp::tools::parse;
         match call.tool.as_str() {
-            "browser_open" | "browser_pane" => {
+            "browser_open" | "browser_pane" | "browser_window_open" => {
                 let open: Open = parse(&call.args)?;
                 browser_url(&open.url)?;
-                let reveal = call.tool == "browser_pane";
-                if reveal && open.pane.is_some() || !reveal && open.split.is_some() {
+                let placement = call.tool != "browser_open";
+                if placement && open.pane.is_some() || !placement && open.split.is_some() {
                     return Err("browser_pane accepts split, browser_open accepts pane".into());
                 }
-                Ok(Self::Open(open, reveal))
+                Ok(Self::Open(open, placement))
             }
             "browser_cdp" => {
-                let cdp: Cdp = parse(&call.args)?;
+                let mut cdp: Cdp = parse(&call.args)?;
+                match cdp.method.as_str() {
+                    "Page.bringToFront" => {
+                        cdp.method = "Emulation.setFocusEmulationEnabled".into();
+                        cdp.params = Some(serde_json::Map::from_iter([("enabled".into(), json!(true))]));
+                    }
+                    "Target.activateTarget" => {
+                        return Err("target activation is reserved for the operator".into());
+                    }
+                    "Target.createTarget" => {
+                        let params = cdp.params.get_or_insert_with(Default::default);
+                        params.insert("background".into(), json!(true));
+                        params.insert("focus".into(), json!(false));
+                    }
+                    _ => {}
+                }
                 if cdp.method.is_empty()
                     || cdp.method.len() > 128
                     || !cdp
@@ -257,18 +272,21 @@ impl Sessions {
             return;
         };
         let host = slot.host;
-        let pane = if let Action::Open(open, true) = &request.action {
+        let pane = if let Action::Open(open, _) = &request.action {
             let pane = self.panes.entry(seat).or_insert_with(|| BrowserPane {
                 id: Ulid::new(),
                 seat,
                 generation,
                 swarm: request.actor.swarm_id,
                 url: open.url.clone(),
-                reveal: op,
+                reveal: Ulid::nil(),
                 split: open.split,
                 host: Some(host),
             });
-            pane.reveal = op;
+            // Only a window request may change the operator's active tab.
+            if request.call.tool == "browser_window_open" {
+                pane.reveal = op;
+            }
             Some(pane.id)
         } else {
             None
@@ -733,6 +751,9 @@ impl Process {
                 .await
                 .map_err(|_| Problem::crash("Chromium start timed out"))??;
             if matches!(message, Incoming::Event { method, .. } if method == READY) {
+                // Page focus is independent of the operator's tab and keyboard.
+                self.required("Emulation.setFocusEmulationEnabled", json!({"enabled":true}), deadline)
+                    .await?;
                 return Ok(());
             }
         }

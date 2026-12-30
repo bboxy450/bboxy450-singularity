@@ -83,6 +83,9 @@ def run(root):
                 return msg['result']
     try:
         assert read()['method']=='BBoxy.browserReady'
+        ua=command(7,'Runtime.evaluate',expression='navigator.userAgent')['result']['value']
+        assert 'HeadlessChrome' not in ua,ua
+        command(8,'Emulation.setFocusEmulationEnabled',enabled=True)
         command(1,'Page.enable')
         command(4,'Page.setLifecycleEventsEnabled',enabled=True)
         command(5,'Page.navigate',url='data:text/html,<body style="height:3000px">feed</body>')
@@ -91,6 +94,7 @@ def run(root):
             if event.get('method')=='Page.loadEventFired':
                 break
         receive=connect(proc)
+        assert command(9,'Runtime.evaluate',expression='document.hasFocus() && !document.hidden')['result']['value']
         print(json.dumps({'pane':dict(kind='wheel',x=24,y=24,modifiers=0,dx=0,dy=-120)}),
               file=proc.stdin,flush=True)
         data=command(2,'Runtime.evaluate',expression=PLAY,awaitPromise=True,returnByValue=True,userGesture=True)

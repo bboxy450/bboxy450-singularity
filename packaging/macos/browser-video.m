@@ -45,13 +45,10 @@ static void receive(NSDictionary *msg) {
     int ident = [msg[@"id"] intValue];
     if (!session) {
         if (ident == -1) {
-            for (NSDictionary *target in msg[@"result"][@"targetInfos"]) {
-                if ([target[@"type"] isEqual:@"page"]) {
-                    call(@"Target.attachToTarget",@{@"targetId":target[@"targetId"],@"flatten":@YES});
-                    return;
-                }
-            }
-            exit(1);
+            NSString *target = msg[@"result"][@"targetId"];
+            if (!target) exit(1);
+            call(@"Target.attachToTarget",@{@"targetId":target,@"flatten":@YES});
+            return;
         }
         if (ident == -2) {
             session = msg[@"result"][@"sessionId"];
@@ -102,11 +99,12 @@ int main(int argc, char **argv) {
         if (argc != 3 || strcmp(argv[1],"browser-host")) return 2;
         char *bin = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
         NSString *profile = [@"--user-data-dir=" stringByAppendingString:@(argv[2])];
-        char *args[] = {bin,"--headless","--remote-debugging-pipe",(char *)profile.UTF8String,
+        char *args[] = {bin,"--no-startup-window","--disable-background-timer-throttling",
+            "--disable-renderer-backgrounding","--disable-backgrounding-occluded-windows","--remote-debugging-pipe",(char *)profile.UTF8String,
             "--no-first-run","--no-default-browser-check","--use-mock-keychain",
             "--password-store=basic","--disable-background-networking","--disable-sync",
             "--disable-extensions","--disable-component-update","--disable-breakpad",
-            "--window-size=1024,768","about:blank",NULL};
+            "--window-size=1024,768",NULL};
         int to[2],from[2];
         if (pipe(to) || pipe(from)) return 1;
         posix_spawn_file_actions_t actions;
@@ -124,7 +122,8 @@ int main(int argc, char **argv) {
         close(to[0]); close(from[1]);
         signal(SIGPIPE,SIG_IGN);
         input = to[1];
-        call(@"Target.getTargets",@{});
+        // The native pane is the UI. Keep the backing window minimized.
+        call(@"Target.createTarget",@{@"url":@"about:blank",@"background":@YES,@"focus":@NO,@"newWindow":@YES,@"windowState":@"minimized"});
         struct pollfd fds[2] = {{0,0,0},{from[0],POLLIN,0}};
         NSMutableData *lines[2] = {[NSMutableData data],[NSMutableData data]};
         while (poll(fds,2,-1) > 0) @autoreleasepool {
@@ -243,8 +242,7 @@ static void pane(NSDictionary *e) {
         step=[k isEqual:@"back"] ? -1 : 1;
         call(@"Page.getNavigationHistory",@{});
         historyID=serial;
-    } else if ([k isEqual:@"focus"]) call(@"Emulation.setFocusEmulationEnabled",@{@"enabled":e[@"focused"]});
-    else if ([k isEqual:@"text"]) call(@"Input.insertText",@{@"text":e[@"text"]});
+    } else if ([k isEqual:@"text"]) call(@"Input.insertText",@{@"text":e[@"text"]});
     else if ([k isEqual:@"copy"] || [k isEqual:@"paste"])
         call(@"Input.dispatchKeyEvent",@{@"type":@"rawKeyDown",@"commands":@[k]});
     else if ([k isEqual:@"key"]) {

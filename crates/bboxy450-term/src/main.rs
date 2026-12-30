@@ -6249,7 +6249,8 @@ impl App {
                 .collect();
             let new_browser = self.live_state.as_ref().filter(|old| old.metadata_initialized)
                 .and_then(|old| state.browser_panes.iter()
-                    .filter(|(seat, pane)| old.browser_panes.get(seat).is_none_or(|before| before.reveal != pane.reveal))
+                    .filter(|(seat, pane)| pane.reveal != bbt_mux::Ulid::nil()
+                        && old.browser_panes.get(seat).is_none_or(|before| before.reveal != pane.reveal))
                     .max_by_key(|(_, pane)| pane.reveal)
                     .map(|(seat, _)| *seat));
             let restored = state.ui.window.stage.focused.filter(|id| {

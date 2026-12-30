@@ -292,10 +292,13 @@ def pane_pixel(app, png, point):
     return read_png(png, *point)[1]
 
 
-def verify_pane(app, first_id, first, pid):
+def verify_pane(app, first_id, first, pid, expected_pane):
+    focused = app.ctl("ui", "layout")["focused"]
     opened = app.tool(first, "browser_pane", url=pane_page("Shared browser"), split="right")
     pane = opened["pane"]
-    assert opened["seat"] == first_id and pane != first_id
+    assert opened["seat"] == first_id and pane == expected_pane != first_id
+    assert app.ctl("ui", "layout")["focused"] == focused
+    app.ctl("ui", "focus", pane)
     assert app.host(first_id)[0] == pid, "presenting the page started another browser"
     pane_frame(app, pane)
     before = app.root / "window-before.png"
@@ -383,7 +386,12 @@ def verify(app):
     assert not app.browsers(), "browser started before browser_open"
     app.tool(second, "browser_cdp", "browser_absent", method="Runtime.evaluate")
 
+    app.ctl("ui", "focus", second_id)
     data = app.tool(first, "browser_open", url=page("Chromium A"))
+    assert data["pane"] != first_id and data["seat"] == first_id
+    app.tool(first, "browser_cdp", method="Page.bringToFront")
+    assert app.evaluate(first, "document.hasFocus() && !document.hidden")
+    assert app.ctl("ui", "layout")["focused"] == second_id
     assert data["title"] == "Chromium A" and data["url"].startswith("data:text/html,")
     assert data["http_status"] is None
     first_pid, first_profile = app.host(first_id)
@@ -413,7 +421,7 @@ def verify(app):
                              "awaitPromise": True, "returnByValue": True})
     assert later["result"]["result"]["value"] == "current", later
     print("private MCP read two isolated pages and decoded viewport and full-page PNG pixels")
-    pane, point = verify_pane(app, first_id, first, first_pid)
+    pane, point = verify_pane(app, first_id, first, first_pid, data["pane"])
     app.tool(second, "browser_cdp", "browser_pane_unavailable", pane=pane, method="Runtime.evaluate")
 
     with ThreadPoolExecutor(max_workers=1) as pool:
