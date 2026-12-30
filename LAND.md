@@ -60,7 +60,8 @@ It runs `scripts/land-fast.sh` (`make push` is the same command):
 4. Push. If `main` moved, rebase, initialize the current harness pin, rerun the
    current-source gate and push again (up to 5 times).
 
-On macOS, Cargo builds/checks/clippy and compiler/linker children run under
+Builds use all online CPUs at normal priority by default. Set `BBOXY_CARGO_JOBS` to limit compilation.
+With `BBOXY_QOS=on` on macOS, Cargo builds/checks/clippy and compiler/linker children run under
 `taskpolicy -b`; test trees use `taskpolicy -c utility`. `cache-env.sh` installs
 private Cargo/compiler shims in the selected target, inherited through scripts.
 Test selections prebuild with `--no-run` as a background tree (including native
@@ -76,7 +77,7 @@ libtest selections stay utility. No tests or assertions are dropped.
 Rustdoc compiles doctests at background policy and uses its stable test runtool
 to execute each doctest at utility; `--doc` first prebuilds library dependencies.
 Linux retains
-`nice -n 10`. Land defaults to two Cargo jobs (`BBOXY_CARGO_JOBS`) and two test
+`nice -n 10`. Land defaults to two test
 threads, reusing the worktree target and shared cache.
 
 Each gate command prints `land-cost` with wall seconds, child CPU seconds,
@@ -214,8 +215,8 @@ effective process priority are reported separately; neither promises core affini
 `make land-full` is the full signed gate (`scripts/land.sh --full`): `make test` plus a
 formal receipt. Gate slots keep their checkout and target warm between landings, so only
 changed crates rebuild; one slot runs at a time (`BBOXY_GATE_SLOTS`, at most 3) and other
-landings queue for it instead of failing (`BBOXY_GATE_WAIT=0` restores exit 75); it uses 4
-Cargo jobs (`BBOXY_GATE_JOBS`). Use it for
+landings queue for it instead of failing (`BBOXY_GATE_WAIT=0` restores exit 75). Override compilation for the slot
+with `BBOXY_GATE_JOBS`. Use it for
 a release, a toolchain change or when a brief asks for the full suite.
 
 ### The full gate, `make test`
@@ -227,10 +228,9 @@ app build, smoke, invariants. An invariant is not run again when its check is on
 stages (layering, clippy, ui-lint) or its exact test passed first try in the workspace
 suite of the same run; the log says `skipped (covered in this …)`.
 
-It builds with 8 Cargo jobs unless `BBOXY_CARGO_JOBS` is set (a gate slot sets
-`BBOXY_GATE_JOBS`, default 4). The workspace suite uses nextest's `gate` profile
+The workspace suite uses nextest's `gate` profile
 (`.config/nextest.toml`): 6 test threads, integration binaries 2 at once as before, and
-the measurement inventory above 1 at a time. `make land` keeps 2 jobs and 2 threads.
+the measurement inventory above 1 at a time. `make land` keeps 2 test threads.
 
 ## Why diff-scoped by default
 

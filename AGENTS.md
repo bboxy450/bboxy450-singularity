@@ -147,8 +147,8 @@ Tests run through cargo-nextest (`.config/nextest.toml`): binaries run concurren
 is its own process, hung tests die after 5 min; doctests run after through `cargo test --doc`.
 `scripts/quarantine-test.sh` is the one entry point. kache shares compiled outputs (libraries,
 build scripts and linked test binaries) between worktrees, restored as APFS clones. `.cargo/config.toml` keeps intermediates in the worktree's `target/`, overriding
-a machine-wide `build-dir`. Iteration builds use two Cargo jobs; `make land` uses four, niced, and two
-test threads; on a new machine any build/test/land target installs the tools first.
+a machine-wide `build-dir`. Builds default to all online CPUs with QoS off. `make land` uses two
+test threads. On a new machine any build/test/land target installs the tools first.
 While iterating, test one crate: `cargo nextest run -p <crate>` (add `-E 'test(name)'` to narrow).
 
 Signed installation never silently falls back to unsigned. `install-unsigned` uses an ad-hoc executable signature needed by arm64 macOS, with no Apple identity/Keychain access. It is a test install, not distribution signing. Notification authorization tests must use the appropriate signed build; ordinary smoke uses file custody and no OS prompt.

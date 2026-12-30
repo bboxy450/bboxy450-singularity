@@ -14,8 +14,6 @@ if [ "${BBOXY_LAND_COST_TREE:-}" != 1 ]; then
 fi
 export GIT_TERMINAL_PROMPT=0
 cd "$(git rev-parse --show-toplevel)"
-BBOXY_CARGO_JOBS=${BBOXY_CARGO_JOBS:-2}
-export BBOXY_CARGO_JOBS
 # shellcheck source=scripts/cache-env.sh
 . ./scripts/cache-env.sh
 run() {

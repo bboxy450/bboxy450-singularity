@@ -38,8 +38,6 @@ gate_mode=normal
 [ "$after_tests" = false ] || gate_mode=after-tests
 printf 'ci-local: source %s %s\n' "$gate_sha" "$gate_mode"
 export BBOXY_CARGO_TARGET_DIR="$ci_target"
-# The full gate builds eight wide (16 cores); a gate slot or caller may set its own.
-export BBOXY_CARGO_JOBS="${BBOXY_CARGO_JOBS:-8}"
 # shellcheck source=scripts/cache-env.sh
 . ./scripts/cache-env.sh
 # Keep profile environment identical across gates; it is part of the cache key.

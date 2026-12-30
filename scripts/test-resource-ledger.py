@@ -30,7 +30,7 @@ spec.loader.exec_module(inference)
 
 
 class CacheEnvTests(unittest.TestCase):
-    def source(self, mode, nested=False):
+    def source(self, mode, nested=False, jobs=None):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             marker = root / 'cache-contacted'
@@ -48,6 +48,8 @@ class CacheEnvTests(unittest.TestCase):
                 RUSTC_WORKSPACE_WRAPPER='stale-workspace-wrapper')
             environment.pop('BBOXY_CARGO_JOBS', None)
             environment.pop('CARGO_BUILD_JOBS', None)
+            if jobs:
+                environment.update(jobs)
             result = subprocess.run(['/bin/sh', '-c', shell, 'cache-test', str(source)],
                 cwd=root, capture_output=True, text=True, env=environment)
             return result, marker.exists(), str(root.resolve() / 'private-target')
@@ -55,20 +57,19 @@ class CacheEnvTests(unittest.TestCase):
     def test_off_clears_wrappers_and_never_contacts_shared_cache(self):
         result, contacted, target = self.source('off')
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, '||2|'+target+'|off')
+        self.assertEqual(result.stdout, f'||{os.cpu_count() or 1}|'+target+'|off')
         self.assertFalse(contacted)
 
-    def test_off_ignores_inherited_job_settings(self):
-        with patch.dict(os.environ, BBOXY_CARGO_JOBS='4', CARGO_BUILD_JOBS='8'):
-            result, contacted, target = self.source('off')
+    def test_off_respects_job_override(self):
+        result, contacted, target = self.source('off', jobs={'BBOXY_CARGO_JOBS':'4', 'CARGO_BUILD_JOBS':'8'})
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, '||2|'+target+'|off')
+        self.assertEqual(result.stdout, '||4|'+target+'|off')
         self.assertFalse(contacted)
 
     def test_nested_builds_keep_cache_off(self):
         result, contacted, target = self.source('off', nested=True)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertEqual(result.stdout, '||2|'+target+'|off')
+        self.assertEqual(result.stdout, f'||{os.cpu_count() or 1}|'+target+'|off')
         self.assertFalse(contacted)
 
     def test_unknown_mode_is_refused_before_cache_contact(self):

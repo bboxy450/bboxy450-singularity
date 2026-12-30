@@ -181,7 +181,7 @@ svg-reference:
 	@python3 -I crates/bboxy450-svg/reference_setup.py '$(TARGET_DIR)/svg-loop'
 	@set -eu; export CARGO_BUILD_BUILD_DIR='$(abspath $(TARGET_DIR))/svg-loop/oracle-build'; . scripts/cache-env.sh; \
 	test -f '$(TARGET_DIR)/svg-loop/oracle-source/Cargo.lock' || cargo generate-lockfile --offline --manifest-path '$(TARGET_DIR)/svg-loop/oracle-source/Cargo.toml'; \
-	cargo build --locked --offline --jobs 2 --manifest-path '$(TARGET_DIR)/svg-loop/oracle-source/Cargo.toml' --target-dir '$(TARGET_DIR)/svg-loop/oracle-build'
+	cargo build --locked --offline --manifest-path '$(TARGET_DIR)/svg-loop/oracle-source/Cargo.toml' --target-dir '$(TARGET_DIR)/svg-loop/oracle-build'
 
 GITKB_BIN ?= $(shell command -v git-kb)
 GITKB_CRATE := bboxy450-term-data_source-gitkb
@@ -520,7 +520,7 @@ help:
 	  'make publish-release            Signed tag + GitHub app release (authorization required)' \
 	  'make test-workspace-provisioning Native workspace MCP, Git/process lifecycle and model checks' \
 	  'make test-app-branding           Check app metadata and upgrade path selection' \
-	  'Overrides: BBOXY_QOS=on BBOXY_CARGO_JOBS=N (release uses all CPUs) PROFILE=debug|release BROWSER=0 (release without Chromium) TARGET_DIR=... INSTALL_DIR=... UNSIGNED_INSTALL_DIR=... CI_LOG=... LAND_GATE_LOG=... BBOXY_CACHE_MODE=auto|off CODEX_BIN=... PUSH_IDENTITY=... SWARM_TEST_THREADS=2 RUST_TEST_THREADS=2' \
+	  'Overrides: BBOXY_QOS=on BBOXY_CARGO_JOBS=N (all online CPUs by default) PROFILE=debug|release BROWSER=0 (release without Chromium) TARGET_DIR=... INSTALL_DIR=... UNSIGNED_INSTALL_DIR=... CI_LOG=... LAND_GATE_LOG=... BBOXY_CACHE_MODE=auto|off CODEX_BIN=... PUSH_IDENTITY=... SWARM_TEST_THREADS=2 RUST_TEST_THREADS=2' \
 	  'GitKB: GITKB_BIN=... PLUGIN_WORKSPACE=/explicit/local/project'
 
 # The Rust workflow every entry point uses: nextest runs tests, kache shares
@@ -534,16 +534,15 @@ build:
 	@$(MAKE) compile PROFILE=debug
 
 .PHONY: test-release-parallelism print-build-policy
-compile-app compile bundle-files print-build-policy: export BBOXY_CARGO_JOBS ?= $(if $(filter release,$(PROFILE)),$(shell getconf _NPROCESSORS_ONLN),2)
 print-build-policy:
 	@set -eu; . ./scripts/cache-env.sh; echo "$$BBOXY_QOS $$CARGO_BUILD_JOBS"
 
 test-release-parallelism:
-	@set -eu; n=$$(getconf _NPROCESSORS_ONLN); \
+	@set -eu; unset BBOXY_CARGO_JOBS CARGO_BUILD_JOBS BBOXY_QOS; n=$$(getconf _NPROCESSORS_ONLN); \
 	test "$$($(MAKE) -s print-build-policy PROFILE=release)" = "off $$n"; \
-	test "$$($(MAKE) -s print-build-policy PROFILE=debug)" = "off 2"; \
+	test "$$($(MAKE) -s print-build-policy PROFILE=debug)" = "off $$n"; \
 	test "$$($(MAKE) -s print-build-policy PROFILE=release BBOXY_CARGO_JOBS=3 BBOXY_QOS=on)" = "on 3"; \
-	echo "release $$n jobs, debug 2, overrides honored"
+	echo "release $$n jobs, debug $$n, overrides honored"
 
 build-release:
 	@$(MAKE) compile PROFILE=release
@@ -3069,14 +3068,14 @@ verify-view-switch: init-submodules
 
 .PHONY: verify-ui-status
 verify-ui-status:
-	@set -eu; . ./scripts/cache-env.sh; export CARGO_BUILD_JOBS=2; \
+	@set -eu; . ./scripts/cache-env.sh; \
 	cargo nextest run --locked -p bboxy450-harness-wake-up --test harness_status --target-dir '$(TARGET_DIR)'; \
 	cargo nextest run --locked -p $(APP_PACKAGE) --lib --bin $(APP) --test it --target-dir '$(TARGET_DIR)' -E '(not binary(it)|test(/^(ui_status_probe)::/))&(test(ui_status_) or test(view_switch_header_geometry_and_hits))'; \
 	cargo clippy --no-deps --locked -p bboxy450-harness-wake-up -p bboxy450-ui -p $(APP_PACKAGE) --lib --bin $(APP) --target-dir '$(TARGET_DIR)' -- -D warnings
 
 .PHONY: verify-rich-text-safety
 verify-rich-text-safety:
-	@set -eu; . ./scripts/cache-env.sh; export CARGO_BUILD_JOBS=2; \
+	@set -eu; . ./scripts/cache-env.sh; \
 	mkdir -p '$(TARGET_DIR)/rich-text-safety'; \
 	BBOXY_RICH_TEXT_OUT='$(abspath $(TARGET_DIR))/rich-text-safety' cargo nextest run -E 'binary(it)&test(/^(rich_text_safety)::/)' --run-ignored all --locked -p $(APP_PACKAGE) --test it --target-dir '$(TARGET_DIR)' --no-capture; \
 	cargo nextest run --locked -p bboxy450-render --test chrome_long_lines --target-dir '$(TARGET_DIR)'; \
@@ -3088,7 +3087,7 @@ verify-rich-text-safety:
 
 .PHONY: verify-harness-theme
 verify-harness-theme:
-	@set -eu; . ./scripts/cache-env.sh; export CARGO_BUILD_JOBS=2; \
+	@set -eu; . ./scripts/cache-env.sh; \
 	mkdir -p '$(TARGET_DIR)/harness-theme'; \
 	BBOXY_HARNESS_THEME_OUT='$(abspath $(TARGET_DIR))/harness-theme' cargo nextest run --locked -p bboxy450-harness --features standalone --test gui_theme --target-dir '$(TARGET_DIR)' --no-capture; \
 	cargo nextest run --locked -p bboxy450-harness --features standalone --lib --target-dir '$(TARGET_DIR)' -E 'test(quiet_code_python_uses_shared_markdown_highlight_spans)'; \
@@ -3126,9 +3125,9 @@ test-pane-recovery-formal:
 .PHONY: test-acp-unrestricted
 test-acp-unrestricted:
 	@set -eu; . ./scripts/cache-env.sh; \
-	cargo test --locked --release --jobs 2 -p bboxy450-harness --features embedded,acp-agent --lib --target-dir '$(TARGET_DIR)' backend::acp_permissions::tests:: -- --test-threads=2; \
-	cargo test --locked --release --jobs 2 -p bboxy450-harness --features embedded,acp-agent --test acp_agent --target-dir '$(TARGET_DIR)' -- --test-threads=1; \
-	cargo test --locked --release --jobs 2 -p bboxy450-harness --features embedded,acp-agent --test harness_onboarding --target-dir '$(TARGET_DIR)' private_discovery_later_addition_and_profile_bytes -- --exact --test-threads=1
+	cargo test --locked --release -p bboxy450-harness --features embedded,acp-agent --lib --target-dir '$(TARGET_DIR)' backend::acp_permissions::tests:: -- --test-threads=2; \
+	cargo test --locked --release -p bboxy450-harness --features embedded,acp-agent --test acp_agent --target-dir '$(TARGET_DIR)' -- --test-threads=1; \
+	cargo test --locked --release -p bboxy450-harness --features embedded,acp-agent --test harness_onboarding --target-dir '$(TARGET_DIR)' private_discovery_later_addition_and_profile_bytes -- --exact --test-threads=1
 
 .PHONY: check-pane-recovery
 check-pane-recovery:

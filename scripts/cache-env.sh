@@ -26,7 +26,7 @@ bboxy_cache_env() {
         export BBOXY_CARGO_TARGET_DIR
     fi
     unset CARGO_TARGET_DIR CARGO_LOG CARGO_TERM_COLOR CARGO_TERM_PROGRESS_WHEN CARGO_TERM_PROGRESS_WIDTH
-    export CARGO_BUILD_JOBS="${BBOXY_CARGO_JOBS:-2}" CARGO_INCREMENTAL=0
+    export CARGO_BUILD_JOBS="${BBOXY_CARGO_JOBS:-${CARGO_BUILD_JOBS:-$(getconf _NPROCESSORS_ONLN)}}" CARGO_INCREMENTAL=0
     if [ "$bboxy_cache_os" = Darwin ]; then
         bboxy_never_index "${BBOXY_CARGO_TARGET_DIR:-${TARGET_DIR:-$bboxy_qos_root/target}}"
         # Make's explicit --target-dir can coexist with the Cargo wrapper's target.
@@ -122,10 +122,9 @@ if [ -n "${BBOXY_REAL_CARGO:-}" ]; then
     KACHE_REAL_CARGO=${KACHE_REAL_CARGO:-$BBOXY_REAL_CARGO}
     export BBOXY_REAL_CARGO KACHE_REAL_CARGO
 fi
-# BBOXY_QOS=off runs Cargo and the compilers at normal priority: for a build
-# the operator is waiting on (an install before a restart), not a background
-# gate. `BBOXY_QOS=off make install` (Makefile:8 skips qos.sh too).
-if [ "${BBOXY_QOS:-on}" != off ] && [ -f "$bboxy_qos_root/scripts/qos.sh" ]; then
+# Build priority is opt-in, including when this file is sourced outside Make.
+export BBOXY_QOS="${BBOXY_QOS:-off}"
+if [ "$BBOXY_QOS" != off ] && [ -f "$bboxy_qos_root/scripts/qos.sh" ]; then
     BBOXY_QOS_ROOT=$bboxy_qos_root
     export BBOXY_QOS_ROOT
     bboxy_qos_bin=${BBOXY_CARGO_TARGET_DIR:-$bboxy_qos_root/target}/qos-bin

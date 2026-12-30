@@ -10,7 +10,6 @@ if [ "${1:-}" = --worker ]; then
     else
         export RUSTC_WRAPPER='' RUSTC_WORKSPACE_WRAPPER=''
     fi
-    export CARGO_BUILD_JOBS="${BBOXY_CARGO_JOBS:-2}"
     # Match Make's unattended fixture concurrency even when land invokes us directly.
     export RUST_TEST_THREADS=${RUST_TEST_THREADS:-2}
     exec python3 -I "$dir/landing.py" presubmit-worker "$@"

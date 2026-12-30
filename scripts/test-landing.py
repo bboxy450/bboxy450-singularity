@@ -2995,7 +2995,7 @@ class WatchTests(unittest.TestCase):
         self.repo.write("scripts/ci-local.sh", '''#!/bin/sh
 set -eu
 [ "$BBOXY_GATE_SLOT" = none ]
-[ "$CARGO_BUILD_JOBS" = 2 ]
+[ "$CARGO_BUILD_JOBS" = "${BBOXY_CARGO_JOBS:-$(getconf _NPROCESSORS_ONLN)}" ]
 python3 - "$@" <<'PY'
 import json,os,pathlib,sys
 state=pathlib.Path(os.environ['BBOXY_LANDING_STATE_DIR'])
@@ -3913,8 +3913,17 @@ class CostTests(unittest.TestCase):
                 self.assertIn(name, gate["overrides"][0]["filter"])
         ci = SOURCE.with_name("ci-local.sh").read_text()
         self.assertEqual(ci.count("NEXTEST_PROFILE=gate "), 1, "only the workspace suite uses the gate profile")
-        self.assertIn('BBOXY_CARGO_JOBS="${BBOXY_CARGO_JOBS:-8}"', ci)
-        self.assertIn('BBOXY_CARGO_JOBS:-2}', SOURCE.with_name("land-fast.sh").read_text())
+        for script in ("ci-local.sh", "land-fast.sh", "presubmit.sh", "main-watch.sh"):
+            self.assertNotIn("CARGO_BUILD_JOBS=", SOURCE.with_name(script).read_text())
+            self.assertNotIn("BBOXY_CARGO_JOBS=", SOURCE.with_name(script).read_text())
+
+    def test_build_job_defaults_and_overrides(self):
+        with patch.dict(os.environ, {}, clear=True):
+            self.assertEqual(landing.gate_jobs(), os.cpu_count() or 1)
+            os.environ["BBOXY_CARGO_JOBS"] = "3"
+            self.assertEqual(landing.gate_jobs(), 3)
+            os.environ["BBOXY_GATE_JOBS"] = "1"
+            self.assertEqual(landing.gate_jobs(), 1)
 
     def test_consolidated_modules_preserve_timing_policy(self):
         policy = landing.qos_policy()

@@ -1633,7 +1633,7 @@ def build_environment(root, *, target=None):
         target = parent.resolve() / ("checkout-" + key)
     environment.pop("CARGO_TARGET_DIR", None)
     environment.update(BBOXY_CARGO_TARGET_DIR=str(Path(target).resolve()),
-                       CARGO_BUILD_JOBS="2", CARGO_INCREMENTAL="0",
+                       CARGO_BUILD_JOBS=str(build_jobs()), CARGO_INCREMENTAL="0",
                        CARGO_PROFILE_DEV_DEBUG="0", CARGO_PROFILE_TEST_DEBUG="0",
                        CARGO_PROFILE_DEV_OPT_LEVEL="1", CARGO_PROFILE_TEST_OPT_LEVEL="1",
                        CARGO_PROFILE_DEV_DEBUG_ASSERTIONS="true", CARGO_PROFILE_TEST_DEBUG_ASSERTIONS="true")
@@ -1963,12 +1963,15 @@ def slot_limit():
     return min(wanted, 3 if shutil.disk_usage(Path.home()).free >= 25 * 1024 ** 3 else 2)
 
 
+def build_jobs():
+    return os.environ.get("BBOXY_CARGO_JOBS") or os.environ.get("CARGO_BUILD_JOBS") or os.cpu_count() or 1
+
+
 def gate_jobs():
-    """Cargo jobs for the gate slot; agents' own builds keep two."""
     try:
-        return max(2, int(os.environ.get("BBOXY_GATE_JOBS") or 4))
+        return max(1, int(os.environ.get("BBOXY_GATE_JOBS") or build_jobs()))
     except ValueError:
-        raise Refusal("BBOXY_GATE_JOBS must be an integer")
+        raise Refusal("Cargo build jobs must be an integer")
 
 
 def slot_notice(text):
