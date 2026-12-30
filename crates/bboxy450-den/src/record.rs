@@ -14,7 +14,7 @@ use crate::ast::Pos;
 /// The record keywords `load` reads. `spec` is here for its prose form; a
 /// `spec` with a state machine goes to `check`.
 pub(crate) const KINDS: [&str; 15] = [
-    "workbook",
+    "grimoire",
     "principle",
     "manifest",
     "agent",
@@ -74,7 +74,7 @@ const MAX_DEPTH: usize = 8;
 #[derive(Debug, Clone, PartialEq, Eq)]
 #[non_exhaustive]
 pub struct Record {
-    /// The record keyword: `workbook`, `principle`, `task`, `epic`, `report`, `decision`, `e2e`,
+    /// The record keyword: `grimoire`, `principle`, `task`, `epic`, `report`, `decision`, `e2e`,
     /// `manifest`, `agent`, `proposal`, `bug`, `recipe`, `invariant`, `interface` or `spec`.
     pub kind: &'static str,
     pub name: String,
@@ -826,7 +826,7 @@ fn required(record: &Record) -> &'static [&'static str] {
         "agent" => &["role"],
         "manifest" => &["intent", "servitor", "ward", "witness"],
         "task" => &["title", "verify", "brief"],
-        "epic" | "spec" | "workbook" => &["intent"],
+        "epic" | "spec" | "grimoire" => &["intent"],
         "principle" => &["essence", "scope", "counterexample", "witness"],
         "report" => &["task", "author", "verify"],
         "decision" => &["status"],
@@ -865,7 +865,7 @@ fn check(record: &Record) -> Vec<Diagnostic> {
     };
     for (fields, code) in [(&record.fields, "X206"), (&record.managed, "X356")] {
         for (index, field) in fields.iter().enumerate() {
-            if code == "X206" && record.kind == "workbook" && field.name == "step" {
+            if code == "X206" && record.kind == "grimoire" && field.name == "step" {
                 continue;
             }
             let repeated = fields[..index]
@@ -902,7 +902,7 @@ fn check(record: &Record) -> Vec<Diagnostic> {
     let stamped = record.managed.iter().any(|field| field.name == "number");
     for name in required(record)
         .iter()
-        .filter(|_| !stamped || matches!(record.kind, "workbook" | "principle"))
+        .filter(|_| !stamped || matches!(record.kind, "grimoire" | "principle"))
     {
         let present = record
             .fields
@@ -970,7 +970,7 @@ pub(crate) struct Step<'a> {
     pub check: &'a str,
 }
 
-fn workbook(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
+fn grimoire(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
     use std::collections::{BTreeMap, BTreeSet};
 
     let error = |field: &Field, message: String| {
@@ -1050,7 +1050,7 @@ fn workbook(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
             line: record.line,
             column: 1,
         }
-        .diagnostic("X359", &record.name, "empty workbook", "add a step block"));
+        .diagnostic("X359", &record.name, "empty grimoire", "add a step block"));
     }
 
     // Resolve forward references first. Among ready steps prefer source order.
@@ -1105,7 +1105,7 @@ fn workbook(record: &Record) -> Result<Vec<Step<'_>>, Diagnostic> {
 /// | X356 | A `managed` field, or the `managed` block, is written twice |
 /// | X357 | A task status is not one the host knows |
 /// | X358 | Invalid graph target |
-/// | X359 | Malformed workbook step, unresolved input or dependency cycle |
+/// | X359 | Malformed grimoire step, unresolved input or dependency cycle |
 ///
 /// Any other malformed text is X101, as for a machine. Unknown fields are
 /// kept: the model is additive.
@@ -1138,8 +1138,8 @@ pub(crate) fn validate(record: &Record) -> Result<Vec<Step<'_>>, Vec<Diagnostic>
     if !diagnostics.is_empty() {
         return Err(diagnostics);
     }
-    if record.kind == "workbook" {
-        workbook(record).map_err(|error| vec![error])
+    if record.kind == "grimoire" {
+        grimoire(record).map_err(|error| vec![error])
     } else {
         Ok(Vec::new())
     }

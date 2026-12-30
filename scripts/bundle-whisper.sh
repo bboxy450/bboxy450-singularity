@@ -34,7 +34,7 @@ case "$action" in
                 -DGGML_NATIVE=OFF -DWHISPER_BUILD_TESTS=OFF -DWHISPER_BUILD_SERVER=OFF \
                 -DWHISPER_SDL2=OFF -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0 >"$work/configure.log" 2>&1 \
                 || { tail -20 "$work/configure.log" >&2; exit 1; }
-            nice cmake --build "$work/build" -j 3 --target whisper-cli >"$work/build.log" \
+            cmake --build "$work/build" --parallel "${BBOXY_CARGO_JOBS:-${CARGO_BUILD_JOBS:-$(getconf _NPROCESSORS_ONLN)}}" --target whisper-cli >"$work/build.log" \
                 || { tail -20 "$work/build.log" >&2; exit 1; }
             if otool -L "$work/build/bin/whisper-cli" | tail -n +2 | grep -v -e '^[[:space:]]*/System/' -e '^[[:space:]]*/usr/lib/' >&2; then
                 echo 'bundle-whisper: whisper-cli links a library outside the system' >&2; exit 1

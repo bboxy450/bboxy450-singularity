@@ -950,14 +950,14 @@ property = "REMOTE-RESUME-001: every event the view shows is in the remote's cur
 checks = ["make test-formal", "make test"]
 
 [[contract]]
-name = "Workbook"
-title = "Version-bound workbook dependency"
-models = ["Workbook", "BrokenWorkbook"]
-sources = ["verification/workbook.rs", "crates/bbt-yarn/tests/lean/workbook.lean"]
-implementation_tests = ["scripts/test-workbook.py"]
+name = "Grimoire"
+title = "Version-bound grimoire dependency"
+models = ["Grimoire", "BrokenGrimoire"]
+sources = ["verification/grimoire.rs", "crates/bbt-yarn/tests/lean/grimoire.lean"]
+implementation_tests = ["scripts/test-grimoire.py"]
 methods = ["native_tlc_differential"]
-assumptions = "One Build.port dependency, initially empty. The workbook owner edits A1 to B to A2, clearing readiness atomically. Verified abstracts successful checks with their original nonreused revision. Inputs may repeat or arrive in any order. No fairness or progress claim. Handler execution, authentication, persistence and multi-step propagation are outside the model."
-property = "WORKBOOK-001: a ready dependency carries the current revision. BrokenWorkbook accepts A1 after reverting to A2. Lean proves the invariant over reachable model states. Run python3 -B scripts/test-workbook.py separately for implementation evidence."
+assumptions = "One Build.port dependency, initially empty. The grimoire owner edits A1 to B to A2, clearing readiness atomically. Verified abstracts successful checks with their original nonreused revision. Inputs may repeat or arrive in any order. No fairness or progress claim. Handler execution, authentication, persistence and multi-step propagation are outside the model."
+property = "GRIMOIRE-001: a ready dependency carries the current revision. BrokenGrimoire accepts A1 after reverting to A2. Lean proves the invariant over reachable model states. Run python3 -B scripts/test-grimoire.py separately for implementation evidence."
 checks = ["make test-formal", "make test"]
 
 [[contract]]

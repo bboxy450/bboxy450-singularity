@@ -35,7 +35,7 @@ const TASK_STATUS: [&str; 8] = [
     "open", "claimed", "running", "reported", "accepted", "rejected", "blocked", "done",
 ];
 const KINDS: [&str; 15] = [
-    "workbook",
+    "grimoire",
     "principle",
     "manifest",
     "agent",
@@ -181,7 +181,7 @@ fn authored(record: &Record) -> Map<String, Value> {
 
 // Flattening these records to prose would discard executable fields.
 fn source_body(record: &Record) -> bool {
-    record.machine || matches!(record.kind, "workbook" | "principle")
+    record.machine || matches!(record.kind, "grimoire" | "principle")
 }
 
 fn own(record: &Record) -> Map<String, Value> {
@@ -674,7 +674,7 @@ pub(crate) fn render(
             text
         }
         None => {
-            if matches!(kind, "workbook" | "principle") {
+            if matches!(kind, "grimoire" | "principle") {
                 return Err(format!("{path}: write the complete Den source as the body"));
             }
             let machine = |text: &str| text.trim_start().starts_with("```den");
@@ -1319,9 +1319,9 @@ mod tests {
     }
 
     #[test]
-    fn workbook_and_principle_keep_their_source() {
+    fn grimoire_and_principle_keep_their_source() {
         for (path, text) in [
-            ("workbooks/Review.den", include_str!("../../../../docs/den/principles/Review.den")),
+            ("grimoire/Review.den", include_str!("../../../../docs/den/principles/Review.den")),
             ("principles/ReviewedRevision.den", include_str!("../../../../docs/den/principles/ReviewedRevision.den")),
         ] {
             let (mut metadata, body) = parse(text).unwrap();

@@ -13,7 +13,7 @@ recipe Website {
   include den"Selection.den"
   include "ink.css"
   include "architecture/map.json"
-  firstCast "Ask what game to build. Copy the complete workbook with the idea or ask before setup. Download the engine if needed, build locally and test the handoff."
+  firstCast "Ask what game to build. Copy the complete grimoire with the idea or ask before setup. Download the engine if needed, build locally and test the handoff."
   link "FirstCast.den"
   link "Ripple.den"
   link "architecture/Rebuild.den"

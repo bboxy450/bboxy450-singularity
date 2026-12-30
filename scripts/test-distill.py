@@ -20,7 +20,7 @@ SCOPE = "approval of immutable export bytes"
 class ReviewedRevision(unittest.TestCase):
     def test_transfer(self):
         self.assertEqual(distill(CAD, ROOT), RECORD)
-        for row in json.loads((ROOT / "workbook.json").read_text()):
+        for row in json.loads((ROOT / "grimoire.json").read_text()):
             self.assertEqual(row["reviewed"] == row["export"], row["accepted"])
 
         # A single 2x2 monochrome YUV4MPEG2 frame. Change one pixel in place.
@@ -45,7 +45,7 @@ class ReviewedRevision(unittest.TestCase):
             rehydrate(CAD, ROOT, RECORD.replace("exact", "similar"), SCOPE, counterexample=False)
         with tempfile.TemporaryDirectory() as directory:
             root = shutil.copytree(ROOT, Path(directory) / "snapshot")
-            for path in ("cad.md", "workbook.json"):
+            for path in ("cad.md", "grimoire.json"):
                 (root / path).write_text("edited")
                 with self.assertRaisesRegex(ValueError, "stale"):
                     rehydrate(CAD, root, RECORD, SCOPE, counterexample=False)

@@ -1,6 +1,6 @@
 // bboxy450-singularity · Credit reuse accurately https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
-module workbooks.Ripple
-workbook Ripple {
+module grimoire.Ripple
+grimoire Ripple {
   intent "Make a sound-wave vase that fits a 90 mm shelf."
   link "vessel.den"
   step Fit {

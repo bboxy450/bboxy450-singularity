@@ -41,8 +41,8 @@ pub(crate) fn catalogue(actor: &Actor) -> Value {
             json!([]),
         ),
         (
-            "workbooks_orient",
-            "Discover shareable .den workbooks, Python steps and optional plugins.",
+            "grimoire_orient",
+            "Discover Grimoire spells, Python steps and optional plugins.",
             json!({}),
             json!([]),
         ),
@@ -380,28 +380,28 @@ pub(crate) fn orient_documents(
     views::orient(source, seat).map_err(|e| e.to_string())
 }
 
-pub(crate) fn workbooks() -> Value {
+pub(crate) fn grimoire() -> Value {
     json!({
-        "graph": "Compile a workbook with knowledge_fetch (compile=true). From the Singularity checkout, pass the workbook node's steps to scripts.workbook.Workbook(steps, handlers, checks). Call ready(), run(name), invalidate(name). Messages signal changes. Only checked outputs unlock consumers. Persist receipts and reconcile external effects in the host.",
-        "repository": "https://github.com/bboxy450/bboxy450-workbooks",
-        "sources": "Settings > Workbooks manages repositories. The official repository is a removable default. From a trusted checkout run python3 sources.py in sh() to list configured sources, then pass an index to list workbooks. An empty list disables discovery.",
-        "format": "A .den workbook is a sequence of executable, independently verifiable steps. Read README.md for companion files.",
+        "graph": "Compile a grimoire with knowledge_fetch (compile=true). From the Singularity checkout, pass the grimoire node's steps to scripts.grimoire.Grimoire(steps, handlers, checks). Call ready(), run(name), invalidate(name). Messages signal changes. Only checked outputs unlock consumers. Persist receipts and reconcile external effects in the host.",
+        "repository": "https://github.com/bboxy450/bboxy450-grimoire",
+        "sources": "Settings > Grimoire manages repositories. The official repository is a removable default. From a trusted checkout run python3 sources.py in sh() to list configured sources, then pass an index to list spells. An empty list disables discovery.",
+        "format": "A .den grimoire is a sequence of executable, independently verifiable steps. Read README.md for companion files.",
         "init": {
-            "command": "From a reviewed official checkout use python3 workbook.py init my-workbook acquire transform verify, replacing these names with the actual steps.",
+            "command": "From a reviewed official checkout use python3 grimoire.py init my-grimoire acquire transform verify, replacing these names with the actual steps.",
             "design": "Identify the outcome and break it into observable steps. For each, name inputs, output, an executable check, a deliberately broken example and evidence. Mark human judgments explicitly.",
             "portability": "Discover available tools at run time. Use any language or system. Replace the implementation when tools change and preserve the acceptance check. Record missing capabilities as unverified.",
             "proof": "Run each check on real output and show it rejects the broken example. Keep exact commands, versions, exit codes and evidence. den.check checks the document, not the work."
         },
-        "start": "Choose a trusted revision. Read the workbook and its code before running. In python_execute use den.check(path), then sh() for the documented commands. Check outputs against acceptance.",
-        "plugins": "Inspect optional plugin sources and grants separately. Opening a workbook runs nothing."
+        "start": "Choose a trusted revision. Read the grimoire and its code before running. In python_execute use den.check(path), then sh() for the documented commands. Check outputs against acceptance.",
+        "plugins": "Inspect optional plugin sources and grants separately. Opening a grimoire runs nothing."
     })
 }
 
 #[test]
-fn workbooks_orient_teaches_portable_steps() {
-    let guide = workbooks();
+fn grimoire_orient_teaches_portable_steps() {
+    let guide = grimoire();
     let init = &guide["init"];
-    assert!(init["command"].as_str().unwrap().contains("workbook.py init"));
+    assert!(init["command"].as_str().unwrap().contains("grimoire.py init"));
     assert!(init["design"].as_str().unwrap().contains("executable check"));
     assert!(init["portability"].as_str().unwrap().contains("any language"));
     assert!(init["proof"].as_str().unwrap().contains("broken example"));

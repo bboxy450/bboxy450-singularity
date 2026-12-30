@@ -15,8 +15,8 @@ mod protocol_language;
 #[allow(dead_code)] // Only the declarations' Lean export is used here.
 mod remote_delivery;
 
-#[path = "../../../verification/workbook.rs"]
-mod workbook;
+#[path = "../../../verification/grimoire.rs"]
+mod grimoire;
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
     let mut args = std::env::args().skip(1);
@@ -41,9 +41,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         include_str!("../../bboxy450-term-remote/src/delivery_broken.lean"),
         "fail",
     )?;
-    workbook::Workbook::lean().export(
+    grimoire::Grimoire::lean().export(
         Path::new(&proved),
-        include_str!("../tests/lean/workbook.lean"),
+        include_str!("../tests/lean/grimoire.lean"),
         "pass",
     )?;
     Ok(())

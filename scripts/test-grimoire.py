@@ -8,7 +8,7 @@
 
 import unittest
 
-from workbook import Workbook
+from grimoire import Grimoire
 
 
 def step(name, gives, *needs):
@@ -19,7 +19,7 @@ def accept(inputs, outputs):
     return True
 
 
-class WorkbookTests(unittest.TestCase):
+class GrimoireTests(unittest.TestCase):
     def test_changed_mesh_and_wrong_profile(self):
         mesh = {"vertices": [1]}
         profile = {"printer": "A"}
@@ -31,7 +31,7 @@ class WorkbookTests(unittest.TestCase):
                     "Slice": lambda data: {"job": [data["Mesh.mesh"], "B"]}}
         checks = {"verify": accept, "matches": lambda i, o:
                   o["job"] == [i["Mesh.mesh"], i["Profile.profile"]["printer"]]}
-        book = Workbook(steps, handlers, checks)
+        book = Grimoire(steps, handlers, checks)
         book.run("Mesh")
         self.assertEqual(book.ready(), ["Profile"])
         with self.assertRaises(ValueError):
@@ -54,9 +54,9 @@ class WorkbookTests(unittest.TestCase):
         self.assertNotEqual(old["snapshot"], book.receipts[-1]["snapshot"])
 
     def test_video_edit_preserves_independent_audio_and_runs_child(self):
-        child = Workbook([step("Encode", "clip")], {"Encode": lambda _: {"clip": 1}},
+        child = Grimoire([step("Encode", "clip")], {"Encode": lambda _: {"clip": 1}},
                          {"verify": accept})
-        book = Workbook([step("Cut", "clip"), step("Sound", "audio"),
+        book = Grimoire([step("Cut", "clip"), step("Sound", "audio"),
                          step("Mix", "movie", "Cut.clip", "Sound.audio"),
                          step("Preview", "frame", "Mix.movie")],
                         {"Cut": lambda _: child.run("Encode"),
@@ -79,7 +79,7 @@ class WorkbookTests(unittest.TestCase):
             return {"y": 1}
 
         calls = iter([late, lambda _: {"y": 2}])
-        book = Workbook([step("Source", "x"), step("Use", "y", "Source.x")],
+        book = Grimoire([step("Source", "x"), step("Use", "y", "Source.x")],
                         {"Source": lambda _: {"x": 0}, "Use": lambda i: next(calls)(i)},
                         {"verify": accept})
         book.run("Source")
@@ -90,7 +90,7 @@ class WorkbookTests(unittest.TestCase):
 
     def test_messages_and_extra_ports_cannot_complete(self):
         replies = iter([{"message": "done"}, {"x": 1, "extra": 2}, {"x": 1}])
-        book = Workbook([step("A", "x")], {"A": lambda _: next(replies)},
+        book = Grimoire([step("A", "x")], {"A": lambda _: next(replies)},
                         {"verify": accept})
         for _ in range(2):
             with self.assertRaises(ValueError):
@@ -111,14 +111,14 @@ class WorkbookTests(unittest.TestCase):
 
         steps = [step("A", "x"), step("B", "y", "A.x")]
         steps[1]["check"] = "original"
-        book = Workbook(steps, {"A": lambda _: {"x": [1]}, "B": change},
+        book = Grimoire(steps, {"A": lambda _: {"x": [1]}, "B": change},
                         {"verify": accept, "original": verify})
         book.run("A")
         self.assertEqual(book.run("B"), {"y": [1, 2]})
 
     def test_lossy_json_cannot_supply_a_snapshot(self):
         replies = iter([{1: "value"}, ("value",), float("nan"), {"1": "value"}])
-        book = Workbook([step("A", "x")], {"A": lambda _: {"x": next(replies)}},
+        book = Grimoire([step("A", "x")], {"A": lambda _: {"x": next(replies)}},
                         {"verify": accept})
         for _ in range(3):
             with self.assertRaises(ValueError):
@@ -134,7 +134,7 @@ class WorkbookTests(unittest.TestCase):
             sent.append("fake")
             return {"id": len(sent)}
 
-        book = Workbook([step("Send", "id")], {"Send": send}, {"verify": accept})
+        book = Grimoire([step("Send", "id")], {"Send": send}, {"verify": accept})
         self.assertEqual(book.run("Send"), {"id": 1})
         with self.assertRaises(ValueError):
             book.run("Send")

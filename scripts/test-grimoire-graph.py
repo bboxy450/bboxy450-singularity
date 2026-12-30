@@ -11,11 +11,11 @@ import sys
 from pathlib import Path
 
 from distill import rehydrate
-from workbook import Workbook
+from grimoire import Grimoire
 
 root = Path(__file__).resolve().parents[1] / "docs/den/principles"
 graph = json.load(sys.stdin)
-principle, workbook = graph["nodes"]
+principle, grimoire = graph["nodes"]
 candidate = json.loads((root / "candidate.json").read_text())
 approved = {"artifact": "cut", "revision": 1, "digest": sha256(b"frame 1").hexdigest()}
 delivery = dict(approved)
@@ -29,7 +29,7 @@ def same_revision(inputs, outputs):
 
 checks = {"approved": lambda _, out: out["revision"] == approved,
           "same-revision": same_revision}
-book = Workbook(workbook["steps"], handlers, checks)
+book = Grimoire(grimoire["steps"], handlers, checks)
 assert book.ready() == ["ReviewCut"]
 book.run("ReviewCut")
 assert book.run("Deliver")["revision"] == approved

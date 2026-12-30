@@ -1,5 +1,5 @@
-module workbooks.Review
-workbook Review {
+module grimoire.Review
+grimoire Review {
   intent "Check the delivered cut against the reviewed revision."
   include den"ReviewedRevision.den"
   step Deliver {

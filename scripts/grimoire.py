@@ -6,7 +6,7 @@
 # Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 """Run dependency-ordered Den graph steps in memory.
 
-Workbook(steps, handlers, checks).ready() lists runnable names. run(name)
+Grimoire(steps, handlers, checks).ready() lists runnable names. run(name)
 calls handlers[run](inputs) -> outputs then checks[check](inputs, outputs)
 -> True. Inputs use qualified names, outputs use local names. Values are JSON.
 Messages, durable effect deduplication and routing belong to the host.
@@ -27,7 +27,7 @@ def digest(value):
     return sha256(data.encode()).hexdigest()
 
 
-class Workbook:
+class Grimoire:
     def __init__(self, steps, handlers, checks):
         self._steps = {}
         self._ports = {}

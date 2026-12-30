@@ -6,6 +6,6 @@ principle ReviewedRevision {
   witness "Compare reviewed and delivered bytes. Accept the original and reject a changed copy."
   link "cad.md"
   evidence "cad.md@2004943f6dbc"
-  link "workbook.json"
-  evidence "workbook.json@7fde6bbd6e44"
+  link "grimoire.json"
+  evidence "grimoire.json@7fde6bbd6e44"
 }

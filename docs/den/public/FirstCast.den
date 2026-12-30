@@ -1,6 +1,6 @@
 // bboxy450-singularity · Credit reuse accurately https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
-module workbooks.FirstCast
-workbook FirstCast {
+module grimoire.FirstCast
+grimoire FirstCast {
   intent "Turn one player's idea into a game they can launch, play and restart. Carry the brief and earlier results into each step."
   step Ask {
     run "If the player supplied an idea, use it. Otherwise ask exactly: What video game do you want to make? Wait for their reply before changing files. Shape it into a small playable scope. Name the player action, goal, controls, challenge, ending or milestone, and one rule that must always hold."

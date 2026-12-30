@@ -60,13 +60,13 @@ book = json.loads(subprocess.check_output([
 steps = book["nodes"][0]["steps"]
 assert [(s["name"], s["needs"]) for s in steps] == [
     ("Fit", []), ("Shape", ["Fit.width"]), ("Measure", ["Shape.mesh"])]
-workbook = public / "FirstCast.den"
-game = json.loads(subprocess.check_output(["target/debug/bboxy450-den", "graph", workbook]))
+grimoire = public / "FirstCast.den"
+game = json.loads(subprocess.check_output(["target/debug/bboxy450-den", "graph", grimoire]))
 assert [step["name"] for step in game["nodes"][0]["steps"]] == [
     "Ask", "Engine", "Project", "Play", "Test", "Deliver"]
 page = (here / "home.html").read_text()
-assert page.count("@WORKBOOK@") == 1
-(public / "index.html").write_text(page.replace("@WORKBOOK@", json.dumps(workbook.read_text()).replace("<", "\\u003c")))
+assert page.count("@GRIMOIRE@") == 1
+(public / "index.html").write_text(page.replace("@GRIMOIRE@", json.dumps(grimoire.read_text()).replace("<", "\\u003c")))
 (public / "Moon.den").write_bytes((here.parents[1] / "crates/bboxy450-den/Moon.den").read_bytes())
 
 # Ripple is the physical host for the published manifest. Dimensions in mm.

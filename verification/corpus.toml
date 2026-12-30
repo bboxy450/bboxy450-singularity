@@ -127,12 +127,12 @@ expected = "safety"
 frontend = "project"
 
 [[model]]
-name = "Workbook"
+name = "Grimoire"
 expected = "pass"
 frontend = "project"
 
 [[model]]
-name = "BrokenWorkbook"
+name = "BrokenGrimoire"
 expected = "safety"
 frontend = "project"
 

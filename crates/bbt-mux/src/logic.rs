@@ -6633,9 +6633,9 @@ impl Worker {
                     None,
                 ))
             }
-            "workbooks_orient" => {
+            "grimoire_orient" => {
                 let _: tools::Empty = tools::parse(&call.args)?;
-                Ok(tools::workbooks())
+                Ok(tools::grimoire())
             }
             "self_status" => {
                 let _: tools::Empty = tools::parse(&call.args)?;

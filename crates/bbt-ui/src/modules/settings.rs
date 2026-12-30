@@ -144,7 +144,7 @@ impl Default for Notifications {
 #[serde(default)]
 pub struct Records {
     #[serde(skip_serializing_if = "Vec::is_empty")]
-    pub workbook_sources: Vec<String>,
+    pub grimoire_sources: Vec<String>,
     pub account: Account,
     pub cloud: Vec<Cloud>,
     pub machines: Vec<(String, String, String, String, MachineState)>,
@@ -235,7 +235,7 @@ pub const SECTIONS: [(&str, &str); 13] = [
     ("Harnesses", "gear"),
     ("Plugins", "plug"),
     ("Knowledge", "book"),
-    ("Workbooks", "book"),
+    ("Grimoire", "book"),
     ("Appearance", "sun"),
     ("Notifications", "bell"),
     ("Messaging", "tray"),
@@ -1428,8 +1428,8 @@ impl Settings {
         width: f32,
         state: &controller::Presentation,
     ) -> Vec<c::Item> {
-        if self.section == "Workbooks" {
-            return hosted::workbooks(self, b, state);
+        if self.section == "Grimoire" {
+            return hosted::grimoire(self, b, state);
         }
         if state.read_only {
             match self.section.as_str() {

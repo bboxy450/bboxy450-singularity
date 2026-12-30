@@ -1,7 +1,7 @@
 # ReviewedRevision
 
 A bracket kept its filename after its geometry changed. The CAD review and
-workbook supply the observations. An author wrote the proposed rule in
+grimoire supply the observations. An author wrote the proposed rule in
 `candidate.json`. Its scope lets a video editor ask the same question about
 a rendered cut. Approval of an editable project falls outside that scope.
 
@@ -12,7 +12,7 @@ The CLI uses `target/debug/bboxy450-den` or the build under `TARGET_DIR`.
 ```sh
 cd docs/den/principles
 den=../../../target/debug/bboxy450-den
-"$den" evidence --root . --hash cad.md --hash workbook.json
+"$den" evidence --root . --hash cad.md --hash grimoire.json
 python3 -B ../../../scripts/distill.py candidate.json | diff - ReviewedRevision.den
 "$den" graph ReviewedRevision.den
 "$den" evidence --check --root . ReviewedRevision.den
@@ -34,7 +34,7 @@ same path invalidates approval. No prose is executed.
 
 ## Solve et Coagula
 
-Run `make test-workbook-graph` from the Singularity checkout. Den resolves
+Run `make test-grimoire-graph` from the Singularity checkout. Den resolves
 the principle through an explicit binding and orders ReviewCut before Deliver.
 The witness accepts the reviewed cut and rejects changed bytes under the same
 revision. The host supplies both handlers and checks.
@@ -44,10 +44,10 @@ by `knowledge_fetch(locator=path, compile=True)`. Bind the include to its KB
 path when copying the example into the knowledge base.
 
 ```python
-from scripts.workbook import Workbook
+from scripts.grimoire import Grimoire
 
 steps = next(node["steps"] for node in graph["nodes"] if node["id"] == graph["root"])
-book = Workbook(steps, handlers, checks)
+book = Grimoire(steps, handlers, checks)
 for name in book.ready():
     book.run(name)
 print(book.receipts)

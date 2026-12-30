@@ -91,9 +91,9 @@ pub const DOCUMENT_TYPES: &[DocumentType] = &[
         writing: "Record file:line and source references with the facts they establish. Use parent/children for a research tree, derived_from for origins, and links with rel used or evidence for sources.",
     },
     DocumentType {
-        kind: "workbook",
+        kind: "grimoire",
         purpose: "A Den graph of checked steps.",
-        path: "workbooks/<slug>.den",
+        path: "grimoire/<slug>.den",
         writing: "Declare intent and named step blocks with run, optional needs, gives and check. Reference an input as Step.port.",
     },
     DocumentType {

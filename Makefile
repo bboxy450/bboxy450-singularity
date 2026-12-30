@@ -3427,13 +3427,13 @@ test-wormhole-e2e test-wormhole-fly: build-node
 	$(MAKE) build-remote TARGET_DIR='$(TARGET_DIR)/node'
 	python3 -B scripts/test-wormhole-e2e.py $(TARGET_DIR)/node/debug/bboxy450-singularity $(WH_COUNT) $(if $(filter test-wormhole-fly,$@),target/linux-amd64)
 
-.PHONY: test-workbooks-orient
-test-workbooks-orient:
-	cargo nextest run -p bboxy450-term-mux --lib -E 'test(workbooks_orient)'
+.PHONY: test-grimoire-orient
+test-grimoire-orient:
+	cargo nextest run -p bboxy450-term-mux --lib -E 'test(grimoire_orient)'
 
-.PHONY: test-workbook-sources
-test-workbook-sources: init-submodules
-	cargo nextest run -p bboxy450-ui -p bboxy450-term -p bboxy450-term-mux --lib -E 'test(workbook_sources) | test(workbooks_orient)'
+.PHONY: test-grimoire-sources
+test-grimoire-sources: init-submodules
+	cargo nextest run -p bboxy450-ui -p bboxy450-term -p bboxy450-term-mux --lib -E 'test(grimoire_sources) | test(grimoire_orient)'
 
 .PHONY: test-den
 test-den:
@@ -3452,10 +3452,10 @@ test-den-distribution: test-den-install
 	cargo install --locked --path crates/bboxy450-den --root target/den-install --debug --force
 	python3 -B scripts/test-den-install.py target/den-install/bin/bboxy450-den
 
-.PHONY: test-workbook-graph
-test-workbook-graph:
-	cargo run --quiet --locked -p bboxy450-den -- graph docs/den/principles/Review.den --bind ReviewedRevision.den docs/den/principles/ReviewedRevision.den | python3 -B scripts/test-workbook-graph.py
-	python3 -B scripts/test-workbook.py
+.PHONY: test-grimoire-graph
+test-grimoire-graph:
+	cargo run --quiet --locked -p bboxy450-den -- graph docs/den/principles/Review.den --bind ReviewedRevision.den docs/den/principles/ReviewedRevision.den | python3 -B scripts/test-grimoire-graph.py
+	python3 -B scripts/test-grimoire.py
 	python3 -B scripts/test-distill.py
 
 .PHONY: den-paper deploy-den-paper

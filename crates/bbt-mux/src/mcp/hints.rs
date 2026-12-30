@@ -288,8 +288,8 @@ fn next(call: &Call, result: &Value) -> Vec<Value> {
                     tools.iter().any(|entry| entry["name"] == name)
                 })
             };
-            if has("workbooks_orient") {
-                hints.push(tool("workbooks_orient", json!({}), "Using or sharing a .den workbook? Discover repositories, Python steps and optional plugins."));
+            if has("grimoire_orient") {
+                hints.push(tool("grimoire_orient", json!({}), "Using or sharing a .den grimoire? Discover repositories, Python steps and optional plugins."));
             }
             if has("workspace_prepare") {
                 hints.push(tool("workspace_orient",json!({}),"Load the configured providers and managed worker provisioning/launch/delegation workflow before creating a worker workspace."));
@@ -814,15 +814,15 @@ fn orient_tree(tools: &[Value]) -> Value {
 }
 
 #[test]
-fn workbooks_orient_tree_tracks_the_runtime_catalogue() {
+fn grimoire_orient_tree_tracks_the_runtime_catalogue() {
     let mut tools = vec![
-        json!({"name":"workbooks_orient"}),
+        json!({"name":"grimoire_orient"}),
         json!({"name":"knowledge_orient"}),
         json!({"name":"seat_list"}),
     ];
     assert_eq!(
         orient_tree(&tools)["children"],
-        json!(["knowledge_orient", "workbooks_orient"])
+        json!(["knowledge_orient", "grimoire_orient"])
     );
     tools.push(json!({"name":"python_execute_orient"}));
     tools.push(json!({"name":"new_orient"}));
@@ -831,14 +831,14 @@ fn workbooks_orient_tree_tracks_the_runtime_catalogue() {
         json!([
             "python_execute_orient",
             "knowledge_orient",
-            "workbooks_orient",
+            "grimoire_orient",
             "new_orient"
         ])
     );
     assert!(
-        super::tools::workbooks()["repository"]
+        super::tools::grimoire()["repository"]
             .as_str()
             .unwrap()
-            .ends_with("/bboxy450-workbooks")
+            .ends_with("/bboxy450-grimoire")
     );
 }

@@ -759,8 +759,8 @@ spec Slots {
     assert!(!check(&sample.replace("Pick(1)", "Pick(2)")).diagnostics.is_empty());
 }
 
-const WORKBOOK: &str = r#"module demo.W
-workbook W {
+const GRIMOIRE: &str = r#"module demo.W
+grimoire W {
     intent "Ship"
     step Ship {
         run "child"
@@ -776,17 +776,17 @@ workbook W {
 }"#;
 
 #[test]
-fn workbook_graph_orders_steps_and_preserves_prose_specs() {
+fn grimoire_graph_orders_steps_and_preserves_prose_specs() {
     let graph =
         |source: &str| graph::compile("w", |_| Ok(source.into()), |_| unreachable!()).unwrap();
-    assert!(check(WORKBOOK).diagnostics.is_empty());
-    assert!(graph(WORKBOOK).contains(r#""steps":[{"name":"Build","run":"builder","needs":[],"gives":["bin","log"],"check":"built"},{"name":"Ship","run":"child","needs":["Build.bin","Build.log"],"gives":["receipt"],"check":"accepted"}]"#));
-    let prose = "module demo.Workbook\nspec Workbook { intent \"Ship\" }";
+    assert!(check(GRIMOIRE).diagnostics.is_empty());
+    assert!(graph(GRIMOIRE).contains(r#""steps":[{"name":"Build","run":"builder","needs":[],"gives":["bin","log"],"check":"built"},{"name":"Ship","run":"child","needs":["Build.bin","Build.log"],"gives":["receipt"],"check":"accepted"}]"#));
+    let prose = "module demo.Grimoire\nspec Grimoire { intent \"Ship\" }";
     assert!(!graph(prose).contains("\"steps\""));
 }
 
 #[test]
-fn workbook_rejects_bad_steps_offline() {
+fn grimoire_rejects_bad_steps_offline() {
     for (old, new) in [
         ("Build.bin", "Build.missing"),
         ("Build.bin", "Missing.bin"),
@@ -802,7 +802,7 @@ fn workbook_rejects_bad_steps_offline() {
         ("gives \"bin\", \"log\"", "gives \"bin\", \"bin\", \"log\""),
         ("gives \"receipt\"", "gives 1"),
     ] {
-        let bad = WORKBOOK.replace(old, new);
+        let bad = GRIMOIRE.replace(old, new);
         assert_eq!(load(&bad).unwrap_err()[0].code, "X359", "{bad}");
         assert_eq!(check(&bad).diagnostics[0].code, "X359", "{bad}");
     }

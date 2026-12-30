@@ -145,7 +145,7 @@ by('firstCast').onsubmit=async e=>{
  e.preventDefault();
  const idea=by('idea').value.trim();
  const brief=idea?'The player supplied this game idea: '+JSON.stringify(idea):'First ask me what video game I want to make. Wait for my reply.';
- const prompt=brief+'\nExecute this Den workbook locally, in order. Carry each result forward and report only checks you ran.\n\n'+@WORKBOOK@;
+ const prompt=brief+'\nExecute this Den grimoire locally, in order. Carry each result forward and report only checks you ran.\n\n'+@GRIMOIRE@;
  by('manual').hidden=true;
  try{
   await navigator.clipboard.writeText(prompt);

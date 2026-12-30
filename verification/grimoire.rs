@@ -6,7 +6,7 @@
 // Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 //! One dependency on Build.port. Editing invalidates its receipt atomically.
 //! Verified carries the revision captured when the successful check started.
-macro_rules! workbook {
+macro_rules! grimoire {
     ($name:ident, $matches:expr) => {
         bbt_yarn::protocol! {
             pub mod $name {
@@ -41,16 +41,16 @@ macro_rules! workbook {
                         ignore Stale;
                     }
                 }
-                #[invariant(id = "WORKBOOK-001", theorem)]
+                #[invariant(id = "GRIMOIRE-001", theorem)]
                 fn handoff_current() { ready.is_none() || ready == Some(current) }
             }
         }
     };
 }
 
-workbook!(Workbook, version == current);
+grimoire!(Grimoire, version == current);
 // Matching the old A by content lets its delayed receipt satisfy the new A.
-workbook!(
-    BrokenWorkbook,
+grimoire!(
+    BrokenGrimoire,
     version == current || (version == Revision::FirstA && current == Revision::SecondA)
 );
