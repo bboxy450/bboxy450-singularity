@@ -298,7 +298,10 @@ def verify_pane(app, first_id, first, pid, expected_pane):
     pane = opened["pane"]
     assert opened["seat"] == first_id and pane == expected_pane != first_id
     assert app.ctl("ui", "layout")["focused"] == focused
-    app.ctl("ui", "focus", pane)
+    # The first browser_open already chose a background tab. Only the window can reveal it.
+    assert app.evaluate(first, "document.title", pane=pane) == "Shared browser"
+    app.ctl("ui", "focus", first_id)
+    app.ctl("ui", "open", "browser", pane_page("Shared browser"))
     assert app.host(first_id)[0] == pid, "presenting the page started another browser"
     pane_frame(app, pane)
     before = app.root / "window-before.png"
