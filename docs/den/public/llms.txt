@@ -15,12 +15,14 @@ Run in the project directory. No Git or account needed for local checking.
 
 Expect 2 states and 2 transitions. Import the generated .bboxy/den.mcp.json into the harness for den_check and den_render. Only use init --skill if requested. It writes to your home directory.
 
-## Play the last heart
-- [LastHeart.den](https://den.bboxy450.lol/LastHeart.den) gives chat two attacks. Download the file to your project.
+## Blueprinting
+- [Manifest](https://den.bboxy450.lol/vessel.den)
+- [Tasks](https://den.bboxy450.lol/Ripple.den)
 
-    bboxy450-den check LastHeart.den
+    bboxy450-den check Ripple.den
+    bboxy450-den graph Ripple.den
 
-Expect 3 states and 6 transitions. In a disposable copy, change hearts > 2 to hearts >= 2. Check the copy. Expect X601 after Bonk then Fireball. Test the same moves in the real game before claiming the rule holds there.
+Check the width, build the mesh, then measure the print. Record evidence separately for each step. A closed mesh does not establish the physical dimensions of a print.
 
 ## Learn by breaking a law
 - [Moon.den](https://den.bboxy450.lol/Moon.den) holds meals <= 1.

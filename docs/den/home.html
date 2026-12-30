@@ -3,26 +3,26 @@
 Inspired by the operator's Eternis Finance reference. Original Two Mouths study. -->
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Den — A manifestation language</title>
-<meta name="description" content="Give your game a rule. Den finds the combo that breaks it before chat does.">
+<meta name="description" content="Den is a verifiable prompt system. Turn an idea into a blueprint, run its tasks and track the evidence.">
 <link rel="alternate" type="text/plain" href="/llms.txt"><link rel="stylesheet" href="/ink.css">
 <header><a class="mark" href="/">.den</a><nav><a href="/architecture/">Singularity ↗</a><a href="/paper.html">Grimoire</a><a href="/llms.txt">llms.txt</a></nav><button id="pause">Pause</button></header>
 <main>
 <section class="cover">
 <div class="white"><h1>Manifest<br><span id="word">worlds</span></h1>
-<div class="lead"><p>Magic for machines.<br>Tell your agent what to build and what must never break.</p>
+<div class="lead"><p>Den is a verifiable prompt system.</p>
 <div class="actions"><a class="solid" href="#cast">Get Den ↓</a><button id="copy">Copy agent prompt</button></div><small id="note" role="status"></small></div></div>
 <div class="sky"><canvas id="field" aria-hidden="true"></canvas>
-<div class="rail"><span>[ .DEN / 01 ]</span><a href="#raid">Play as chat ↓</a><button id="shift">Next spell ↗</button></div></div>
+<div class="rail"><span>[ .DEN / 01 ]</span><a href="#blueprint">See the blueprint ↓</a><button id="shift">Next spell ↗</button></div></div>
 </section>
-<section id="raid">
-<div><h2>You’re chat. <br>End my run.</h2>
-<p id="hint">Den found a kill combo. Bonk, then Fireball.</p>
-<a href="/LastHeart.den" download>Download LastHeart.den ↓</a></div>
-<div class="arena">
-<div class="lives" aria-hidden="true"><i></i><i></i><i></i></div>
-<div id="score" role="status">3 hearts</div>
-<div class="hits"><button id="bonk">Bonk</button><button id="fire">Fireball</button><button id="save" hidden>Protect my last heart</button><button id="again" aria-label="Restart round">↻</button></div>
-</div></section>
+<section id="blueprint">
+<div><h2>Blueprinting.</h2>
+<p>Distill your idea into a <a href="/vessel.den">manifest</a>. Define what each <a href="/Ripple.den">task</a> must prove. Your agent runs the tasks and tracks the results.</p></div>
+<ol aria-label="Vase blueprint progress">
+<li>“Make a wave-shaped vase that fits my 90 mm shelf.”</li>
+<li><a href="/ripple.json">Check the fit</a><span>90 mm · Passed</span></li>
+<li><a href="/ripple.stl">Build the vase</a><span>Mesh closed</span></li>
+<li>Measure the print<span>Pending</span></li>
+</ol></section>
 <section id="walk" class="spread">
 <div class="study"><img src="/ripple.svg" alt="Ripple, a fluted vessel generated from a Den manifest" width="480" height="510" loading="lazy"></div>
 <div><h2>Path<wbr>walking.</h2><p>Follow one idea from a sentence to a 3D print.</p>
@@ -47,9 +47,9 @@ Inspired by the operator's Eternis Finance reference. Original Two Mouths study.
 </div>
 <div class="commands">
 <h3>First cast</h3>
-<p>Put Den on your PATH. Save <a href="/LastHeart.den" download>LastHeart.den</a> in your project.</p>
+<p>Put Den on your PATH. Save <a href="/Ripple.den" download>Ripple.den</a> in your project.</p>
 <pre id="commands">bboxy450-den init
-bboxy450-den check LastHeart.den</pre>
+bboxy450-den check Ripple.den</pre>
 <button hidden id="copyRun">Copy commands</button>
 </div>
 </section></main>
@@ -108,41 +108,6 @@ c.onpointerleave=()=>aim=.5;
 new IntersectionObserver(([e])=>{visible=e.isIntersecting;start()}).observe(c);
 document.addEventListener('visibilitychange',start);
 addEventListener('resize',size);size();start();
-const {moves,combo}=@MATCH@;
-let hp=3,protectedRun=false;
-const lives=[...document.querySelectorAll('.lives i')];
-function showRound(message){
- lives.forEach((el,j)=>el.classList.toggle('gone',j>=hp));
- by('score').textContent=message;
- by('bonk').hidden=by('fire').hidden=hp===0;
- by('save').hidden=hp!==0;
-}
-function hit(move){
- if(!hp)return;
- const was=hp;
- hp=!protectedRun&&hp===Number(combo[0][1])&&move===combo[1][0]?Number(combo[1][1]):moves[hp][move];
- if(!hp){
-  by('hint').textContent='You got me. Now change one rule.';
-  showRound('Game over');by('save').focus({preventScroll:true});return
- }
- if(!paused&&!quiet.matches)document.querySelector('.lives').animate(
-  [{transform:'translateX(0)'},{transform:'translateX(-7px)'},{transform:'translateX(5px)'},{transform:'translateX(0)'}],{duration:210});
- const count=hp===1?'1 heart':hp+' hearts';
- if(protectedRun&&was===2&&move==='Fireball'){
-  by('hint').textContent='Same combo. I survive. Den checked every move.';
-  showRound('Fireball blocked · 2 hearts')
- }else {
-  if(!protectedRun&&hp===1)by('hint').textContent='One heart left. Reset ↻ and try Bonk first.';
-  showRound(hp===was?'Blocked · '+count:count)
- }
-}
-function restart(safe){
- hp=3;protectedRun=safe;
- by('hint').textContent=safe?'“Chat can’t take my last heart.” Try Bonk, then Fireball.':'Den found a kill combo. Bonk, then Fireball.';
- showRound('3 hearts');by('bonk').focus({preventScroll:true})
-}
-by('bonk').onclick=()=>hit('Bonk');by('fire').onclick=()=>hit('Fireball');
-by('save').onclick=()=>restart(true);by('again').onclick=()=>restart(false);
 function detect(ua,platform='',arch='',bits='',touch=0){
  if(/Android|iPhone|iPod|iPad|CrOS/i.test(ua+' '+platform)||(/Macintosh/.test(ua)&&touch>1))return '';
  const os=platform||ua;
@@ -177,7 +142,7 @@ by('copyRun').onclick=async()=>{
  catch{getSelection().selectAllChildren(code);button.textContent='Selected for copying'}
  setTimeout(()=>button.textContent='Copy commands',2200)
 };
-by('copy').onclick=async()=>{let s='Use the matching desktop build from https://github.com/bboxy450/bboxy450-den/releases/tag/v0.2.1 in this project. Verify its published checksum. Run bboxy450-den init in my project. Ask what I want players to do and what they must never be able to do. Model that rule in a .den file. Use https://den.bboxy450.lol/LastHeart.den as a small example. Show the shortest way to break my rule, fix it, then test that move in my game.';
+by('copy').onclick=async()=>{let s='Use the matching desktop build from https://github.com/bboxy450/bboxy450-den/releases/tag/v0.2.1 in this project. Verify its published checksum. Run bboxy450-den init in my project. Refine my idea into a .den manifest with measurable constraints. Break it into tasks with inputs, outputs and checks. See https://den.bboxy450.lol/Ripple.den for an example. Execute the tasks, record evidence and leave unverified work pending.';
 try{await navigator.clipboard.writeText(s);by('note').textContent='Copied. Paste into your agent.'}catch{by('note').textContent=s}};
 
 </script></html>

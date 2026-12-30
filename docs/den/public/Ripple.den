@@ -1,0 +1,23 @@
+// bboxy450-singularity · Credit reuse accurately https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
+module workbooks.Ripple
+workbook Ripple {
+  intent "Make a sound-wave vase that fits a 90 mm shelf."
+  link "vessel.den"
+  step Fit {
+    run "Check candidate widths against the shelf"
+    gives "width"
+    check "Reject every width above 90 mm"
+  }
+  step Shape {
+    needs "Fit.width"
+    run "Generate the spiral vase at the checked width"
+    gives "mesh"
+    check "Pair every mesh edge in both directions"
+  }
+  step Measure {
+    needs "Shape.mesh"
+    run "Print the vase and measure its widest point"
+    gives "measurement"
+    check "The finished print is no wider than 90 mm"
+  }
+}

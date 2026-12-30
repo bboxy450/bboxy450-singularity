@@ -104,18 +104,11 @@ nav{order:3;width:100%}
  footer a{display:flex;align-items:center;min-height:44px}
  footer a:nth-child(even){justify-content:flex-end}
 }
-
-#raid{display:grid;grid-template-columns:1fr 1fr;align-items:stretch}
-#raid>div{padding:clamp(18px,2vw,38px) var(--pad);min-width:0}
-#raid h2{font-size:clamp(30px,4vw,80px);line-height:.94}
-#raid p{font-size:clamp(16px,1.35vw,24px);max-width:38em;margin:.85em 0}
-#raid a,#score{font:14px/1.35 monospace}
-.arena{background:var(--ink);color:white;display:grid;place-content:center;justify-items:center;gap:14px}
-.lives,.hits{display:flex;gap:10px}
-.lives i{width:clamp(46px,5vw,96px);aspect-ratio:11/10;background:white;clip-path:polygon(9% 0,36% 0,36% 10%,45% 10%,45% 20%,55% 20%,55% 10%,64% 10%,64% 0,91% 0,91% 10%,100% 10%,100% 50%,91% 50%,91% 60%,82% 60%,82% 70%,73% 70%,73% 80%,64% 80%,64% 90%,55% 90%,55% 100%,45% 100%,45% 90%,36% 90%,36% 80%,27% 80%,27% 70%,18% 70%,18% 60%,9% 60%,9% 50%,0 50%,0 10%,9% 10%)}
-.lives .gone{background:repeating-linear-gradient(-45deg,#ffffff77 0 2px,transparent 2px 5px)}
-.hits button{min-height:44px;min-width:44px;padding:8px 18px;border:1px solid white}
-.hits button:active{transform:translateY(2px)}
-.hits [hidden]{display:none}
-#again{padding:0;background:transparent;color:white;font-size:23px}
-@media(max-width:720px){#raid{grid-template-columns:100%}#raid h2{font-size:8vw}#raid p{min-height:2.7em}.hits button{padding:8px 12px}.arena{gap:9px}}
+#blueprint{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:var(--pad);padding:var(--pad)}
+#blueprint h2{font-size:5.4vw}
+#blueprint p{font-size:clamp(18px,1.6vw,32px);line-height:1.24;max-width:35em;margin:1em 0 0;letter-spacing:-.025em}
+#blueprint ol{margin:0;padding:0;list-style:none}
+#blueprint li{display:flex;justify-content:space-between;align-items:center;gap:8px;border-top:1px solid;padding:14px 0}
+#blueprint li:first-child{border:0;padding-top:0;font-size:clamp(17px,1.5vw,28px);letter-spacing:-.025em}
+#blueprint span{font:clamp(11px,1vw,18px) monospace}
+@media(max-width:820px){#blueprint{grid-template-columns:100%}#blueprint h2{font-size:10vw}#blueprint li{font-size:14px}}
