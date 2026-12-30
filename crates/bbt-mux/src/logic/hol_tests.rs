@@ -132,9 +132,10 @@ fn recovery_child() {
     // Match the post-readiness startup audit while the same retained index is
     // rebuilding. These independent readers must not occupy the request owner.
     crate::store::events::verify_history_after_ready(&config.run_dir, rt.handle());
-    // The temporary directory is created only by real recovery, after chain
-    // verification on the unfixed implementation. No artificial delay/fault.
-    while !in_flight(&knowledge) {
+    // Recovery creates its directory before persisting the first cursor.
+    // Wait for the checkpoint that this test will resume after shutdown.
+    const REBUILD: &str = "provenance/jsonl/rebuild/v1";
+    while !in_flight(&knowledge) || store.get(REBUILD).unwrap().is_none() {
         assert!(
             start.elapsed() < Duration::from_secs(120),
             "recovery never started"
@@ -319,7 +320,7 @@ fn recovery_child() {
     );
     let cursor = || -> u64 {
         let bytes = store
-            .get("provenance/jsonl/rebuild/v1")
+            .get(REBUILD)
             .unwrap()
             .expect("durable recovery cursor");
         serde_json::from_slice::<serde_json::Value>(&bytes).unwrap()["projection"]["cursor"]

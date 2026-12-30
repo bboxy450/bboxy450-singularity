@@ -1257,7 +1257,11 @@ publish-release: release
 	tag='v$(APP_VERSION)'; if git rev-parse -q --verify "refs/tags/$$tag" >/dev/null; then \
 	  test "$$(git rev-list -1 "$$tag")" = "$$(git rev-parse HEAD)"; git verify-tag "$$tag"; \
 	else git tag -s "$$tag" -m '$(APP) $(APP_VERSION)'; fi; \
-	GIT_TERMINAL_PROMPT=0 git push origin HEAD:main "refs/tags/$$tag"; \
+	export GIT_TERMINAL_PROMPT=0; \
+	git fetch origin main; \
+	if git merge-base --is-ancestor HEAD origin/main; then \
+	  git push origin "refs/tags/$$tag"; \
+	else git push --atomic origin HEAD:main "refs/tags/$$tag"; fi; \
 	public_tag="singularity-$$tag"; \
 	gh release create "$$public_tag" --repo '$(RELEASE_REPO)' --target main '$(ARCHIVE)' '$(ARCHIVE).sha256' '$(ARCHIVE).asc' --title 'Singularity $(APP_VERSION)' --notes "Signed source tag: https://github.com/bboxy450/bboxy450-singularity/releases/tag/$$tag · https://github.com/bboxy450/bboxy450-singularity/commit/$$(git rev-parse HEAD)"
 
