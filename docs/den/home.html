@@ -32,13 +32,28 @@ Inspired by the operator's Eternis Finance reference. Original Two Mouths study.
 <details name="seal"><summary>04　Manifest the artifact</summary><p>Read the <a href="/ripple.json">compiled graph</a>. Download the <a href="/ripple.stl">mesh</a>. The final witness is a measurement of the print.</p></details>
 </div></section>
 <a class="portal" href="/architecture/#factory"><span>Software<br>factory.</span><span>↗</span><small>56 .den files. 1,389 Rust files. One graph. Walk from manifest to manifestation and copy the prompt to rebuild Singularity.</small></a>
-<section class="spread" id="cast"><div><h2>Cast<br>locally.</h2><p>Extract the binary to a directory on your PATH.</p>
-<div class="actions"><select id="os" aria-label="Operating system"></select><a class="solid" id="get" href="https://github.com/bboxy450/bboxy450-den/releases/tag/v0.2.1">Download Den ↓</a></div><p><a href="https://github.com/bboxy450/bboxy450-den/releases/tag/v0.2.1">Checksums & builds ↗</a></p></div>
-<div><pre>bboxy450-den init
-bboxy450-den check .bboxy/Moon.den</pre><p>Run in your project. Import <code>.bboxy/den.mcp.json</code> in your harness.</p>
-<p><a href="/inspiration.zip">Download a creative bundle ↓</a></p><small>Light.den + artwork. Requires attachment support after 0.2.1.</small></div></section>
-</main>
-<footer><a href="/Website.den">Website.den</a><a href="/paper.html">Read the paper</a><a href="/llms-full.txt">Agent manual</a><a href="https://github.com/bboxy450/bboxy450-singularity">GitHub ↗</a></footer>
+<section id="cast">
+<div class="binary">
+<h2>Get Den<span>v0.2.1</span></h2>
+<details id="builds" open><summary>Desktop builds</summary>
+<div id="options">
+<a data-build="macos-arm64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.2.1/bboxy450-den-macos-arm64.zip">Mac · Apple silicon</a>
+<a data-build="macos-x64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.2.1/bboxy450-den-macos-x64.zip">Mac · Intel</a>
+<a data-build="linux-x64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.2.1/bboxy450-den-linux-x64.zip">Linux · x64</a>
+<a data-build="windows-x64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.2.1/bboxy450-den-windows-x64.zip">Windows · x64</a>
+</div>
+<a id="hashes" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.2.1/SHA256SUMS">Checksums ↗</a>
+</details>
+</div>
+<div class="commands">
+<h3>First cast</h3>
+<p>Unzip Den into a folder on your PATH.</p>
+<pre id="commands">bboxy450-den init
+bboxy450-den check .bboxy/Moon.den</pre>
+<button hidden id="copyRun">Copy commands</button>
+</div>
+</section></main>
+<footer><a href="/Website.den">Website.den</a><a href="/inspiration.zip">Light.den + art ↓</a><a href="/llms-full.txt">Agent manual</a><a href="https://github.com/bboxy450/bboxy450-singularity">GitHub ↗</a></footer>
 <script>
 
 const words=["worlds","games","sigils","machines","rituals","servitors","robotics","cinema","architecture","sound design","city building","dungeon design","level design","pixel art","procedural worlds","speedrunning","boss fights","arcade cabinets","pinball","roguelikes","3D printing","CNC machining","laser cutting","woodwork","metalwork","ceramics","fabrication","furniture","jewelry","textiles","synths","field recording","mixing","mastering","sampling","ambient sound","drum machines","album covers","live visuals","concert lighting","screenwriting","storyboards","editing","compositing","animation","motion graphics","color grading","short films","documentaries","stop motion","illustration","painting","typography","zines","comics","murals","sculpture","collage","posters","photography","spaceflight","star maps","moon bases","telescopes","orbital mechanics","planetariums","weather balloons","radio astronomy","rocketry","satellites","greenhouses","hydroponics","gardens","aquariums","permaculture","orchards","composting","irrigation","terrariums","beekeeping","agents","swarms","inference","tool calling","prompting","local models","evals","fine-tuning","model routing","retrieval","data science","dashboards","databases","SQL","stream processing","event logs","observability","analytics","search","visualization","compilers","interpreters","type systems","theorem proving","formal methods","TLA+","Lean","Rust","WebAssembly","embedded systems","serverless","containers","deployment","reliability","backups","networking","distributed systems","build systems","release engineering","infrastructure","game engines","physics","particles","lighting","ray tracing","shaders","rendering","procedural textures","rigging","virtual reality","startups","small business","product design","operations","forecasting","accounting","supply chains","contracts","legal drafting","enterprises","novels","poetry","podcasts","newsletters","magazines","translation","bookbinding","archives","publishing","creative writing","castles","cathedrals","bridges","treehouses","tiny homes","interiors","urban design","railways","maps","landscapes","wearables","sensors","firmware","microcontrollers","circuit boards","electronics","kinetic art","drones","home automation","ham radio","math","geometry","fractals","cellular automata","simulation","optimization","graph theory","combinatorics","logic","puzzles","education","lessons","flashcards","language learning","interactive books","museum exhibits","science fairs","workshops","tutorials","classrooms","magick","alchemy","sigils","grimoires","tarot","rituals","familiars","servitors","dreams","manifestation"], by=id=>document.getElementById(id);
@@ -104,10 +119,6 @@ by('bite').onclick=()=>{
  reset(broken);by('lab').className='lab first';by('result').textContent='Bite → accepted · 1 meal';
  timer=setTimeout(()=>{by('lab').className=broken?'lab first fail':'lab first held';by('result').textContent=broken?'X601 · Bite → Bite · 2 meals. Law broken.':'Bite → NoMoon · 1 meal. Law held.'},paused?0:750)
 };
-const select=by('os'),systems={'macos-arm64':'Mac · Apple silicon','macos-x64':'Mac · Intel','linux-x64':'Linux · x64','windows-x64':'Windows · x64'};
-for(const [id,name] of Object.entries(systems))select.add(new Option(name,id));
-const release='https://github.com/bboxy450/bboxy450-den/releases/';
-select.add(new Option('Desktop platform',''),0);
 function detect(ua,platform='',arch='',bits='',touch=0){
  if(/Android|iPhone|iPod|iPad|CrOS/i.test(ua+' '+platform)||(/Macintosh/.test(ua)&&touch>1))return '';
  const os=platform||ua;
@@ -115,21 +126,34 @@ function detect(ua,platform='',arch='',bits='',touch=0){
  if(/arm|aarch64|i[3-6]86|Win32/i.test(arch+' '+ua)||bits==='32')return '';
  return /Windows|Win32/i.test(os)?'windows-x64':/Linux/i.test(os)?'linux-x64':''
 }
+const builds=by('builds'),options=by('options'),links=[...options.children];
 let chosen=false;
-function pick(){
- const id=select.value;
- by('get').href=release+(id?'download/v0.2.1/bboxy450-den-'+id+'.zip':'tag/v0.2.1');
- by('get').textContent=id?'Download Den ↓':'All downloads ↗';
+function pick(id){
+ const match=links.find(a=>a.dataset.build===id);
+ if(chosen||match===by('get'))return;
+ for(const link of links){link.removeAttribute('id');options.append(link)}
+ if(match){match.id='get';builds.before(match)}
+ builds.open=!match;
+ builds.querySelector('summary').textContent=match?'Other builds & checksums':'Desktop builds'
 }
+for(const link of links)link.onclick=()=>{chosen=true};
+builds.querySelector('summary').onclick=()=>{chosen=true};
+builds.onkeydown=e=>{
+ if(e.key==='Escape'){builds.open=false;builds.querySelector('summary').focus()}
+};
 function suggest(hints={}){
- if(chosen)return;
- select.value=detect(navigator.userAgent,navigator.userAgentData?.platform,hints.architecture,hints.bitness,navigator.maxTouchPoints);
- pick()
+ pick(detect(navigator.userAgent,navigator.userAgentData?.platform,hints.architecture,hints.bitness,navigator.maxTouchPoints))
 }
-select.onchange=()=>{chosen=true;pick()};
 suggest();
 navigator.userAgentData?.getHighEntropyValues?.(['architecture','bitness']).then(suggest).catch(()=>{});
-by('copy').onclick=async()=>{let s='Use Den from '+by('get').href+' in this project. Verify its published checksum. Run bboxy450-den init locally, check .bboxy/Moon.den, then ask for intent and one law. Write the manifest. Bind a servitor. Model the law as a ward. Show a failing trace, fix it, and verify the result in the running project.';
+by('copyRun').hidden=false;
+by('copyRun').onclick=async()=>{
+ const button=by('copyRun'),code=by('commands');
+ try{await navigator.clipboard.writeText(code.textContent);button.textContent='Copied ✓'}
+ catch{getSelection().selectAllChildren(code);button.textContent='Selected for copying'}
+ setTimeout(()=>button.textContent='Copy commands',2200)
+};
+by('copy').onclick=async()=>{let s='Use the matching desktop build from https://github.com/bboxy450/bboxy450-den/releases/tag/v0.2.1 in this project. Verify its published checksum. Run bboxy450-den init locally, check .bboxy/Moon.den, then ask for intent and one law. Write the manifest. Bind a servitor. Model the law as a ward. Show a failing trace, fix it, and verify the result in the running project.';
 try{await navigator.clipboard.writeText(s);by('note').textContent='Copied. Paste into your agent.'}catch{by('note').textContent=s}};
 
 </script></html>

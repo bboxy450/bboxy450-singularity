@@ -155,3 +155,14 @@ linear=[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in channels]
 contrast=1.05/(.05+sum(v*k for v,k in zip(linear,(.2126,.7152,.0722))))
 assert contrast>=4.5
 print(f'Website.den · selection 4/16 · mutation X601 · white/ink {contrast:.2f}:1')
+
+# Keep the installation surface in sync with the compiled design record.
+home = (public / 'index.html').read_text()
+install = home.split('id="cast"', 1)[1].split('</section>', 1)[0]
+assert '<select' not in install and install.count('data-build=') == 4
+assert '<details id="builds" open>' in install and install.count('/SHA256SUMS"') == 1
+for platform in ('macos-arm64', 'macos-x64', 'linux-x64', 'windows-x64'):
+    assert install.count(f'/bboxy450-den-{platform}.zip"') == 1
+assert install.count('<details') == 1 and install.count('id="copyRun"') == 1
+commands = install.split('<pre id="commands">', 1)[1].split('</pre>', 1)[0]
+assert commands.splitlines() == ['bboxy450-den init', 'bboxy450-den check .bboxy/Moon.den']
