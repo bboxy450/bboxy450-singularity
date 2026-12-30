@@ -61,6 +61,7 @@ function modules(key){
 let selected=null;
 async function inspect(){
  const n=nodes.find(v=>v.href===location.hash);
+ if(n&&!motion.matches&&!paused&&$('detail').hidden)$('detail').animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:240,easing:'ease-out'});
  selected=n;$('detail').hidden=!n;$('body').replaceChildren();if(!n)return;
  const v=parts[n.k];add('h2',n.label.split('/').pop());
  if(n.index<0){
@@ -84,7 +85,7 @@ async function inspect(){
 }
 function close(){history.replaceState(null,'',location.href.split('#')[0]);inspect();paint()}
 $('close').onclick=close;addEventListener('hashchange',inspect);
-const roots={},nodes=[],arcs=[],gap=12;
+const roots={},nodes=[],arcs=[],gap=3;
 const count=keys.reduce((s,k)=>s+parts[k].files.length+gap,0);
 function node(k,index,a,r){
  const n={k,index,a,r,label:index<0?k+'.den':parts[k].files[index],x:r*Math.cos(a),y:r*Math.sin(a),href:'#part/'+k+(index<0?'':'/'+index)};
@@ -96,7 +97,7 @@ for(const k of keys){
  const mid=angle+step*(len+gap)/2;
  roots[k]=node(k,-1,mid,.694);
  for(let i=0;i<len;i++){
-  const a=angle+step*(i+gap/2),r=.844+.047*(i%3)+.048*Math.sin(5*a)+.028*Math.cos(11*a);
+  const a=angle+step*(i+gap/2),r=.802+.039*(i%3)+.023*Math.sin(4*a);
   node(k,i,a,r)
  }
  angle+=step*(len+gap)
@@ -114,6 +115,7 @@ for(const [from,to] of edges){
 let w,h,unit,zoom=1,dx=0,dy=0,t=0,visible=[];
 function paint(){
  const r=unit*zoom,period=2.48*r;
+ if(!r)return;
  dx-=Math.round(dx/period)*period;dy-=Math.round(dy/period)*period;
  const focus=hover||selected||hits[match];
  $('reset').textContent=Math.round(zoom*100)+'%';
@@ -124,22 +126,29 @@ function paint(){
   for(let ix=Math.ceil((-bounds-cx)/period);ix<=(w+bounds-cx)/period;ix++){
    const x=cx+ix*period,y=cy+iy*period;
    const central=ix===0&&iy===0;
-   const opacity=central?1:.32;
+   const fade=Math.min(1,Math.max(0,(Math.hypot(x-w/2,y-h/2)/period-.25)*1.65));
+   const opacity=1-fade;
+   if(opacity<.005)continue;
    g.save();g.translate(x,y);g.scale(r,r);
    g.lineWidth=.8/r;
    for(const e of arcs){
-    g.globalAlpha=opacity*(focus?e.from===focus.k||e.to===focus.k?.94:.059:.23);g.stroke(e.path)
+    const lit=focus && (e.from===focus.k||e.to===focus.k);
+    g.globalAlpha=opacity*(lit ? .94 : focus ? .10 : .255);g.stroke(e.path)
    }
-   g.globalAlpha=.69*opacity;g.beginPath();
+   g.globalAlpha=.88*opacity;g.beginPath();
    for(const n of nodes){
     const px=x+n.x*r,py=y+n.y*r;
     if(px< -r*.14||px>w+r*.14||py< -r*.14||py>h+r*.14)continue;
-    visible.push({x:px,y:py,n});
+    if(opacity>.18)visible.push({x:px,y:py,n});
     if(n.index<0)continue;
-    const dr=.016+.017*(n.index%3)+.032*(1+Math.cos(7*n.a+t));
-    g.moveTo(n.x,n.y);g.lineTo(n.x*(1+dr),n.y*(1+dr))
+    const wave=Math.sin(3*n.a+t),bend=Math.cos(5*n.a-t*.62);
+    const r0=.91+.024*wave,dr=.075+.061*wave+.054*bend;
+    const lift=pointer.a<.001?0:Math.exp(-((px-pointer.x)**2+(py-pointer.y)**2)/(unit*unit*.08))*pointer.a;
+    const end=1.10+dr+.11*lift;
+    g.moveTo(n.x*r0,n.y*r0);
+    g.quadraticCurveTo(n.x-n.y*(.065*wave+.08*lift),n.y+n.x*(.065*wave+.08*lift),n.x*end,n.y*end)
    }
-   g.lineWidth=Math.min(2,.003*r)/r;g.stroke();
+   g.lineWidth=Math.min(2.2,.00265*r)/r;g.stroke();
    for(const n of Object.values(roots)){
     const active=n.k===focus?.k;
     g.globalAlpha=opacity;g.beginPath();g.arc(n.x,n.y,(active?5:Math.min(4,Math.max(1.7,r*.007)))/r,0,tau);g.fill();
@@ -148,10 +157,10 @@ function paint(){
    g.restore();
    if(central&&Math.abs(dx)<w*.42&&Math.abs(dy)<h*.41){
     g.textAlign='center';g.globalAlpha=1;
-    const title=focus?focus.label.split('/').pop():'Singularity';
-    g.font='500 '+Math.min(59,r*.125)+'px Helvetica,Arial,sans-serif';
-    g.fillText(title,x,y,Math.min(.68*r,w*.62));
-    if(r>140){g.font=Math.min(14,Math.max(9,r*.033))+'px monospace';g.fillText(focus?(focus.index<0?parts[focus.k].files.length+' Rust files':focus.k+'.den'):'56 .den  /  1,389 .rs',x,y+Math.min(30,.11*r),r*.65)}
+    const title=focus&&!selected?focus.label.split('/').pop():'Singularity';
+    g.font='500 '+Math.min(68,r*.155)+'px Helvetica,Arial,sans-serif';
+    g.letterSpacing='-0.055em';g.fillText(title,x,y,Math.min(.70*r,w*.62));g.letterSpacing='0px';
+    if(r>108){g.font=Math.min(14,Math.max(9,r*.033))+'px monospace';g.fillText(focus&&!selected?(focus.index<0?parts[focus.k].files.length+' Rust files':focus.k+'.den'):'56 .den  /  1,389 .rs',x,y+Math.min(30,.11*r),r*.65)}
    }
   }
  }
@@ -159,6 +168,7 @@ function paint(){
  for(const p of [...priority,...visible]){
   const {n,x,y}=p;
   const active=n===focus;
+  if(active&&zoom<=1.1)continue;
   if(!active&&(n.index<0?zoom<1.38:zoom<5))continue;
   if(y<80||y>h-58||x<0||x>w)continue;
   const text=n.label.split('/').pop();
@@ -171,6 +181,7 @@ function paint(){
   if(active){g.fillStyle='white';g.beginPath();g.arc(x,y,4,0,tau);g.fill()}
  }
 }
+const pointer={x:0,y:0,a:0},aim={x:0,y:0,a:0};
 let start,hover=null,hits=[],match=0;
 const touches=new Map();
 function nearest(e){
@@ -207,10 +218,12 @@ addEventListener('keydown',e=>{
  if(e.key==='-')scaleBy(.625)
 });
 plot.onpointerdown=e=>{
+ Object.assign(aim,{x:e.clientX,y:e.clientY,a:1});hover=nearest(e);
  plot.setPointerCapture(e.pointerId);touches.set(e.pointerId,e);
  start={x:e.clientX,y:e.clientY,moved:touches.size>1}
 };
 plot.onpointermove=e=>{
+ Object.assign(aim,{x:e.clientX,y:e.clientY,a:1});
  const last=touches.get(e.pointerId);
  if(last){
   const other=[...touches.values()].find(p=>p.pointerId!==e.pointerId);
@@ -225,9 +238,9 @@ plot.onpointermove=e=>{
  }else hover=nearest(e);
  plot.style.cursor=hover?'pointer':last?'grabbing':'grab';paint()
 };
-plot.onpointerup=e=>{touches.delete(e.pointerId);if(!start.moved)openNode(nearest(e));paint()};
-plot.onpointercancel=e=>touches.delete(e.pointerId);
-plot.onpointerleave=()=>{hover=null;paint()};
+plot.onpointerup=e=>{touches.delete(e.pointerId);if(!start.moved)openNode(nearest(e));aim.a=0;paint()};
+plot.onpointercancel=e=>{aim.a=0;touches.delete(e.pointerId)};
+plot.onpointerleave=()=>{aim.a=0;hover=null;paint()};
 plot.onwheel=e=>{e.preventDefault();scaleBy(Math.exp(-e.deltaY*.002),e.clientX,e.clientY)};
 function resize(){
  const oldUnit=unit;
@@ -238,10 +251,14 @@ function resize(){
 $('pause').onclick=()=>{paused=!paused;$('pause').textContent=paused?'Play':'Pause';animate()};
 $('pause').textContent=paused?'Play':'Pause';
 let frame=0,last=0;
+motion.addEventListener('change',e=>{if(e.matches&&!paused)$('pause').click()});
 function animate(ms=0){
  if(frame)cancelAnimationFrame(frame);
  if(paused||document.hidden)return;
- if(ms-last>40&&!hover&&!touches.size&&!selected&&!hits.length){last=ms;t+=.018;paint()}
+ const dt=Math.min(48,Math.max(0,ms-last));last=ms;
+ const mix=1-Math.exp(-dt/125);
+ for(const key of ['x','y','a'])pointer[key]+=(aim[key]-pointer[key])*mix;
+ if(!touches.size&&zoom<5){t+=dt*.00048;paint()}
  frame=requestAnimationFrame(animate)
 }
 addEventListener('resize',resize);addEventListener('hashchange',()=>paint());document.addEventListener('visibilitychange',animate);

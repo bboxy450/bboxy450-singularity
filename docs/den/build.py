@@ -132,3 +132,26 @@ for name, count in [('Moon',2), ('Broken',3)]:
         assert verdict['diagnostics'][0]['code']=='X601'
         assert verdict['diagnostics'][0]['message'].count('Bite takes hungry')==2
 (public/'llms-full.txt').write_text('\n\n'.join([(public/'llms.txt').read_text(),manual,paper,(public/'architecture/System.den').read_text()]))
+
+# Verify the design inputs and a broken control for asynchronous selection.
+model = public / 'Selection.den'
+check = ['target/debug/bboxy450-den', 'check', '--json']
+result = json.loads(subprocess.check_output([*check, model]))['report']['records'][0]
+assert (result['states'], result['transitions']) == (4,16)
+with tempfile.TemporaryDirectory() as tmp:
+    mutant = Path(tmp)/model.name
+    mutant.write_text(model.read_text().replace('manual == 0 && shown', 'shown'))
+    bad = subprocess.run([*check,mutant],capture_output=True)
+    assert bad.returncode==1 and b'X601' in bad.stdout and b'SELECT_001' in bad.stdout
+assets = ['Selection.den','ink.css','architecture/map.json']
+bindings = [arg for name in assets for arg in ('--bind',name,public/name)]
+design = json.loads(subprocess.check_output(['target/debug/bboxy450-den','graph', public/'Website.den',*bindings]))
+assert [e['to'] for e in design['edges'] if e['mode']!='link']==assets
+page=(here/'atlas.html').read_text()
+assert page.count('<canvas ')==page.count('type="search"')==1
+ink=(public/'ink.css').read_text().split('--ink:#')[1][:6]
+channels=[int(ink[i:i+2],16)/255 for i in (0,2,4)]
+linear=[v/12.92 if v<=.04045 else ((v+.055)/1.055)**2.4 for v in channels]
+contrast=1.05/(.05+sum(v*k for v,k in zip(linear,(.2126,.7152,.0722))))
+assert contrast>=4.5
+print(f'Website.den · selection 4/16 · mutation X601 · white/ink {contrast:.2f}:1')

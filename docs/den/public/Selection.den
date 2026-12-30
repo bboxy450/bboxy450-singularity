@@ -1,0 +1,22 @@
+// bboxy450-singularity · Credit reuse accurately https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
+module specs.Selection
+spec Selection {
+  intent "A manual download choice survives delayed detection. Two platforms stand for any distinct pair."
+  state { manual: Fin[2] = 0; choice: Fin[2] = 0; shown: Fin[2] = 0 }
+  event Choose(i: Fin[2])
+  event Detect(i: Fin[2])
+  on Choose(i) {
+    case keep if manual == 1 && choice == i => ignore Same
+    case set otherwise => { manual = 1; choice = i; shown = i }
+  }
+  on Detect(i) {
+    case hint if manual == 0 && shown != i => { shown = i }
+    case keep otherwise => ignore Locked
+  }
+  invariant SELECT_001 "The last manual choice wins" = manual == 0 || shown == choice
+  scenario "late browser hint" {
+    Choose(1) ~> accepted
+    Detect(0) ~> ignored Locked
+    expect shown == 1
+  }
+}
