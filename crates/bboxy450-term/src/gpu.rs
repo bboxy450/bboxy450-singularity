@@ -22,14 +22,20 @@ use bbt_ui_model::{
     layout::Rect,
     tokens::Theme,
 };
+#[cfg(target_os = "macos")]
 use block2::RcBlock;
+#[cfg(target_os = "macos")]
 use objc2::rc::Retained;
+#[cfg(target_os = "macos")]
 use objc2::runtime::ProtocolObject;
+#[cfg(target_os = "macos")]
 use objc2_foundation::NSRange;
+#[cfg(target_os = "macos")]
 use objc2_metal::{
     MTLBlitCommandEncoder, MTLCommandBuffer, MTLCommandEncoder, MTLCommandQueue, MTLDevice,
     MTLResourceOptions, MTLTexture, MTLTextureType,
 };
+#[cfg(target_os = "macos")]
 use objc2_quartz_core::CAMetalDrawable;
 use std::time::{Duration, Instant};
 use std::{
@@ -41,6 +47,7 @@ use std::{
 
 enum Acquired {
     Surface(wgpu::SurfaceTexture),
+    #[cfg(target_os = "macos")]
     Metal {
         texture: wgpu::Texture,
         drawable: Drawable,
@@ -60,12 +67,14 @@ impl Acquired {
     fn texture(&self) -> &wgpu::Texture {
         match self {
             Self::Surface(frame) => &frame.texture,
+            #[cfg(target_os = "macos")]
             Self::Metal { texture, .. } => texture,
         }
     }
     fn present(self, context: &DeviceContext) -> Result<(), String> {
         match self {
             Self::Surface(frame) => context.queue.present(frame),
+            #[cfg(target_os = "macos")]
             Self::Metal { drawable, .. } => {
                 // SAFETY: this exact Metal queue/device rendered the imported
                 // drawable. A later command buffer on the same serial queue
@@ -87,6 +96,7 @@ impl Acquired {
 }
 
 const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Rgba8Unorm;
+#[cfg(target_os = "macos")]
 fn timing_marker(
     queue: &wgpu::Queue,
 ) -> Result<Retained<ProtocolObject<dyn MTLCommandBuffer>>, String> {
@@ -1329,6 +1339,12 @@ impl Gpu {
     /// current extent. Reconfiguring wgpu would demand global queue idleness,
     /// which worker preparation cannot promise after the context is shared.
     // Origin/credit: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
+    #[cfg(target_os = "linux")]
+    pub fn resize_native(&mut self, w: u32, h: u32) -> Result<(), String> {
+        self.resize(w, h);
+        Ok(())
+    }
+    #[cfg(target_os = "macos")]
     pub fn resize_native(&mut self, width: u32, height: u32) -> Result<(), String> {
         debug_assert!(self.configured);
         if width == 0 || height == 0 {
@@ -1362,6 +1378,11 @@ impl Gpu {
     pub fn adapter_name(&self) -> &str {
         &self.renderer.context.adapter_info.name
     }
+    #[cfg(target_os = "linux")]
+    pub fn maximum_drawables(&self) -> Option<usize> {
+        None
+    }
+    #[cfg(target_os = "macos")]
     pub fn maximum_drawables(&self) -> Option<usize> {
         // SAFETY: this is the configured Metal surface; the guard owns its
         // lifetime and we only read the layer while a nonblocking lock is held.
@@ -1430,56 +1451,60 @@ impl Gpu {
     }
     pub fn acquire(&mut self, drawable: Option<Drawable>) -> Result<Option<AcquiredFrame>, String> {
         let acquire = Instant::now();
-        let frame = if let Some(drawable) = drawable {
-            let raw = drawable.texture();
-            if raw.width() != self.config.width as usize
-                || raw.height() != self.config.height as usize
-            {
-                if let Some(probe) = &mut self.native_probe {
-                    probe.rejected_drawable();
+        let frame = match drawable {
+            #[cfg(target_os = "linux")]
+            Some(never) => match never {},
+            #[cfg(target_os = "macos")]
+            Some(drawable) => {
+                let raw = drawable.texture();
+                if raw.width() != self.config.width as usize
+                    || raw.height() != self.config.height as usize
+                {
+                    if let Some(probe) = &mut self.native_probe {
+                        probe.rejected_drawable();
+                    }
+                    return Ok(None);
                 }
-                return Ok(None);
+                let size = wgpu::Extent3d {
+                    width: self.config.width,
+                    height: self.config.height,
+                    depth_or_array_layers: 1,
+                };
+                // SAFETY: this drawable comes from this configured surface's layer
+                // and exact Metal device. Format, dimensions and usage match; we
+                // discard prior contents and clear before drawing. wgpu retains the
+                // imported texture and the native present command retains drawable.
+                let texture = unsafe {
+                    let hal = wgpu::hal::metal::Device::texture_from_raw(
+                        raw,
+                        self.config.format,
+                        MTLTextureType::Type2D,
+                        1,
+                        1,
+                        size.into(),
+                        None,
+                    );
+                    self.renderer
+                        .context
+                        .device
+                        .create_texture_from_hal::<wgpu::hal::api::Metal>(
+                            hal,
+                            &wgpu::TextureDescriptor {
+                                label: Some("CAMetalDisplayLink drawable"),
+                                size,
+                                mip_level_count: 1,
+                                sample_count: 1,
+                                dimension: wgpu::TextureDimension::D2,
+                                format: self.config.format,
+                                usage: self.config.usage,
+                                view_formats: &self.config.view_formats,
+                            },
+                            wgpu::TextureUses::UNINITIALIZED,
+                        )
+                };
+                Acquired::Metal { texture, drawable }
             }
-            let size = wgpu::Extent3d {
-                width: self.config.width,
-                height: self.config.height,
-                depth_or_array_layers: 1,
-            };
-            // SAFETY: this drawable comes from this configured surface's layer
-            // and exact Metal device. Format, dimensions and usage match; we
-            // discard prior contents and clear before drawing. wgpu retains the
-            // imported texture and the native present command retains drawable.
-            let texture = unsafe {
-                let hal = wgpu::hal::metal::Device::texture_from_raw(
-                    raw,
-                    self.config.format,
-                    MTLTextureType::Type2D,
-                    1,
-                    1,
-                    size.into(),
-                    None,
-                );
-                self.renderer
-                    .context
-                    .device
-                    .create_texture_from_hal::<wgpu::hal::api::Metal>(
-                        hal,
-                        &wgpu::TextureDescriptor {
-                            label: Some("CAMetalDisplayLink drawable"),
-                            size,
-                            mip_level_count: 1,
-                            sample_count: 1,
-                            dimension: wgpu::TextureDimension::D2,
-                            format: self.config.format,
-                            usage: self.config.usage,
-                            view_formats: &self.config.view_formats,
-                        },
-                        wgpu::TextureUses::UNINITIALIZED,
-                    )
-            };
-            Acquired::Metal { texture, drawable }
-        } else {
-            match self.surface.get_current_texture() {
+            None => match self.surface.get_current_texture() {
                 wgpu::CurrentSurfaceTexture::Success(frame)
                 | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => Acquired::Surface(frame),
                 wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Outdated => {
@@ -1492,7 +1517,7 @@ impl Gpu {
                 wgpu::CurrentSurfaceTexture::Validation => {
                     return Err("surface validation error".into());
                 }
-            }
+            },
         };
         let wait = acquire.elapsed();
         Ok(Some(AcquiredFrame { frame, wait }))
@@ -1559,6 +1584,9 @@ impl Gpu {
             })
         });
         if let Some(sample) = &mut probe_sample {
+            #[cfg(target_os = "linux")]
+            sample.surface(&self.surface, false);
+            #[cfg(target_os = "macos")]
             sample.surface(&self.surface, matches!(frame, Acquired::Metal { .. }));
         }
         if let (Some(probe), Some(sample)) = (&self.native_probe, &probe_sample) {
@@ -1784,37 +1812,42 @@ impl Gpu {
         // yielding a conservative GPU span without inspecting private state.
         self.materials.flush(&self.renderer.context);
         self.renderer.flush();
+        #[cfg(target_os = "macos")]
         let gpu_start = timing_marker(&self.renderer.context.queue)?;
+        #[cfg(target_os = "macos")]
         gpu_start.commit();
         self.renderer.context.queue.submit([encoder.finish()]);
         if let Some(probe) = &mut self.native_probe {
             probe.submitted(&self.renderer.context.device);
         }
         self.passes = bbt_render::passes::take();
-        let gpu_end = timing_marker(&self.renderer.context.queue)?;
-        let sender = self.gpu_sender.clone();
-        let completed = RcBlock::new(
-            move |command: NonNull<ProtocolObject<dyn MTLCommandBuffer>>| {
-                // SAFETY: Metal keeps this command buffer alive during its callback.
-                // The handler captures only a bounded nonblocking sender, no UI state.
-                let command = unsafe { command.as_ref() };
-                let start = gpu_start.GPUStartTime();
-                let end = command.GPUEndTime();
-                if start > 0. && end >= start && start.is_finite() && end.is_finite() {
-                    let _ = sender.try_send(GpuSample {
-                        frame: frame_id,
-                        time: Duration::from_secs_f64(end - start),
-                        completed_at: Instant::now(),
-                    });
-                }
-            },
-        );
-        // SAFETY: Metal copies the handler, which retains the start command and
-        // captures only a thread-safe bounded sender; no UI state crosses over.
-        unsafe {
-            gpu_end.addCompletedHandler(RcBlock::as_ptr(&completed));
+        #[cfg(target_os = "macos")]
+        {
+            let gpu_end = timing_marker(&self.renderer.context.queue)?;
+            let sender = self.gpu_sender.clone();
+            let completed = RcBlock::new(
+                move |command: NonNull<ProtocolObject<dyn MTLCommandBuffer>>| {
+                    // SAFETY: Metal keeps this command buffer alive during its callback.
+                    // The handler captures only a bounded nonblocking sender, no UI state.
+                    let command = unsafe { command.as_ref() };
+                    let start = gpu_start.GPUStartTime();
+                    let end = command.GPUEndTime();
+                    if start > 0. && end >= start && start.is_finite() && end.is_finite() {
+                        let _ = sender.try_send(GpuSample {
+                            frame: frame_id,
+                            time: Duration::from_secs_f64(end - start),
+                            completed_at: Instant::now(),
+                        });
+                    }
+                },
+            );
+            // SAFETY: Metal copies the handler, which retains the start command and
+            // captures only a thread-safe bounded sender; no UI state crosses over.
+            unsafe {
+                gpu_end.addCompletedHandler(RcBlock::as_ptr(&completed));
+            }
+            gpu_end.commit();
         }
-        gpu_end.commit();
         split.submit = at.elapsed();
         let (misses1, shadows1) = self.renderer.mask_stats();
         split.mask_misses = misses1.saturating_sub(misses0);
@@ -1823,6 +1856,20 @@ impl Gpu {
         let encoded = encode.elapsed();
         let present = Instant::now();
         frame.present(&self.renderer.context)?;
+        #[cfg(target_os = "linux")]
+        {
+            static FIRST: std::sync::Once = std::sync::Once::new();
+            FIRST.call_once(|| {
+                if std::env::var_os("BBOXY_LIVE_SESSION").is_some()
+                    && std::env::var_os("WAYLAND_DISPLAY").is_some()
+                {
+                    eprintln!(
+                        "Singularity Wayland frame presented: {}x{}",
+                        self.config.width, self.config.height
+                    );
+                }
+            });
+        }
         Ok(Some((encoded, wait + present.elapsed())))
     }
 }
@@ -2366,17 +2413,25 @@ impl VerificationFrame {
         self.materials.flush(&self.renderer.context);
         self.renderer.flush();
         self.renderer.context.queue.submit([encoder.finish()]);
-        let marker = timing_marker(&self.renderer.context.queue)?;
-        let handler = RcBlock::new(move |_: NonNull<ProtocolObject<dyn MTLCommandBuffer>>| {
+        #[cfg(target_os = "linux")]
+        self.renderer.context.queue.on_submitted_work_done(move || {
             let _ = completed.try_send((frame, Instant::now()));
             wake();
         });
-        // SAFETY: Metal retains the handler, whose only capture is a bounded
-        // thread-safe sender. The marker follows this fixture's submission.
-        unsafe {
-            marker.addCompletedHandler(RcBlock::as_ptr(&handler));
+        #[cfg(target_os = "macos")]
+        {
+            let marker = timing_marker(&self.renderer.context.queue)?;
+            let handler = RcBlock::new(move |_: NonNull<ProtocolObject<dyn MTLCommandBuffer>>| {
+                let _ = completed.try_send((frame, Instant::now()));
+                wake();
+            });
+            // SAFETY: Metal retains the handler, whose only capture is a bounded
+            // thread-safe sender. The marker follows this fixture's submission.
+            unsafe {
+                marker.addCompletedHandler(RcBlock::as_ptr(&handler));
+            }
+            marker.commit();
         }
-        marker.commit();
         Ok(start.elapsed())
     }
 

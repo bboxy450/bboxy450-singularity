@@ -3467,3 +3467,15 @@ den-paper: test-den-atlas
 
 deploy-den-paper: den-paper
 	wrangler deploy --config docs/den/wrangler.jsonc
+
+.PHONY: live-desktop
+live-desktop:
+	sh lab/live/compile.sh
+
+.PHONY: live-image live-boot live-iso
+live-image:
+	sh lab/live/package.sh
+live-boot:
+	cd lab/live && python3 verify_iso.py && python3 verify_iso.py --uefi
+live-iso:
+	python3 lab/live/runner.py

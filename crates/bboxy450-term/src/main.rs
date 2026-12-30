@@ -21,6 +21,7 @@ mod command_retry;
 mod conversation_cache;
 mod desktop_menu;
 mod desktop_window;
+#[cfg_attr(target_os = "linux", path = "display_link_linux.rs")]
 mod display_link;
 mod e2e_checklist;
 mod gpu;
@@ -81,6 +82,7 @@ use std::sync::{
     atomic::{AtomicBool, Ordering as AtomicOrdering},
 };
 use std::time::{Duration, Instant};
+#[cfg(target_os = "macos")]
 use winit::platform::macos::MonitorHandleExtMacOS;
 use winit::{
     application::ApplicationHandler,
@@ -2597,6 +2599,9 @@ impl App {
         let overlay = args.iter().any(|a| a == "--meter");
         let cadence_test = args.iter().any(|a| a == "--cadence-test");
         let animate = cadence_test || args.iter().any(|a| a == "--animate");
+        #[cfg(target_os = "linux")]
+        let pacing = Mode::Fifo;
+        #[cfg(target_os = "macos")]
         let pacing = Mode::Metal;
         let capture = args
             .windows(2)
@@ -5954,8 +5959,11 @@ impl App {
         );
         if self.verify.idle_probe {
             window.set_window_level(winit::window::WindowLevel::AlwaysOnTop);
-            let mtm = objc2::MainThreadMarker::new().ok_or("idle probe requires UI owner")?;
-            objc2_app_kit::NSApplication::sharedApplication(mtm).activate();
+            #[cfg(target_os = "macos")]
+            {
+                let mtm = objc2::MainThreadMarker::new().ok_or("idle probe requires UI owner")?;
+                objc2_app_kit::NSApplication::sharedApplication(mtm).activate();
+            }
             window.focus_window();
         }
         self.install_desktop_menu();
@@ -5966,6 +5974,9 @@ impl App {
             self.logger.write("debug text field open");
         }
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
+            #[cfg(target_os = "linux")]
+            backends: wgpu::Backends::VULKAN | wgpu::Backends::GL,
+            #[cfg(target_os = "macos")]
             backends: wgpu::Backends::METAL,
             ..wgpu::InstanceDescriptor::new_without_display_handle()
         });
@@ -6066,6 +6077,9 @@ impl App {
                 gpu.maximum_drawables(),
                 gpu.config.desired_maximum_frame_latency
             ));
+            #[cfg(target_os = "linux")]
+            let display = 0;
+            #[cfg(target_os = "macos")]
             let display = self
                 .window
                 .as_ref()
@@ -8470,6 +8484,9 @@ impl App {
                 self.gpu.as_mut().unwrap().resize(size.width, size.height);
             }
             let gpu = self.gpu.as_ref().unwrap();
+            #[cfg(target_os = "linux")]
+            let display = 0;
+            #[cfg(target_os = "macos")]
             let display = self
                 .window
                 .as_ref()
@@ -10775,11 +10792,14 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     if cadence_test && fake {
         return Err("--cadence-test and fake-source/smoke are separate probes".into());
     }
-    let pacing = Mode::parse(
-        args.windows(2)
-            .find(|pair| pair[0] == "--pacing")
-            .map_or("metal", |pair| pair[1].as_str()),
-    )?;
+    let pacing = Mode::parse(args.windows(2).find(|pair| pair[0] == "--pacing").map_or(
+        if cfg!(target_os = "linux") {
+            "fifo"
+        } else {
+            "metal"
+        },
+        |pair| pair[1].as_str(),
+    ))?;
     let logger = log::Logger::new();
     // The delegate is installed before run_app finishes application launch.
     // Authorization and native completion waits run only on the bounded worker.

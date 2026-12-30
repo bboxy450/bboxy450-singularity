@@ -1,0 +1,30 @@
+// bboxy450-singularity https://github.com/bboxy450/bboxy450-singularity
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
+// Keep credit attached https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
+module live.Singularity
+grimoire Singularity {
+  intent "Build a disposable x86-64 live system. Start only Singularity in Cage on Wayland. Never write a physical disk."
+  step Desktop {
+    profile "live-desktop"
+    run "Executor"
+    prompt "Build the full Linux desktop with Wayland support."
+    gives "binary"
+    check "Executable is an x86-64 ELF and the dependency tree contains wayland-client."
+  }
+  step Image {
+    profile "live-image"
+    run "Executor"
+    needs "Desktop.binary"
+    prompt "Package the executable and the live root with BIOS and EFI boot entries."
+    gives "iso"
+    check "ISO contains the Linux kernel, live initramfs and root filesystem."
+  }
+  step Boot {
+    profile "live-boot"
+    run "Executor"
+    needs "Image.iso"
+    prompt "Boot a read-only virtual USB stick and observe a Wayland frame in the isolated guest."
+    gives "evidence"
+    check "The login starts Cage and the real Singularity process maps a window."
+  }
+}

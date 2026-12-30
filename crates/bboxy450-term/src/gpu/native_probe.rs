@@ -384,16 +384,19 @@ impl NativeProbe {
 impl Sample {
     pub(super) fn surface(&mut self, surface: &wgpu::Surface<'_>, native: bool) {
         self.metadata["native_display_link"] = json!(native);
-        // SAFETY: observational access to this frame owner's Metal layer. A
-        // contended layer is recorded as unavailable; never wait on its lock.
-        let Some(surface) = (unsafe { surface.as_hal::<wgpu::hal::api::Metal>() }) else {
-            return;
-        };
-        if let Some(layer) = surface.render_layer().try_lock() {
-            let bounds = layer.bounds();
-            let drawable = layer.drawableSize();
-            self.metadata["layer"] = json!({"bounds":[bounds.size.width,bounds.size.height],
+        #[cfg(target_os = "macos")]
+        {
+            // SAFETY: observational access to this frame owner's Metal layer. A
+            // contended layer is recorded as unavailable; never wait on its lock.
+            let Some(surface) = (unsafe { surface.as_hal::<wgpu::hal::api::Metal>() }) else {
+                return;
+            };
+            if let Some(layer) = surface.render_layer().try_lock() {
+                let bounds = layer.bounds();
+                let drawable = layer.drawableSize();
+                self.metadata["layer"] = json!({"bounds":[bounds.size.width,bounds.size.height],
                 "contents_scale":layer.contentsScale(), "drawable":[drawable.width,drawable.height]});
+            }
         }
     }
 }

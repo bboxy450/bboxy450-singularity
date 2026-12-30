@@ -325,3 +325,7 @@ edit limitations in [Anthropic Rattle's threat model](https://github.com/anthrop
 The implementation and tests are original to bboxy450-singularity.
 
 The retired First Stroke example was project-owned. Its drawing used the Singularity canvas action format and bboxy450-servitor ABI. The one-brush exercise was inspired by Vesper Greywind’s Singularity proposal of 2026-12-20.
+
+## Singularity Live
+
+The Linux FIFO presentation path and [live image recipe](https://github.com/bboxy450/bboxy450-singularity/tree/main/lab/live) are part of bboxy450-singularity. The live filesystem includes Debian, Linux, Cage, Wayland and Mesa packages under their respective licenses. See /usr/share/doc in the guest. Preserve source credit in reused code.
