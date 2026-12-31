@@ -67,7 +67,11 @@ with sync_playwright() as p:
             assert page.locator('dialog #code').text_content()==(root/f'docs/den/public/architecture/{part}.den').read_text()
             page.keyboard.press('Escape')
         page.goto(den+'/')
-        for name in ['Studio','Octopus','Releases','vessel','fit','maker','Website','FirstCast','Ripple']:
+        company = page.locator('a[href="https://github.com/bboxy450/bboxy450-grimoire/tree/main/grimoire/company-distillation"]')
+        assert company.is_visible() and 'Wheelhouse' in company.inner_text()
+        company.click(trial=True)
+        assert company.evaluate('a=>a.getBoundingClientRect().right<=innerWidth')
+        for name in ['Observatory','Studio','Octopus','Releases','vessel','fit','maker','Website','FirstCast','Ripple']:
             link=page.locator(f'a[href="/{name}.den"]').first
             assert link.count(), name
             page.evaluate('document.documentElement.style.scrollBehavior="auto"')
@@ -82,10 +86,10 @@ with sync_playwright() as p:
             page.click('dialog #source')
             assert page.locator('#code').text_content()==(root/'docs/den/public'/(name+'.den')).read_text()
             page.click('dialog #graph')
-            if name=='Studio':
+            if name in ('Studio','Observatory'):
                 with page.expect_download() as d:
                     page.click('dialog #save')
-                assert d.value.path().read_bytes()==(root/'docs/den/public/Studio.den').read_bytes()
+                assert d.value.path().read_bytes()==(root/'docs/den/public'/(name+'.den')).read_bytes()
             page.click('dialog #close')
         page.goto(den+'/paper.html')
         page.locator('a[href="slots.den"]').first.click()

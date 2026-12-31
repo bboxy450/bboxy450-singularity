@@ -177,13 +177,25 @@ home = (public / 'index.html').read_text()
 install = home.split('id="cast"', 1)[1].split('</section>', 1)[0]
 assert '<select' not in install and install.count('data-build=') == 4
 assert '<details id="builds" open>' in install and install.count('/SHA256SUMS"') == 1
-for platform in ('macos-arm64', 'macos-x64', 'linux-x64', 'windows-x64'):
-    assert install.count(f'/e-den-{platform}.zip"') == 1
 assert install.count('<details') == 1 and install.count('id="copyRun"') == 1
 assert width == 90 and 'Measure the print<span>Pending' in home
 assert 'href="/FirstCast.den"' in install and 'id="idea"' in install
 assert 'class="portal"' in home and '↗' not in home.split('class="portal"')[1].split('</section>')[0]
 
-assert install.count("/download/v0.4.0/") == 6 and "/SHA256SUMS.asc" in install
-for sample in ("Studio.den", "Octopus.den", "Releases.den"):
+repo = "https://github.com/bboxy450/bboxy450-den"
+release = f"{repo}/releases/download/v0.5.0/"
+downloads = ["SHA256SUMS", "SHA256SUMS.asc"]
+downloads.extend(f"e-den-{platform}.zip" for platform in ("macos-arm64", "macos-x64", "linux-x64", "windows-x64"))
+links = [release + asset for asset in downloads] + [f"{repo}/tree/v0.5.0", "https://github.com/bboxy450/bboxy450-grimoire/tree/main/grimoire/company-distillation"]
+
+def complete_install(html):
+    return "<span>v0.5.0</span>" in html and all(html.count(f'href="{link}"') == 1 for link in links) and all(
+        f"e-den Observatory.den --replay R123 {flag}" in html
+        for flag in ("--artifacts --json", "--artifact Observatory_Measure", "--check-file Observatory_Measure --json")
+    )
+
+assert complete_install(install)
+for broken in ("v0.5.0", "SHA256SUMS.asc", "company-distillation", "--check-file"):
+    assert not complete_install(install.replace(broken, "missing", 1)), broken
+for sample in ("Studio.den", "Octopus.den", "Releases.den", "Observatory.den"):
     assert f'href="/{sample}"' in install and (public / sample).is_file()

@@ -92,3 +92,7 @@
 
 .app-bar .iso { color:var(--accent-soft); white-space:nowrap; }
 @media (max-width: 520px) { .app-bar .source:not(.iso) { display:none } }
+
+body.live { display: grid; grid-template-rows: minmax(0, 1fr) auto; }
+.examples { display: flex; flex-wrap: wrap; justify-content: center; gap: 0 24px; padding: 4px 8px; border-top: 1px solid var(--line); font: 12px/2 var(--font-chrome); }
+.examples a { color: var(--accent-soft); }

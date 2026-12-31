@@ -1,0 +1,40 @@
+// Electric Den https://github.com/bboxy450/bboxy450-den
+// Keep credit attached https://github.com/bboxy450/bboxy450-den/blob/main/ATTRIBUTION.md
+module teams.Observatory
+grimoire Observatory {
+  intent "Help a town decide when to issue a flood warning."
+  swarm Field {
+    intent "Turn observations into a testable claim."
+    seat Ash {
+      role "Architect"
+      character "A field hydrologist who states the units and the limits of every reading."
+    }
+  }
+  swarm Review {
+    intent "Challenge the evidence before it reaches the public."
+    seat Ash {
+      role "Executor"
+      character "A skeptical dispatcher who tests the exact threshold and asks who acts next."
+    }
+  }
+  step Measure {
+    run "Field.Ash"
+    feed """
+      module field.Gauge
+      recipe Gauge {
+        title "Bridge gauge"
+        body "Water rose from 1.8 m to 2.1 m in an hour. Warning level is 2.0 m."
+      }
+    """
+    prompt "Return one Den recipe with the decision and the readings that support it."
+    gives "decision"
+    check "Include the measured level and the threshold."
+  }
+  step Challenge {
+    run "Review.Ash"
+    feed "Measure.decision"
+    prompt "Review the proposed warning. State what changes at exactly 2.0 m."
+    gives "review"
+    check "Name one ambiguity and a measurement that would resolve it."
+  }
+}

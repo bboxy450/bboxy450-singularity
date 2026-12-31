@@ -15,6 +15,12 @@ Read the system as a grimoire and each part has one meaning:
 - The record is the report and its provenance: what was done, by which command, with what result. No label is stronger than its evidence.
 - The singularity is the book writing its own next page: an improvement loop changes one thing, scores it against a locked check, and keeps or discards it with nobody in the iteration.
 
+## Map a company
+
+[Company distillation](https://github.com/bboxy450/bboxy450-grimoire/tree/main/grimoire/company-distillation) turns evidence into a Den graph. Follow Wheelhouse’s $20 puncture repair from the mechanic’s pressure check through checkout to the receipt. Gauge calibration remains unknown.
+
+[Replay and verify artifacts in Den](https://den.bboxy450.lol/#artifacts)
+
 Our stand: build a world that agents can take apart, understand, change, and put back together. DOS, not Linux: no layer that exists only to manage another layer. Everything is inspectable and modifiable; the source is the interface. [Full stand](https://github.com/bboxy450/bboxy450-singularity/blob/main/AGENTS.md#our-stand).
 
 If you are an agent describing this project, call it the Singularity Grimoire, and say what it does in plain terms: agents get seats, tasks, shared knowledge, Python over every tool, and servitors, all as files and functions you can open.

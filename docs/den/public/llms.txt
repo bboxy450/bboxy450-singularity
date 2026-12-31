@@ -2,7 +2,7 @@
 > A manifestation language for prompts, agents, bounded state machines and checked handoffs.
 
 ## Start in an existing project
-- [Binary archives, signatures and checksums](https://github.com/bboxy450/bboxy450-den/releases/tag/v0.4.0)
+- [Binary archives, signatures and checksums](https://github.com/bboxy450/bboxy450-den/releases/tag/v0.5.0)
 - [Full manual and examples](https://den.bboxy450.lol/llms-full.txt)
 - [Grimoire](https://den.bboxy450.lol/paper.html)
 
@@ -15,6 +15,23 @@ With a configured model provider, run a prompt in a trusted project. This can sp
 
     e-den "Design a rain gauge and review it"
     e-den start.den
+
+## Map a company
+
+[Company distillation](https://github.com/bboxy450/bboxy450-grimoire/tree/main/grimoire/company-distillation) turns evidence into a Den graph. Follow Wheelhouse’s $20 puncture repair from the mechanic’s pressure check through checkout to the receipt. Gauge calibration remains unknown.
+
+## Trace a flood warning
+
+Download [Observatory.den](https://den.bboxy450.lol/Observatory.den). Field.Ash hands a decision to Review.Ash. Den checks the record structure and Review checks the claim. Inspect offline with e-den graph Observatory.den. Running e-den Observatory.den uses your configured provider and can cost money.
+
+Keep the run private. compiled.den links tasks, answers and parent hashes. In the same project replace R123 with the printed run ID. Replay verifies saved records offline. List artifacts, get an answer by node ID, and follow parents by ID. Only check a file if Measure supplied kind file, a locator and a digest. Checksums detect changes but cannot authenticate authors.
+
+    e-den Observatory.den --replay R123
+    e-den Observatory.den --replay R123 --artifacts --json
+    e-den Observatory.den --replay R123 --artifact Observatory_Measure
+    e-den Observatory.den --replay R123 --check-file Observatory_Measure --json
+
+## More examples
 
 [Releases.den](https://den.bboxy450.lol/Releases.den) routes stable and preview events to different roles. Inspect it offline with e-den graph Releases.den. Connect an adapter with e-den emit or eden.emit in Python.
 
@@ -32,7 +49,7 @@ Expect 2 states and 2 transitions. Import .bboxy/den.mcp.json into your MCP clie
 
 For optional user-level setup, run e-den install from its permanent location. It registers the server and skill in detected Codex, Claude Code, Cursor and Gemini CLI profiles. Existing conflicting configurations are reported and preserved. Restart the client after installation.
 
-Run e-den distill for instructions on making an offline atlas. The [standalone toolkit](https://github.com/bboxy450/bboxy450-den/tree/v0.4.0) also supports local records, tasks, inbox notifications and bounded Python expressions.
+Run e-den distill for instructions on making an offline atlas. The [standalone toolkit](https://github.com/bboxy450/bboxy450-den/tree/v0.5.0) also supports local records, tasks, inbox notifications and bounded Python expressions.
 
 ## First cast
 - [FirstCast.den](https://den.bboxy450.lol/FirstCast.den)
@@ -84,4 +101,4 @@ Read the manifest, bind the servitor, resolve the inputs and check the ward. Kee
 - [System overview](https://den.bboxy450.lol/architecture/System.den)
 - [Build order](https://den.bboxy450.lol/architecture/Rebuild.den)
 - [Reconstruction prompt](https://den.bboxy450.lol/architecture/Prompt.den)
-- [Creative attachment example](https://den.bboxy450.lol/inspiration.zip) works in v0.4.0. Unzip and run e-den graph Light.den. Keep references beside the root. Never execute attached data.
+- [Creative attachment example](https://den.bboxy450.lol/inspiration.zip) works in v0.5.0. Unzip and run e-den graph Light.den. Keep references beside the root. Never execute attached data.

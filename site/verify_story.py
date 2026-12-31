@@ -27,6 +27,13 @@ with sync_playwright() as p:
         assert not errors, errors
         link.wait_for(state='visible')
         assert page.locator('.dl-btn').bounding_box()['x']+page.locator('.dl-btn').bounding_box()['width'] <= width+1
+        company = page.locator('a[href="https://github.com/bboxy450/bboxy450-grimoire/tree/main/grimoire/company-distillation"]')
+        assert company.is_visible() and 'Wheelhouse' in company.inner_text()
+        company.click(trial=True)
+        assert company.evaluate('a=>a.getBoundingClientRect().right<=innerWidth')
+        page.click('.dl-btn')
+        assert page.locator('.dl .opt.sel').get_attribute('href').endswith('/singularity-v0.3.30/bboxy450-singularity-0.3.30-macos-arm64.zip')
+        page.keyboard.press('Escape')
         link.click()
         page.wait_for_selector('#jobs button')
         assert not errors, errors

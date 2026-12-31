@@ -37,25 +37,39 @@ Inspired by the operator's Eternis Finance reference. Original Two Mouths study.
 </section>
 <section id="cast">
 <div class="binary">
-<h2>e-den<span>v0.4.0</span></h2>
+<h2>e-den<span>v0.5.0</span></h2>
 <details id="builds" open><summary>Desktop builds</summary>
 <div id="options">
-<a data-build="macos-arm64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.4.0/e-den-macos-arm64.zip">Mac · Apple silicon</a>
-<a data-build="macos-x64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.4.0/e-den-macos-x64.zip">Mac · Intel</a>
-<a data-build="linux-x64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.4.0/e-den-linux-x64.zip">Linux / WSL · x64</a>
-<a data-build="windows-x64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.4.0/e-den-windows-x64.zip">Windows · local tools only</a>
+<a data-build="macos-arm64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.5.0/e-den-macos-arm64.zip">Mac · Apple silicon</a>
+<a data-build="macos-x64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.5.0/e-den-macos-x64.zip">Mac · Intel</a>
+<a data-build="linux-x64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.5.0/e-den-linux-x64.zip">Linux / WSL · x64</a>
+<a data-build="windows-x64" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.5.0/e-den-windows-x64.zip">Windows · local tools only</a>
 </div>
-<a id="hashes" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.4.0/SHA256SUMS">Checksums ↗</a> · <a href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.4.0/SHA256SUMS.asc">Signature ↗</a>
+<a id="hashes" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.5.0/SHA256SUMS">Checksums ↗</a> · <a href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.5.0/SHA256SUMS.asc">Signature ↗</a>
 </details>
 <small>On Windows, run the Linux build inside WSL for prompts and Grimoire execution. The native Windows build includes checking, graphs, MCP and Python.</small>
 <pre id="edenCommand">e-den "Design a rain gauge and review it"</pre>
 <small>Electric Den saves <strong>start.den</strong> and runs it with your configured harness provider. Model calls can cost money. Run it again with <strong>e-den start.den</strong>.</small>
-<p><a href="/Studio.den">Studio.den ↗</a> · <a href="https://github.com/bboxy450/bboxy450-den/tree/v0.4.0">CLI guide ↗</a></p>
+<p><a href="/Studio.den">Studio.den ↗</a> · <a href="https://github.com/bboxy450/bboxy450-den/tree/v0.5.0">CLI guide ↗</a></p>
 <small>Inspect two roles with <strong>e-den graph Studio.den</strong>. Or explore <a href="/Octopus.den">Octopus.den ↗</a>, a five-step architecture review. Run trusted files only.</small>
 <p><a href="/Releases.den">Releases.den ↗</a></p>
 <small>Route stable and preview releases to different roles. Inspect the subscriptions offline with <strong>e-den graph Releases.den</strong>.</small>
 </div>
 <div class="commands">
+<h3 id="artifacts">Trace a decision</h3>
+<p><a href="/Observatory.den">Observatory.den</a> asks whether to issue a flood warning.</p>
+<small>Field.Ash compares a bridge reading of 2.1 m with the 2.0 m threshold. Den checks that the handoff is a single valid record. Review.Ash challenges the decision.</small>
+<pre>e-den graph Observatory.den</pre>
+<small>Inspect the teams offline first. Run <strong>e-den Observatory.den</strong> with a configured provider to save answers and their dependencies in the compiled graph, compiled.den. Model calls can cost money.</small>
+<p>Replay offline, list artifacts, then read a result.</p>
+<small>Use the same project and replace R123 with the printed run ID. Replay checks the source, tasks and answers without calling tools or models. Follow a parent by its node ID. Only use the last command if Measure recorded a file and its digest.</small>
+<pre>e-den Observatory.den --replay R123
+e-den Observatory.den --replay R123 --artifacts --json
+e-den Observatory.den --replay R123 --artifact Observatory_Measure
+e-den Observatory.den --replay R123 --check-file Observatory_Measure --json</pre>
+<p><a href="https://github.com/bboxy450/bboxy450-grimoire/tree/main/grimoire/company-distillation">Company graph · Wheelhouse ↗</a></p>
+<small>Trace a $20 puncture repair from the mechanic’s pressure check to payment. The receipt records the sale. When was the gauge calibrated?</small>
+<hr>
 <h3>First cast</h3>
 <form id="firstCast">
 <label for="idea">What video game do you want to make?</label>
