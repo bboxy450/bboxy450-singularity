@@ -20,7 +20,9 @@ pins = {'singularity':pin,'harness':rev}
 quote = lambda s: json.dumps(s,ensure_ascii=False)
 credit = '// bboxy450-singularity · Credit reuse accurately https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md\n'
 records, parts, owned, expected = {}, {}, set(), set()
+titles = {}
 def record(name, title, body, deps=()):
+    titles[name] = title
     return (credit+f'module recipes.{name}\nrecipe {name} {{\n  title {quote(title)}\n'
             + f'  intent {quote(intent[name][0])}\n  constraint {quote(intent[name][1])}\n'
             + ''.join(f'  link "{dep}.den"\n' for dep in deps)
@@ -151,7 +153,10 @@ for key,title in {'System':'Architecture and operating principles','Prompt':'Reb
     index[key]=dict(name=key,summary=title,deps=[],repo='singularity',url=host+'singularity/tree/'+pin+'/',path='',files=[],models=[],laws=[])
 edges=[[Path(e['from']).stem,Path(e['to']).stem,e['mode']] for e in graph['edges']]
 for key,item in index.items():
-    if key in intent: item["summary"]=" ".join(intent[key])
+    if key in intent:
+        item["purpose"]=intent[key][0]
+        item["title"]=titles[key]
+        item["summary"]=" ".join(intent[key])
     links=[b for a,b,mode in edges if a==key]
     if key in parts: assert sorted(links)==item['deps']
     else: item['deps']=links

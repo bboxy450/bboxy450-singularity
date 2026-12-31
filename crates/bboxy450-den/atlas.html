@@ -127,11 +127,11 @@ async function inspect(){
  selected=n;$('detail').hidden=!n;$('body').replaceChildren();if(!n)return;
  const v=parts[n.k];add('h2',label(n));
  if(n.index<0){
-  add('p',v.summary);add('a','Read '+n.k,n.label);
+  add('p',v.summary);add('a','Read '+label(n),n.label);
   if(v.files.length)add('small',v.files.length+unitName(v.files.length)+(local?'':' · '+v.models.length+' mapped models'));
   if(local&&v.files.length<=32)for(const [i,label] of v.files.entries())add('a',label,n.href+'/'+i);
   if(v.deps.length)add('small',local?'Linked records':n.k==='Rebuild'?'Includes':n.k==='System'?'Linked records':'Declared dependencies');
-  for(const k of v.deps)add('a',k,roots[k].href);
+  for(const k of v.deps)add('a',label(roots[k]),roots[k].href);
   if(v.laws.length)add('small','Contracts by source overlap');
   for(const law of v.laws)add('p',law);
   if(local&&v.body)add('p',v.body)
@@ -153,7 +153,7 @@ function close(){history.replaceState(null,'',location.href.split('#')[0]);inspe
 $('close').onclick=close;addEventListener('hashchange',inspect);
 const roots=Object.create(null),nodes=[],arcs=[],gap=3;
 const count=keys.reduce((s,k)=>s+parts[k].files.length+gap,0);
-function label(n){return n.index<0?n.k:n.label.split('/').pop()}
+function label(n){return n.index<0?(parts[n.k].title||parts[n.k].name||n.k):n.label.split('/').pop()}
 function node(k,index,a,r){
  const n={k,index,a,r,label:index<0?k+'.den':parts[k].files[index],x:r*Math.cos(a),y:r*Math.sin(a),href:'#part/'+k+(index<0?'':'/'+index)};
  nodes.push(n);return n
@@ -280,7 +280,7 @@ function reset(){dx=dy=0;zoom=1;hover=null;$('find').value='';hits=[];$('step').
 $('reset').onclick=reset;$('plus').onclick=()=>scaleBy(1.6);$('minus').onclick=()=>scaleBy(.625);
 function find(next){
  const q=$('find').value.trim().toLowerCase();
- hits=q?nodes.filter(n=>n.label.toLowerCase().includes(q)||(local&&n.index<0&&parts[n.k].summary.toLowerCase().includes(q))):[];
+ hits=q?nodes.filter(n=>n.label.toLowerCase().includes(q)||label(n).toLowerCase().includes(q)||(local&&n.index<0&&parts[n.k].summary.toLowerCase().includes(q))):[];
  match=next&&hits.length?(match+1)%hits.length:0;
  $('step').hidden=hits.length<2;hover=null;close();
  if(!q)return reset();

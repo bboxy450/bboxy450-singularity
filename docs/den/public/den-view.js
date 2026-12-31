@@ -110,10 +110,15 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
       const raw=lines.slice(i,end).join('\n').trim()
       const value=row.slice(key.length).trim(), label=words(value)[0]||value
       if(['step','subscribe','event'].includes(key)&&row.endsWith('{')){
-        const props=raw.split('\n').slice(1,-1).map(l=>[l.trim().split(/\s/)[0],words(l)])
+        const props=raw.split('\n').slice(1,-1).map(l=>{
+          const [key,value]=l.trim().split(/\s+/)
+          const vals=words(l)
+          if(key==='feed'&&value&&!vals.length)vals.push(value)
+          return [key,vals]
+        })
         const get=k=>props.filter(([a])=>a===k).flatMap(([,b])=>b)
         blocks.push({key,label:value.split(' ')[0],raw,props,
-          parents:[...get('needs').map(s=>s.split('.')[0]),...get('on')],trigger:get('trigger'),
+          parents:[...get('needs').concat(get('feed')).map(s=>s.split('.')[0]),...get('on')],trigger:get('trigger'),
           hint:get('profile')[0]||get('when')[0]||get('run')[0]||get('fields').join(', ')})
       }else{
         fields.push({key,label,raw,hint:key==='on'?value.split('{')[0]:'',parents:[]})
@@ -123,10 +128,11 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
     for(const step of blocks)for(const target of step.trigger){
       blocks.find(b=>b.label===target)?.parents.push(step.label)
     }
-    const title=fields.find(f=>f.key==='intent')||fields.find(f=>f.key==='goal')||fields.find(f=>f.key==='title')
-    const refs=fields.filter(f=>['link','include','ward','servitor'].includes(f.key)&&/^[\w./-]+\.den$/.test(f.label))
-    const items=blocks.length?blocks:fields.filter(f=>f!==title&&!refs.includes(f)).map(f=>({...f}))
-    const heading={key:kind,label:name,parents:[]}
+    const title=fields.find(f=>f.key==='title')
+    const purpose=fields.find(f=>f.key==='intent')||fields.find(f=>f.key==='goal')||title
+    const refs=fields.filter(f=>['link','include','ward','servitor'].includes(f.key)&&!/^include\s+infer"/.test(f.raw))
+    const items=blocks.length?blocks:fields.filter(f=>f!==title&&f!==purpose&&!refs.includes(f)).map(f=>({...f}))
+    const heading={key:kind,label:title?.label||name,parents:[]}
     if(!blocks.length){
       for(const f of items){
         const symbol=f.raw.split(/\s+/)[1]?.split('(')[0]
@@ -142,7 +148,7 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
       if(blocks.length)item.parents=item.parents.map(id=>items.find(v=>v.label===id)).filter(Boolean)
       if(!item.parents.length)item.parents=[heading]
     }
-    return {heading,title,items,refs,fields}
+    return {heading,purpose:purpose?.label,items,refs,fields}
   }
 
   let history=[],request,redraw=()=>{}
@@ -173,7 +179,14 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
       group('Models',c.models)
     }
     group('Contracts',contracts.map(c=>c.title||c.name))
-    group('Dependencies',deps.map(([name,uses])=>name+' · '+uses.join(', ')))
+    const roles=new Map()
+    for(const [name,uses] of deps)for(const use of uses){
+      const role=use.split(' ').pop()
+      if(!roles.has(role))roles.set(role,[])
+      const target=use.slice(0,-role.length).trim()
+      roles.get(role).push(target?name+' · '+target:name)
+    }
+    for(const [role,rows] of roles)group(role,rows)
     overview.append(pinned)
     source(base[3],true)
     const detail=node('div','')
@@ -238,10 +251,9 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
     return true
   }
 
-  function draw({heading,title,items,refs,fields},url){
+  function draw({heading,purpose='Purpose unavailable',items,refs,fields},url){
     const prop=k=>fields.find(f=>f.key===k)?.label
     const field=$('field'), map=$('map'), panel=$('inspect')
-    const purpose=title?.label||'Purpose unavailable'
     $('intro').replaceChildren(node('h1',heading.label))
     field.scrollTop=0
     const key=url.pathname.split('/').pop().slice(0,-4)
@@ -253,7 +265,7 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
     try{
       if(component(prop,overview)){
         items=[]
-        for(const ref of refs)ref.key='depends on'
+        for(const ref of refs)if(ref.key==='link'&&ref.label.endsWith('.den'))ref.key='depends on'
       }
     }catch{ /* Unknown ledger format. Keep the ordinary record readable. */ }
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
@@ -280,24 +292,27 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
       const inbound=direction==='incoming'
       lane.append(node('small',(inbound?'Incoming':'Outgoing')+' · '+links.length))
       for(const {key:kind,label} of links){
-        const target=new URL(label,url), id=label.slice(0,-4)
+        const file=/^[\w./-]+\.den$/.test(label)&&!label.startsWith('//')
+        const target=file?new URL(label,url):null
+        const id=file?label.slice(0,-4):label
+        const part=file?parts[id]:null
         const b=node('button','','tile')
         b.style.setProperty('--tone',inbound?palette[2]:palette[1])
-        const name=node('strong',id.split('/').pop())
+        const name=node('strong',part?.title||part?.name||(file?id.split('/').pop():label))
         const relation=inbound?kind+' →':'→ '+kind
         b.append(node('small',relation),name)
-        let hint=parts[id]?.summary
+        let hint=part?.purpose||part?.summary
         b.onfocus=async()=>{
           redraw()
-          const text=node('p',hint||'Purpose unavailable')
+          const text=node('p',target?hint||'Purpose unavailable':'Unresolved '+kind+' reference')
           panel.replaceChildren(node('h2',name.textContent),text)
           panel.scrollTop=0
-          if(!hint&&target.origin===location.origin){
+          if(!hint&&target?.origin===location.origin){
             try{
               const data=outline(await read(target,request.signal))
               if(data){
                 name.textContent=data.heading.label
-                hint=data.title?.label
+                hint=data.purpose
                 text.textContent=hint||'Purpose unavailable'
                 if(text.isConnected)panel.firstChild.textContent=name.textContent
               }
@@ -305,7 +320,7 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
           }
         }
         b.onblur=()=>select(heading)
-        b.onclick=()=>open(target)
+        b.onclick=()=>target?open(target):b.focus()
         lane.append(b)
       }
       lanes.push(lane)
