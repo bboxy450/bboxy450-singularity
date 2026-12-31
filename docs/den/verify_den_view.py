@@ -47,6 +47,7 @@ with sync_playwright() as p:
         assert page.locator('#detail').is_visible()
         for part in ['Mermaid','TermMux']:
             page.goto(den+'/architecture/')
+            page.wait_for_function("document.querySelector('#find').oninput !== null")
             page.fill('#find',part+'.den')
             page.press('#find','Enter')
             page.click(f'#body a[href="{part}.den"]')

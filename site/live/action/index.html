@@ -1,0 +1,29 @@
+<!doctype html>
+<!-- bboxy450 Singularity · Keep credit attached https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md -->
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Singularity · System in action</title>
+<link rel="icon" href="/bboxy.png"><link rel="stylesheet" href="/lab.css">
+<script src="/tokens.js"></script><script src="/lab.js"></script>
+<link rel="stylesheet" href="action.css"></head><body>
+<script>Lab.applyTokens()</script>
+<header><a href="/live/"><img src="/bboxy.png" width="30" height="30" alt="">Singularity Live</a><a href="/live/Singularity.den">Singularity.den ↗</a></header>
+<main><h1>System in <em>action</em></h1>
+<p>One grimoire builds the desktop, packs a Linux image and boots it twice. Explore three sequential ACP sessions driven by local scripts on a prepared Debian base.</p>
+<section aria-label="Run replay">
+<div class="bar"><button id="play" disabled>▶ Play</button><input aria-label="Event" id="cursor" type="range" min="0" value="0" max="65">
+<output id="when"></output></div>
+<div class="workspace">
+<aside><h2>Sessions</h2><div id="seats"></div>
+<h2>Acceptance check</h2><p id="check"></p></aside>
+<article><h2 id="profile"></h2><p id="prompt"></p><div id="trace"></div>
+<pre id="event" aria-live="off"></pre>
+<h2>Command output</h2><pre id="log"></pre></article>
+</div>
+<div class="foot">Replay advances one record at a time. The clock shows elapsed time. Command excerpts cover the whole selected session.</div>
+</section>
+<h2>Inside the run</h2><div id="calls"></div>
+<h2>First frame on virtual USB</h2>
+<p>BIOS ran first, then UEFI. Each guest clock starts at kernel boot. Open either capture to inspect the Wayland desktop.</p>
+<div id="guests"></div>
+<footer><a href="/live/">Real-time replay &amp; ISO download ↗</a><a href="/live/run.json">Trace data ↓</a></footer>
+</main><script src="/den-view.js"></script><script src="action.js"></script></body></html>
