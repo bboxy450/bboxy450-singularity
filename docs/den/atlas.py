@@ -30,6 +30,8 @@ def record(name, title, body, deps=()):
             + '  body '+quote(body)+'\n}\n')
 
 kb = history.records(git, root)
+(root/'target/den-citations.json').write_text(quote(kb[3]))
+print('Citation diagnostics', kb[3]['counts'])
 for repo,sha in pins.items():
     folder = root if repo=='singularity' else root/sub
     paths = git(folder,'ls-tree','-r','--name-only',sha).decode().splitlines()
@@ -99,7 +101,7 @@ for k,v in parts.items():
                   laws=[c.get('title',c['name']) for c in v['contracts']])
 print(len(parts),'components,',len(expected),'pinned Rust files')
 
-prompt=f"""Rebuild Singularity and its harness in one private, empty workspace. Start with Rebuild.den, then read System.den and follow the component records. Use the attached bundle as the architecture and test plan. For exact source fidelity fetch https://github.com/bboxy450/bboxy450-singularity at {pin}, initialize its pinned submodules recursively and verify crates/bboxy450-harness is at {rev}. Fetch the public knowledge checkout https://github.com/bboxy450/.bboxy-bboxy450-singularity at {history.KB} into the empty .bboxy path for test inputs. Read the sixth ledger field for dated evidence. Follow Task trailers, exact file or component mentions and one hop from selected tasks. Sample up to two distinct matching trailer tasks in Git log order. Prefer exact file references to component directories, breaking ties by record path. Mentions and links give context without proving causation. Dates represent commits, record creation or task filenames, with snapshot dates marked. Expect at most the first and last changes at each exact path, two tasks and one record per other kind. Missing or renamed records and prior paths can leave only source commits. Verify every Rust file against the SHA-256 ledgers before building. If source is unavailable, implement from the interfaces and properties, marking every inferred decision. Keep attribution and license terms. Inspect build instructions first. Build with make build, then run make test and make smoke in an isolated environment. Run the broken controls as expected failures. Exercise a two-seat message, a restart and a stale grimoire handoff. Report revisions, test exits, missing dependencies and differences. Do not install globally, deploy, access credentials or claim equivalence from a bounded model."""
+prompt=f"""Rebuild Singularity and its harness in one private, empty workspace. Start with Rebuild.den, then read System.den and follow the component records. Use the attached bundle as the architecture and test plan. For exact source fidelity fetch https://github.com/bboxy450/bboxy450-singularity at {pin}, initialize its pinned submodules recursively and verify crates/bboxy450-harness is at {rev}. Fetch the public knowledge checkout https://github.com/bboxy450/.bboxy-bboxy450-singularity at {history.KB} into the empty .bboxy path for test inputs. Read the sixth ledger field for dated evidence. Follow Task trailers, exact file or component mentions and one hop from selected tasks. Sample up to two distinct matching trailer tasks in Git log order. Prefer exact file references to component directories, breaking ties by record path. Mentions and links give context without proving causation. dateBasis identifies commit, created, filename or decision dates. A snapshot basis means an unknown event date (null). snapshotDate dates the KB capture. omitted counts additional distinct eligible sources of this kind for the file, repeated on each visible row. Expect at most the first and last changes at each exact path, two tasks and one record per other kind. Missing or renamed records and prior paths can leave only source commits. Verify every Rust file against the SHA-256 ledgers before building. If source is unavailable, implement from the interfaces and properties, marking every inferred decision. Keep attribution and license terms. Inspect build instructions first. Build with make build, then run make test and make smoke in an isolated environment. Run the broken controls as expected failures. Exercise a two-seat message, a restart and a stale grimoire handoff. Report revisions, test exits, missing dependencies and differences. Do not install globally, deploy, access credentials or claim equivalence from a bounded model."""
 records['Prompt']=record('Prompt','One request to reconstitute the system',prompt)
 records['System']=record('System','An agent is a file that thinks.',"""Read in three passes. Den states intent. Harness IR records the interaction. The host joins the two through granted operations.
 
@@ -143,10 +145,20 @@ with tempfile.TemporaryDirectory() as tmp:
     args=[arg for p in paths if p.stem!='Rebuild' for arg in ('--bind',p.name,p)]
     graph=json.loads(subprocess.check_output([den,'graph',Path(tmp)/'Rebuild.den',*args]))
     assert len(graph['nodes'])==len(records)
-    assert all(Path(e['to']).stem in records for e in graph['edges'])
+    # Only the CLI root is absolute. All bindings are exact package names.
+    ids = {p.name if p.stem!='Rebuild' else str(p): p.name for p in paths}
+    assert sorted(n['id'] for n in graph['nodes']) == sorted(ids)
+    edges = []
+    relations = {k: [] for k in records}
+    for edge in graph['edges']:
+        src, dst = ids[edge['from']], ids[edge['to']]
+        assert edge['request'] == dst
+        a, b = Path(src).stem, Path(dst).stem
+        edges.append([a, b, edge['mode']])
+        relations[a].append({**edge, 'from':src, 'to':dst})
     assert [s['name'] for s in graph['nodes'][-1]['steps']]==['Source','Build','Witness']
     for node in graph['nodes']:
-        key=Path(node['id']).stem
+        key=Path(ids[node['id']]).stem
         assert node['source']==records[key]
         assert '  intent "' in node['source']
         if key in intent:
@@ -157,8 +169,8 @@ with tempfile.TemporaryDirectory() as tmp:
             assert [json.loads(row) for row in body.split(ledger_header)[1].splitlines()]==parts[key]['files']
 for key,title in {'System':'Architecture and operating principles','Prompt':'Rebuild the two pinned source trees','Rebuild':'Materialize the snapshot, build, and verify'}.items():
     index[key]=dict(name=key,summary=title,deps=[],repo='singularity',url=host+'singularity/tree/'+pin+'/',path='',files=[],models=[],laws=[])
-edges=[[Path(e['from']).stem,Path(e['to']).stem,e['mode']] for e in graph['edges']]
 for key,item in index.items():
+    item['relations'] = relations[key]
     if key in intent:
         item["purpose"]=intent[key][0]
         item["title"]=titles[key]
