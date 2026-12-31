@@ -79,8 +79,11 @@ the delegator and record progress in linked notes within their grants.
 A changed `verify` needs a fresh check and `task_report`. For incomplete
 reported work the accepting authority uses `task_reject` with the gap and
 continues on that task. Accepted and closed tasks are frozen. To resume
-that work, create a linked continuation citing the original task, evidence
-and remaining acceptance criteria.
+that work, create a linked continuation. In the new task block write
+`link "tasks/previous.den"` with the actual prior path. Use the same field
+for a child pointing to its parent. Repeat it for decisions and evidence.
+In the brief explain why work continues and what remains to verify.
+See `bboxy.knowledge_orient().den.history` for forward and reverse lookups.
 
 `bboxy450-singularity ctl` is the operator's door and refuses seats (decision #260).
 Your tools are this MCP catalogue. If a tool is missing, tell your delegator;

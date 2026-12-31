@@ -24,6 +24,9 @@ for prompt in (solo, skill, task, agents):
     assert "every request is a task" not in prompt and "writes each request" not in prompt
 assert "status" in solo and "knowledge_fetch" in solo and "task_delegate" in solo
 assert "amend" in skill and "linked continuation" in skill and "frozen" in skill
+for prompt in (solo, read("crates/bbt-proto/roles/oracle.den"), skill, task, agents):
+    assert "link" in prompt and "continuation" in prompt and "den.history" in prompt, prompt[:100]
+assert 'link "tasks/previous.den"' in skill
 assert "etag" in task and "allowed_paths" in task
 assert "every request is a task, a new one mid-turn included. Report, accept and close it when it lands. The host" in read(
     "crates/bbt-proto/src/gui/roles.rs"

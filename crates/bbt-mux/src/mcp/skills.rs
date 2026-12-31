@@ -462,11 +462,17 @@ fn knowledge_orient(host: &Host, actor: &SeatActor) -> d::Result<Value> {
             "grimoire":"grimoire W requires intent and step blocks. Each step names run, optional needs (Step.port), gives and check. Use grimoire_orient for execution.",
             "principle":"Solve et Coagula. Distill pinned evidence into essence, scope, counterexample and witness. Include the principle and test it again in the new work.",
             "write":"Pass Den source as knowledge_write body with matching path and ONLY type in frontmatter. Put title and verify inside the source. The host owns managed fields. Use knowledge_types for required fields.",
-            "task":"module tasks.Review\ntask Review {\n title \"Review selection\"\n link \"notes/design.md\"\n include den\"specs/Slots.den\"\n include infer\"Which run?\"\n verify $ make test-den\n brief \"Exercise both selections.\"\n}",
+            "task":"module tasks.Review\ntask Review {\n title \"Review selection\"\n link \"tasks/Previous.den\"\n link \"decisions/Selection.den\"\n include den\"specs/Slots.den\"\n include infer\"Which run?\"\n verify $ make test-den\n brief \"Continue the selection test. The first run covered only slot 0. Verify both slots.\"\n}",
+            "history":{
+                "write": "Amend the live task for the same outcome. For a continuation of accepted or closed work, or a child assignment, put a top-level link to the earlier task in the new task at creation. Repeat link for relevant decisions, specs and durable evidence. Use exact Den-root paths. Leave the original unchanged.",
+                "brief": "Name the relationship and remaining acceptance criteria. Log what changed, why and which observation or check supports it. Record the report locator and commit with task_report.",
+                "outgoing": "Use knowledge_fetch with compile=true and any required choices. Follow graph.edges with mode link from the new task to earlier records. Fetch each target separately. Read frontmatter.report for the report locator and commit when present.",
+                "incoming": "sql(\"select distinct d.path from docs d, json_each(d.metadata,'$.den_inputs') e where d.type='task' and e.value ->> 0='link' and e.value ->> 1='tasks/Previous.den'\")"
+            },
             "machine":"module specs.Slots\nspec Slots {\n  intent \"Select one of two slots.\"\n  state { slot: Fin[2] = 0; count: Nat[1] = 0 }\n  event Pick(i: Fin[2])\n  on Pick(i) { case pick if slot != i => { slot = i; count = i }; case same otherwise => ignore Selected }\n  invariant SLOTS_001 \"same bounds\" = slot ≤ 1 ∧ count ≥ 0 ∧ ¬(slot ≠ count)\n  scenario \"upper endpoint\" { Pick(1) ~> accepted; expect slot == 1 }\n}\n",
             "inputs":"link records an edge. include \"path\" reads KB text. include den\"path\" checks a model or expands a record. include infer\"question\" uses your choices map. No effects run.",
-            "read":{"tool":"knowledge_fetch","arguments":{"locator":"tasks/Review.den","compile":true,"choices":{"Which run?":"reports/run.den"}}},
-            "python":["tasks('Review.den').compile(choices={'Which run?':'reports/run.den'})","tasks('slug/bla.den').next","kb('specs/Slots.den').next","den.check(path), den.next(path, trace), den.graph(path, bind=files, choices=answers)"],
+            "read":{"tool":"knowledge_fetch","arguments":{"locator":"tasks/Review.den","compile":true,"choices":{"Which run?":"notes/run.md"}}},
+            "python":["tasks('Review.den').next","kb('specs/Slots.den').next","den.check(path), den.next(path, trace), den.graph(path, bind=files, choices=answers)"],
             "manifest":"A manifest names intent, servitor (agent locator), ward (checked machine locator) and witness (evidence to collect). See https://den.bboxy450.lol/vessel.den",
             "reference":"https://den.bboxy450.lol/"
         },

@@ -10083,7 +10083,16 @@ fn knowledge_orientation_compiles_its_own_task_and_machine() {
     let reply = f.call(seat, Ulid::new(), "knowledge_fetch", args);
     assert_ne!(reply["isError"], true, "{reply}");
     let graph = &data(reply)["graph"];
-    assert_eq!(graph["edges"][0]["mode"], "link", "{graph}");
+    for (edge, target) in graph["edges"].as_array().unwrap().iter().zip([
+        "tasks/Previous.den",
+        "decisions/Selection.den",
+    ]) {
+        assert_eq!(edge["mode"], "link", "{graph}");
+        assert_eq!(edge["to"], target);
+        assert_eq!(edge["from"], "tasks/Review.den");
+    }
+    assert_eq!(graph["edges"].as_array().unwrap().len(), 4);
+    assert!(den["history"]["incoming"].as_str().unwrap().contains("den_inputs"));
     assert_eq!(graph["nodes"][0]["next"]["choices"][1]["outcome"], "accepted");
     assert_eq!(graph["nodes"][1]["text"].as_str().unwrap().trim(), "# First selection");
     assert_eq!(graph["nodes"].as_array().unwrap().len(), 3);

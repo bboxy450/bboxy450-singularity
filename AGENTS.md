@@ -72,7 +72,9 @@ This is one machine shared by many seats; every message wakes a model and costs 
   For the same outcome, reread and refine the existing task as the operator adds
   detail. Work alone and report when landed or blocked.
 - **Delegator:** write often. Update the brief, acceptance checks and linked specs
-  as intent evolves. Keep a short log of decisions, evidence, blockers and next
+  as intent evolves. Give each continuation or child task a structural `link`
+  to its predecessor at creation. See `knowledge_orient().den.history`.
+  Keep a short log of decisions, evidence, blockers and next
   steps in the brief. Amendments wake the assignee. On wake, reread the task
   and specs before acting. Check the worktree and Git history without polling seats.
 - Run one build or test at a time per seat, and only the checks the diff can affect.
