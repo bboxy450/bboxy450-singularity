@@ -5,8 +5,15 @@
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
 
+use bboxy450_den::Value;
 use serde_json::json;
-use std::{collections::BTreeMap, ffi::OsString, fs, io::Write, path::Path};
+use std::{
+    collections::{BTreeMap, BTreeSet},
+    ffi::OsString,
+    fs,
+    io::Write,
+    path::Path,
+};
 
 const TEMPLATE: &str = include_str!("../atlas.html");
 const GUIDE: &str = include_str!("../distill.md");
@@ -51,6 +58,8 @@ pub fn run(mut args: impl Iterator<Item = OsString>) -> Result<bool, String> {
 fn render(sources: &BTreeMap<String, String>) -> Result<String, String> {
     let mut parts = BTreeMap::new();
     let mut edges = vec![];
+    let mut titles: BTreeMap<String, BTreeSet<_>> = BTreeMap::new();
+    let mut prose = vec![];
     for (name, source) in sources {
         let key = name.strip_suffix(".den").ok_or("expected .den file")?;
         if key.is_empty()
@@ -66,23 +75,111 @@ fn render(sources: &BTreeMap<String, String>) -> Result<String, String> {
         let mut summary = record.name.clone();
         let mut refs = vec![];
         let mut deps = vec![];
+        let mut relations = vec![];
         for f in &record.fields {
-            let text = f.value.text();
+            if f.name == "title" {
+                titles.entry(f.value.text()).or_default().insert(name);
+            }
             match f.name.as_str() {
-                "title" | "intent" | "essence" => summary = text,
-                "link" | "include" if text.ends_with(".den") => {
-                    if !sources.contains_key(&text) {
-                        return Err(format!("{name}: missing {text}"));
+                "title" | "intent" | "essence" => summary = f.value.text(),
+                "body" => {
+                    let start = f.line as usize;
+                    let (text, block) = match &f.value {
+                        Value::Text(text) => (text, false),
+                        Value::Block(text) => (text, true),
+                        _ => continue,
+                    };
+                    // Block parsing drops a blank opening line. Escaped newlines stay on one line.
+                    let blank = block
+                        && source
+                            .lines()
+                            .nth(start - 1)
+                            .and_then(|s| s.split_once("\"\"\""))
+                            .is_some_and(|(_, tail)| tail.trim().is_empty());
+                    for (i, row) in text.lines().enumerate().filter(|(_, s)| s.contains("[[")) {
+                        let line = if block {
+                            start + usize::from(blank) + i
+                        } else {
+                            start
+                        };
+                        prose.push((name, line, row.to_owned()));
                     }
-                    let to = text.trim_end_matches(".den").to_owned();
-                    edges.push(json!([key, to, f.name]));
-                    deps.push(to);
                 }
-                "evidence" | "link" | "include" | "attachment" => refs.push(text),
+                "link" | "include" => {
+                    let items = match &f.value {
+                        Value::List(items) => items.as_slice(),
+                        value => std::slice::from_ref(value),
+                    };
+                    for item in items {
+                        let request = item.text();
+                        let mode = match (f.name.as_str(), item) {
+                            ("include", Value::Tagged { tag, .. }) if tag == "den" => "den",
+                            ("include", Value::Tagged { tag, .. }) if tag == "infer" => {
+                                refs.push(request);
+                                continue;
+                            }
+                            ("include", _) => "data",
+                            _ => "link",
+                        };
+                        let Some(to) = request
+                            .strip_suffix(".den")
+                            .filter(|_| !request.contains("://"))
+                        else {
+                            refs.push(request);
+                            continue;
+                        };
+                        if !sources.contains_key(&request) {
+                            return Err(format!("{name}:{}: missing {request}", f.line));
+                        }
+                        edges.push(json!([key, to, f.name]));
+                        deps.push(to.to_owned());
+                        relations.push(json!({
+                            "from": name, "line": f.line, "mode": mode,
+                            "request": request, "to": request
+                        }));
+                    }
+                }
+                "evidence" | "attachment" => refs.push(f.value.text()),
                 _ => (),
             }
         }
-        parts.insert(key,json!({"summary":summary,"body":bboxy450_den::body(record),"files":refs,"deps":deps,"laws":[]}));
+        parts.insert(
+            key,
+            json!({
+                "summary":summary,"body":bboxy450_den::body(record),"files":refs,
+                "deps":deps,"relations":relations,"laws":[]
+            }),
+        );
+    }
+    // Prose citations are author feedback only. Never turn them into graph edges.
+    let (mut missing, mut ambiguous) = (0usize, 0usize);
+    for (name, line, row) in prose {
+        for token in row.split("[[").skip(1) {
+            let Some((alias, _)) = token.split_once("]]") else {
+                continue;
+            };
+            let alias = alias.trim();
+            if alias.is_empty() || sources.contains_key(alias) || parts.contains_key(alias) {
+                continue;
+            }
+            let reason = match titles.get(alias) {
+                Some(ids) if ids.len() == 1 => continue,
+                Some(_) => {
+                    ambiguous += 1;
+                    "ambiguous"
+                }
+                None => {
+                    missing += 1;
+                    "missing"
+                }
+            };
+            if missing + ambiguous <= 10 {
+                eprintln!("{name}:{line}: {reason} body reference");
+            }
+        }
+    }
+    if missing + ambiguous > 0 {
+        eprintln!("Body references: {missing} missing, {ambiguous} ambiguous");
     }
     let root = parts
         .get("System")

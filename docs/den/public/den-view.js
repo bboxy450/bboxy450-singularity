@@ -1,7 +1,7 @@
 // bboxy450 Singularity · Keep credit attached https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 // A read-only outline of the published records. Never execute a Den expression.
 (() => {
-  const {parts={},edges=[],fileHistory}=document.currentScript.atlas||{}
+  const {parts={},edges=[],fileHistory,showRelations}=document.currentScript.atlas||{}
   const dialog = document.createElement('dialog')
   dialog.setAttribute('aria-label','Den file viewer')
   dialog.style.cssText='padding:0;border:0;width:min(1100px,96vw);height:min(810px,94dvh);max-width:96vw;max-height:94dvh;overflow:hidden;background:#124aff;margin:auto'
@@ -272,7 +272,7 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
     return true
   }
 
-  function draw({heading,purpose='Purpose unavailable',items,fields},spatial){
+  function draw({heading,purpose='Purpose unavailable',items,fields},spatial,relations){
     const prop=k=>fields.find(f=>f.key===k)?.label
     const field=$('field'), map=$('map'), panel=$('inspect')
     $('intro').replaceChildren(node('h1',heading.label))
@@ -284,6 +284,7 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
     try{
       if(component(prop,overview))items=[]
     }catch{ /* Unknown ledger format. Keep the ordinary record readable. */ }
+    showRelations?.(overview,relations)
     if(spatial&&!items.length){
       map.replaceChildren()
       panel.replaceChildren(overview)
@@ -447,7 +448,7 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
       const b=node('button','','bubble')
       const title=node('strong',part?key+'.den':key||label)
       const relation=node('small','')
-      const n={...place(parent),url:target,key,b,title,relation,hint:part?.purpose||part?.summary}
+      const n={...place(parent),url:target,key,part,b,title,relation,hint:part?.purpose||part?.summary}
       nodes.set(id,n)
       b.append(relation,title)
       b.style.left=n.x-78+'px'
@@ -501,7 +502,11 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
         const peer=record(target,label,n)
         n.links.push({peer,from:inbound?peer:n,to:inbound?n:peer,kind})
       }
-      for(const ref of n.data.refs)link(ref.label,ref.key==='link'&&parts[n.key]?'depends on':ref.key,false)
+      if(n.part?.relations){
+        for(const {to,mode} of n.part.relations){
+          if(/^[\w-]+\.den$/.test(to)&&Object.hasOwn(parts,to.slice(0,-4)))link(to,mode==='link'?'depends on':mode,false)
+        }
+      }else for(const ref of n.data.refs)link(ref.label,ref.key==='link'&&parts[n.key]?'depends on':ref.key,false)
       if(new URL('.',n.url).href===directory){
         for(const [from,to,kind] of edges)if(to===n.key)link(from+'.den',kind,true)
       }
@@ -584,7 +589,7 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
       $('save').download=n.url.pathname.split('/').pop()
       $('code').textContent=n.text
       $('code').scrollTop=0
-      draw(n.data,true)
+      draw(n.data,true,n.part?.relations)
       center(n,Math.min(1,space.clientWidth/470,space.clientHeight/350))
     }
     $('mark').onclick=()=> $('mark').setAttribute('aria-pressed',selected.b.classList.toggle('marked'))

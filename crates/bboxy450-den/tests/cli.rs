@@ -558,6 +558,11 @@ manifest Piece {
     assert!(compile(&plan.replace("intent", "idea")).unwrap_err().contains("X354"));
 }
 
+fn atlas_data(html: &str) -> serde_json::Value {
+    let (_, script) = html.split_once(r#"id="atlas">"#).unwrap();
+    serde_json::from_str(script.split_once("</script>").unwrap().0).unwrap()
+}
+
 #[test]
 fn distill_guide_builds_an_offline_atlas_and_rejects_dangling_links() {
     let temp = Temp::new();
@@ -573,7 +578,7 @@ fn distill_guide_builds_an_offline_atlas_and_rejects_dangling_links() {
         if name == "System.den" {
             let missing = render();
             assert!(!missing.status.success());
-            assert!(String::from_utf8_lossy(&missing.stderr).contains("missing Mix.den"));
+            assert!(String::from_utf8_lossy(&missing.stderr).contains("System.den:4: missing Mix.den"));
             assert!(!page.exists());
         }
     }
@@ -581,9 +586,50 @@ fn distill_guide_builds_an_offline_atlas_and_rejects_dangling_links() {
     let html = fs::read_to_string(&page).unwrap();
     assert!(html.contains(r#"["System","Mix","link"]"#));
     assert!(html.contains("Show 04"));
+    let data = atlas_data(&html);
+    assert_eq!(data["parts"]["System"]["relations"], serde_json::json!([
+        {"from":"System.den","line":4,"mode":"link","request":"Mix.den","to":"Mix.den"}
+    ]));
     assert!(!html.contains("</script><script>"));
     assert!(html.contains(r"\u003c/script>"));
     assert!(!html.contains("id=\"pause\""));
     assert!(!html.contains("href=\"/ink.css\""));
     assert!(!render().status.success());
+}
+
+#[test]
+fn distill_reports_only_unresolved_prose_without_guessing_edges() {
+    let temp = Temp::new();
+    for key in ["One", "Two"] {
+        fs::write(temp.0.join(format!("{key}.den")), format!(
+            r#"module recipes.{key}
+recipe {key} {{
+  title "Shared"
+  body "Local"
+}}"#)).unwrap();
+    }
+    fs::write(temp.0.join("Root.den"), r#"module recipes.Root
+recipe Root {
+  title "Start"
+  include den"One.den"
+  link "https://example.org/inert.den"
+  custom "[[ignored]]"
+  body """
+    [[Shared]] [[One.den]] [[Two]]
+    [[absent]] [[Start]]
+  """
+}"#).unwrap();
+    let page = temp.0.join("atlas.html");
+    let out = cli(&["distill".as_ref(), temp.0.as_os_str(), "--out".as_ref(), page.as_os_str()]);
+    let err = String::from_utf8(out.stderr).unwrap();
+    assert!(out.status.success(), "{err}");
+    assert!(err.contains("Root.den:8: ambiguous") && err.contains("Root.den:9: missing"), "{err}");
+    assert!(err.contains("1 missing, 1 ambiguous") && !err.contains("One.den") && !err.contains("absent"));
+    let html = fs::read_to_string(page).unwrap();
+    let data = atlas_data(&html);
+    assert_eq!(data["edges"], serde_json::json!([["Root","One","include"]]));
+    assert_eq!(data["parts"]["Root"]["relations"][0]["mode"], "den");
+    assert_eq!(data["parts"].as_object().unwrap().len(), 3);
+    assert!(html.contains("[[ignored]]"));
+    assert_eq!(data["parts"]["Root"]["files"][0], "https://example.org/inert.den");
 }

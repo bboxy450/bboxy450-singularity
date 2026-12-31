@@ -27,6 +27,12 @@ history = [dict(date="2026-01-01", kind="task", title="Mix <voices>", url=pin, v
            dict(date="2026-03-01", kind="task", title="Wrong host", url=pin.replace("github.com", "github.com.invalid"), via="Mention"),
            dict(date="2026-04-01", kind="task", title="Moving branch", url=pin.replace("c"*40, "main"), via="Mention"),
            dict(date="2026-05-01", kind="task", title="Use stereo", url="javascript:alert(1)", via="Linked task")]
+history.extend([
+    dict(date=None, dateBasis="snapshot", snapshotDate="2026-06-10", omitted=3,
+         kind="task", title="Undated <img>", url=pin, via="Mention"),
+    dict(date="2026-06-02", dateBasis="created", snapshotDate="2026-06-10", omitted=3,
+         kind="task", title="Created", url=pin, via="Mention"),
+])
 files[11].append(history)
 body = "\n".join(["Source https://github.com/bboxy450/example/blob/" + "b"*40 + "/src",
                   "Declared dependencies", json.dumps({
@@ -50,14 +56,20 @@ keys = [f"Unit{i}" for i in range(49)]
 record("Hub", "Internal", keys, "Combine inputs", "Sound mixer")
 record("Parent", "Parent", ["Hub"], "Call mixer")
 for i, key in enumerate(keys):
-    record(key, key, [], f"Process input {i}" if i else "", "Voice input" if i == 48 else "")
+    record(key, key, [], f"Process input {i}" if i else "", "Voice input" if i in (47, 48) else "")
+parts["Hub"]["relations"] = [
+    {"from": "Hub.den", "line": i+4, "mode": "link", "request": k+".den", "to": k+".den"}
+    for i, k in enumerate(keys)
+]
+# The request is evidence, never a URL or markup. Navigation uses only the resolved ID.
+parts["Hub"]["relations"][1]["request"] = '../outside.den <img src="/unexpected">'
 parts["Hub"].update(files=["src/11.rs"], models=[], history={"src/11.rs": history},
                     url="https://github.com/bboxy450/example/blob/" + "b"*40 + "/")
 routes["/architecture/map.json"] = json.dumps(dict(
     parts=parts, edges=[[k, d, "link"] for k, v in parts.items() for d in v["deps"]], prompt=""
 ))
 routes["/offline/"] = atlas.replace('id="atlas">null', 'id="atlas">' + json.dumps(dict(
-    title="Offline", parts={"Hub": dict(parts["Hub"], deps=[], files=[], history={}, body="Local only\n"+body)},
+    title="Offline", parts={"Hub": dict(parts["Hub"], deps=[], relations=[], files=[], history={}, body="Local only\n"+body)},
     edges=[], prompt="", sources={"Hub.den": routes["/architecture/Hub.den"]}
 )))
 for name in ["vessel", "maker", "fit"]:
@@ -85,6 +97,8 @@ def check_history(panel):
     panel.get_by_text("Notes", exact=True).wait_for()
     text = panel.inner_text()
     assert text.index("Notes") < text.index("2026-01-01") < text.index("2026-02-01")
+    assert "Date unknown" in text and "snapshot 2026-06-10" in text and "2026-06-02 (created)" in text
+    assert text.count("Sample · 3 additional task sources") == 1 and "null" not in text
     assert "Task trailer" in text and "Use stereo" in text and "decision" in text
     assert panel.get_by_text("Mix <voices>", exact=True).get_attribute("href") == pin
     assert panel.get_by_text("D8", exact=True).get_attribute("href") == d8
@@ -142,7 +156,13 @@ def check(page, origin):
     assert page.locator("#body h2").text_content() == "Hub.den"
     assert "Combine inputs" in view.locator("#inspect").inner_text()
     assert "Internal" not in view.locator(".viewer").inner_text() and not view.locator(".file").first.is_visible()
+    for panel in [page.locator("#body"), view.locator("#inspect")]:
+        assert '../outside.den <img src="/unexpected"> → Unit1.den' in panel.inner_text()
+        assert not panel.locator("img").count()
+        for i in [47, 48]:
+            assert f"Hub.den:{i+4} · link Unit{i}.den → Unit{i}.den" in panel.inner_text()
     links = view.locator(".bubble.outgoing")
+    assert links.nth(1).locator("strong").inner_text() == "Unit1.den"
     assert links.count() == 49 and view.locator(".bubble.incoming").count() == 1
     geometry = """field => {
         const center = field.querySelector('.bubble[aria-pressed=true]').getBoundingClientRect()

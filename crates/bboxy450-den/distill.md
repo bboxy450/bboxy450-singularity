@@ -33,5 +33,17 @@ and try a broken control. From the parent directory, substitute your folder for 
 bboxy450-den check SUBJECT
 bboxy450-den distill SUBJECT --out atlas.html
 
-Open the standalone HTML, find a source and follow a dependency. Give the user
-the records and the report. Review both before sharing. Every record is embedded.
+Open the standalone HTML and follow a dependency. The inspector shows the
+source filename and line, mode, original request and exact target. Local .den
+links and includes must name a file in the same folder. A missing file stops
+the build. URLs stay inert.
+
+In body prose, [[Mix.den]], [[Mix]] and [[Keep the host audible]] cite a file,
+stem or unique title. These never create edges. The terminal reports missing
+and ambiguous counts and the first ten locations. Use exact filenames when
+titles repeat.
+
+File history separates event dates from snapshot dates. A sample count shows
+how many more distinct sources of that kind were omitted.
+
+Give the user the records and the report. Review both before sharing. Every record is embedded.
