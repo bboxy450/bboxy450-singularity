@@ -115,7 +115,24 @@ impl Graph {
             let record = crate::record::parse(&text).map_err(diagnostic)?.record;
             let steps = crate::record::validate(&record).map_err(diagnostic)?;
             kind = record.kind;
-            payload = format!(r#","source":{}"#, quote(&text));
+            // Adapted from bboxy450-den, https://github.com/bboxy450/bboxy450-den/blob/main/src/graph.rs
+            let field = |name: &str| {
+                record
+                    .fields
+                    .iter()
+                    .find(|field| field.name == name)
+                    .map(|field| field.value.text())
+                    .filter(|text| !text.trim().is_empty())
+            };
+            let title = field("title");
+            let title = title.as_deref().unwrap_or(&record.name);
+            payload = format!(
+                r#","name":{},"title":{},"purpose":{},"source":{}"#,
+                quote(&record.name),
+                quote(title),
+                quote(field("intent").as_deref().unwrap_or(title)),
+                quote(&text)
+            );
             if kind == "grimoire" {
                 let ports =
                     |items: &[&str]| items.iter().map(|s| quote(s)).collect::<Vec<_>>().join(",");
@@ -218,6 +235,77 @@ impl Graph {
         self.done.insert(id.to_owned(), kind);
         Ok(())
     }
+}
+
+// Adapted from bboxy450-den, https://github.com/bboxy450/bboxy450-den/blob/main/src/graph.rs
+#[test]
+fn record_purpose_survives_renames_without_following_links() {
+    for (fields, title, purpose) in [
+        (r#"title " " "#, "Repair", "Repair"),
+        ("", "Repair", "Repair"),
+        (r#"title "Fix pumps""#, "Fix pumps", "Fix pumps"),
+        (r#"intent "Unknown""#, "Repair", "Unknown"),
+        (
+            "title \"Service\"\n intent \"Restore flow. Check seals.\"",
+            "Service",
+            "Restore flow. Check seals.",
+        ),
+    ] {
+        let source = format!(
+            "module recipes.Repair\nrecipe Repair {{\n {fields}\n link \"owner\"\n link \"tools\"\n}}\n"
+        );
+        for id in ["old.den", "moved/new.den"] {
+            let graph = compile(
+                id,
+                |request| {
+                    assert_eq!(request, id);
+                    Ok(source.clone())
+                },
+                |_| unreachable!(),
+            )
+            .unwrap();
+            let graph: serde_json::Value = serde_json::from_str(&graph).unwrap();
+            let node = &graph["nodes"][0];
+            assert_eq!(node["name"], "Repair");
+            assert_eq!(node["title"], title);
+            assert_eq!(node["purpose"], purpose);
+            assert_eq!(node["id"], id);
+            assert_eq!(node["source"], source);
+            assert_eq!(node["sha256"], format!("{:x}", Sha256::digest(&source)));
+            let edges = graph["edges"].as_array().unwrap();
+            assert_eq!(edges.len(), 2);
+            for (edge, target) in edges.iter().zip(["owner", "tools"]) {
+                assert_eq!(edge["from"], id);
+                assert_eq!(edge["mode"], "link");
+                assert_eq!(edge["to"], target);
+            }
+        }
+    }
+}
+
+#[test]
+fn graph_keeps_matching_labels_distinct_and_data_inert() {
+    let child = "module recipes.Pay\nrecipe Pay {\n title \"Refund\"\n intent \"Return funds\"\n}";
+    let graph = compile(
+        "root",
+        |id| match id {
+            "root" => Ok("module recipes.Review\nrecipe Review {\n title \"Refund\"\n include den\"pay\"\n include \"receipt\"\n}".into()),
+            "pay" | "receipt" => Ok(child.into()),
+            _ => unreachable!(),
+        },
+        |_| unreachable!(),
+    )
+    .unwrap();
+    let graph: serde_json::Value = serde_json::from_str(&graph).unwrap();
+    let nodes = &graph["nodes"];
+    assert_eq!(nodes[0]["id"], "pay");
+    assert_eq!(nodes[0]["title"], "Refund");
+    assert_eq!(nodes[0]["purpose"], "Return funds");
+    assert_eq!(nodes[1]["text"], child);
+    assert!(nodes[1].get("purpose").is_none());
+    assert_eq!(nodes[2]["id"], "root");
+    assert_eq!(nodes[2]["title"], "Refund");
+    assert_eq!(nodes[2]["purpose"], "Refund");
 }
 
 #[test]

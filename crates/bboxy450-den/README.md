@@ -207,7 +207,18 @@ enforces access for every locator, including inferred ones. It can read a
 file, fetch a KB record or serialize a database result. Scope a question
 to its subject since identical questions share one answer per compilation.
 
-Nodes appear dependencies first, once per exact locator, with SHA-256 of the
+Center the selected record and show its directed links and dependencies.
+Label each arrow with its mode, pointing from the declaring record to the
+target. On every selection show purpose before details. Reveal the path only
+when the reader asks for the source.
+
+Record nodes carry `name` (the declared identifier), `title` (the explicit
+title or `name`) and `purpose` (the full intent or `title`). Blank text falls
+back. An explicit “Unknown” stays unknown. Use `id` to follow edges even when
+two titles match. Renaming a file can change its locator without changing
+these labels. The original `source` and grimoire `steps` remain available.
+
+The compiler emits dependencies first, once per exact locator, with SHA-256 of the
 input bytes. Edges retain source line, request, mode and target. A cycle,
 conflicting input kinds, missing selection, read failure or invalid model
 aborts the graph. Limits are 64 active levels and 1,024 distinct inputs.

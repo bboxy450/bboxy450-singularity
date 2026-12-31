@@ -96,6 +96,21 @@ This separation gives inference a precise job. A model can suggest where to look
 
 A further step is *proposed*. A harness could compile a fresh prompt after each observation, supplying only the relevant evidence and enabled calls. A report about an earlier revision would remain useful history. The host would require evidence for the current revision before accepting it. The compiler today produces the graph and decisions. Scheduling, authority and execution remain with the host.
 
+### Follow a customer promise
+
+Start with the promise at the center of the graph. “Refund a cancelled order within two business days.” Draw arrows from the promise to the role responsible for it, from that role to the service it depends on, and from the service to a recorded transaction. Label each relationship so a reader can follow the direction of responsibility.
+
+| Selection | Purpose | Detail |
+|---|---|---|
+| Refund promise | Tell the customer when to expect their money | Two business days from cancellation |
+| Returns specialist | Decide whether the order qualifies | Checks cancellation before dispatch |
+| Payments service | Return the money to the original payment method | Requires the original charge ID |
+| Refund 817 | Record what happened to this payment | Processor accepted the request on Monday |
+
+Select any row to put that thing at the center. Show its incoming and outgoing links, then its purpose, then the details. Two services may both be called “Payments”. Follow the edge to its target ID to tell them apart. Show the source location last, when the reader opens the source.
+
+Monday’s receipt is evidence that the processor accepted a request. Did the money arrive on time? Ask for a fresh settlement observation for refund 817 and compare its timestamp with the deadline. Until that observation is available, settlement is unknown. Reading the receipt again gives the same evidence.
+
 ## 2. A finite experiment
 
 @FIGURE@
