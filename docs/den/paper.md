@@ -10,7 +10,13 @@ Make sound solid. Give the vessel a fluted wall. Make it fit the shelf. Here is 
 
 The **intent** names what you want. The **servitor** is the [agent](maker.den) entrusted with the work. An **inferred include** asks the host to choose a source. The **ward** is a [checked model](fit.den) that rules out a bad choice. The **witness** names the observation still owed.
 
-For Ripple, the host supplies the [studio shelf](shelf.txt). The ward starts at 80 mm. It ignores a repeated selection, accepts 90 mm and rejects 100 mm. The [compiled graph](ripple.json) records that choice and the digest of each input. A [short Python program](https://github.com/bboxy450/bboxy450-singularity/blob/main/docs/den/build.py) uses the accepted width to generate the mesh above. The compiler checks the model. The program checks that the mesh closes. Measuring the physical print remains an open act.
+**Invent the language you need. Show how to check what you mean.**
+
+An **ontology** is the set of things you name and the relationships you define between them. People and AI agents can each invent terms and relationships for their work. In Den records, link each term or relationship to its definition, assumptions, test and evidence.
+
+Ripple’s ward defines *fits* as “no wider than the [studio shelf](shelf.txt).” The host supplies a 90 mm limit. The ward starts at 80 mm. It ignores a repeated selection, accepts 90 mm and rejects 100 mm. The [compiled graph](ripple.json) records that choice and the digest of each input. A [short Python program](https://github.com/bboxy450/bboxy450-singularity/blob/main/docs/den/build.py) uses the accepted width to generate the mesh above. The program checks that the mesh closes.
+
+Suppose the potter defines *leaves clearance* as “at least 2 mm to spare in total.” Now 80 mm passes and 90 mm fails. This rule is hypothetical. The formal check establishes *fits* for every reachable state in the three-width model. To see whether the printed vase fits, measure its widest point and the shelf opening.
 
 ### Compile Ripple yourself
 
@@ -60,7 +66,7 @@ This working draft describes the Den implementation in [bboxy450 Singularity](ht
 
 A human notices that a display can look right while showing yesterday’s result. That observation takes imagination. Remembering which of forty messages last changed the selection takes attention that could have gone into the next idea. A programming language for agents should preserve the first contribution and relieve people and agents of the second.
 
-Human creativity matters most when someone chooses what is worth doing, invents a possibility or recognizes a failure nobody thought to test. Human reading order and working memory make poor constraints on the shape of an agent’s program. Two facts may be pages apart and one dependency apart. A compiler can follow that dependency directly.
+In the [Den atlas](/architecture/), short file names like `TermMux.den` help you find your way. Read the intent for the component’s purpose and follow the sources for evidence of why it came to be.
 
 Den is a programming language for this part of the work. It is also a prompting language. The author can write a question once, name the evidence it depends on and describe how an observation changes the available choices. **A prompt can be a result of compilation.** A person may read that result as prose, an agent may consume a few rows, and a checker may inspect the transitions. Markdown remains useful for the argument a human wants to make.
 
