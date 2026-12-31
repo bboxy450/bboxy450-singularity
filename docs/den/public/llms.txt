@@ -16,7 +16,7 @@ With a configured model provider, run a prompt in a trusted project. This can sp
     e-den "Design a rain gauge and review it"
     e-den start.den
 
-[Anthropic.den](https://den.bboxy450.lol/Anthropic.den) selects the native anthropic-opus API profile, model and effort. API charges apply. A step can also select its own ACP profile. [Releases.den](https://den.bboxy450.lol/Releases.den) declares subscriptions. Connect your own adapter with e-den emit or eden.emit in Python. Inspect both examples offline with e-den graph.
+[Releases.den](https://den.bboxy450.lol/Releases.den) routes stable and preview events to different roles. Inspect it offline with e-den graph Releases.den. Connect an adapter with e-den emit or eden.emit in Python.
 
 Download [Studio.den](https://den.bboxy450.lol/Studio.den) and inspect its graph offline with e-den graph Studio.den. Use e-den schema for the harness protocol and e-den Studio.den --json for ordered session events. Role, prompt, dependency and acceptance fields are visible in the file. Access and cost annotations are instructions only.
 

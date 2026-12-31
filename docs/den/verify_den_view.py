@@ -46,7 +46,7 @@ with sync_playwright() as p:
         page.keyboard.press('Escape')
         assert page.locator('#detail').is_visible()
         page.goto(den+'/')
-        for name in ['Studio','Octopus','Releases','vessel','fit','maker','Website','FirstCast','Anthropic','Ripple']:
+        for name in ['Studio','Octopus','Releases','vessel','fit','maker','Website','FirstCast','Ripple']:
             link=page.locator(f'a[href="/{name}.den"]').first
             assert link.count(), name
             page.evaluate('document.documentElement.style.scrollBehavior="auto"')

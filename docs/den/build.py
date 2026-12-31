@@ -185,5 +185,5 @@ assert 'href="/FirstCast.den"' in install and 'id="idea"' in install
 assert 'class="portal"' in home and '↗' not in home.split('class="portal"')[1].split('</section>')[0]
 
 assert install.count("/download/v0.4.0/") == 6 and "/SHA256SUMS.asc" in install
-for sample in ("Studio.den", "Octopus.den", "Anthropic.den", "Releases.den"):
+for sample in ("Studio.den", "Octopus.den", "Releases.den"):
     assert f'href="/{sample}"' in install and (public / sample).is_file()
