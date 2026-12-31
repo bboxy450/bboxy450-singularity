@@ -63,7 +63,9 @@ function render(){
       box.append(row)
     })
   }else{
-    box.append(el('h3','Singularity.den'),el('pre',run.den))
+    const link=el('a','Explore Singularity.den ↗')
+    link.href='./Singularity.den'
+    box.append(link,el('pre',run.den))
   }
   document.querySelectorAll('#art use').forEach((d,i)=>d.classList.toggle('active',i===2-stage))
   current=-1
@@ -105,6 +107,7 @@ function tick(now){
   if(time>=+$('scrub').max)stop()
   else frame=requestAnimationFrame(tick)
 }
+document.addEventListener('den-open',stop)
 async function start(){
   run=await (await fetch('./run.json')).json()
   firmware(0)

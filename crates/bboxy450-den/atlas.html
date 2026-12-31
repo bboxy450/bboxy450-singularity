@@ -31,7 +31,7 @@ header a:hover,.rail a:hover{text-decoration:underline}
 nav{gap:3vw;margin-left:auto}
 header button,.rail button{font:inherit;text-transform:inherit;padding:.4em .9em}
 :root,body{margin:0;background:var(--ink);color:white;overflow:hidden}
-canvas{position:fixed;inset:0;touch-action:none;cursor:grab}
+canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;cursor:grab}
 header,footer{position:fixed;left:0;width:100%;padding:clamp(15px,2vw,40px);text-transform:none;flex-wrap:nowrap;pointer-events:none}
 header{top:0;background:linear-gradient(var(--ink),transparent)}
 footer{bottom:0;background:linear-gradient(transparent,var(--ink))}
@@ -55,6 +55,7 @@ input::placeholder{color:white}
 #notice{position:fixed;bottom:12vh;left:50%;transform:translateX(-50%);width:max-content;max-width:90vw;background:white;color:var(--ink);padding:.7em 1em;pointer-events:none}
 #notice:empty{display:none}
 @media(max-width:640px){header,footer,nav,#tools{gap:10px}.mark{font-size:26px}.brand,#zoom{display:none}nav{margin-left:auto}#detail{top:auto;bottom:10dvh;right:3vw;max-height:55dvh}#tools{gap:5px}}
+@media(max-width:380px){header,footer{padding:12px}header nav{font-size:11px;gap:8px}.mark{font-size:21px}#tools{gap:1px}}
 </style>
 <canvas id="plot" aria-label="Singularity. Pan, pinch or zoom. Search any Den record or Rust filename and press Enter to inspect."></canvas>
 <header><a class="mark" href="/">.den</a><nav><a download href="Singularity.zip">Bundle ↓</a><button id="copy">Copy rebuild prompt</button></nav></header>
@@ -66,6 +67,9 @@ input::placeholder{color:white}
 <script type="module">
 const $=id=>document.getElementById(id);
 const local=JSON.parse($('atlas').textContent);
+if(!local && location.protocol.startsWith('http')){
+ const viewer=document.createElement('script');viewer.src='../den-view.js';document.head.append(viewer)
+}
 const {parts,prompt,edges}=local??await fetch('map.json').then(r=>{if(!r.ok)throw Error();return r.json()}).catch(e=>{$('notice').textContent='Graph unavailable. Download the Den bundle above.';throw e});
 const keys=Object.keys(parts).sort(),plot=$('plot'),g=plot.getContext('2d'),tau=2*Math.PI;
 function ledger(rows){
@@ -285,6 +289,7 @@ function find(next){
 }
 $('find').oninput=()=>find(false);$('step').onclick=()=>find(true);
 addEventListener('keydown',e=>{
+ if(document.querySelector('dialog[open]'))return;
  if(e.key==='Escape')reset();
  if(e.target===$('find')){if(e.key==='Enter')openNode(hits[match]);return}
  if(e.key==='/'){e.preventDefault();$('find').focus()}
@@ -317,10 +322,11 @@ plot.onpointercancel=e=>{aim.a=0;touches.delete(e.pointerId)};
 plot.onpointerleave=()=>{aim.a=0;hover=null;paint()};
 plot.onwheel=e=>{e.preventDefault();scaleBy(Math.exp(-e.deltaY*.002),e.clientX,e.clientY)};
 function resize(){
+ if(!plot.clientWidth||!plot.clientHeight)return;
  const oldUnit=unit;
- const d=Math.min(devicePixelRatio,2);w=innerWidth;h=innerHeight;unit=Math.min(w*.42,h*.389);
+ const d=Math.min(devicePixelRatio,2);w=plot.clientWidth;h=plot.clientHeight;unit=Math.min(w*.42,h*.389);
  if(oldUnit){dx*=unit/oldUnit;dy*=unit/oldUnit}
- plot.width=w*d;plot.height=h*d;g.scale(d,d);paint()
+ plot.width=Math.round(w*d);plot.height=Math.round(h*d);g.setTransform(plot.width/w,0,0,plot.height/h,0,0);paint()
 }
 let frame=0,last=0;
 function animate(ms=0){

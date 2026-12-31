@@ -21,7 +21,7 @@ p{color:#bdc4de;font-size:17px;margin:18px 0 24px;max-width:56ch}
 svg{display:block;width:100%}
 .console{background:var(--surface);border:1px solid #354171;border-radius:15px;overflow:hidden;box-shadow:0 12px 45px #03052552}
 .bar,.transport{padding:12px 20px;font:14px var(--font-mono);color:var(--ink)}
-.bar b{color:var(--fg)}.ok{color:var(--mint);margin-left:auto}
+.bar .graph{color:var(--fg);font-weight:bold}.ok{color:var(--mint);margin-left:auto}
 button,select{cursor:pointer;border:0;font:inherit;color:inherit;background:transparent;border-radius:6px;padding:8px 12px}
 button:hover,select:hover{background:var(--surface-2)}
 button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:2px solid var(--blue)}

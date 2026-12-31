@@ -50,9 +50,9 @@ Inspired by the operator's Eternis Finance reference. Original Two Mouths study.
 <small>On Windows, run the Linux build inside WSL for prompts and Grimoire execution. The native Windows build includes checking, graphs, MCP and Python.</small>
 <pre id="edenCommand">e-den "Design a rain gauge and review it"</pre>
 <small>Electric Den saves <strong>start.den</strong> and runs it with your configured harness provider. Model calls can cost money. Run it again with <strong>e-den start.den</strong>.</small>
-<p><a href="/Studio.den" download>Studio.den ↓</a> · <a href="https://github.com/bboxy450/bboxy450-den/tree/v0.4.0">CLI guide ↗</a></p>
-<small>Inspect two roles with <strong>e-den graph Studio.den</strong>. Or explore <a href="/Octopus.den" download>Octopus.den ↓</a>, a five-step architecture review. Run trusted files only.</small>
-<p><a href="/Anthropic.den" download>Anthropic.den ↓</a> · <a href="/Releases.den" download>Releases.den ↓</a></p>
+<p><a href="/Studio.den">Studio.den ↗</a> · <a href="https://github.com/bboxy450/bboxy450-den/tree/v0.4.0">CLI guide ↗</a></p>
+<small>Inspect two roles with <strong>e-den graph Studio.den</strong>. Or explore <a href="/Octopus.den">Octopus.den ↗</a>, a five-step architecture review. Run trusted files only.</small>
+<p><a href="/Anthropic.den">Anthropic.den ↗</a> · <a href="/Releases.den">Releases.den ↗</a></p>
 <small>Choose the native Anthropic API profile, model and effort, or route events to roles. Releases.den waits for an event adapter. Inspect either file offline with <strong>e-den graph</strong>.</small>
 </div>
 <div class="commands">
@@ -61,7 +61,7 @@ Inspired by the operator's Eternis Finance reference. Original Two Mouths study.
 <label for="idea">What video game do you want to make?</label>
 <input id="idea" placeholder="A midnight taxi game for ghosts" maxlength="500">
 <div class="actions"><button type="submit" id="copyRun" hidden>Copy game prompt</button>
-<a href="/FirstCast.den" download>FirstCast.den</a></div>
+<a href="/FirstCast.den">FirstCast.den ↗</a></div>
 <small id="feedback" role="status">Paste into your agent for engine setup, a playable game and tests.</small>
 <textarea id="manual" readonly hidden aria-label="Game prompt"></textarea>
 </form>
@@ -167,4 +167,4 @@ by('copy').onclick=async()=>{
  try{await navigator.clipboard.writeText(command);by('note').textContent='Copied. Run it in your project with e-den installed.'}
  catch{by('note').textContent=command}
 };
-</script></html>
+</script><script src="/den-view.js" defer></script></html>
