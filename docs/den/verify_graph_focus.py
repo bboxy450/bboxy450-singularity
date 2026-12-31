@@ -3,6 +3,7 @@
 import json
 import os
 import re
+import sys
 from pathlib import Path
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from threading import Thread
@@ -10,7 +11,7 @@ from threading import Thread
 try:
     from playwright.sync_api import sync_playwright
 except ModuleNotFoundError:
-    os.execvp("uv", ["uv", "run", "--offline", "--with", "playwright", "python", __file__])
+    os.execvp("uv", ["uv", "run", "--offline", "--with", "playwright", "python", sys.argv[0]])
 
 root = Path(__file__).resolve().parents[2]
 viewer = (root / "docs/den/public/den-view.js").read_text()
@@ -69,30 +70,33 @@ routes["/42.den"] = """grimoire Internal {
 """
 
 
-def check(page):
+def check(page, origin):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.set_default_timeout(3000)
     page.goto(origin + "/architecture/#part/Hub")
     page.locator('#body a[href="Hub.den"]').click()
     view = page.locator("dialog")
-    center = view.locator(".tile[aria-pressed=true]")
+    center = view.locator(".bubble[aria-pressed=true]")
     assert center.locator("strong").inner_text() == "Sound mixer"
     assert "Combine inputs" in view.locator("#inspect").inner_text()
     assert ".den" not in view.locator(".viewer").inner_text() and not view.locator(".file").first.is_visible()
-    links = view.locator(".outgoing button")
-    assert links.count() == 49 and view.locator(".incoming button").count() == 1
+    links = view.locator(".bubble.outgoing")
+    assert links.count() == 49 and view.locator(".bubble.incoming").count() == 1
     geometry = """field => {
-        const center = field.querySelector('[aria-pressed=true]').getBoundingClientRect()
+        const center = field.querySelector('.bubble[aria-pressed=true]').getBoundingClientRect()
         const box = field.getBoundingClientRect()
-        const tiles = [...field.querySelectorAll('.outgoing button')].map(b=>b.getBoundingClientRect())
+        const tiles = [...field.querySelectorAll('.bubble.outgoing')].map(b=>b.getBoundingClientRect())
         return Math.abs(center.x+center.width/2-box.x-box.width/2)<3 &&
-          field.scrollWidth<=field.clientWidth+1 && tiles.every((t,i)=>!i || tiles[i-1].bottom<=t.top)
+          tiles.concat(center,field.querySelector('.incoming').getBoundingClientRect()).every(
+            (t,i,all)=>Math.abs(t.width-t.height)<1 && getComputedStyle(field.querySelector('.bubble')).borderRadius==='50%' &&
+              all.slice(0,i).every(u=>Math.hypot(u.x-t.x,u.y-t.y)>=t.width))
     }"""
-    field = view.locator("#field")
+    field = view.locator("#space")
     assert field.evaluate(geometry)
+    page.screenshot(path=root / "target" / f"hub-{page.viewport_size['width']}.png")
     # Broken controls for a displaced selection and colliding neighbors.
-    for tile, shift in [(center, "translateX(15px)"), (links.nth(1), "translateY(-30px)")]:
+    for tile, shift in [(center, "translateX(15px)"), (links.nth(1), "translate(-102px,-177px)")]:
         tile.evaluate("(el, shift) => el.style.transform = shift", shift)
         assert not field.evaluate(geometry)
         tile.evaluate("el => el.style.removeProperty('transform')")
@@ -108,9 +112,9 @@ def check(page):
     assert "Process input 48" in view.locator("#inspect").inner_text()
     links.last.press("Enter")
     page.wait_for_selector("dialog h1:text-is('Voice input')")
-    assert "Sound mixer" in view.locator(".incoming").inner_text()
+    assert "Sound mixer" in view.locator(".incoming", has_text="Sound mixer").inner_text()
     view.locator("#back").click()
-    links.first.click()
+    links.first.press("Enter")
     page.wait_for_selector("dialog h1:text-is('Unit0')")
     assert "Purpose unavailable" in view.locator(".viewer").inner_text()
     view.locator("#back").click()
@@ -132,22 +136,23 @@ def check(page):
     assert view.locator(".tile").count() == 4
     page.keyboard.press("Escape")
     page.click("text=Manifest")
-    view.locator(".outgoing button").first.focus()
+    view.locator(".bubble.outgoing").first.focus()
     page.wait_for_function("""() => document.querySelector('dialog div').shadowRoot
         .querySelector('#inspect p').textContent !== 'Purpose unavailable'""")
-    assert "servitor" in view.locator(".outgoing").inner_text()
+    assert "servitor" in view.locator(".outgoing").first.inner_text()
     page.keyboard.press("Escape")
     page.click("text=Company")
     view.locator("h1", has_text="Keep a promise").wait_for()
     requests = []
     page.on("request", lambda r: requests.append(r.url))
     for ref in ["promise", "kb:client/terms"]:
-        item = view.locator(".outgoing button", has_text=ref)
+        item = view.locator(".bubble.outgoing", has_text=ref)
         item.focus()
         item.press("Enter")
         assert "Unresolved" in view.locator("#inspect").inner_text()
     assert not requests
-    assert view.locator(".layer").count() == 2
+    assert view.locator(".layer").count() == 3
+    assert view.locator("#map path").count() == 2
     assert "Explain" in view.locator(".layer").last.inner_text()
     view.locator("button", has_text="Explain").click()
     assert "Observe.signal" in view.locator("#inspect").inner_text()
@@ -172,13 +177,18 @@ class Fixtures(BaseHTTPRequestHandler):
         pass
 
 
-with ThreadingHTTPServer(("127.0.0.1", 0), Fixtures) as server, sync_playwright() as pw:
-    Thread(target=server.serve_forever, daemon=True).start()
-    origin = f"http://127.0.0.1:{server.server_port}"
-    browser = pw.chromium.launch(channel="chrome", headless=True)
-    for width, height in [(1280, 900), (390, 780), (320, 620)]:
-        page = browser.new_page(viewport=dict(width=width, height=height), reduced_motion="reduce")
-        check(page)
-        page.close()
-        print("passed", width, height)
-    browser.close()
+def run(test):
+    with ThreadingHTTPServer(("127.0.0.1", 0), Fixtures) as server, sync_playwright() as pw:
+        Thread(target=server.serve_forever, daemon=True).start()
+        origin = f"http://127.0.0.1:{server.server_port}"
+        browser = pw.chromium.launch(channel="chrome", headless=True)
+        for width, height in [(1280, 900), (390, 780), (320, 620)]:
+            page = browser.new_page(viewport=dict(width=width, height=height), has_touch=width<600, reduced_motion="reduce")
+            test(page, origin)
+            page.close()
+            print("passed", width, height)
+        browser.close()
+
+
+if __name__ == "__main__":
+    run(check)

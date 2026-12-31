@@ -38,14 +38,14 @@ with sync_playwright() as p:
         page.fill('#find','System.den')
         page.press('#find','Enter')
         page.click('#body a[href="System.den"]')
-        center = page.locator('dialog .tile[aria-pressed=true] strong')
+        center = page.locator('dialog .bubble[aria-pressed=true] strong, dialog #field:not(.spatial) .tile[aria-pressed=true] strong')
         system = 'An agent is a file that thinks.'
         parser = 'Parser and bounded soundness checker for Den specifications'
         expect(page.locator('dialog h1')).to_have_text(system)
         expect(center).to_have_text(system)
-        page.locator('dialog .outgoing button', has_text=parser).press('Enter')
+        page.locator('dialog .bubble.outgoing', has_text=parser).press('Enter')
         expect(center).to_have_text(parser)
-        incoming = page.locator('dialog .incoming button', has_text=system)
+        incoming = page.locator('dialog .bubble.incoming', has_text=system)
         incoming.focus()
         expect(page.locator('dialog #inspect h2')).to_have_text(system)
         incoming.press('Enter')
@@ -84,7 +84,7 @@ with sync_playwright() as p:
             digest.locator('summary').click()
             expect(digest.locator('p')).to_have_text(re.compile('[a-f0-9]{64}'))
             assert digest.locator('p').inner_text() in (root/f'docs/den/public/architecture/{part}.den').read_text()
-            page.locator('dialog .tile[aria-pressed=true]').click()
+            center.click()
             expect(inspect.locator('h2').first).to_have_text('Purpose')
             page.click('dialog #source')
             assert page.locator('dialog #code').text_content()==(root/f'docs/den/public/architecture/{part}.den').read_text()
@@ -100,13 +100,13 @@ with sync_playwright() as p:
             page.evaluate('document.documentElement.style.scrollBehavior="auto"')
             link.evaluate("a=>{const parent=a.closest('details'); if(parent)parent.open=true}")
             link.click()
-            page.wait_for_selector('dialog .tile')
+            page.wait_for_selector('dialog .tile, dialog .bubble:visible')
             title = {'vessel':'Ripple','fit':'Fit','maker':'Maker','Website':'Manifestation'}.get(name,name)
             expect(page.locator('dialog #name')).to_have_text(title)
             expect(center).to_have_text(title)
             assert page.locator('dialog #field').evaluate('el=>el.scrollWidth<=el.clientWidth+1'),name
             if name in ['Studio','Releases','Octopus']:
-                assert page.locator('dialog path').count()==dict(Studio=2,Releases=6,Octopus=7)[name]
+                assert page.locator('dialog #map path').count()==dict(Studio=2,Releases=6,Octopus=7)[name]
             page.locator('dialog .tile[aria-pressed]').last.click()
             page.click('dialog #source')
             expect(page.locator('dialog #name')).to_have_text(name+'.den')
@@ -119,17 +119,17 @@ with sync_playwright() as p:
             page.click('dialog #close')
         page.goto(den+'/paper.html')
         page.locator('a[href="slots.den"]').first.click()
-        page.wait_for_selector('dialog .tile')
+        page.wait_for_selector('dialog .tile, dialog .bubble:visible')
         assert page.locator('dialog h1').inner_text()=='Slots'
         page.keyboard.press('Escape')
         page.goto(site+'/live/')
         page.click('.bar .graph')
-        page.wait_for_selector('dialog .tile')
+        page.wait_for_selector('dialog .tile, dialog .bubble:visible')
         assert page.locator('dialog .tile').count()==4
         page.keyboard.press('Escape')
         page.click('[data-tab="3"]')
         page.click('#view a')
-        page.wait_for_selector('dialog .tile')
+        page.wait_for_selector('dialog .tile, dialog .bubble:visible')
         assert page.evaluate("document.documentElement.scrollWidth<=innerWidth")
         assert not errors,errors
         print('passed',den,w,h,density)

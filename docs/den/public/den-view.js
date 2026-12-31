@@ -38,12 +38,28 @@ svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:no
 .tile strong{font-size:19px;letter-spacing:-.04em;overflow-wrap:anywhere;line-height:1.15}
 .tile span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%;min-width:0;font-size:13px;margin-top:5px}
 .tile small,small,b{display:block;font:12px/1.5 ui-monospace,monospace}
-.focus{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:12px}
-.focus>.tile{grid-column:2;grid-row:1;width:100%;justify-self:center}
-.incoming,.outgoing{grid-row:1;display:grid;gap:8px;max-height:52dvh;overflow:auto;scrollbar-width:thin;padding:5px}
-.incoming{grid-column:1}.outgoing{grid-column:3}
-.focus .tile{width:100%;padding:10px;grid-template-columns:minmax(0,1fr)}
-.focus small{overflow-wrap:anywhere}
+#field.spatial{padding:0}
+.spatial #intro{position:absolute;clip-path:inset(100%);width:1px;height:1px;overflow:hidden}
+.spatial #map:not(:empty){padding:24px 12px}
+#tools{display:flex;justify-content:center;flex-wrap:wrap;background:#092fbc;font-size:14px}
+#tools button{padding:8px}
+#tools button:hover,#mark[aria-pressed=true]{background:#c9ff60;color:#061651}
+#canvas:has(+ #map:not(:empty)){height:84%}
+#space{position:relative;overflow:clip;touch-action:none;cursor:grab;user-select:none;flex:1}
+#space:active{cursor:grabbing}
+#canvas{display:flex;flex-direction:column;height:100%}
+#world{position:absolute;left:50%;top:50%;transform-origin:0 0}
+#world svg{overflow:visible;width:1px;height:1px}
+.bubble{position:absolute;width:156px;height:156px;border-radius:50%;border:2px solid var(--tone);background:#092fbc;color:var(--tone);padding:18px;overflow-wrap:anywhere;line-height:1.12}
+.bubble strong{display:-webkit-box;-webkit-line-clamp:5;-webkit-box-orient:vertical;overflow:hidden}
+.bubble[aria-pressed=true]{background:#c9ff60;color:#061651;border-color:white}
+.bubble.related{border-width:4px}
+.bubble.marked{box-shadow:0 0 0 5px #124aff,0 0 0 9px #efb9ff}
+.bubble:is(:focus-visible,:hover){outline:3px solid white;outline-offset:3px}
+@media(prefers-reduced-motion:no-preference){
+.bubble{transition:background .16s,color .16s;animation:appear .18s ease-out}
+@keyframes appear{from{opacity:0;scale:.85}}
+}
 #inspect{min-width:0;padding:30px;color:#10277a;background:#f4f6ff}
 h2{font-size:32px;margin:10px 0 20px}
 b{color:var(--ink);margin-top:20px;border-top:1px solid #b9c9ff;padding-top:8px}
@@ -58,9 +74,7 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 ui-monospace,mono
 #back{padding:0}
 #page{grid-template-columns:100%;grid-template-rows:57% 43%}
 #field,#inspect,#code{padding:16px}#intro{margin-bottom:16px;font-size:14px}
-.focus{gap:6px}
-.incoming,.outgoing{max-height:26dvh;padding:3px}
-.focus .tile{padding:6px;border-left-width:2px}
+#tools{font-size:12px}#tools button{padding:8px 5px}
 #map{gap:25px}.layer{gap:8px}.tile{flex-basis:108px;padding:7px 9px}.tile strong{font-size:16px}
 h2{font-size:25px;margin:4px 0 10px}b{margin-top:10px}
 }
@@ -84,7 +98,11 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
     '<div class="viewer"><div class="bar"><button id="back" hidden>← Back</button><strong id="name"></strong>'+
     '<div class="switch"><button id="graph">Graph</button><button id="source">Source</button></div>'+
     '<a id="save" download>Download ↓</a><button id="close" aria-label="Close viewer">×</button></div>'+
-    '<div id="page"><div id="field"><div id="intro"></div><div id="map"></div></div>'+
+    '<div id="page"><div id="field"><div id="intro"></div>'+
+    '<div id="canvas" hidden><div id="tools"><button id="home">Root</button><button id="fit">Fit</button>'+
+    '<button id="minus" aria-label="Zoom out">−</button><button id="plus" aria-label="Zoom in">+</button>'+
+    '<button id="mark">Highlight</button><button id="clear">Clear</button><button id="collapse">Collapse</button></div>'+
+    '<div id="space" tabindex="0" aria-label="Pan with arrow keys, zoom with plus or minus"><div id="world"></div></div></div><div id="map"></div></div>'+
     '<section id="inspect" aria-label="Selected node"></section></div><pre id="code" hidden></pre></div>'
   const $=id=>root.getElementById(id)
   const node=(tag,text,cls='')=>Object.assign(document.createElement(tag),{textContent:text,className:cls})
@@ -151,7 +169,7 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
     return {heading,purpose:purpose?.label,items,refs,fields}
   }
 
-  let history=[],request,redraw=()=>{}
+  let request,redraw=()=>{}
   function mode(graph){
     $('page').hidden=!graph
     $('code').hidden=graph
@@ -251,23 +269,26 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
     return true
   }
 
-  function draw({heading,purpose='Purpose unavailable',items,refs,fields},url){
+  function draw({heading,purpose='Purpose unavailable',items,fields},spatial){
     const prop=k=>fields.find(f=>f.key===k)?.label
     const field=$('field'), map=$('map'), panel=$('inspect')
     $('intro').replaceChildren(node('h1',heading.label))
     field.scrollTop=0
-    const key=url.pathname.split('/').pop().slice(0,-4)
-    const incoming=edges.filter(([,to])=>to===key).map(([from,,mode])=>({key:mode,label:from+'.den'}))
     const overview=node('div','')
     overview.append(node('h2','Purpose'),node('p',purpose))
     const constraint=prop('constraint')
     if(constraint)overview.append(node('b','Design constraint'),node('p',constraint))
     try{
-      if(component(prop,overview)){
-        items=[]
-        for(const ref of refs)if(ref.key==='link'&&ref.label.endsWith('.den'))ref.key='depends on'
-      }
+      if(component(prop,overview))items=[]
     }catch{ /* Unknown ledger format. Keep the ordinary record readable. */ }
+    if(spatial&&!items.length){
+      map.replaceChildren()
+      panel.replaceChildren(overview)
+      panel.scrollTop=0
+      redraw=()=>{}
+      mode(true)
+      return
+    }
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
     svg.setAttribute('aria-hidden','true')
     map.replaceChildren(svg)
@@ -285,48 +306,6 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
       panel.scrollTop=0
       redraw()
     }
-    const lanes=[]
-    function neighbors(row,direction,links){
-      if(!links.length)return
-      const lane=node('div','',direction)
-      const inbound=direction==='incoming'
-      lane.append(node('small',(inbound?'Incoming':'Outgoing')+' · '+links.length))
-      for(const {key:kind,label} of links){
-        const file=/^[\w./-]+\.den$/.test(label)&&!label.startsWith('//')
-        const target=file?new URL(label,url):null
-        const id=file?label.slice(0,-4):label
-        const part=file?parts[id]:null
-        const b=node('button','','tile')
-        b.style.setProperty('--tone',inbound?palette[2]:palette[1])
-        const name=node('strong',part?.title||part?.name||(file?id.split('/').pop():label))
-        const relation=inbound?kind+' →':'→ '+kind
-        b.append(node('small',relation),name)
-        let hint=part?.purpose||part?.summary
-        b.onfocus=async()=>{
-          redraw()
-          const text=node('p',target?hint||'Purpose unavailable':'Unresolved '+kind+' reference')
-          panel.replaceChildren(node('h2',name.textContent),text)
-          panel.scrollTop=0
-          if(!hint&&target?.origin===location.origin){
-            try{
-              const data=outline(await read(target,request.signal))
-              if(data){
-                name.textContent=data.heading.label
-                hint=data.purpose
-                text.textContent=hint||'Purpose unavailable'
-                if(text.isConnected)panel.firstChild.textContent=name.textContent
-              }
-            }catch{ /* The link remains usable without a preview. */ }
-          }
-        }
-        b.onblur=()=>select(heading)
-        b.onclick=()=>target?open(target):b.focus()
-        lane.append(b)
-      }
-      lanes.push(lane)
-      lane.onscroll=()=>redraw()
-      row.append(lane)
-    }
     // Layer by dependency depth. Independent declarations share a row.
     const pending=new Set(all)
     while(pending.size){
@@ -340,11 +319,6 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
         b.style.setProperty('--tone',palette[all.indexOf(n)%palette.length])
         b.append(node('small',n.key),node('strong',n.label))
         if(n.hint)b.append(node('span',n.hint.slice(0,100)))
-        if(n===heading&&(refs.length||incoming.length)){
-          row.className='focus'
-          neighbors(row,'incoming',incoming)
-          neighbors(row,'outgoing',refs)
-        }
         b.onclick=()=>select(n)
         row.append(b)
       }
@@ -359,16 +333,6 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
         path.setAttribute('stroke-width',hot?2.5:1.4)
         svg.append(path)
       }
-      for(const lane of lanes){
-        const center=heading.button, left=lane.className==='incoming'
-        const x=center.offsetLeft+(left?0:center.offsetWidth), y=center.offsetTop+center.offsetHeight/2
-        for(const b of lane.querySelectorAll('button')){
-          const v=b.offsetTop-lane.scrollTop+b.offsetHeight/2
-          if(v<lane.offsetTop||v>lane.offsetTop+lane.clientHeight)continue
-          const u=b.offsetLeft+(left?b.offsetWidth:0)
-          connect('M'+x+' '+y+' L'+u+' '+v,b===root.activeElement)
-        }
-      }
       for(const n of items)for(const p of n.parents){
         const a=p.button,b=n.button
         const x=a.offsetLeft+a.offsetWidth/2,y=a.offsetTop+a.offsetHeight
@@ -381,18 +345,273 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
     mode(true)
   }
 
+  function explore(url,data,text,signal){
+    const key=url.pathname.split('/').pop().slice(0,-4)
+    const spatial=data.refs.length>0||edges.some(([,to])=>to===key)
+    $('canvas').hidden=!spatial
+    $('field').classList.toggle('spatial',spatial)
+    if(!spatial)return draw(data,false)
+    const space=$('space'),world=$('world'),panel=$('inspect')
+    const nodes=new Map(),history=[],pointers=new Map()
+    const directory=new URL('.',url).href
+    const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
+    world.replaceChildren(svg)
+    let selected,pending,visible,connections,restore
+    let x=0,y=0,z=1
+
+    function move(){
+      world.style.transform='translate('+x+'px,'+y+'px) scale('+z+')'
+    }
+    function center(n,scale=z){
+      z=scale
+      x=-n.x*z
+      y=-n.y*z
+      move()
+    }
+    function zoom(factor,u=0,v=0){
+      const scale=Math.max(.02,Math.min(3,z*factor))
+      x=u+(x-u)*scale/z
+      y=v+(y-v)*scale/z
+      z=scale
+      move()
+    }
+    $('plus').onclick=()=>zoom(1.25)
+    $('minus').onclick=()=>zoom(.8)
+    $('fit').onclick=()=>{
+      const xs=[...visible].map(n=>n.x),ys=[...visible].map(n=>n.y)
+      const l=Math.min(...xs),r=Math.max(...xs),t=Math.min(...ys),b=Math.max(...ys)
+      center({x:(l+r)/2,y:(t+b)/2},Math.min(1,space.clientWidth/(r-l+196),space.clientHeight/(b-t+196)))
+    }
+    space.onwheel=e=>{
+      e.preventDefault()
+      const box=space.getBoundingClientRect()
+      zoom(Math.exp(-e.deltaY*.002),e.clientX-box.left-box.width/2,e.clientY-box.top-box.height/2)
+    }
+    space.onkeydown=e=>{
+      if(e.key==='+'||e.key==='=')zoom(1.25)
+      else if(e.key==='-')zoom(.8)
+      else if(e.key==='ArrowUp')y+=60
+      else if(e.key==='ArrowDown')y-=60
+      else if(e.key==='ArrowLeft')x+=60
+      else if(e.key==='ArrowRight')x-=60
+      else return
+      e.preventDefault()
+      move()
+    }
+    let dragged=false
+    space.onpointerdown=e=>{
+      if(e.button!==0)return
+      dragged=pointers.size>0
+      e.target.setPointerCapture(e.pointerId)
+      pointers.set(e.pointerId,e)
+    }
+    space.onpointermove=e=>{
+      const prev=pointers.get(e.pointerId)
+      if(!prev||prev.clientX===e.clientX&&prev.clientY===e.clientY)return
+      pointers.set(e.pointerId,e)
+      const other=[...pointers.values()].find(p=>p!==e)
+      if(other){
+        const distance=p=>Math.hypot(p.clientX-other.clientX,p.clientY-other.clientY)
+        const box=space.getBoundingClientRect()
+        if(distance(prev))zoom(distance(e)/distance(prev),
+          (prev.clientX+other.clientX-box.width)/2-box.left,
+          (prev.clientY+other.clientY-box.height)/2-box.top)
+      }else{
+        x+=e.clientX-prev.clientX
+        y+=e.clientY-prev.clientY
+        move()
+      }
+      dragged=true
+    }
+    space.onlostpointercapture=space.onpointerup=space.onpointercancel=e=>pointers.delete(e.pointerId)
+    // Allocate only new positions. Every ring leaves room for the highlight halo.
+    function place(parent){
+      if(!parent)return {x:0,y:0}
+      for(let ring=1;;ring++){
+        for(let i=0;i<6*ring;i++){
+          const angle=(i+(ring-1)*.37)*Math.PI/(3*ring)
+          const x=parent.x+204*ring*Math.cos(angle),y=parent.y+204*ring*Math.sin(angle)
+          if([...nodes.values()].every(n=>Math.hypot(x-n.x,y-n.y)>=184))return {x,y}
+        }
+      }
+    }
+    function record(target,label,parent){
+      const id=target?.href||parent.url.href+'#'+label
+      if(nodes.has(id))return nodes.get(id)
+      const key=target?.pathname.split('/').pop().slice(0,-4)
+      const part=target&&new URL('.',target).href===directory?parts[key]:null
+      const b=node('button','','bubble')
+      const title=node('strong',part?.title||part?.name||key||label)
+      const relation=node('small','')
+      const n={...place(parent),url:target,key,b,title,relation,hint:part?.purpose||part?.summary}
+      nodes.set(id,n)
+      b.append(relation,title)
+      b.style.left=n.x-78+'px'
+      b.style.top=n.y-78+'px'
+      b.title=title.textContent
+      b.onpointerenter=e=>{if(e.pointerType==='mouse')emphasize(n)}
+      b.onpointerleave=()=>emphasize(root.activeElement===b?n:selected)
+      b.onfocus=()=>{
+        if(b.matches(':focus-visible')&&(Math.abs(n.x*z+x)+78*z>space.clientWidth/2||Math.abs(n.y*z+y)+78*z>space.clientHeight/2))center(n)
+        emphasize(n)
+        if(n===selected)return
+        restore=[...panel.childNodes]
+        const h=node('h2',title.textContent),p=node('p',n.hint||'Purpose unavailable')
+        panel.replaceChildren(h,p)
+        panel.scrollTop=0
+        if(!target)p.textContent='Unresolved reference'
+        else if(!n.hint)load(n).then(()=>{
+          h.textContent=title.textContent
+          p.textContent=n.hint||'Purpose unavailable'
+        }).catch(()=>{p.textContent='Could not open this record.'})
+      }
+      b.onblur=()=>{
+        if(restore)panel.replaceChildren(...restore)
+        restore=null
+        emphasize(selected)
+      }
+      b.onclick=e=>{if(!dragged||!e.detail)choose(n)}
+      world.append(b)
+      return n
+    }
+    async function load(n){
+      if(n.data)return
+      if(!n.loading)n.loading=read(n.url,signal).then(source=>{
+        const parsed=outline(source)
+        if(!parsed)throw Error()
+        n.data=parsed
+        n.text=source
+        n.b.title=n.title.textContent=parsed.heading.label
+        n.hint=parsed.purpose
+      }).finally(()=>{n.loading=null})
+      return n.loading
+    }
+    function expand(n){
+      n.expanded=true
+      if(n.links)return
+      n.links=[]
+      function link(label,kind,inbound){
+        const target=/^[\w./-]+\.den$/.test(label)&&!label.startsWith('//')?new URL(label,n.url):null
+        const peer=record(target,label,n)
+        n.links.push({peer,from:inbound?peer:n,to:inbound?n:peer,kind})
+      }
+      for(const ref of n.data.refs)link(ref.label,ref.key==='link'&&parts[n.key]?'depends on':ref.key,false)
+      if(new URL('.',n.url).href===directory){
+        for(const [from,to,kind] of edges)if(to===n.key)link(from+'.den',kind,true)
+      }
+    }
+    function emphasize(n){
+      const related=new Set()
+      for(const {from,to,path} of connections){
+        const active=from===n||to===n
+        if(active)related.add(from===n?to:from)
+        path.setAttribute('stroke',active?palette[0]:'#abc7ff')
+        path.setAttribute('stroke-width',active?3:1.5)
+      }
+      for(const v of visible)v.b.classList.toggle('related',related.has(v))
+    }
+    // Follow expanded adjacency from the root. A shared child survives until
+    // its last path disappears, even if a detached branch contains a cycle.
+    function render(){
+      visible=new Set([first])
+      connections=[]
+      for(const n of visible)if(n.expanded)for(const edge of n.links){
+        visible.add(edge.peer)
+        if(!connections.some(e=>e.from===edge.from&&e.to===edge.to))connections.push(edge)
+      }
+      for(const n of nodes.values()){
+        n.b.hidden=!visible.has(n)
+        if(n.b.hidden)n.expanded=false
+        n.b.setAttribute('aria-pressed',n===selected)
+        n.relation.textContent=n===selected?n.data.heading.key:''
+        n.b.style.setProperty('--tone',palette[1])
+        n.b.classList.remove('incoming','outgoing')
+      }
+      svg.replaceChildren()
+      for(const e of connections){
+        const {from,to,kind}=e
+        const path=e.path=document.createElementNS(svg.namespaceURI,'path')
+        const angle=Math.atan2(to.y-from.y,to.x-from.x)
+        const length=Math.hypot(to.x-from.x,to.y-from.y)-82
+        path.setAttribute('transform','translate('+from.x+' '+from.y+') rotate('+angle*180/Math.PI+')')
+        path.setAttribute('d',from===to?'M-45 -64 C-100 -150 100 -150 45 -64':'M78 0 H'+length+' m-10 -6 l10 6 -10 6')
+        svg.append(path)
+        if(from===selected||to===selected){
+          const inbound=to===selected,peer=inbound?from:to
+          peer.b.classList.add(inbound?'incoming':'outgoing')
+          peer.b.style.setProperty('--tone',palette[inbound?2:1])
+          peer.relation.textContent=peer.b.matches('.incoming.outgoing')?'↔ '+kind:inbound?kind+' →':'→ '+kind
+        }
+      }
+      emphasize(selected)
+      $('back').hidden=!history.length
+      $('collapse').disabled=!selected.expanded||!selected.links.length
+      $('mark').setAttribute('aria-pressed',selected.b.classList.contains('marked'))
+    }
+    async function choose(n,back=false){
+      // A fresh ticket distinguishes A → B → A even when both visits share one fetch.
+      const ticket=pending={}
+      function notice(message){
+        if(restore)panel.replaceChildren(...restore)
+        restore=null
+        panel.querySelector('.notice')?.remove()
+        panel.prepend(node('p',message,'notice'))
+        panel.scrollTop=0
+      }
+      if(!n.url){
+        notice('Unresolved reference')
+        return
+      }
+      try{await load(n)}catch{
+        if(pending===ticket&&!signal.aborted&&dialog.open){
+          notice('Could not open this record. Select it to retry.')
+        }
+        return
+      }
+      if(signal.aborted||ticket!==pending||!dialog.open)return
+      restore=null
+      if(selected&&selected!==n&&!back)history.push(selected)
+      selected=n
+      expand(n)
+      render()
+      $('save').href=n.url.href
+      $('save').download=n.url.pathname.split('/').pop()
+      $('code').textContent=n.text
+      $('code').scrollTop=0
+      draw(n.data,true)
+      center(n,Math.min(1,space.clientWidth/470,space.clientHeight/350))
+    }
+    $('mark').onclick=()=> $('mark').setAttribute('aria-pressed',selected.b.classList.toggle('marked'))
+    $('clear').onclick=()=>{
+      for(const n of nodes.values())n.b.classList.remove('marked')
+      $('mark').setAttribute('aria-pressed',false)
+    }
+    $('collapse').onclick=()=>{
+      pending=null
+      selected.expanded=false
+      render()
+      for(let i=history.length-1;i>=0;i--)if(!visible.has(history[i]))history.splice(i,1)
+      $('back').hidden=!history.length
+    }
+    $('home').onclick=()=>choose(first)
+    $('back').onclick=()=>{if(history.length)choose(history.pop(),true)}
+    const first=record(url)
+    Object.assign(first,{data,text,hint:data.purpose})
+    first.b.title=first.title.textContent=data.heading.label
+    choose(first)
+  }
+
   async function read(url,signal){
-    const response=await fetch(url,{signal})
+    const response=await fetch(url,{signal,redirect:'error',mode:'same-origin'})
     if(!response.ok||response.headers.get('content-type')?.includes('text/html'))throw Error()
     return response.text()
   }
 
-  async function open(url,back=false){
+  async function open(url){
     if(url.origin!==location.origin||!url.pathname.endsWith('.den'))return
     request?.abort()
     const controller=request=new AbortController()
-    if(!back)history.push(url)
-    $('back').hidden=history.length<2
+    $('back').hidden=true
     $('name').textContent=url.pathname.split('/').pop()
     $('save').href=url.href
     $('save').download=$('name').textContent
@@ -411,17 +630,25 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
       $('code').textContent=text
       $('code').scrollTop=0
       const data=outline(text)
-      if(data){$('graph').disabled=false;draw(data,url)}
+      if(data){$('graph').disabled=false;explore(url,data,text,controller.signal)}
     }catch{
       if(controller===request)$('code').textContent='Could not open this record. Try the direct download.'
     }
   }
   new ResizeObserver(()=>redraw()).observe($('map'))
-  $('back').onclick=()=>{history.pop();open(history.at(-1),true)}
   $('close').onclick=()=>dialog.close()
   $('source').onclick=()=>mode(false)
   $('graph').onclick=()=>mode(true)
-  dialog.onclose=()=>{request?.abort();history=[];dialog.remove();redraw=()=>{}}
+  dialog.onclose=()=>{
+    if(dialog.open)return
+    request?.abort()
+    request=null
+    dialog.remove()
+    for(const id of ['world','inspect','map','code'])$(id).replaceChildren()
+    for(const id of ['home','fit','minus','plus','mark','clear','collapse','back'])$(id).onclick=null
+    for(const event of ['wheel','keydown','pointerdown','pointermove','pointerup','pointercancel','lostpointercapture'])$('space')['on'+event]=null
+    redraw=()=>{}
+  }
   dialog.onclick=e=>{if(e.target===dialog)dialog.close()}
   document.addEventListener('click',e=>{
     const a=e.target.closest('a[href]')

@@ -953,11 +953,11 @@ checks = ["make test-formal", "make test"]
 name = "Grimoire"
 title = "Version-bound grimoire dependency"
 models = ["Grimoire", "BrokenGrimoire"]
-sources = ["verification/grimoire.rs", "crates/bbt-yarn/tests/lean/grimoire.lean"]
-implementation_tests = ["scripts/test-grimoire.py"]
+sources = ["verification/grimoire.rs", "crates/bbt-yarn/tests/lean/grimoire.lean", "docs/den/public/den-view.js"]
+implementation_tests = ["scripts/test-grimoire.py", "docs/den/verify_bubbles.py"]
 methods = ["native_tlc_differential"]
-assumptions = "One Build.port dependency, initially empty. The grimoire owner edits A1 to B to A2, clearing readiness atomically. Verified abstracts successful checks with their original nonreused revision. Inputs may repeat or arrive in any order. No fairness or progress claim. Handler execution, authentication, persistence and multi-step propagation are outside the model."
-property = "GRIMOIRE-001: a ready dependency carries the current revision. BrokenGrimoire accepts A1 after reverting to A2. Lean proves the invariant over reachable model states. Run python3 -B scripts/test-grimoire.py separately for implementation evidence."
+assumptions = "One Build.port dependency, initially empty. The grimoire owner edits A1 to B to A2, clearing readiness atomically. Verified abstracts successful checks with their original nonreused revision. Inputs may repeat or arrive in any order. No fairness or progress claim. Handler execution, authentication, persistence and multi-step propagation are outside the model. The Den viewer reuses this bound for asynchronous selection. Edit represents another choice, collapse or a new dialog session. Verified carries the original selection ticket. Readiness represents permission to commit a result, independent of the previously displayed record. Browser tests cover shared paths, aborts, failures and geometry."
+property = "GRIMOIRE-001: a ready dependency carries the current revision. BrokenGrimoire accepts A1 after reverting to A2. Lean proves the invariant over reachable model states. Run python3 -B scripts/test-grimoire.py and python3 docs/den/verify_bubbles.py separately for implementation evidence."
 checks = ["make test-formal", "make test"]
 
 [[contract]]

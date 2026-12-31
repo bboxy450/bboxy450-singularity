@@ -74,6 +74,8 @@ In Singularity, a task names a requested outcome and a check. A report can name 
 
 ### Compiling a question
 
+In a linked document, select a bubble to open its neighbors. Arrows point toward the referenced record. Drag to pan, pinch or use + and − to zoom, and use Fit to see every open branch. Highlight keeps a ring around a selection until you toggle it again or choose Clear. Collapse hides branches with no other path from the root. Scroll below the graph for steps, or choose Source to read the selected file.
+
 Suppose a reviewer asks which selection would expose a stale copy. The [review recipe](context.den) names a design reference, a machine and a question whose answer selects evidence.
 
 ```text
