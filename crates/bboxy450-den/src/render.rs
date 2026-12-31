@@ -108,10 +108,32 @@ pub fn embedded(markdown: &str) -> Option<(String, String)> {
         }
     }
     let sha = sha?;
-    let start = markdown.rfind("\n```den\n")? + "\n```den\n".len();
-    let rest = &markdown[start..];
-    let end = rest.rfind("\n```")?;
-    Some((rest[..end + 1].to_owned(), sha))
+    let (before, fence) = markdown.trim_end().rsplit_once('\n')?;
+    if fence.len() < 3 || !fence.bytes().all(|b| b == b'`') {
+        return None;
+    }
+    let (_, source) = before.rsplit_once(&format!("\n{fence}den\n"))?;
+    // The newline before the closing fence may belong to the Markdown.
+    let mut exact = format!("{source}\n");
+    if source_sha256(&exact) != sha && source_sha256(source) == sha {
+        exact.pop();
+    }
+    Some((exact, sha))
+}
+
+fn append_source(out: &mut String, source: &str) {
+    let longest = source
+        .split(['\r', '\n'])
+        .map(|line| line.trim_start().bytes().take_while(|&b| b == b'`').count())
+        .max()
+        .unwrap_or(0);
+    let fence = "`".repeat(3.max(longest + 1));
+    let _ = writeln!(out, "## Source\n\n{fence}den");
+    out.push_str(source);
+    if !source.ends_with('\n') {
+        out.push('\n');
+    }
+    let _ = writeln!(out, "{fence}");
 }
 
 /// The record's title: the intent's first sentence (a list shows one line).
@@ -364,10 +386,13 @@ fn markdown(
     }
     if mermaid && !spec.scenarios.is_empty() {
         for (n, s) in spec.scenarios.iter().enumerate() {
-            let _ = writeln!(out, "Scenario {}: {}\n", n + 1, s.name.trim());
-            let _ = writeln!(out, "```mermaid");
-            let _ = writeln!(out, "flowchart TD");
-            let _ = writeln!(out, "    s0([\"start\"])");
+            let name = s.name.trim();
+            if name.len() > PREVIEW_LINE || name.contains(['\r', '\n', '`']) {
+                let _ = writeln!(out, "Scenario {}: {OMITTED}", n + 1);
+                continue;
+            }
+            let _ = writeln!(out, "Scenario {}: {name}\n", n + 1);
+            let mut diagram = String::from("flowchart TD\n    s0([\"start\"])\n");
             for (i, step) in s.steps.iter().enumerate() {
                 let label = match step {
                     ScenarioStep::Call { call, outcome, .. } => {
@@ -381,24 +406,21 @@ fn markdown(
                     ScenarioStep::Expect(e) => format!("expect {}", expr(e)),
                 };
                 let _ = writeln!(
-                    out,
+                    diagram,
                     "    s{} --> s{}[\"{}\"]",
                     i,
                     i + 1,
                     mermaid_label(&label)
                 );
+                if diagram.len() > PREVIEW_BYTES {
+                    break;
+                }
             }
-            let _ = writeln!(out, "```\n");
+            out.push_str(&preview(&diagram));
         }
     }
 
-    let _ = writeln!(out, "## Source\n");
-    let _ = writeln!(out, "```den");
-    out.push_str(source);
-    if !source.ends_with('\n') {
-        out.push('\n');
-    }
-    let _ = writeln!(out, "```");
+    append_source(&mut out, source);
     out
 }
 
@@ -461,13 +483,7 @@ fn record_markdown(record: &crate::Record, module: &str, sha: &str, source: &str
         "Lowered from `{module}` ({}); the Den source at the end of this record is the original.\n",
         record.name
     );
-    let _ = writeln!(out, "## Source\n");
-    let _ = writeln!(out, "```den");
-    out.push_str(source);
-    if !source.ends_with('\n') {
-        out.push('\n');
-    }
-    let _ = writeln!(out, "```");
+    append_source(&mut out, source);
     out
 }
 
@@ -485,7 +501,26 @@ fn statechart(spec: &Spec, states: usize) -> String {
     }
     let chart = crate::checker::chart(spec, STATECHART_STATES).expect("sound spec");
     let mermaid = chart.mermaid.expect("within the drawing limit");
-    format!("State machine: every reachable state.\n\n```mermaid\n{mermaid}```\n\n")
+    format!(
+        "State machine: every reachable state.\n\n{}",
+        preview(&mermaid)
+    )
+}
+
+// Generated flowcharts put one node or edge per line.
+const PREVIEW_LINE: usize = 160;
+const PREVIEW_BYTES: usize = 4096;
+const OMITTED: &str =
+    "Diagram omitted. The preview is too large or contains unsafe text. See Source.\n\n";
+
+fn preview(diagram: &str) -> String {
+    if diagram.len() > PREVIEW_BYTES
+        || diagram.lines().any(|line| line.len() > PREVIEW_LINE)
+        || diagram.contains(['\r', '`'])
+    {
+        return OMITTED.to_owned();
+    }
+    format!("```mermaid\n{diagram}```\n\n")
 }
 
 /// A Mermaid node label: quotes and newlines cannot appear inside one.
@@ -615,6 +650,48 @@ mod tests {
         let (source, declared) = embedded(md).unwrap();
         assert_eq!(source, TOGGLE);
         assert_eq!(declared, source_sha256(&source));
+    }
+
+    #[test]
+    fn render_bounds_diagrams_without_losing_unicode_or_checks() {
+        let source = TOGGLE.replace("Toggle", &"T".repeat(512));
+        let md = render(&source).unwrap().markdown;
+        assert!(!md.contains("```mermaid"));
+        assert_eq!(md.matches("Diagram omitted").count(), 2);
+        assert!(md.contains("den_states: 2"));
+
+        let source = TOGGLE.replace("toggle both flags", &"界".repeat(2048));
+        let md = render(&source).unwrap().markdown;
+        assert!(md.contains("Scenario 1: Diagram omitted"));
+        assert_eq!(embedded(&md).unwrap().0, source);
+        let plain = render_with(&source, false).unwrap().markdown;
+        assert!(!plain.contains("## Views"));
+        assert!(!plain.contains("Diagram omitted"));
+    }
+
+    #[test]
+    fn render_skips_only_the_excessive_view() {
+        let source = TOGGLE.replace("expect x && y", &"expect x && y\n".repeat(180));
+        let md = render(&source).unwrap().markdown;
+        assert_eq!(md.matches("```mermaid").count(), 1);
+        assert!(md.contains("q0 -->"));
+        assert!(md.contains("Diagram omitted"));
+        assert!(!md.contains("s0 -->"));
+        assert_eq!(preview("a\r```\n"), OMITTED);
+        assert_eq!(preview(&"界".repeat(54)), OMITTED);
+        assert_ne!(preview(&"a".repeat(PREVIEW_LINE)), OMITTED);
+    }
+
+    #[test]
+    fn render_fences_outlast_nested_den_blocks() {
+        let source = TOGGLE.replace(
+            "Two flags toggle together.",
+            "\"\"Flags.\n```den\ninner\n````\n\"\"",
+        );
+        let source = source.trim_end();
+        let md = render_with(source, false).unwrap().markdown;
+        assert!(md.ends_with(&format!("\n`````den\n{source}\n`````\n")));
+        assert_eq!(embedded(&md).unwrap().0, source);
     }
 
     #[test]
