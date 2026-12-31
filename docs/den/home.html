@@ -3,39 +3,39 @@
 Inspired by the operator's Eternis Finance reference. Original Two Mouths study. -->
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Den — Cast a spell you can check.</title>
-<meta name="description" content="Will it fit on a 90 mm shelf? Den turns a vase idea into a grimoire anyone can inspect and run. The design fits. The print still needs measuring.">
+<meta name="description" content="Den is a language for describing what to build and how to test it. Will this vase fit on a 90 mm shelf? The design fits. Measure the print to confirm.">
 <meta property="og:title" content="Den — Cast a spell you can check.">
-<meta property="og:description" content="Will it fit on a 90 mm shelf? Den turns a vase idea into a grimoire anyone can inspect and run. The design fits. The print still needs measuring.">
+<meta property="og:description" content="Den is a language for describing what to build and how to test it. Will this vase fit on a 90 mm shelf? The design fits. Measure the print to confirm.">
 <link rel="alternate" type="text/plain" href="/llms.txt"><link rel="stylesheet" href="/ink.css">
 <header><a class="mark" href="/">.den</a><nav><a href="/architecture/">Singularity ↗</a><a href="/paper.html">Grimoire</a><a href="/llms.txt">llms.txt</a></nav></header>
 <main>
 <section class="cover">
 <div class="white"><h1>Manifest<br><span id="word">worlds</span></h1>
-<div class="lead"><p><strong>Cast a spell you can check.</strong><br><a href="#blueprint">Will it fit on a 90 mm shelf?</a> Den puts the vase design and its checks in a grimoire anyone can inspect and run.</p>
+<div class="lead"><p><strong>Cast a spell you can check.</strong><br>Den is a language for describing what to build and how to test it. <a href="#blueprint">Will this vase fit on a 90 mm shelf?</a></p>
 <div class="actions"><a class="solid" href="#cast">Get e-den ↓</a><button id="copy">Copy command</button></div><small id="note" role="status"></small></div></div>
 <div class="sky"><canvas id="field" aria-hidden="true"></canvas>
 <div class="rail"><span>[ .DEN / 01 ]</span><a href="#blueprint">Check the vase ↓</a><button id="shift">Next spell ↗</button></div></div>
 </section>
 <section id="blueprint">
-<div><h2>Will it fit?</h2>
-<p>Read the <a href="/vessel.den">design</a> and the <a href="/Ripple.den">Ripple grimoire</a>. The design fits. Measure the print to confirm.</p></div>
+<div><h2>The design fits.</h2>
+<p>Inspect the <a href="/vessel.den">design</a> and <a href="/Ripple.den">Ripple grimoire</a>. The print still needs measuring.</p></div>
 <ol aria-label="Vase blueprint progress">
-<li>“Make a wave-shaped vase that fits my 90 mm shelf.”</li>
+<li>“Fit a wave-shaped vase on my 90 mm shelf.”</li>
 <li><a href="/ripple.json">Check the fit</a><span>90 mm · Passed</span></li>
-<li><a href="/ripple.stl">Build the vase</a><span>Mesh closed</span></li>
+<li><a href="/ripple.stl">Get the STL</a><span>Mesh closed</span></li>
 <li>Measure the print<span>Pending</span></li>
 </ol></section>
 <section id="walk" class="spread">
 <div class="study"><img src="/ripple.svg" alt="Ripple, a fluted vessel generated from a Den manifest" width="480" height="510" loading="lazy"></div>
-<div><h2>Path<wbr>walking.</h2><p>Follow one idea from a sentence to a 3D print.</p>
-<details name="seal" open><summary>01　Shape a sound</summary><p>“Make me a vase that looks like a sound wave.” <a href="/vessel.den">Read the spell</a>.</p></details>
-<details name="seal"><summary>02　Give it a twist</summary><p>The <a href="/maker.den">maker</a> draws one curve. Turn it a little with each layer and the ribs spiral up the vase.</p></details>
-<details name="seal"><summary>03　Make it fit</summary><p>The <a href="/shelf.txt">shelf</a> is 90 mm deep. A 100 mm vase sticks out. <a href="/fit.den">Den catches it</a> before you waste a print.</p></details>
-<details name="seal"><summary>04　Bring it home</summary><p><a href="/ripple.stl" download>Download the 90 mm vase</a>. Print it, then measure the widest point.</p></details>
+<div><h2>Print the vase.</h2>
+<details name="seal" open><summary>01　Start with a wave</summary><p><a href="/vessel.den">Read the spell</a> that gives Ripple its shape.</p></details>
+<details name="seal"><summary>02　Twist each layer</summary><p>Rotate the <a href="/maker.den">maker’s curve</a> layer by layer to form spiral ribs.</p></details>
+<details name="seal"><summary>03　Check the width</summary><p>For a <a href="/shelf.txt">90 mm shelf</a>, <a href="/fit.den">Den accepts 90 mm and rejects 100 mm</a>.</p></details>
+<details name="seal"><summary>04　Print and measure</summary><p><a href="/ripple.stl" download>Download the STL</a>. Measure the print at its widest point.</p></details>
 </div></section>
 <section class="portal">
-<h2><a href="/architecture/">Software<br>factory.</a></h2>
-<small>Explore Singularity in 56 Den files. Take the bundle and the prompt to rebuild it.</small>
+<h2><a href="/architecture/">Open the<br>graph.</a></h2>
+<small>Trace Singularity through 56 Den files. Get the bundle and rebuild prompt.</small>
 </section>
 <section id="cast">
 <div class="binary">
@@ -49,36 +49,36 @@ Inspired by the operator's Eternis Finance reference. Original Two Mouths study.
 </div>
 <a id="hashes" href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.5.0/SHA256SUMS">Checksums ↗</a> · <a href="https://github.com/bboxy450/bboxy450-den/releases/download/v0.5.0/SHA256SUMS.asc">Signature ↗</a>
 </details>
-<small>On Windows, run the Linux build inside WSL for prompts and Grimoire execution. The native Windows build includes checking, graphs, MCP and Python.</small>
+<small>Windows supports local checks, graphs, MCP and Python. For prompts and Grimoire execution, use the Linux build in WSL.</small>
 <pre id="edenCommand">e-den "Design a rain gauge and review it"</pre>
-<small>Electric Den saves <strong>start.den</strong> and runs it with your configured harness provider. Model calls can cost money. Run it again with <strong>e-den start.den</strong>.</small>
+<small>e-den saves <strong>start.den</strong> and runs it with your configured provider. Model calls can cost money. Rerun with <strong>e-den start.den</strong>.</small>
 <p><a href="/Studio.den">Studio.den ↗</a> · <a href="https://github.com/bboxy450/bboxy450-den/tree/v0.5.0">CLI guide ↗</a></p>
-<small>Inspect two roles with <strong>e-den graph Studio.den</strong>. Or explore <a href="/Octopus.den">Octopus.den ↗</a>, a five-step architecture review. Run trusted files only.</small>
+<small>Run trusted files only. Inspect two roles offline with <strong>e-den graph Studio.den</strong> or read the five-step review in <a href="/Octopus.den">Octopus.den ↗</a>.</small>
 <p><a href="/Releases.den">Releases.den ↗</a></p>
-<small>Route stable and preview releases to different roles. Inspect the subscriptions offline with <strong>e-den graph Releases.den</strong>.</small>
+<small>Inspect stable and preview routes offline with <strong>e-den graph Releases.den</strong>.</small>
 </div>
 <div class="commands">
-<h3 id="artifacts">Trace a decision</h3>
-<p><a href="/Observatory.den">Observatory.den</a> asks whether to issue a flood warning.</p>
-<small>Field.Ash compares a bridge reading of 2.1 m with the 2.0 m threshold. Den checks that the handoff is a single valid record. Review.Ash challenges the decision.</small>
+<h3 id="artifacts">Replay a flood warning</h3>
+<p><a href="/Observatory.den">Observatory.den</a> asks if a 2.1 m bridge reading warrants a warning.</p>
+<small>Field.Ash compares the reading with the 2.0 m threshold. Den checks the handoff for one valid record. Review.Ash challenges the decision.</small>
 <pre>e-den graph Observatory.den</pre>
-<small>Inspect the teams offline first. Run <strong>e-den Observatory.den</strong> with a configured provider to save answers and their dependencies in the compiled graph, compiled.den. Model calls can cost money.</small>
-<p>Replay offline, list artifacts, then read a result.</p>
-<small>Use the same project and replace R123 with the printed run ID. Replay checks the source, tasks and answers without calling tools or models. Follow a parent by its node ID. Only use the last command if Measure recorded a file and its digest.</small>
+<small>Inspect the graph offline. Running <strong>e-den Observatory.den</strong> uses your configured provider and can cost money. It saves answers and dependencies in compiled.den.</small>
+<p>Replay offline and inspect the evidence.</p>
+<small>In the same project, replace R123 with your run ID. Replay checks sources, tasks and answers without tools or models. Follow parents by node ID. Use the last command only if Measure recorded a file and its digest.</small>
 <pre>e-den Observatory.den --replay R123
 e-den Observatory.den --replay R123 --artifacts --json
 e-den Observatory.den --replay R123 --artifact Observatory_Measure
 e-den Observatory.den --replay R123 --check-file Observatory_Measure --json</pre>
 <p><a href="https://github.com/bboxy450/bboxy450-grimoire/tree/main/grimoire/company-distillation">Trace Wheelhouse’s $20 bike repair ↗</a></p>
-<small>Trace a $20 puncture repair from the mechanic’s pressure check to payment. The receipt records the sale. When was the gauge calibrated?</small>
+<small>Follow a puncture repair from pressure check to receipt. When was the gauge calibrated?</small>
 <hr>
 <h3>First cast</h3>
 <form id="firstCast">
-<label for="idea">What video game do you want to make?</label>
+<label for="idea">What game would you make?</label>
 <input id="idea" placeholder="A midnight taxi game for ghosts" maxlength="500">
 <div class="actions"><button type="submit" id="copyRun" hidden>Copy game prompt</button>
 <a href="/FirstCast.den">FirstCast.den ↗</a></div>
-<small id="feedback" role="status">Paste into your agent for engine setup, a playable game and tests.</small>
+<small id="feedback" role="status">Paste the prompt into your coding agent to build and test the game.</small>
 <textarea id="manual" readonly hidden aria-label="Game prompt"></textarea>
 </form>
 </div>

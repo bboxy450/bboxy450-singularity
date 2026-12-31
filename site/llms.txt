@@ -1,6 +1,6 @@
 # Singularity Grimoire by bboxy450
 
-> The chat ends. The work stays. Singularity is a GPU terminal for macOS. Agents share a grimoire so the next agent can pick up the task, see what changed and rerun the checks. bboxy450.lol is an interactive, scripted replay in the browser. It does not run a model, install software, or connect to local seats.
+> The chat ends. The work stays. Singularity is a Mac terminal where agents share a grimoire of tasks, decisions and checks. In a scripted browser replay, Nyx finds the line that makes a glyph flicker. The demo runs no model, installs nothing and never connects to local seats.
 
 ## What we are
 

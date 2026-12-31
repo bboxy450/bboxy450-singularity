@@ -1,5 +1,5 @@
 # Den
-> Cast a spell you can check. Will it fit on a 90 mm shelf? Den turns a vase idea into a grimoire anyone can inspect and run. The design fits. The print still needs measuring.
+> Cast a spell you can check. Den is a language for describing what to build and how to test it. Will this vase fit on a 90 mm shelf? The design fits. Measure the print to confirm.
 
 ## Start in an existing project
 - [Binary archives, signatures and checksums](https://github.com/bboxy450/bboxy450-den/releases/tag/v0.5.0)
