@@ -17,6 +17,9 @@ of the attempt history. Use versioned registry IDs when behavior changes.
 from copy import deepcopy
 from hashlib import sha256
 import json
+from pathlib import Path
+import re
+import subprocess
 from threading import Lock
 
 
@@ -25,6 +28,72 @@ def digest(value):
     if json.loads(data) != value:
         raise ValueError("snapshot requires lossless JSON")
     return sha256(data.encode()).hexdigest()
+
+
+def _follow(item, result):
+    if result is not None and item["result"] != result:
+        raise ValueError("artifact identity changed")
+    return item
+
+
+class Replay:
+    """Inspect a recorded e-den run. The caller supplies a trusted absolute executable."""
+
+    def __init__(self, executable, file, run):
+        self.exe = str(executable)
+        self.file = Path(file).absolute()
+        self.run = run
+        if (not Path(self.exe).is_absolute() or self.file.suffix != ".den"
+                or self.file.name.startswith("-") or not re.fullmatch(r"R[0-9]+", run)):
+            raise ValueError("expected absolute executable, Den file and run ID")
+
+    def _read(self, *view):
+        proc = subprocess.run(
+            [self.exe, self.file.name, "--replay", self.run, *view, "--json"],
+            cwd=self.file.parent, stdin=subprocess.DEVNULL, capture_output=True,
+            timeout=10, check=True)
+        return json.loads(proc.stdout)
+
+    def _validate(self, item, node=None):
+        if not (isinstance(item, dict) and item.get("run") == self.run
+                and isinstance(item.get("node"), str) and item["node"]
+                and (node is None or node == item["node"])):
+            raise ValueError("unexpected replay identity")
+
+    def _artifact(self, item, node=None):
+        self._validate(item, node)
+
+        def identity(pair):
+            return (isinstance(pair, list) and len(pair) == 2
+                    and isinstance(pair[0], str) and pair[0]
+                    and isinstance(pair[1], str) and re.fullmatch("[0-9a-f]{64}", pair[1]))
+
+        if not (identity([item["node"], item.get("result")])
+                and isinstance(item.get("parents"), list)
+                and all(map(identity, item["parents"]))
+                and isinstance(item.get("name"), str) and isinstance(item.get("kind"), str)
+                and "locator" in item
+                and (item["locator"] is None or isinstance(item["locator"], str))
+                and (node is None or item["locator"] is None or isinstance(item.get("answer"), str))):
+            raise ValueError("invalid artifact")
+        return item
+
+    def artifacts(self):
+        items = self._read("--artifacts")
+        if not isinstance(items, list):
+            raise ValueError("expected artifact list")
+        return [self._artifact(item) for item in items]
+
+    def artifact(self, node, result=None):
+        item = self._artifact(self._read("--artifact", node), node)
+        return _follow(item, result)
+
+    def check_file(self, node):
+        item = self._read("--check-file", node)
+        self._validate(item, node)
+        if item.get("status") not in ("matching", "changed", "missing"):
+            raise ValueError("invalid file check")
+        return item
 
 
 class Grimoire:
@@ -54,11 +123,33 @@ class Grimoire:
         with self._lock:
             return deepcopy(self._history)
 
+    def _passed(self, key):
+        receipt = self._current.get(self._ports[key][0])
+        return receipt is not None and receipt["status"] == "passed"
+
     def _ready(self, name):
-        return name not in self._current and all(
-            self._current.get(self._ports[key][0], {}).get("status") == "passed"
-            for key in self._steps[name]["needs"]
-        )
+        return name not in self._current and all(map(self._passed, self._steps[name]["needs"]))
+
+    def _artifact(self, key, full=False):
+        name, port = self._ports[key]
+        receipt = self._current[name]
+        parents = [[k, self._current[self._ports[k][0]]["digest"]]
+                   for k in receipt["step"]["needs"]]
+        item = dict(node=key, name=port, kind="port", result=receipt["digest"],
+                    snapshot=receipt["snapshot"], parents=parents)
+        if full:
+            item["answer"] = deepcopy(receipt["outputs"][port])
+        return item
+
+    def artifacts(self):
+        with self._lock:
+            return [self._artifact(k) for k in self._ports if self._passed(k)]
+
+    def artifact(self, node, result=None):
+        with self._lock:
+            if node not in self._ports or not self._passed(node):
+                raise ValueError(f"no checked artifact: {node}")
+            return _follow(self._artifact(node, full=True), result)
 
     def ready(self):
         with self._lock:

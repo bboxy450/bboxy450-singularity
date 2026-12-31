@@ -6,9 +6,16 @@
 # Policy: https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 """Unattended witnesses for the compiled Den step interface."""
 
+import hashlib
+import json
+import os
+from pathlib import Path
+import subprocess
+import tempfile
 import unittest
+from unittest.mock import patch
 
-from grimoire import Grimoire
+from grimoire import Grimoire, Replay
 
 
 def step(name, gives, *needs):
@@ -40,17 +47,29 @@ class GrimoireTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             book.run("Slice")
         self.assertEqual(book.receipts[-1]["status"], "failed")
+        self.assertEqual([a["node"] for a in book.artifacts()], ["Mesh.mesh", "Profile.profile"])
         profile["printer"] = "B"
         book.invalidate("Profile")
         book.run("Profile")
         first = book.run("Slice")
         old = book.receipts[-1]
+        item = book.artifact("Slice.job")
+        edge, profile_edge = item["parents"]
+        self.assertEqual(book.artifact(*edge)["answer"], mesh)
+        self.assertEqual(book.artifact(*profile_edge)["answer"], profile)
+        item["answer"].clear()
+        self.assertEqual(book.artifact("Slice.job")["answer"], first["job"])
         mesh["vertices"].append(2)
         self.assertEqual(first["job"][0]["vertices"], [1])
         book.invalidate("Mesh")
         self.assertEqual(book.ready(), ["Mesh"])
+        self.assertEqual([a["node"] for a in book.artifacts()], ["Profile.profile"])
+        with self.assertRaises(ValueError):
+            book.artifact("Slice.job")
         book.run("Mesh")
         self.assertEqual(book.run("Slice")["job"][0], mesh)
+        with self.assertRaises(ValueError):
+            book.artifact(*edge)
         self.assertNotEqual(old["snapshot"], book.receipts[-1]["snapshot"])
 
     def test_video_edit_preserves_independent_audio_and_runs_child(self):
@@ -73,6 +92,7 @@ class GrimoireTests(unittest.TestCase):
 
     def test_stale_completion_after_identical_rebuild(self):
         def late(inputs):
+            self.assertEqual([a["node"] for a in book.artifacts()], ["Source.x"])
             book.invalidate("Source")
             book.run("Source")
             self.assertEqual(book.run("Use"), {"y": 2})
@@ -139,6 +159,84 @@ class GrimoireTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             book.run("Send")
         self.assertEqual(sent, ["fake"])
+
+
+class ReplayTests(unittest.TestCase):
+    @patch("grimoire.subprocess.run")
+    def test_only_explicit_replay(self, run):
+        for args in [("e-den", "a.den", "R1"), ("/tool", "prompt", "R1"),
+                     ("/tool", "--help.den", "R1"), ("/tool", "a.den", "../R1")]:
+            with self.assertRaises(ValueError):
+                Replay(*args).artifacts()
+        run.assert_not_called()
+        replay = Replay("/tool", "a.den", "R1")
+        for bad in [b"invalid", b"{}", b'[{"run":"R2"}]', b'[{}]']:
+            run.return_value.stdout = bad
+            with self.assertRaises(ValueError):
+                replay.artifacts()
+        argv, = run.call_args.args
+        self.assertEqual(argv, ["/tool", "a.den", "--replay", "R1", "--artifacts", "--json"])
+        self.assertTrue(run.call_args.kwargs["check"])
+        self.assertGreater(run.call_args.kwargs["timeout"], 0)
+        run.return_value.stdout = b'{"run":"R1","node":"Other","status":"matching"}'
+        with self.assertRaises(ValueError):
+            replay.check_file("Measure")
+        run.side_effect = subprocess.TimeoutExpired(argv, 10)
+        with self.assertRaises(subprocess.TimeoutExpired):
+            replay.artifacts()
+
+    @unittest.skipUnless(os.getenv("E_DEN_ROOT"), "set E_DEN_ROOT to a trusted standalone checkout")
+    def test_offline_observatory(self):
+        # Adapted from bboxy450-den replay_test.py, keep credit attached.
+        # https://github.com/bboxy450/bboxy450-den/blob/main/replay_test.py
+        source = Path(os.environ["E_DEN_ROOT"])
+        exe = source / "target/debug/e-den"
+        with tempfile.TemporaryDirectory(dir="/tmp") as home:
+            root = Path(home)
+            start = root / "Observatory.den"
+            start.write_bytes((source / start.name).read_bytes())
+            gauge = root / "gauge"
+            gauge.write_bytes(b"2.1 m")
+            answer = f"""module reports.Rain
+recipe Rain {{
+ title "Gauge"
+ kind "file"
+ locator "gauge"
+ digest "{hashlib.sha256(gauge.read_bytes()).hexdigest()}"
+ operations "touch MARKER"
+ body "2.1 m"
+}}"""
+            fixture = root / "answer.sse"
+            fixture.write_text("".join(
+                "data: " + json.dumps({"choices": [{"index": 0, "delta": delta,
+                                                    "finish_reason": reason}]}) + "\n\n"
+                for delta, reason in [({"content": answer}, None), ({}, "stop")]
+            ) + "data: [DONE]\n\n")
+            subprocess.run([exe, start.name, "--scripted", fixture.name], cwd=root,
+                           env=dict(HOME=home, USERPROFILE=home, PATH=os.defpath),
+                           check=True, timeout=30, stdout=subprocess.DEVNULL)
+            fixture.unlink()
+            run, = (root / ".bboxy/runs").iterdir()
+            replay = Replay(exe, start, run.name)
+            first, last = replay.artifacts()
+            self.assertNotIn("answer", first)
+            edge, = last["parents"]
+            self.assertEqual(edge, [first["node"], first["result"]])
+            self.assertEqual(Replay(exe, start, run.name).artifact(*edge)["answer"], answer)
+            with self.assertRaises(ValueError):
+                replay.artifact(first["node"], "wrong")
+            node = first["node"]
+            self.assertEqual(replay.check_file(node)["status"], "matching")
+            gauge.write_bytes(b"3 m")
+            self.assertEqual(replay.check_file(node)["status"], "changed")
+            gauge.unlink()
+            self.assertEqual(replay.check_file(node)["status"], "missing")
+            self.assertFalse((root / "MARKER").exists())
+            (run / "outputs" / (last["node"] + ".den")).write_text("corrupt")
+            for read in [replay.artifacts, lambda: replay.artifact(node),
+                         lambda: replay.check_file(node)]:
+                with self.assertRaises(subprocess.CalledProcessError):
+                    read()
 
 
 if __name__ == "__main__":
