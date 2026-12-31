@@ -69,7 +69,20 @@ const $=id=>document.getElementById(id);
 const local=JSON.parse($('atlas').textContent);
 const {parts,prompt,edges}=local??await fetch('map.json').then(r=>{if(!r.ok)throw Error();return r.json()}).catch(e=>{$('notice').textContent='Graph unavailable. Download the Den bundle above.';throw e});
 if(!local && location.protocol.startsWith('http')){
- const viewer=document.createElement('script');viewer.src='../den-view.js';viewer.atlas={parts,edges};document.head.append(viewer)
+ const viewer=document.createElement('script');viewer.src='../den-view.js';viewer.atlas={parts,edges};
+ // Replay the latest plain click through the viewer, or the native link on load failure.
+ const body=$('body');
+ let pending;
+ body.onclick=e=>{
+  const link=e.target.closest('a[href$=".den"]');
+  if(!link||e.defaultPrevented||e.button||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+  e.preventDefault();pending=link
+ };
+ viewer.onload=viewer.onerror=()=>{
+  body.onclick=null;
+  if(pending?.isConnected)pending.click()
+ };
+ document.head.append(viewer)
 }
 const keys=Object.keys(parts).sort(),plot=$('plot'),g=plot.getContext('2d'),tau=2*Math.PI;
 function ledger(rows){

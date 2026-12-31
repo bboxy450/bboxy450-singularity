@@ -74,8 +74,35 @@ def check(page, origin):
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.set_default_timeout(3000)
-    page.goto(origin + "/architecture/#part/Hub")
-    page.locator('#body a[href="Hub.den"]').click()
+    held = []
+    page.route("**/den-view.js", held.append)
+    url = origin + "/architecture/#part/Hub"
+    link = page.locator('#body a[href="Hub.den"]')
+    for failure in (True, False):
+        page.goto(url, wait_until="commit")
+        link.wait_for()
+        assert held
+        page.click("#plus")
+        assert page.inner_text("#reset") == "160%"
+        # Observe native modified clicks without opening another browser tab.
+        assert link.evaluate("""a => {
+            let native
+            window.addEventListener('click', e => {
+                native = !e.defaultPrevented
+                e.preventDefault()
+            }, {once:true})
+            a.dispatchEvent(new MouseEvent('click', {bubbles:true,cancelable:true,metaKey:true}))
+            return native
+        }""")
+        link.click()
+        assert page.url == url, page.url
+        if failure:
+            held.pop().abort()
+            page.wait_for_url("**/architecture/Hub.den")
+            assert "recipe Internal" in page.inner_text("body")
+        else:
+            held.pop().continue_()
+    page.unroute("**/den-view.js")
     view = page.locator("dialog")
     center = view.locator(".bubble[aria-pressed=true]")
     assert center.locator("strong").inner_text() == "Sound mixer"
