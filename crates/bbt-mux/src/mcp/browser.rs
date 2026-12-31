@@ -23,7 +23,7 @@ pub(crate) fn catalogue() -> impl Iterator<Item = Value> {
             json!({"method":{"type":"string","minLength":1,"maxLength":128},"params":{"type":"object"},"timeout_ms":{"type":"integer","minimum":1,"maximum":8000},"pane":{"type":"string"}}), json!(["method"])),
         ("browser_screenshot", "Capture an open browser's viewport or full page as a PNG artifact in your workspace.",
             json!({"full_page":{"type":"boolean"},"pane":{"type":"string"}}), json!([])),
-        ("browser_close", "Close your Chromium tab and remove its private profile.",
+        ("browser_close", "Close your tab. Cookies and site data persist and are shared within this swarm.",
             json!({"pane":{"type":"string"}}), json!([])),
     ].into_iter().map(|(name, description, properties, required)| {
         json!({

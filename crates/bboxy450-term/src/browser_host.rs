@@ -4,7 +4,7 @@
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
-//! One offscreen CEF browser. The only DevTools transport is its inherited pipes.
+//! One CEF context per swarm, one offscreen browser per tab. The only DevTools transport is its inherited pipes.
 use crate::browser_surface::Publisher;
 use bboxy450_cef::{
     cdp::Request,
@@ -70,25 +70,25 @@ const VIEWPORT: Rect = Rect {
 };
 
 wrap_render_handler! {
-    struct Offscreen;
+    struct Offscreen { view: Rc<RefCell<View>>, }
 
     impl RenderHandler {
         fn view_rect(&self, _browser: Option<&mut Browser>, rect: Option<&mut Rect>) {
             if let Some(rect) = rect {
-                *rect = VIEW.with(|view| view.borrow().rect.clone());
+                *rect = self.view.borrow().rect.clone();
             }
         }
 
         fn screen_info(&self, _browser: Option<&mut Browser>, info: Option<&mut ScreenInfo>) -> i32 {
             let Some(info) = info else { return 0 };
-            VIEW.with(|view| {
+            { let view = &self.view;
                 let view = view.borrow();
                 info.device_scale_factor = view.scale;
                 info.depth = 24;
                 info.depth_per_component = 8;
                 info.rect = view.rect.clone();
                 info.available_rect = view.rect.clone();
-            });
+            }
             1
         }
 
@@ -105,19 +105,19 @@ wrap_render_handler! {
                 return;
             }
             let Some(surface) = NonNull::new(info.shared_texture_io_surface.cast::<IOSurfaceRef>()) else { return };
-            let stream = VIEW.with(|view| view.borrow().publisher.clone());
+            let stream = self.view.borrow().publisher.clone();
             // SAFETY: CEF keeps the IOSurface alive for this callback. The
             // publisher completes the GPU copy before we return it to CEF.
             let surface = unsafe { surface.as_ref() };
             if let Some(stream) = stream && !stream.paint(surface, bgra) {
-                VIEW.with(|view| view.borrow_mut().publisher = None);
+                self.view.borrow_mut().publisher = None;
             }
         }
     }
 }
 
 wrap_life_span_handler! {
-    struct Lifetime;
+    struct Lifetime { tab: Ulid, }
 
     impl LifeSpanHandler {
         fn on_before_popup(
@@ -132,7 +132,10 @@ wrap_life_span_handler! {
         }
 
         fn on_before_close(&self, _browser: Option<&mut Browser>) {
-            quit_message_loop();
+            TABS.with(|tabs| {
+                tabs.borrow_mut().remove(&self.tab);
+                if tabs.borrow().is_empty() && STOPPING.get() { quit_message_loop(); }
+            });
         }
     }
 }
@@ -189,6 +192,8 @@ wrap_display_handler! {
 
 wrap_client! {
     struct OffscreenClient {
+        tab: Ulid,
+        view: Rc<RefCell<View>>,
         output: SyncSender<Vec<u8>>,
     }
 
@@ -198,7 +203,7 @@ wrap_client! {
         }
 
         fn render_handler(&self) -> Option<RenderHandler> {
-            Some(Offscreen::new())
+            Some(Offscreen::new(self.view.clone()))
         }
 
         fn jsdialog_handler(&self) -> Option<JsdialogHandler> {
@@ -206,7 +211,7 @@ wrap_client! {
         }
 
         fn life_span_handler(&self) -> Option<LifeSpanHandler> {
-            Some(Lifetime::new())
+            Some(Lifetime::new(self.tab))
         }
     }
 }
@@ -220,44 +225,66 @@ struct View {
 
 #[derive(Clone)]
 enum PipeInput {
+    Open,
+    Close,
+    Stop,
     DevTools(Request),
     Pane(BrowserInput),
 }
 
+struct Tab {
+    host: BrowserHost,
+    view: Rc<RefCell<View>>,
+    output: SyncSender<Vec<u8>>,
+    _registration: Box<dyn std::any::Any>,
+}
 thread_local! {
-    static VIEW: RefCell<View> = const { RefCell::new(View {
-        rect: VIEWPORT, scale: 1.0, ticket: Ulid::nil(), publisher: None,
-    }) };
+    static TABS: RefCell<std::collections::BTreeMap<Ulid,Tab>> = const { RefCell::new(std::collections::BTreeMap::new()) };
+    static STOPPING: Cell<bool> = const { Cell::new(false) };
     static SENDING_EVENT: Cell<Bool> = const { Cell::new(Bool::NO) };
-    static HOST: RefCell<Option<BrowserHost>> = const { RefCell::new(None) };
 }
 
 wrap_task! {
     struct PipeMessage {
-        request: Option<PipeInput>,
-        output: SyncSender<Vec<u8>>,
+        tab: Ulid,
+        request: PipeInput,
     }
 
     impl Task {
         fn execute(&self) {
-            let host = HOST.with(|host| host.borrow().clone());
-            let Some(host) = host else { return };
+            let id=self.tab;
+            match self.request {
+                PipeInput::Open => {
+                    if let Ok(tab)=open_tab(id) { TABS.with(|tabs| tabs.borrow_mut().insert(id,tab)); }
+                    else { println!("{id} closed"); }
+                    return
+                }
+                PipeInput::Stop => {
+                    STOPPING.set(true);
+                    let hosts=TABS.with(|tabs|tabs.borrow().values().map(|tab|tab.host.clone()).collect::<Vec<_>>());
+                    if hosts.is_empty(){quit_message_loop();}
+                    for host in hosts {host.close_browser(1);}
+                    return
+                }
+                _=>{}
+            }
+            let Some((host,view,output))=TABS.with(|tabs|tabs.borrow().get(&id).map(|t|(t.host.clone(),t.view.clone(),t.output.clone()))) else {return};
             match &self.request {
-                None => host.close_browser(1),
-                Some(PipeInput::Pane(input)) => pane_input(&host, input),
-                Some(PipeInput::DevTools(request)) if !engine::send(&host, request) => {
+                PipeInput::Close => host.close_browser(1),
+                PipeInput::Pane(input) => pane_input(&host, &view, input),
+                PipeInput::DevTools(request) if !engine::send(&host, request) => {
                     let error = serde_json::json!({
                         "id":request.id,"error":{"code":-32000,"message":"CEF refused CDP request"}
                     });
-                    let _ = self.output.send(error.to_string().into_bytes());
+                    let _ = output.send(error.to_string().into_bytes());
                 }
-                Some(_) => {}
+                _ => {}
             }
         }
     }
 }
 
-fn pane_input(host: &BrowserHost, input: &BrowserInput) {
+fn pane_input(host: &BrowserHost, view: &RefCell<View>, input: &BrowserInput) {
     match input {
         BrowserInput::View {
             stream: (name, ticket),
@@ -265,7 +292,7 @@ fn pane_input(host: &BrowserHost, input: &BrowserInput) {
             height,
             scale,
         } => {
-            let changed = VIEW.with(|view| {
+            let changed = (|| {
                 let mut view = view.borrow_mut();
                 let changed = view.scale != *scale;
                 view.rect.width = *width as i32;
@@ -274,7 +301,7 @@ fn pane_input(host: &BrowserHost, input: &BrowserInput) {
                 view.ticket = *ticket;
                 view.publisher = Publisher::connect(name, *ticket).map(Rc::new);
                 changed
-            });
+            })();
             if changed {
                 host.notify_screen_info_changed();
             }
@@ -282,7 +309,7 @@ fn pane_input(host: &BrowserHost, input: &BrowserInput) {
             host.invalidate(PaintElementType::VIEW);
         }
         BrowserInput::Hide { ticket } => {
-            let hidden = VIEW.with(|view| {
+            let hidden = (|| {
                 let mut view = view.borrow_mut();
                 if view.ticket != *ticket {
                     return false;
@@ -290,7 +317,7 @@ fn pane_input(host: &BrowserHost, input: &BrowserInput) {
                 view.publisher = None;
                 view.ticket = Ulid::nil();
                 true
-            });
+            })();
             if hidden {
                 host.send_capture_lost_event();
                 host.set_focus(0);
@@ -491,7 +518,8 @@ fn run(root: &Path) -> Result<()> {
 
     let args = cef::args::Args::new();
     let mut application = engine::app();
-    let settings = engine::settings(&Defaults::new(root));
+    let mut settings = engine::settings(&Defaults::new(root));
+    settings.persist_session_cookies = 1;
     if initialize(
         Some(args.as_main_args()),
         Some(&settings),
@@ -506,11 +534,17 @@ fn run(root: &Path) -> Result<()> {
     result
 }
 
-fn serve() -> Result<()> {
+fn open_tab(id: Ulid) -> Result<Tab> {
     let mut window = WindowInfo::default().set_as_windowless(ptr::null_mut());
     window.shared_texture_enabled = 1;
     let (send, receive) = mpsc::sync_channel::<Vec<u8>>(32);
-    let mut client = OffscreenClient::new(send.clone());
+    let view = Rc::new(RefCell::new(View {
+        rect: VIEWPORT,
+        scale: 1.0,
+        ticket: Ulid::nil(),
+        publisher: None,
+    }));
+    let mut client = OffscreenClient::new(id, view.clone(), send.clone());
     let browser = browser_host_create_browser_sync(
         Some(&window),
         Some(&mut client),
@@ -526,14 +560,16 @@ fn serve() -> Result<()> {
     let host = browser.host().ok_or("CEF browser has no host")?;
     let registration =
         host.add_dev_tools_message_observer(Some(&mut engine::observer(send.clone())));
-    HOST.with(|cell| cell.replace(Some(host)));
+
     drop(browser);
 
-    let writer = std::thread::spawn(move || -> io::Result<()> {
-        let mut out = io::stdout().lock();
-        writeln!(out, r#"{{"method":"BBoxy.browserReady"}}"#)?;
+    std::thread::spawn(move || -> io::Result<()> {
+        let mut out = io::stdout();
+        writeln!(out, r#"{id} {{"method":"BBoxy.browserReady"}}"#)?;
         out.flush()?;
         while let Ok(line) = receive.recv() {
+            let mut out = out.lock();
+            write!(out, "{id} ")?;
             out.write_all(&line)?;
             out.write_all(b"\n")?;
             out.flush()?;
@@ -541,50 +577,68 @@ fn serve() -> Result<()> {
         Ok(())
     });
 
+    Ok(Tab {
+        host,
+        view,
+        output: send,
+        _registration: Box::new(registration),
+    })
+}
+
+fn serve() -> Result<()> {
     std::thread::spawn(move || {
         let mut stdin = io::stdin().lock();
         loop {
             let mut line = Vec::new();
             // The seat MCP argument limit is 64 KiB. Leave room for our CDP envelope.
-            let mut limited = io::Read::take(&mut stdin, 128 * 1024);
+            let mut limited = io::Read::take(&mut stdin, 128 * 1024 + 28);
             if !limited.read_until(b'\n', &mut line).is_ok_and(|n| n > 0)
                 || line.pop() != Some(b'\n')
             {
                 break;
             }
-            let Ok(value) = serde_json::from_slice::<serde_json::Value>(&line) else {
+            let Some((tag, data)) = line.split_at_checked(27) else {
                 break;
             };
-            let input = if let Some(id) = value["id"].as_u64() {
-                PipeInput::DevTools(Request { id, bytes: line })
-            } else if let Some(pane) = value.get("pane") {
-                let Ok(input) = serde_json::from_value::<BrowserInput>(pane.clone()) else {
-                    break;
-                };
-                if input.validate().is_err() {
-                    break;
+            let Some(id) = std::str::from_utf8(&tag[..26])
+                .ok()
+                .and_then(|s| s.parse::<Ulid>().ok())
+            else {
+                break;
+            };
+            let input = match data {
+                b"open" => PipeInput::Open,
+                b"close" => PipeInput::Close,
+                _ => {
+                    let line = data.to_vec();
+                    let Ok(value) = serde_json::from_slice::<serde_json::Value>(&line) else {
+                        break;
+                    };
+                    if let Some(id) = value["id"].as_u64() {
+                        PipeInput::DevTools(Request { id, bytes: line })
+                    } else if let Some(pane) = value.get("pane") {
+                        let Ok(input) = serde_json::from_value::<BrowserInput>(pane.clone()) else {
+                            break;
+                        };
+                        if input.validate().is_err() {
+                            break;
+                        }
+                        PipeInput::Pane(input)
+                    } else {
+                        break;
+                    }
                 }
-                PipeInput::Pane(input)
-            } else {
-                break;
             };
-            if post_task(
-                ThreadId::UI,
-                Some(&mut PipeMessage::new(Some(input), send.clone())),
-            ) == 0
-            {
+            if post_task(ThreadId::UI, Some(&mut PipeMessage::new(id, input))) == 0 {
                 return;
             }
         }
-        post_task(ThreadId::UI, Some(&mut PipeMessage::new(None, send)));
+        post_task(
+            ThreadId::UI,
+            Some(&mut PipeMessage::new(Ulid::nil(), PipeInput::Stop)),
+        );
     });
 
     run_message_loop();
-    HOST.with(|cell| cell.take());
-    VIEW.with(|view| view.borrow_mut().publisher = None);
-    drop(registration);
-    // Shutdown retires any task/observer holding a sender. Do not join the
-    // writer before then: Chromium may still own a DevTools callback.
-    drop(writer);
     Ok(())
 }

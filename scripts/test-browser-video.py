@@ -53,7 +53,7 @@ def connect(proc):
     ticket='0'*25+'1'
     for message in [dict(kind='view',stream=[name,ticket],width=640,height=480,scale=1),
                     dict(kind='hide',ticket='0'*26)]:
-        print(json.dumps({'pane':message}),file=proc.stdin,flush=True)
+        print(TAG + json.dumps({'pane':message}),file=proc.stdin,flush=True)
     def receive():
         data=C.create_string_buffer(256)
         assert lib.mach_msg(data,0x102,0,256,port,3000,0)==0, 'missing pane frame'
@@ -62,20 +62,27 @@ def connect(proc):
     return receive
 
 
+TAG='0'*25+'1 '
+
 def run(root):
     subprocess.run(['sh','scripts/bundle-browser.sh','video',str(root)],check=True)
     host=root/'Contents/MacOS/bboxy450-browser-video'
     profile=root/'private'
     profile.mkdir()
-    proc=subprocess.Popen([host,'browser-host',profile],stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,env={'HOME':str(profile),'PATH':'/usr/bin:/bin'},
-        start_new_session=True, text=True)
+    def launch(profile):
+        proc=subprocess.Popen([host,'browser-host',profile],stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,env={'HOME':str(profile),'PATH':'/usr/bin:/bin'},
+            start_new_session=True, text=True)
+        print(TAG+'open',file=proc.stdin,flush=True)
+        return proc
+    proc=launch(profile)
     def read():
         line=proc.stdout.readline()
         assert line, proc.poll()
-        return json.loads(line)
+        assert line.startswith(TAG)
+        return json.loads(line[27:])
     def command(i,method,**params):
-        print(json.dumps(dict(id=i,method=method,params=params)),file=proc.stdin,flush=True)
+        print(TAG + json.dumps(dict(id=i,method=method,params=params)),file=proc.stdin,flush=True)
         while True:
             msg=read()
             if msg.get('id')==i:
@@ -95,7 +102,7 @@ def run(root):
                 break
         receive=connect(proc)
         assert command(9,'Runtime.evaluate',expression='document.hasFocus() && !document.hidden')['result']['value']
-        print(json.dumps({'pane':dict(kind='wheel',x=24,y=24,modifiers=0,dx=0,dy=-120)}),
+        print(TAG + json.dumps({'pane':dict(kind='wheel',x=24,y=24,modifiers=0,dx=0,dy=-120)}),
               file=proc.stdin,flush=True)
         data=command(2,'Runtime.evaluate',expression=PLAY,awaitPromise=True,returnByValue=True,userGesture=True)
         assert 'exceptionDetails' not in data,data
@@ -105,8 +112,43 @@ def run(root):
         print('H264 + AAC playback',t,frames,width)
         assert command(6,'Runtime.evaluate',expression='scrollY')['result']['value']>0
         assert command(3,'Page.captureScreenshot')['data'].startswith('iVBOR')
+        url='https://login.example.invalid/'
+        assert command(10,'Network.setCookie',url=url,name='login',value='yes')['success']
+        def cookies():
+            return {c['name']:c['value'] for c in command(11,'Network.getCookies',urls=[url])['cookies']}
+        assert cookies()=={'login':'yes'}
+        # A second target shares the login but owns its CDP results, even
+        # when both seats use the same numeric command ID.
+        sibling='0'*25+'2 '
+        print(sibling+'open',file=proc.stdin,flush=True)
+        while True:
+            line=proc.stdout.readline()
+            assert line
+            if line.startswith(sibling) and json.loads(line[27:]).get('method')=='BBoxy.browserReady':
+                break
+        for tag in (TAG,sibling):
+            print(tag+json.dumps(dict(id=12,method='Runtime.evaluate',
+                  params={'expression':'location.href'})),file=proc.stdin,flush=True)
+        pages={}
+        while len(pages)<2:
+            line=proc.stdout.readline()
+            msg=json.loads(line[27:])
+            if msg.get('id')==12:
+                pages[line[:27]]=msg['result']['result']['value']
+        assert pages[TAG].startswith('data:text/html') and pages[sibling]=='about:blank',pages
+        print(sibling+'close',file=proc.stdin,flush=True)
+        other=root/'other'
+        other.mkdir()
+        for directory,expected in [(other,{}),(profile,{'login':'yes'})]:
+            proc.stdin.close()
+            assert proc.wait(timeout=3)==0
+            proc=launch(directory)
+            assert read()['method']=='BBoxy.browserReady'
+            actual=cookies()
+            assert actual==expected,(directory,actual)
         proc.stdin.close()
         assert proc.wait(timeout=3)==0
+        print('Chrome session cookie survived reopen and stayed out of the other profile')
     finally:
         if proc.poll() is None:
             os.killpg(proc.pid,signal.SIGKILL)

@@ -4,7 +4,7 @@
 // License: https://github.com/bboxy450/bboxy450-term/blob/main/LICENSE
 // Credit copied/adapted/translated reuse accurately; independent inspiration credit requested.
 // Policy: https://github.com/bboxy450/bboxy450-term/blob/main/ATTRIBUTION.md
-//! One seat-owned browser, with separate pipe incarnations and window frame tickets.
+//! One seat-owned tab, with separate route incarnations and window frame tickets.
 use super::*;
 
 const PHASE: usize = 0;
@@ -109,6 +109,20 @@ pub(super) fn cases() -> impl Iterator<Item = (Model, &'static str)> {
                 );
             }
         }
+        // A sibling tab can issue the same CDP id on the shared pipe.
+        action(
+            &mut model,
+            "SiblingTabReply",
+            eq(PHASE, IN_FLIGHT),
+            &[(
+                MISDELIVERY,
+                if control == 1 {
+                    Int(1)
+                } else {
+                    Var(MISDELIVERY)
+                },
+            )],
+        );
         // Media transport commands (target attach, frame acks and input) use
         // negative IDs. They must never discharge a seat request.
         action(

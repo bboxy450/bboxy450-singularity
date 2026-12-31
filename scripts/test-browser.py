@@ -50,7 +50,7 @@ class PrivateApp:
         self.env = {
             "HOME": str(self.home), "ZDOTDIR": str(self.home),
             "PATH": "/usr/bin:/bin:/usr/sbin:/sbin", "TERM": "xterm-256color",
-            "LANG": "en_US.UTF-8",
+            "LANG": "en_US.UTF-8", "BBOXY_TEST_CEF": "1",
         }
         for path in (self.work / ".bboxy", self.home):
             path.mkdir(parents=True, mode=0o700)
@@ -202,7 +202,7 @@ class PrivateApp:
 
     def host(self, seat):
         pid, pgid, argv = until(
-            lambda: next((row for row in self.browsers() if f"/browser-{seat}-" in row[2]), None),
+            lambda: next((row for row in self.browsers() if f"/browsers/{self.swarm}" in row[2]), None),
             "owned browser host not observed",
         )
         assert pid == pgid
@@ -344,6 +344,35 @@ def verify_pane(app, first_id, first, pid, expected_pane):
     return pane, point
 
 
+def verify_login(app, seat):
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    from threading import Thread
+
+    class Site(BaseHTTPRequestHandler):
+        def do_GET(self):
+            self.send_response(200)
+            self.send_header("Content-Type", "text/html")
+            self.end_headers()
+            self.wfile.write(b"<title>Login fixture</title>")
+
+    with ThreadingHTTPServer(("127.0.0.1", 0), Site) as site:
+        Thread(target=site.serve_forever, daemon=True).start()
+        try:
+            url = f"http://127.0.0.1:{site.server_port}/"
+            app.tool(seat, "browser_open", url=url)
+            app.evaluate(seat, "document.cookie='login=yes'; localStorage.user='boxy'; true")
+            peer_id, peer = app.seat("Login peer", "executor")
+            app.tool(peer, "browser_open", url=url)
+            assert app.evaluate(peer, "document.cookie + ':' + localStorage.user") == "login=yes:boxy"
+            assert app.tool(peer, "browser_close")["closed"]
+            app.ctl("seat", "close", peer_id)
+            assert app.tool(seat, "browser_close")["closed"]
+            app.tool(seat, "browser_open", url=url)
+            assert app.evaluate(seat, "document.cookie + ':' + localStorage.user") == "login=yes:boxy"
+        finally:
+            site.shutdown()
+
+
 def pending(app, pool, seat, expected_error):
     def request(expression, timeout_ms, await_promise=False):
         response = app.mcp(seat, "tools/call", {
@@ -403,7 +432,7 @@ def verify(app):
 
     app.tool(second, "browser_open", url=page("Chromium B"))
     second_pid, _ = app.host(second_id)
-    assert first_pid != second_pid
+    assert first_pid == second_pid
     assert app.evaluate(second, "document.title + ':' + typeof boxyPrivate") == "Chromium B:undefined"
     assert app.evaluate(first, "document.title") == "Chromium A"
     until(lambda: any("Helper (Renderer)" in row[2] for row in app.browsers()),
@@ -431,7 +460,7 @@ def verify(app):
         crashed = pending(app, pool, first, "browser_disconnected")
         os.kill(first_pid, signal.SIGKILL)
         crashed.result(timeout=6)
-        assert not first_profile.exists()
+        assert first_profile.is_dir()
         def disconnected_pane():
             layout = app.ctl("ui", "layout")
             regions = layout.get("regions", {})
@@ -442,11 +471,13 @@ def verify(app):
         app.tool(first, "browser_open", url=page("Chromium B"))
         pane_frame(app, pane)
         restarted, restarted_profile = app.host(first_id)
-        assert restarted != first_pid and restarted_profile != first_profile
+        assert restarted != first_pid and restarted_profile == first_profile
         assert app.evaluate(first, "document.title + ':' + typeof boxyPrivate") == "Chromium B:undefined"
-        assert app.evaluate(second, "document.title") == "Chromium B"
+        app.tool(second, "browser_open", url=page("Chromium B"))
+        second_pid, _ = app.host(second_id)
+        assert second_pid == restarted
         app.ctl("ui", "key", "cmd-w")
-        until(lambda: not restarted_profile.exists(), "native pane close left its browser profile")
+        assert restarted_profile.is_dir()
         until(lambda: f"browser/{pane}/page" not in app.ctl("ui", "layout").get("regions", {}),
               "native pane close left its pane visible")
         assert app.tool(first, "browser_close")["closed"] is False
@@ -457,8 +488,8 @@ def verify(app):
         closing = pending(app, pool, first, "browser_closed")
         app.ctl("seat", "close", first_id)
         closing.result(timeout=5)
-        assert not restarted_profile.exists()
-        assert not any(row[1] == restarted for row in app.browsers())
+        assert restarted_profile.is_dir()
+        assert app.evaluate(second, "document.title") == "Chromium B"
     app.ctl("ui", "focus", second_id)
     app.ctl("ui", "open", "browser", pane_page("Opened by the window"))
     until(lambda: app.evaluate(second, "document.title", allow_busy=True) == "Opened by the window",
@@ -483,9 +514,10 @@ def verify(app):
           "address edit did not navigate the shared browser")
     assert app.tool(second, "browser_close", pane=second_pane)["closed"] is True
     until(lambda: not app.browsers(), "explicit/seat close left browser hosts or helpers")
-    assert not list(app.run.glob("browser-*"))
+    assert first_profile.is_dir()
     assert app.tool(second, "browser_close")["closed"] is False
 
+    verify_login(app, second)
     # The backend owner must close an otherwise live browser too.
     app.tool(second, "browser_open", url=page("Backend shutdown"))
     app.host(second_id)

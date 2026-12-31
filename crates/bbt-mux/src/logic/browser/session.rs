@@ -20,7 +20,7 @@ use serde::Deserialize;
 use serde_json::{Value, json};
 use tokio::{
     io::{AsyncBufReadExt, AsyncWriteExt, BufReader},
-    process::{Child, ChildStdin, ChildStdout, Command},
+    process::{Child, Command},
     runtime::Handle,
     sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot},
     time::{Instant, timeout, timeout_at},
@@ -44,11 +44,13 @@ const READY: &str = "BBoxy.browserReady";
 
 #[derive(Default)]
 pub(in crate::logic) struct Sessions {
+    hosts: BTreeMap<Ulid, SharedHost>,
     slots: BTreeMap<Ulid, Slot>,
     panes: BTreeMap<Ulid, BrowserPane>,
 }
 
 struct Slot {
+    swarm: Ulid,
     generation: u64,
     host: Ulid,
     commands: mpsc::Sender<Work>,
@@ -150,7 +152,10 @@ impl Action {
                 match cdp.method.as_str() {
                     "Page.bringToFront" => {
                         cdp.method = "Emulation.setFocusEmulationEnabled".into();
-                        cdp.params = Some(serde_json::Map::from_iter([("enabled".into(), json!(true))]));
+                        cdp.params = Some(serde_json::Map::from_iter([(
+                            "enabled".into(),
+                            json!(true),
+                        )]));
                     }
                     "Target.activateTarget" => {
                         return Err("target activation is reserved for the operator".into());
@@ -206,6 +211,15 @@ impl Sessions {
             self.publish(logic);
         }
         if let Some(slot) = self.slots.get_mut(&seat) {
+            if slot.swarm != request.actor.swarm_id {
+                slot.stop.take();
+                let _ = request.reply.send(Ok(mcp::error(
+                    op,
+                    "browser_closing",
+                    "previous swarm tab is closing",
+                )));
+                return;
+            }
             if let Action::Close(_) = request.action
                 && slot.generation == generation
                 && let Some(stop) = slot.stop.take()
@@ -235,7 +249,15 @@ impl Sessions {
             let (stop, stopped) = oneshot::channel();
             let task = handle.spawn(run(
                 logic.clone(),
-                profile_root.to_owned(),
+                (
+                    profile_root
+                        .join("browsers")
+                        .join(request.actor.swarm_id.to_string()),
+                    self.hosts
+                        .entry(request.actor.swarm_id)
+                        .or_default()
+                        .clone(),
+                ),
                 (seat, host),
                 receive,
                 input,
@@ -244,6 +266,7 @@ impl Sessions {
             self.slots.insert(
                 seat,
                 Slot {
+                    swarm: request.actor.swarm_id,
                     generation,
                     host,
                     commands,
@@ -417,7 +440,7 @@ impl Sessions {
 
 async fn run(
     logic: LogicClient,
-    profile_root: PathBuf,
+    profile_root: (PathBuf, SharedHost),
     owner: (Ulid, Ulid),
     mut commands: mpsc::Receiver<Work>,
     input: mpsc::Receiver<BrowserInput>,
@@ -436,7 +459,7 @@ async fn run(
     } else {
         Ok(())
     };
-    // Close admission after reaping the old host and removing its profile. The
+    // Close admission after retiring the tab. The
     // next open after a reported crash can immediately start a fresh child.
     commands.close();
     let retired = LogicCommand::BrowserRetired(owner.0, owner.1);
@@ -472,7 +495,7 @@ async fn run(
 
 async fn serve(
     logic: &LogicClient,
-    profile_root: &Path,
+    profile_root: &(PathBuf, SharedHost),
     owner: (Ulid, Ulid),
     commands: &mut mpsc::Receiver<Work>,
     process: &mut Option<Process>,
@@ -503,8 +526,8 @@ async fn serve(
                 owner,
                 logic.clone(),
                 inputs.take().expect("one browser process"),
-                &current.request.action,
-            )?;
+            )
+            .await?;
             let _ = process.insert(child);
             process
                 .as_mut()
@@ -619,116 +642,123 @@ impl From<io::Error> for Problem {
     }
 }
 
-struct Process {
+// Chromium takes an exclusive lock on its data directory. One process owns
+// the swarm, with a separate CDP stream per tab. Only attach/detach take the lock.
+type SharedHost = Arc<tokio::sync::Mutex<Option<Host>>>;
+type Routes = Arc<std::sync::Mutex<BTreeMap<Ulid, mpsc::Sender<Vec<u8>>>>>;
+
+struct Host {
     child: Child,
     pid: u32,
-    profile: tempfile::TempDir,
-    input: Option<ChildStdin>,
-    output: BufReader<ChildStdout>,
-    line: Vec<u8>,
+    routes: Routes,
+    input: mpsc::Sender<Vec<u8>>,
+    reader: tokio::task::JoinHandle<()>,
+}
+
+struct Process {
+    shared: SharedHost,
+    profile: PathBuf,
+    input: mpsc::Sender<Vec<u8>>,
+    output: mpsc::Receiver<Vec<u8>>,
     cdp: Client,
     events: VecDeque<(usize, Value)>,
     event_bytes: usize,
     dropped: u64,
     owner: (Ulid, Ulid),
     inputs: mpsc::Receiver<BrowserInput>,
-    pane_line: Vec<u8>,
-    pane_written: usize,
     logic: LogicClient,
 }
 
-fn feed_url(url: &str) -> bool {
-    let Some(("https" | "http", rest)) = url.split_once("://") else {
-        return false;
-    };
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    if authority.contains('@') {
-        return false;
-    }
-    let host = authority
-        .split(':')
-        .next()
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    ["x.com", "twitter.com", "twimg.com"].iter().any(|&domain| {
-        host == domain
-            || host
-                .strip_suffix(domain)
-                .is_some_and(|prefix| prefix.ends_with('.'))
-    })
+fn tagged(tab: Ulid, bytes: &[u8]) -> Vec<u8> {
+    let mut line = format!("{tab} ").into_bytes();
+    line.extend_from_slice(bytes);
+    line.push(b'\n');
+    line
 }
 
-#[test]
-fn video_feed_hosts_are_not_substrings() {
-    assert!(feed_url("https://x.com/user/status/1"));
-    assert!(feed_url("https://mobile.Twitter.com/"));
-    assert!(feed_url("https://video.twimg.com/media"));
-    assert!(!feed_url("https://notx.com/"));
-    assert!(!feed_url("https://x.com.example.org/"));
-    assert!(!feed_url("https://example.org/?url=https://x.com"));
-}
-
-impl Process {
-    fn spawn(
-        profile_root: &Path,
-        owner: (Ulid, Ulid),
-        logic: LogicClient,
-        inputs: mpsc::Receiver<BrowserInput>,
-        first: &Action,
-    ) -> Flow<Self> {
-        let (seat, _) = owner;
+impl Host {
+    fn start(root: &Path) -> Flow<Self> {
+        use std::os::unix::fs::DirBuilderExt;
+        std::fs::DirBuilder::new()
+            .recursive(true)
+            .mode(0o700)
+            .create(root)?;
+        let profile = root.canonicalize()?;
         let executable = std::env::current_exe()?;
         if !executable.parent().is_some_and(|directory| {
             directory.join("../Frameworks/Chromium Embedded Framework.framework/Chromium Embedded Framework").is_file()
         }) {
             return Err(Problem::new("browser_unavailable", "install a macOS app bundle built with BROWSER=1"));
         }
-        let profile = tempfile::Builder::new()
-            .prefix(&format!("browser-{seat}-"))
-            .tempdir_in(profile_root.canonicalize()?)?;
-        let log = std::fs::File::create(profile.path().join("host.log"))?;
-        // Choose once per private profile. Never replace a live browser or
-        // transfer its cookies when a link navigates to another site.
+        let log = std::fs::File::create(profile.join("host.log"))?;
+        // Choose the same engine on every launch, including a CDP-first login.
         let video = executable.with_file_name("bboxy450-browser-video");
-        let use_video = matches!(first, Action::Open(open, reveal)
-            if feed_url(&open.url) || (*reveal && open.url == "about:blank"))
+        let use_video = !(cfg!(debug_assertions) && std::env::var_os("BBOXY_TEST_CEF").is_some())
             && video.is_file()
             && Path::new("/Applications/Google Chrome.app/Contents/MacOS/Google Chrome").is_file();
         let mut command = Command::new(if use_video { video } else { executable });
         command
             .arg("browser-host")
-            .arg(profile.path())
+            .arg(&profile)
             .env_clear()
-            .env("HOME", profile.path())
+            .env("HOME", &profile)
             .env("PATH", "/usr/bin:/bin")
-            .current_dir(profile.path())
+            .current_dir(&profile)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(log)
             .process_group(0)
             .kill_on_drop(true);
         let mut child = bbt_rt::qos::with_default_qos(|| command.spawn())?;
+        let mut stdin = child.stdin.take().unwrap();
+        let mut stdout = BufReader::new(child.stdout.take().unwrap());
+        let (input, mut writes) = mpsc::channel::<Vec<u8>>(128);
+        tokio::spawn(async move {
+            while let Some(line) = writes.recv().await {
+                if line.is_empty() || stdin.write_all(&line).await.is_err() {
+                    break;
+                }
+            }
+        });
+        let routes = Routes::default();
+        let tabs = routes.clone();
+        let reader = tokio::spawn(async move {
+            loop {
+                let mut line = Vec::new();
+                let mut limited =
+                    tokio::io::AsyncReadExt::take(&mut stdout, (FRAME_BYTES + 28) as u64);
+                if !matches!(limited.read_until(b'\n', &mut line).await, Ok(28..))
+                    || line.last() != Some(&b'\n')
+                    || line[26] != b' '
+                {
+                    break;
+                }
+                let Some(id) = std::str::from_utf8(&line[..26])
+                    .ok()
+                    .and_then(|id| id.parse::<Ulid>().ok())
+                else {
+                    break;
+                };
+                let mut tabs = tabs.lock().unwrap();
+                if let Some(tx) = tabs.get(&id)
+                    && tx.try_send(line).is_err()
+                {
+                    tabs.remove(&id);
+                }
+            }
+            tabs.lock().unwrap().clear();
+        });
         Ok(Self {
-            pid: child.id().expect("new browser child"),
-            input: child.stdin.take(),
-            output: BufReader::new(child.stdout.take().expect("piped stdout")),
+            pid: child.id().unwrap(),
             child,
-            profile,
-            line: Vec::new(),
-            cdp: Client::new(),
-            events: VecDeque::new(),
-            event_bytes: 0,
-            dropped: 0,
-            owner,
-            inputs,
-            pane_line: Vec::new(),
-            pane_written: 0,
-            logic,
+            input,
+            routes,
+            reader,
         })
     }
 
     async fn stop(mut self) -> io::Result<()> {
-        self.input.take();
+        let _ = self.input.try_send(Vec::new());
         // Chromium helpers exit on browser shutdown. A hung host and any
         // remaining helpers are in the isolated process group we created.
         let stopped = timeout(Duration::from_millis(STOP_MS), self.child.wait()).await;
@@ -739,10 +769,66 @@ impl Process {
             }
             let _ = self.child.wait().await?;
         }
-        let profile = self.profile;
-        tokio::task::spawn_blocking(move || profile.close())
-            .await
-            .map_err(io::Error::other)?
+        self.reader.abort();
+        Ok(())
+    }
+}
+
+impl Process {
+    async fn spawn(
+        (profile, shared): &(PathBuf, SharedHost),
+        owner: (Ulid, Ulid),
+        logic: LogicClient,
+        inputs: mpsc::Receiver<BrowserInput>,
+    ) -> Flow<Self> {
+        let mut slot = shared.lock().await;
+        if slot.as_ref().is_some_and(|h| h.reader.is_finished()) {
+            slot.take().unwrap().stop().await?;
+        }
+        if slot.is_none() {
+            *slot = Some(Host::start(profile)?);
+        }
+        let host = slot.as_ref().unwrap();
+        let (tx, output) = mpsc::channel(32);
+        {
+            let mut tabs = host.routes.lock().unwrap();
+            host.input
+                .try_send(tagged(owner.1, b"open"))
+                .map_err(|_| Problem::crash("browser unavailable"))?;
+            tabs.insert(owner.1, tx);
+        }
+        Ok(Self {
+            shared: shared.clone(),
+            profile: profile.clone(),
+            input: host.input.clone(),
+            output,
+            cdp: Client::new(),
+            events: VecDeque::new(),
+            event_bytes: 0,
+            dropped: 0,
+            owner,
+            inputs,
+            logic,
+        })
+    }
+
+    async fn stop(self) -> io::Result<()> {
+        let mut slot = self.shared.lock().await;
+        if let Some(host) = slot.as_ref()
+            && host.input.same_channel(&self.input)
+        {
+            let empty = {
+                let mut tabs = host.routes.lock().unwrap();
+                tabs.remove(&self.owner.1);
+                tabs.is_empty()
+            };
+            if empty {
+                slot.take().unwrap().stop().await?;
+            } else {
+                let _ = host.input.try_send(tagged(self.owner.1, b"close"));
+            }
+        }
+        Ok(())
     }
 
     async fn ready(&mut self, deadline: Instant) -> Flow<()> {
@@ -752,63 +838,29 @@ impl Process {
                 .map_err(|_| Problem::crash("Chromium start timed out"))??;
             if matches!(message, Incoming::Event { method, .. } if method == READY) {
                 // Page focus is independent of the operator's tab and keyboard.
-                self.required("Emulation.setFocusEmulationEnabled", json!({"enabled":true}), deadline)
-                    .await?;
+                self.required(
+                    "Emulation.setFocusEmulationEnabled",
+                    json!({"enabled":true}),
+                    deadline,
+                )
+                .await?;
                 return Ok(());
             }
         }
     }
 
-    // fill_buf/consume preserves the unfinished line across select cancellations.
     async fn message(&mut self) -> Flow<Incoming> {
-        loop {
-            let ready = tokio::select! {
-                status = self.child.wait() => {
-                    return Err(disconnected(self.profile.path(), Some(status?)));
+        let line = loop {
+            tokio::select! {
+                line=self.output.recv()=> break line.ok_or_else(||disconnected(&self.profile,None))?,
+                Some(input)=self.inputs.recv()=>{
+                    let data=serde_json::to_vec(&json!({"pane":input})).map_err(|e| Problem::crash(e.to_string()))?;
+                    if data.len()<128*1024 {self.send(&data)?;}
                 }
-                bytes = self.output.fill_buf() => bytes?,
-                Some(input) = self.inputs.recv(), if self.pane_line.is_empty() => {
-                    let mut line = serde_json::to_vec(&json!({"pane":input}))
-                        .map_err(|error| Problem::crash(error.to_string()))?;
-                    line.push(b'\n');
-                    if line.len() <= 128 * 1024 {
-                        self.pane_line = line;
-                    }
-                    continue;
-                }
-                count = async {
-                    self.input.as_mut().expect("stdin until shutdown")
-                        .write(&self.pane_line[self.pane_written..]).await
-                }, if !self.pane_line.is_empty() => {
-                    let count = count?;
-                    if count == 0 { return Err(Problem::crash("Chromium did not read pane input")); }
-                    self.pane_written += count;
-                    if self.pane_written == self.pane_line.len() {
-                        self.pane_line.clear();
-                        self.pane_written = 0;
-                    }
-                    continue;
-                }
-            };
-            if ready.is_empty() {
-                return Err(disconnected(self.profile.path(), None));
             }
-            let end = ready.iter().position(|byte| *byte == b'\n');
-            let used = end.map_or(ready.len(), |end| end + 1);
-            if self.line.len() + used > FRAME_BYTES {
-                return Err(Problem::crash(
-                    "Chromium reply exceeded the CDP frame limit",
-                ));
-            }
-            self.line.extend_from_slice(&ready[..used]);
-            self.output.consume(used);
-            if end.is_some() {
-                break;
-            }
-        }
-        let bytes = self.line.len();
-        let incoming = self.cdp.receive(&self.line);
-        self.line.clear();
+        };
+        let bytes = line.len() - 27;
+        let incoming = self.cdp.receive(&line[27..]);
         let incoming =
             incoming.map_err(|_| Problem::crash("Chromium sent an invalid CDP frame"))?;
         if let Incoming::Event { method, params, .. } = &incoming
@@ -846,27 +898,20 @@ impl Process {
         Ok(incoming)
     }
 
+    fn send(&self, data: &[u8]) -> Flow<()> {
+        self.input
+            .try_send(tagged(self.owner.1, data))
+            .map_err(|_| Problem::crash("browser pipe unavailable"))
+    }
+
     async fn command(
         &mut self,
         method: &str,
         params: Value,
         deadline: Instant,
     ) -> Flow<std::result::Result<Value, bboxy450_cef::cdp::Error>> {
-        let mut request = self.cdp.request(method, params, None);
-        request.bytes.push(b'\n');
-        let input = self.input.as_mut().expect("stdin until shutdown");
-        // An expired CDP receive can cancel message() between pane bytes.
-        // Finish that line before a later request writes its own envelope.
-        timeout_at(deadline, async {
-            input
-                .write_all(&self.pane_line[self.pane_written..])
-                .await?;
-            input.write_all(&request.bytes).await
-        })
-        .await
-        .map_err(|_| Problem::crash("Chromium did not read the CDP command"))??;
-        self.pane_line.clear();
-        self.pane_written = 0;
+        let request = self.cdp.request(method, params, None);
+        self.send(&request.bytes)?;
         loop {
             match timeout_at(deadline, self.message()).await {
                 Err(_) => {

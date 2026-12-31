@@ -15,11 +15,25 @@
 #include <crt_externs.h>
 
 static int input;
-static NSString *session;
-static int serial, historyID, step, startingCast;
+@interface Tab : NSObject {
+@public
+    NSString *tag, *session, *target, *ticket;
+    int pending, historyID, step, startingCast;
+    mach_port_t port;
+    BOOL closed;
+}
+@end
+@implementation Tab
+- (void)dealloc { if (port) mach_port_deallocate(mach_task_self(),port); }
+@end
+static int serial;
+static NSMutableDictionary<NSString *, Tab *> *tabs;
+// The poll loop dispatches one complete message at a time.
+static Tab *tab;
 static BOOL sendJSON(int fd, NSDictionary *value) {
     NSData *bytes = [NSJSONSerialization dataWithJSONObject:value options:0 error:nil];
     if (!bytes) return NO;
+    if (fd==1 && write(fd,tab->tag.UTF8String,27)!=27) return NO;
     const char *p = bytes.bytes;
     for (size_t left = bytes.length; left;) {
         ssize_t n = write(fd, p, left);
@@ -32,43 +46,50 @@ static BOOL sendJSON(int fd, NSDictionary *value) {
 
 static void call(NSString *method, NSDictionary *params) {
     NSMutableDictionary *cmd = [@{@"id":@(--serial), @"method":method, @"params":params} mutableCopy];
-    if (session) cmd[@"sessionId"] = session;
+    if (tab->session) cmd[@"sessionId"] = tab->session;
     if (!sendJSON(input,cmd)) exit(1);
 }
 
 static void pane(NSDictionary *event);
 static void frame(NSDictionary *params);
 
+static void closeTab(void) {
+    tab->closed=YES;
+    if (!tab->session) return;
+    sendJSON(input,@{@"id":@(--serial),@"method":@"Target.closeTarget",@"params":@{@"targetId":tab->target}});
+    [tabs removeObjectForKey:tab->tag];
+    tab=nil;
+}
+
 static void receive(NSDictionary *msg) {
     NSString *method = msg[@"method"];
     NSDictionary *params = msg[@"params"];
     int ident = [msg[@"id"] intValue];
-    if (!session) {
-        if (ident == -1) {
-            NSString *target = msg[@"result"][@"targetId"];
-            if (!target) exit(1);
-            call(@"Target.attachToTarget",@{@"targetId":target,@"flatten":@YES});
+    if (!tab->session) {
+        if (!tab->target) {
+            tab->target = msg[@"result"][@"targetId"];
+            if (!tab->target) exit(1);
+            call(@"Target.attachToTarget",@{@"targetId":tab->target,@"flatten":@YES});
+            tab->pending=serial;
             return;
         }
-        if (ident == -2) {
-            session = msg[@"result"][@"sessionId"];
-            if (!session) exit(1);
-            call(@"Page.enable",@{});
-            call(@"Page.setDownloadBehavior",@{@"behavior":@"deny"});
-            sendJSON(1,@{@"method":@"BBoxy.browserReady"});
-        }
+        tab->session=msg[@"result"][@"sessionId"];
+        if (!tab->session) exit(1);
+        if (tab->closed) { closeTab(); return; }
+        call(@"Page.enable",@{});
+        call(@"Page.setDownloadBehavior",@{@"behavior":@"deny"});
+        sendJSON(1,@{@"method":@"BBoxy.browserReady"});
         return;
     }
-    if (![msg[@"sessionId"] isEqual:session]) return;
     if ([method isEqual:@"Page.screencastFrame"]) {
-        if (!startingCast) frame(params);
+        if (!tab->startingCast) frame(params);
         call(@"Page.screencastFrameAck",@{@"sessionId":params[@"sessionId"]});
         return;
     }
-    if (ident < 0 && ident == startingCast) startingCast=0;
-    if (ident < 0 && ident == historyID) {
+    if (ident < 0 && ident == tab->startingCast) tab->startingCast=0;
+    if (ident < 0 && ident == tab->historyID) {
         NSArray *entries=msg[@"result"][@"entries"];
-        NSInteger i=[msg[@"result"][@"currentIndex"] integerValue]+step;
+        NSInteger i=[msg[@"result"][@"currentIndex"] integerValue]+tab->step;
         if (i>=0 && i<(NSInteger)entries.count)
             call(@"Page.navigateToHistoryEntry",@{@"entryId":entries[i][@"id"]});
     }
@@ -83,13 +104,40 @@ static void receive(NSDictionary *msg) {
 }
 
 static void dispatchLine(NSData *line, BOOL chrome) {
+    if (!chrome) {
+        if (line.length<27) exit(1);
+        NSString *key=[[NSString alloc] initWithBytes:line.bytes length:27 encoding:NSASCIIStringEncoding];
+        line=[line subdataWithRange:NSMakeRange(27,line.length-27)];
+        tab=tabs[key];
+        if ([line isEqual:[@"open" dataUsingEncoding:NSASCIIStringEncoding]]) {
+            tab=[Tab new];
+            tab->tag=key;
+            tabs[key]=tab;
+            call(@"Target.createTarget",@{@"url":@"about:blank",@"background":@YES,@"focus":@NO,@"newWindow":@YES,@"windowState":@"minimized"});
+            tab->pending=serial;
+            return;
+        }
+        if (!tab) return;
+        if ([line isEqual:[@"close" dataUsingEncoding:NSASCIIStringEncoding]]) {
+            closeTab();
+            return;
+        }
+    }
     NSDictionary *msg = [NSJSONSerialization JSONObjectWithData:line options:0 error:nil];
     if (![msg isKindOfClass:NSDictionary.class]) exit(1);
-    if (chrome) receive(msg);
-    else if (msg[@"pane"]) pane(msg[@"pane"]);
+    if (chrome) {
+        for (Tab *candidate in tabs.allValues) {
+            if (candidate->session ? [candidate->session isEqual:msg[@"sessionId"]] :
+                candidate->pending==[msg[@"id"] intValue]) {
+                tab=candidate;
+                receive(msg);
+                return;
+            }
+        }
+    } else if (msg[@"pane"]) pane(msg[@"pane"]);
     else {
         NSMutableDictionary *request = [msg mutableCopy];
-        request[@"sessionId"] = session;
+        request[@"sessionId"] = tab->session;
         if (!sendJSON(input,request)) exit(1);
     }
 }
@@ -99,7 +147,7 @@ int main(int argc, char **argv) {
         if (argc != 3 || strcmp(argv[1],"browser-host")) return 2;
         char *bin = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
         NSString *profile = [@"--user-data-dir=" stringByAppendingString:@(argv[2])];
-        char *args[] = {bin,"--no-startup-window","--disable-background-timer-throttling",
+        char *args[] = {bin,"--no-startup-window","--restore-last-session","--disable-background-timer-throttling",
             "--disable-renderer-backgrounding","--disable-backgrounding-occluded-windows","--remote-debugging-pipe",(char *)profile.UTF8String,
             "--no-first-run","--no-default-browser-check","--use-mock-keychain",
             "--password-store=basic","--disable-background-networking","--disable-sync",
@@ -122,17 +170,19 @@ int main(int argc, char **argv) {
         close(to[0]); close(from[1]);
         signal(SIGPIPE,SIG_IGN);
         input = to[1];
-        // The native pane is the UI. Keep the backing window minimized.
-        call(@"Target.createTarget",@{@"url":@"about:blank",@"background":@YES,@"focus":@NO,@"newWindow":@YES,@"windowState":@"minimized"});
-        struct pollfd fds[2] = {{0,0,0},{from[0],POLLIN,0}};
+        tabs=[NSMutableDictionary dictionary];
+        struct pollfd fds[2] = {{0,POLLIN,0},{from[0],POLLIN,0}};
         NSMutableData *lines[2] = {[NSMutableData data],[NSMutableData data]};
         while (poll(fds,2,-1) > 0) @autoreleasepool {
-            if (session) fds[0].events=POLLIN;
             for (int i=0;i<2;i++) {
                 if (!fds[i].revents) continue;
                 char buf[65536];
                 ssize_t n = read(fds[i].fd,buf,sizeof(buf));
                 if (n <= 0) {
+                    if (!i) {
+                        for (Tab *item in tabs.allValues) {tab=item; closeTab();}
+                        sendJSON(input,@{@"id":@(--serial),@"method":@"Browser.close"});
+                    }
                     close(input);
                     int status;
                     return waitpid(child,&status,0)==child && !i ? 0 : 1;
@@ -161,11 +211,10 @@ typedef struct {
     uint8_t ticket[16];
 } Frame;
 _Static_assert(sizeof(Frame)==56,"unexpected browser frame layout");
-static mach_port_t port;
-static NSString *ticket;
+
 
 static void frame(NSDictionary *params) {
-    if (!port) return;
+    if (!tab->port) return;
     NSData *jpeg = [[NSData alloc] initWithBase64EncodedString:params[@"data"] options:0];
     if (!jpeg) return;
     CGImageSourceRef source = CGImageSourceCreateWithData((__bridge CFDataRef)jpeg,NULL);
@@ -195,7 +244,7 @@ static void frame(NSDictionary *params) {
             Frame f={0};
             f.header.msgh_bits=MACH_MSGH_BITS_COMPLEX|MACH_MSG_TYPE_COPY_SEND;
             f.header.msgh_size=sizeof(f);
-            f.header.msgh_remote_port=port;
+            f.header.msgh_remote_port=tab->port;
             f.header.msgh_id=0x42425846;
             f.body.msgh_descriptor_count=1;
             f.surface.name=IOSurfaceCreateMachPort(surface);
@@ -203,7 +252,7 @@ static void frame(NSDictionary *params) {
             f.surface.type=MACH_MSG_PORT_DESCRIPTOR;
             __uint128_t id=0;
             const char *alphabet="0123456789ABCDEFGHJKMNPQRSTVWXYZ";
-            for (const char *s=ticket.UTF8String;*s;s++) {
+            for (const char *s=tab->ticket.UTF8String;*s;s++) {
                 const char *c=strchr(alphabet,*s);
                 if (!c) break;
                 id=(id<<5)|(c-alphabet);
@@ -222,26 +271,26 @@ static void pane(NSDictionary *e) {
     unsigned flags=[e[@"modifiers"] unsignedIntValue];
     NSNumber *mods=@(((flags&8)>>3)|((flags&4)>>1)|((flags&128)>>5)|((flags&2)<<2));
     if ([k isEqual:@"view"] || [k isEqual:@"hide"]) {
-        if ([k isEqual:@"hide"] && ![ticket isEqual:e[@"ticket"]]) return;
-        if (port) {
+        if ([k isEqual:@"hide"] && ![tab->ticket isEqual:e[@"ticket"]]) return;
+        if (tab->port) {
             call(@"Page.stopScreencast",@{});
-            mach_port_deallocate(mach_task_self(),port);
-            port=0;
+            mach_port_deallocate(mach_task_self(),tab->port);
+            tab->port=0;
         }
         if ([k isEqual:@"hide"]) return;
-        ticket=e[@"stream"][1];
+        tab->ticket=e[@"stream"][1];
         NSString *name=e[@"stream"][0];
-        if (bootstrap_look_up(bootstrap_port,name.UTF8String,&port)!=KERN_SUCCESS) { port=0; return; }
+        if (bootstrap_look_up(bootstrap_port,name.UTF8String,&tab->port)!=KERN_SUCCESS) { tab->port=0; return; }
         call(@"Emulation.setDeviceMetricsOverride",@{@"width":e[@"width"],@"height":e[@"height"],
              @"deviceScaleFactor":e[@"scale"],@"mobile":@NO});
         call(@"Page.startScreencast",@{@"format":@"jpeg",@"quality":@85,@"maxWidth":@1920,@"maxHeight":@1200});
-        startingCast=serial;
+        tab->startingCast=serial;
     } else if ([k isEqual:@"navigate"]) call(@"Page.navigate",@{@"url":e[@"url"]});
     else if ([k isEqual:@"reload"]) call(@"Page.reload",@{});
     else if ([k isEqual:@"back"] || [k isEqual:@"forward"]) {
-        step=[k isEqual:@"back"] ? -1 : 1;
+        tab->step=[k isEqual:@"back"] ? -1 : 1;
         call(@"Page.getNavigationHistory",@{});
-        historyID=serial;
+        tab->historyID=serial;
     } else if ([k isEqual:@"text"]) call(@"Input.insertText",@{@"text":e[@"text"]});
     else if ([k isEqual:@"copy"] || [k isEqual:@"paste"])
         call(@"Input.dispatchKeyEvent",@{@"type":@"rawKeyDown",@"commands":@[k]});
