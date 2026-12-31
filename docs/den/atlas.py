@@ -3,6 +3,7 @@
 """Build an offline Den graph and a light index from the two immutable release trees."""
 import hashlib, io, json, re, subprocess, tarfile, tempfile, tomllib, zipfile
 from pathlib import Path
+from intent import intent
 
 base = Path(__file__).resolve().parent
 root = base.parents[1]
@@ -21,6 +22,7 @@ credit = '// bboxy450-singularity · Credit reuse accurately https://github.com/
 records, parts, owned, expected = {}, {}, set(), set()
 def record(name, title, body, deps=()):
     return (credit+f'module recipes.{name}\nrecipe {name} {{\n  title {quote(title)}\n'
+            + f'  intent {quote(intent[name][0])}\n  constraint {quote(intent[name][1])}\n'
             + ''.join(f'  link "{dep}.den"\n' for dep in deps)
             + '  body '+quote(body)+'\n}\n')
 
@@ -73,6 +75,7 @@ for repo,sha in pins.items():
 assert expected==owned and sum(len(v['files']) for v in parts.values())==len(expected)
 assert len(expected)==1389
 names={v['name']:k for k,v in parts.items()}
+assert set(intent)==set(parts)|{'System','Prompt'}
 index={}
 for k,v in parts.items():
     deps=sorted({names[x] for x in v['deps'] if x in names and names[x]!=k})
@@ -137,6 +140,10 @@ with tempfile.TemporaryDirectory() as tmp:
     for node in graph['nodes']:
         key=Path(node['id']).stem
         assert node['source']==records[key]
+        assert '  intent "' in node['source']
+        if key in intent:
+            for field,value in zip(('intent','constraint'),intent[key]):
+                assert value and f'  {field} {quote(value)}' in node['source'].splitlines()
         if key in parts:
             body=json.loads(node['source'].split('\n  body ')[1].splitlines()[0])
             assert [json.loads(row) for row in body.split('test examples]\n')[-1].splitlines()]==parts[key]['files']
@@ -144,6 +151,7 @@ for key,title in {'System':'Architecture and operating principles','Prompt':'Reb
     index[key]=dict(name=key,summary=title,deps=[],repo='singularity',url=host+'singularity/tree/'+pin+'/',path='',files=[],models=[],laws=[])
 edges=[[Path(e['from']).stem,Path(e['to']).stem,e['mode']] for e in graph['edges']]
 for key,item in index.items():
+    if key in intent: item["summary"]=" ".join(intent[key])
     links=[b for a,b,mode in edges if a==key]
     if key in parts: assert sorted(links)==item['deps']
     else: item['deps']=links

@@ -55,6 +55,21 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 ui-monospace,mono
 h2{font-size:25px;margin:4px 0 10px}b{margin-top:10px}
 }
 @media(max-height:490px){#intro{display:none}.bar{padding:4px 10px}#field,#inspect{padding:10px}#page{grid-template-columns:55% 45%;grid-template-rows:100%}}
+#map.ledger{gap:4px;max-width:620px;margin:auto;grid-template-columns:100%}
+.legend,.file,.track{display:flex;align-items:center}
+.legend{gap:12px;flex-wrap:wrap;font:13px ui-monospace,monospace;padding-bottom:10px}
+.legend strong{margin-right:auto}
+.file{display:grid;grid-template-columns:minmax(0,1.5fr) 1fr 4ch 4ch;gap:6px;text-align:left;background:#092fbc;font:13px/1.4 ui-monospace,monospace;padding:13px 12px;overflow-wrap:anywhere}
+.file:hover,.file[aria-pressed=true]{background:#061651;box-shadow:inset 4px 0 #c9ff60}
+.track{background:#ffffff21;height:9px}
+.track i{background:#82edff;height:100%}.track i+i{background:#c9ff60}
+.legend span,.file span:nth-child(3){color:#82edff;text-align:right}
+.legend span:last-child,.file span:last-child{color:#c9ff60;text-align:right}
+.ledger input{min-width:0;padding:10px;border:none;font:16px Helvetica,Arial,sans-serif;color:#061651}
+#inspect code,.status{display:inline-block;margin:6px 4px 0 0;padding:3px 6px;background:#dfe8ff;font:13px/1.45 ui-monospace,monospace;overflow-wrap:anywhere;max-width:100%}
+.status{background:#c9ff60;margin-bottom:6px}
+details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(--ink)}
+@media(max-width:500px){.file{grid-template-columns:minmax(0,1fr) 4ch 4ch;padding:8px}.track{grid-row:2;grid-column:1/-1;height:4px}.legend{font-size:11px;gap:7px}}
 </style>`+
     '<div class="viewer"><div class="bar"><button id="back" hidden>← Back</button><strong id="name"></strong>'+
     '<div class="switch"><button id="graph">Graph</button><button id="source">Source</button></div>'+
@@ -128,10 +143,113 @@ h2{font-size:25px;margin:4px 0 10px}b{margin-top:10px}
     $('source').setAttribute('aria-pressed',!graph)
     if(graph)redraw()
   }
+  // Read the pinned atlas ledger from the record itself, including offline copies.
+  function component({heading,refs},url){
+    const prop=k=>heading.props.find(([key])=>key===k)?.[1][0]
+    const lines=prop('body')?.split('\n')
+    if(!lines?.[0].startsWith('Source https://github.com/bboxy450/')||lines[3]!=='Coverage and limits')return false
+    const base=lines[0].slice(7).match(/^(https:\/\/github\.com\/bboxy450\/[\w-]+\/blob\/)([a-f0-9]{40})\/(.*)$/)
+    const ledger=lines.findIndex(l=>l.startsWith('Rust source ledger ['))
+    if(!base||ledger<6)return false
+    const deps=Object.entries(JSON.parse(lines[2])), coverage=JSON.parse(lines[4])
+    const contracts=lines.slice(6,ledger).filter(Boolean).map(JSON.parse)
+    const files=lines.slice(ledger+1).filter(Boolean).map(JSON.parse)
+    const map=$('map'), panel=$('inspect')
+    redraw=()=>{}
+    map.replaceChildren()
+    map.className='ledger'
+    $('intro').lastChild.textContent=prop('title')
+    function source(path,tree=false){
+      const a=node('a',(path||'Repository')+' ↗','link')
+      a.href=(tree?base[1].replace('/blob/','/tree/'):base[1])+base[2]+'/'+path
+      a.target='_blank'
+      a.rel='noopener'
+      panel.append(a,node('small','Revision '+base[2].slice(0,10)))
+    }
+    function group(label,rows){
+      if(!rows.length)return
+      const d=node('details','')
+      d.append(node('summary',label+' · '+rows.length))
+      for(const row of rows)d.append(node('p',row))
+      panel.append(d)
+    }
+    const rows=[]
+    function select(i){
+      rows.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
+      panel.replaceChildren()
+      panel.scrollTop=0
+      if(i===-1){
+        panel.append(node('h2','Purpose'),node('p',prop('intent')||prop('title')))
+        if(prop('constraint'))panel.append(node('b','Design constraint'),node('p',prop('constraint')))
+        panel.append(node('b','Pinned source'))
+        source(base[3],true)
+        panel.append(node('b','Coverage and limits'))
+        if(!coverage.length)panel.append(node('p','No coverage entry in this snapshot.'))
+        for(const c of coverage){
+          panel.append(node('strong',c.status.replaceAll('-',' '),'status'),node('p',c.scope))
+          group('Models',c.models)
+        }
+        group('Contracts',contracts.map(c=>c.title||c.name))
+        group('Dependencies',deps.map(([name,uses])=>name+' · '+uses.join(', ')))
+        if(refs.length)panel.append(node('b','Related records'))
+        for(const ref of refs){
+          const a=node('button',ref.label+' ↗','link')
+          a.onclick=()=>open(new URL(ref.label,url))
+          panel.append(a)
+        }
+      }else{
+        const [path,hash,notes,names,tests]=files[i]
+        const back=node('button','← Overview','link')
+        back.onclick=()=>select(-1)
+        panel.append(back,node('h2',path.split('/').pop()))
+        if(notes)panel.append(node('p',notes))
+        source(path)
+        for(const [label,list] of [['Public names',names],['Test examples',tests]]){
+          panel.append(node('b',label+' · '+list.length))
+          for(const name of list)panel.append(node('code',name))
+        }
+        group('SHA-256',[hash])
+      }
+    }
+    const total=j=>files.reduce((n,f)=>n+f[j].length,0)
+    const key=node('div','','legend')
+    key.append(node('strong',files.length+' files'),node('span',total(3)+' public names'),node('span',total(4)+' tests'))
+    map.append(key)
+    if(files.length>10){
+      const filter=node('input','')
+      filter.placeholder='Find a file, symbol or test'
+      filter.setAttribute('aria-label',filter.placeholder)
+      filter.oninput=()=>rows.forEach((b,i)=>b.hidden=![files[i][0],...files[i][3],...files[i][4]].join(' ').toLowerCase().includes(filter.value.trim().toLowerCase()))
+      map.append(filter)
+    }
+    const peak=Math.max(1,...files.map(f=>f[3].length+f[4].length))
+    files.forEach(([path,,,names,tests],i)=>{
+      const b=node('button','','file')
+      const short=base[3]&&path.startsWith(base[3]+'/')?path.slice(base[3].length+1):path
+      const track=node('span','','track')
+      for(const list of [names,tests]){
+        const bar=node('i','')
+        bar.style.width=100*list.length/peak+'%'
+        track.append(bar)
+      }
+      b.append(node('span',short),track,node('span',names.length),node('span',tests.length))
+      b.setAttribute('aria-label',short+', '+names.length+' public names, '+tests.length+' test examples')
+      b.onclick=()=>select(i)
+      rows.push(b)
+      map.append(b)
+    })
+    select(-1)
+    return true
+  }
+
   function draw({heading,title,items,refs},url){
     const field=$('field'), map=$('map'), panel=$('inspect')
     $('intro').replaceChildren(node('h1',heading.label),node('p',title?.label||heading.key))
     field.scrollTop=0
+    map.className=''
+    try{
+      if(component({heading,refs},url)){mode(true);return}
+    }catch{ /* Unknown ledger format. Keep the ordinary record readable. */ }
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
     svg.setAttribute('aria-hidden','true')
     map.replaceChildren(svg)
@@ -143,7 +261,7 @@ h2{font-size:25px;margin:4px 0 10px}b{margin-top:10px}
         for(const [k,vals] of item.props){
           panel.append(node('b',k),node('p',vals.join(', ')))
         }
-      }else if(item.key==='body')panel.append(node('pre',item.hint))
+      }else if(item.key==='body')panel.append(node('p',item.hint))
       else panel.append(node('pre',item.raw))
       const links=item===heading?refs:refs.filter(f=>f===item)
       for(const ref of links){
@@ -186,7 +304,7 @@ h2{font-size:25px;margin:4px 0 10px}b{margin-top:10px}
         svg.append(path)
       }
     }
-    select(items[0]||heading)
+    select(refs.length?heading:items[0]||heading)
     mode(true)
   }
 

@@ -45,6 +45,26 @@ with sync_playwright() as p:
         page.wait_for_selector('dialog #page')
         page.keyboard.press('Escape')
         assert page.locator('#detail').is_visible()
+        for part in ['Mermaid','TermMux']:
+            page.goto(den+'/architecture/')
+            page.fill('#find',part+'.den')
+            page.press('#find','Enter')
+            page.click(f'#body a[href="{part}.den"]')
+            page.wait_for_selector('dialog .file')
+            assert 'Design constraint' in page.inner_text('dialog #inspect')
+            assert page.locator('dialog #field').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
+            if part=='Mermaid':
+                assert page.locator('dialog .file').count()==9
+                assert '42 public names' in page.inner_text('dialog .legend')
+            else:
+                page.fill('dialog input','src/lib.rs')
+            page.locator('dialog .file:visible').first.click()
+            assert 'SHA-256' in page.inner_text('dialog #inspect')
+            page.click('dialog #inspect button.link')
+            assert page.inner_text('dialog #inspect h2')=='Purpose'
+            page.click('dialog #source')
+            assert page.locator('dialog #code').text_content()==(root/f'docs/den/public/architecture/{part}.den').read_text()
+            page.keyboard.press('Escape')
         page.goto(den+'/')
         for name in ['Studio','Octopus','Releases','vessel','fit','maker','Website','FirstCast','Ripple']:
             link=page.locator(f'a[href="/{name}.den"]').first
