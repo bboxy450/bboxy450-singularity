@@ -1,0 +1,46 @@
+// bboxy450-singularity · https://github.com/bboxy450/bboxy450-singularity
+// SPDX-License-Identifier: LicenseRef-bboxy450-Software-License-1.0-Draft
+// Keep credit attached https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
+// Inspired by Electric Den's Observatory.den and the shelf example at https://den.bboxy450.lol/
+module teams.Shelf
+grimoire Shelf {
+  intent "Decide whether an 88 mm design fits a 90 mm shelf. The print is unmeasured."
+  swarm Design {
+    intent "Check geometry and uncertainty independently."
+    seat Ada {
+      role "Architect"
+      character "State the dimensions, units and assumptions."
+    }
+    seat Kit {
+      role "Creativity"
+      character "Find a concrete counterexample to a comfortable assumption."
+    }
+  }
+  swarm Review {
+    intent "Separate a design result from a physical claim."
+    seat Sam {
+      role "Executor"
+      character "Verify the arithmetic and report missing observations."
+    }
+  }
+  step Fit {
+    run "Design.Ada"
+    prompt "Return a single Den recipe recording the nominal clearance."
+    gives "calculation"
+    check "Subtract the design width from the shelf width in mm."
+  }
+  step Stress {
+    run "Design.Kit"
+    prompt "Find a possible print error large enough to change the verdict."
+    gives "risk"
+    check "Give an explicit width greater than 90 mm."
+  }
+  step Verify {
+    run "Review.Sam"
+    feed "Fit.calculation"
+    needs "Stress.risk"
+    prompt "Check the calculation and counterexample. State what must be measured."
+    gives "verdict"
+    check "Report 2 mm nominal clearance and leave actual fit unverified."
+  }
+}

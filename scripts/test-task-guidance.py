@@ -31,4 +31,12 @@ assert "etag" in task and "allowed_paths" in task
 assert "every request is a task, a new one mid-turn included. Report, accept and close it when it lands. The host" in read(
     "crates/bbt-proto/src/gui/roles.rs"
 ).split("RETIRED_PROMPTS", 1)[1].split("];", 1)[0]
+# Oracle-class guidance travels with the shared workflow, even for custom presets.
+assert "Oracle class" in skill and "grimoire_orient" in skill and "one-off" in skill
+for name in ("oracle", "sudo"):
+    assert "grimoire" in read(f"crates/bbt-proto/roles/{name}.den")
+sudo = read("crates/bbt-proto/roles/sudo.den")
+assert "sudo_swarms" in sudo and "sudo_spawn" in sudo and "sudo_as" in sudo
+assert "build no orchestration layer" not in sudo
+assert "grimoire_orient" in read("crates/bbt-mux/src/mcp/skills.rs")
 print("Task refinement guidance and saved solo default migration checked")

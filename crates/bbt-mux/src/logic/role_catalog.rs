@@ -307,11 +307,13 @@ mod tests {
         let directory = tempfile::tempdir().unwrap();
         let store = SqliteStore::open(directory.path()).unwrap();
         let mut old = RoleCatalog::builtin();
-        let (_, retired) = bbt_proto::gui::RETIRED_PROMPTS
-            .iter()
-            .find(|(name, _)| *name == "executor")
-            .unwrap();
-        old.roles.get_mut("executor").unwrap().prompt = (*retired).into();
+        for role in ["executor", "sudo"] {
+            let (_, retired) = bbt_proto::gui::RETIRED_PROMPTS
+                .iter()
+                .find(|(name, _)| *name == role)
+                .unwrap();
+            old.roles.get_mut(role).unwrap().prompt = (*retired).into();
+        }
         old.roles.get_mut("oracle").unwrap().prompt = "Operator's own words.".into();
         store
             .put(
@@ -329,6 +331,9 @@ mod tests {
             loaded.roles["executor"].prompt,
             builtin.roles["executor"].prompt
         );
+        let (_, sudo) = resolve(&loaded, "claude", Some("sudo")).unwrap();
+        assert_eq!(sudo, builtin.roles["sudo"].prompt);
+        assert!(sudo.contains("grimoire_orient"));
         assert_eq!(loaded.roles["oracle"].prompt, "Operator's own words.");
     }
     #[test]

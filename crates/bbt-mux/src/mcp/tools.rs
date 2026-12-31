@@ -42,7 +42,7 @@ pub(crate) fn catalogue(actor: &Actor) -> Value {
         ),
         (
             "grimoire_orient",
-            "Discover Grimoire spells, Python steps and optional plugins.",
+            "Craft a one-off swarm grimoire, inspect its topology and choose standalone e-den or native execution. Discover spells, Python steps and optional plugins.",
             json!({}),
             json!([]),
         ),
@@ -382,17 +382,25 @@ pub(crate) fn orient_documents(
 
 pub(crate) fn grimoire() -> Value {
     json!({
-        "graph": "Compile a grimoire with knowledge_fetch (compile=true). From the Singularity checkout, pass the grimoire node's steps to scripts.grimoire.Grimoire(steps, handlers, checks). Call ready(), run(name), invalidate(name). Messages signal changes. Only checked outputs unlock consumers. Persist receipts and reconcile external effects in the host.",
+        "swarm": {
+            "author": "An Oracle crafts a private, one-off .den file for this task. The grimoire names the organization. Give each swarm an intent and each seat a role and character. Match the requested headcount and team mix. Pick only configured profiles. Model and effort depend on the provider.",
+            "steps": "Address every run as Swarm.Seat. Leave independent steps free of dependencies. Use needs for ordering. Use feed for an inline Den record or a single-output Step.port whose reply is one valid Den record. Give every step a named output and a check.",
+            "example": include_str!("Shelf.den"),
+            "inspect": "Save the example as Shelf.den in a private project. With standalone Electric Den run e-den graph Shelf.den offline. Inspect resolved seats, profiles, inputs and checks. The embedded KB checker uses a different grammar.",
+            "execute": "Choose one execution path. For authorized standalone turns run e-den Shelf.den with configured providers. This can spend credits. Inspect e-den Shelf.den --replay RUN_ID using the recorded run ID. Verify answers independently. Seats share the workspace and tools and confer no grants.",
+            "native": "For Singularity, map the inspected steps to scoped linked tasks and actual granted seats. Use swarm.spawn for delegated work. SUDO can coordinate across swarms through sudo_swarms and sudo_spawn. Record step, task, seat, evidence and check result in the parent task. Reconcile receipts before retrying. Only release dependent work after its inputs pass. Close owned workers with swarm.banish.",
+        },
+        "graph": "For a native handler grimoire, compile with knowledge_fetch (compile=true). From the Singularity checkout, pass the grimoire node's steps to scripts.grimoire.Grimoire(steps, handlers, checks). Call ready(), run(name), invalidate(name). Messages signal changes. Only checked outputs unlock consumers. Persist receipts and reconcile external effects in the host.",
         "repository": "https://github.com/bboxy450/bboxy450-grimoire",
         "sources": "Settings > Grimoire manages repositories. The official repository is a removable default. From a trusted checkout run python3 sources.py in sh() to list configured sources, then pass an index to list spells. An empty list disables discovery.",
-        "format": "A .den grimoire is a sequence of executable, independently verifiable steps. Read README.md for companion files.",
+        "format": "A .den grimoire describes a graph of work. See swarm for named teams and graph for checked handler steps.",
         "init": {
             "command": "From a reviewed official checkout use python3 grimoire.py init my-grimoire acquire transform verify, replacing these names with the actual steps.",
             "design": "Identify the outcome and break it into observable steps. For each, name inputs, output, an executable check, a deliberately broken example and evidence. Mark human judgments explicitly.",
             "portability": "Discover available tools at run time. Use any language or system. Replace the implementation when tools change and preserve the acceptance check. Record missing capabilities as unverified.",
             "proof": "Run each check on real output and show it rejects the broken example. Keep exact commands, versions, exit codes and evidence. den.check checks the document, not the work."
         },
-        "start": "Choose a trusted revision. Read the grimoire and its code before running. In python_execute use den.check(path), then sh() for the documented commands. Check outputs against acceptance.",
+        "start": "Choose a trusted revision. Read the grimoire and its code before running. In python_execute use the matching checker and sh() for the documented commands. Check outputs against acceptance.",
         "plugins": "Inspect optional plugin sources and grants separately. Opening a grimoire runs nothing."
     })
 }
@@ -400,6 +408,12 @@ pub(crate) fn grimoire() -> Value {
 #[test]
 fn grimoire_orient_teaches_portable_steps() {
     let guide = grimoire();
+    let swarm = &guide["swarm"];
+    let example = swarm["example"].as_str().unwrap();
+    assert!(example.contains("swarm Design") && example.contains("swarm Review"));
+    assert!(example.contains(r#"feed "Fit.calculation""#));
+    assert!(swarm["inspect"].as_str().unwrap().contains("e-den graph"));
+    assert!(swarm["native"].as_str().unwrap().contains("sudo_swarms"));
     let init = &guide["init"];
     assert!(init["command"].as_str().unwrap().contains("grimoire.py init"));
     assert!(init["design"].as_str().unwrap().contains("executable check"));

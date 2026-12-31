@@ -94,7 +94,7 @@ pub const DOCUMENT_TYPES: &[DocumentType] = &[
         kind: "grimoire",
         purpose: "A Den graph of checked steps.",
         path: "grimoire/<slug>.den",
-        writing: "Declare intent and named step blocks with run, optional needs, gives and check. Reference an input as Step.port.",
+        writing: "Declare intent and named step blocks with run, optional needs, gives and check. Reference an input as Step.port. For named swarms and seats see grimoire_orient and standalone e-den.",
     },
     DocumentType {
         kind: "principle",

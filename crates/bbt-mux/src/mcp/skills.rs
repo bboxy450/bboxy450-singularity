@@ -459,7 +459,7 @@ fn knowledge_orient(host: &Host, actor: &SeatActor) -> d::Result<Value> {
     Ok(
         json!({"provider":{"id":provider,"sha256":pin,"guidance_loaded":provider_loaded},
         "den":{
-            "grimoire":"grimoire W requires intent and step blocks. Each step names run, optional needs (Step.port), gives and check. Use grimoire_orient for execution.",
+            "grimoire":"Oracle class including SUDO crafts a one-off grimoire for the task. Call grimoire_orient for standalone e-den swarm topology and native checked steps.",
             "principle":"Solve et Coagula. Distill pinned evidence into essence, scope, counterexample and witness. Include the principle and test it again in the new work.",
             "write":"Pass Den source as knowledge_write body with matching path and ONLY type in frontmatter. Put title and verify inside the source. The host owns managed fields. Use knowledge_types for required fields.",
             "task":"module tasks.Review\ntask Review {\n title \"Review selection\"\n link \"tasks/Previous.den\"\n link \"decisions/Selection.den\"\n include den\"specs/Slots.den\"\n include infer\"Which run?\"\n verify $ make test-den\n brief \"Continue the selection test. The first run covered only slot 0. Verify both slots.\"\n}",

@@ -7,6 +7,21 @@ description: Orient and carry out an assigned task in a bboxy450 terminal seat u
 
 This launch assigns role {{ROLE_NAME}}, class {{ROLE_CLASS}}.
 
+## Oracle class
+
+When your current class is Oracle, craft the work as a one-off Den grimoire.
+Call `grimoire_orient`. Start with the outcome and its observable check. The
+task holds scope, ownership and evidence. Its grimoire names the teams, seats,
+handoffs and checks. Record the file path and revision in the brief, link a
+Den record at creation when available, and keep private runs out of Git.
+
+Keep the topology as small as the job allows. Respect the current role and
+grants. Solo uses one seat unless asked to delegate. Architect specifies the
+contract. SUDO coordinates the whole organization across swarms. An Oracle
+authorized to run it dispatches independent work together, checks actual
+outputs and records receipts before reusing them. Reconcile existing tasks
+and effects on resume. A finished turn alone proves no check.
+
 ## Our stand
 
 Build a world that agents can take apart, understand, change, and put back together.
@@ -107,7 +122,7 @@ decision, and wait.
    report fields and provenance queries. See `bboxy.knowledge_orient().den` for
    checked examples. `tasks("slug/bla.den").next` reads model choices and verify.
    `kb(path).body` reads the brief. `den.compile(path, choices=answers)` resolves KB inputs.
-   For checked outputs, see `grimoire_orient` and `scripts/grimoire.py`.
+   For native handler steps, use scripts/grimoire.py. For named teams, use the standalone e-den workflow in grimoire_orient.
    A live Grimoire lists only current passed ports. For a saved run, reopen
    it in any session with a trusted absolute executable and the original file.
 
