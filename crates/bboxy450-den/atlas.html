@@ -69,13 +69,13 @@ const $=id=>document.getElementById(id);
 const local=JSON.parse($('atlas').textContent);
 const {parts,prompt,edges}=local??await fetch('map.json').then(r=>{if(!r.ok)throw Error();return r.json()}).catch(e=>{$('notice').textContent='Graph unavailable. Download the Den bundle above.';throw e});
 if(!local && location.protocol.startsWith('http')){
- const viewer=document.createElement('script');viewer.src='../den-view.js';viewer.atlas={parts,edges};
+ const viewer=document.createElement('script');viewer.src='../den-view.js';viewer.atlas={parts,edges,fileHistory};
  // Replay the latest plain click through the viewer, or the native link on load failure.
  const body=$('body');
  let pending;
  body.onclick=e=>{
   const link=e.target.closest('a[href$=".den"]');
-  if(!link||e.defaultPrevented||e.button||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
+  if(!link||link.origin!==location.origin||e.defaultPrevented||e.button||e.ctrlKey||e.metaKey||e.shiftKey||e.altKey)return;
   e.preventDefault();pending=link
  };
  viewer.onload=viewer.onerror=()=>{
@@ -88,9 +88,10 @@ const keys=Object.keys(parts).sort(),plot=$('plot'),g=plot.getContext('2d'),tau=
 function ledger(rows){
  return new Map(rows.trim().split('\n').filter(Boolean).map(line=>{const [file,...rest]=JSON.parse(line);return [file,rest]}))
 }
+const ledgerHeader=/Rust source ledger \[.*\]\n/;
 const ledgers=new Map();
 if(local)for(const k of keys){
- const v=parts[k], [body,rows]=v.body.split('Rust source ledger [path,sha256,module notes,public names,test examples]\n');
+ const v=parts[k], [body,rows]=v.body.split(ledgerHeader);
  if(!rows)continue;
  try{
   const entries=ledger(rows);
@@ -100,7 +101,7 @@ if(local)for(const k of keys){
  }catch{ /* A prose example stays readable even when it is not a ledger. */ }
 }
 const sparse=keys.length<=12;
-const subject=local?.title??'Singularity',unitName=n=>local?(n===1?' reference':' references'):' Rust files';
+const subject=local?.title??'Singularity',unitName=n=>local?(n===1?' reference':' references'):(n===1?' Rust file':' Rust files');
 const totals=keys.length+' .den  /  '+keys.reduce((n,k)=>n+parts[k].files.length,0).toLocaleString('en-US')+(local?' refs':' .rs');
 function download(data){return URL.createObjectURL(new Blob([data],{type:'text/plain;charset=utf-8'}))}
 if(local){
@@ -115,21 +116,31 @@ if(local){
 const motion=matchMedia('(prefers-reduced-motion: reduce)');
 let noticeTimer;
 function say(s){clearTimeout(noticeTimer);$('notice').textContent=s;noticeTimer=setTimeout(()=>$('notice').textContent='',3200)}
-function add(tag,text,href){
+function add(tag,text,href,parent=$('body')){
  const el=document.createElement(tag);el.textContent=text;if(href)el.href=href;
  if(local&&href&&Object.hasOwn(local.sources,href)){
   if(!cache.has(href))cache.set(href,download(local.sources[href]));el.href=cache.get(href);el.download=href;el.textContent='Download '+href;
- }$('body').append(el)
+ }parent.append(el);return el
 }
 $('copy').onclick=async()=>{
  try{await navigator.clipboard.writeText(prompt);say(local?'Copied. Attach records.json to your request.':'Copied. Attach Singularity.zip to your request.')}
  catch{$('body').replaceChildren();$('detail').hidden=false;add('pre',prompt)}
 };
 const cache=new Map();
+function fileHistory(panel,entries){
+ add('b',entries?.length?'File history':'History unavailable',null,panel);
+ for(const {date,kind,title,url,via} of entries||[]){
+  const row=add('p',date+' · '+kind+' ',null,panel);
+  const pinned=typeof url==='string'&&/^https:\/\/github\.com\/bboxy450\/[\w.-]+\/(?:commit\/[\da-f]{40}|blob\/[\da-f]{40}\/[\w./-]+(?:#L\d+(?:-L\d+)?)?)$/.test(url)&&!/\/\.{1,2}(\/|$)/.test(url);
+  const item=add(pinned?'a':'span',title,null,row);
+  if(pinned){item.href=url;item.target='_blank';item.rel='noopener'}
+  row.append(' · '+via)
+ }
+}
 function modules(key){
  if(!cache.has(key))cache.set(key,fetch(key+'.den').then(r=>r.text()).then(text=>{
   const body=JSON.parse(text.split('\n  body ')[1].split('\n')[0]);
-  return ledger(body.split('test examples]').pop())
+  return ledger(body.split(ledgerHeader).pop())
  }).catch(err=>{cache.delete(key);throw err}));
  return cache.get(key)
 }
@@ -140,7 +151,7 @@ async function inspect(){
  selected=n;$('detail').hidden=!n;$('body').replaceChildren();if(!n)return;
  const v=parts[n.k];add('h2',label(n));
  if(n.index<0){
-  add('p',v.summary);add('a','Read '+label(n),n.label);
+  add('p',v.summary);add('a','Read '+n.label,n.label);
   if(v.files.length)add('small',v.files.length+unitName(v.files.length)+(local?'':' · '+v.models.length+' mapped models'));
   if(local&&v.files.length<=32)for(const [i,label] of v.files.entries())add('a',label,n.href+'/'+i);
   if(v.deps.length)add('small',local?'Linked records':n.k==='Rebuild'?'Includes':n.k==='System'?'Linked records':'Declared dependencies');
@@ -150,23 +161,25 @@ async function inspect(){
   if(local&&v.body)add('p',v.body)
  }else{
   add('small',n.label);add('a',n.k+'.den',roots[n.k].href);
+  if(local&&!ledgers.get(n.k)?.has(n.label))return;
+  let row;
+  try{row=(local?ledgers.get(n.k):await modules(n.k)).get(n.label)}
+  catch{ /* The map still carries purpose and history. */ }
+  if(selected!==n)return;
+  const [digest,doc,api=[],tests=[],entries]=row||[];
+  add('p',doc||v.purpose||v.summary);
   if(!local)add('a','Pinned Rust ↗',v.url+n.label);
-  else if(!ledgers.get(n.k)?.has(n.label))return;
-  try{
-   const [digest,doc,api,tests]=(local?ledgers.get(n.k):await modules(n.k)).get(n.label);
-   if(selected!==n)return;
-   if(doc)add('p',doc);
-   if(api.length)add('p','Public names · '+api.join(', '));
-   if(tests.length)add('p','Test examples · '+tests.join(', '));
-   add('small','SHA-256 · '+digest)
-  }catch{if(selected===n)add('small','See the pinned source for module details.')}
+  fileHistory($('body'),v.history?.[n.label]??entries);
+  if(api.length)add('p','Public names · '+api.join(', '));
+  if(tests.length)add('p','Test examples · '+tests.join(', '));
+  if(digest)add('small','SHA-256 · '+digest)
  }
 }
 function close(){history.replaceState(null,'',location.href.split('#')[0]);inspect();paint()}
 $('close').onclick=close;addEventListener('hashchange',inspect);
 const roots=Object.create(null),nodes=[],arcs=[],gap=3;
 const count=keys.reduce((s,k)=>s+parts[k].files.length+gap,0);
-function label(n){return n.index<0?(parts[n.k].title||parts[n.k].name||n.k):n.label.split('/').pop()}
+function label(n){return n.label.split('/').pop()}
 function node(k,index,a,r){
  const n={k,index,a,r,label:index<0?k+'.den':parts[k].files[index],x:r*Math.cos(a),y:r*Math.sin(a),href:'#part/'+k+(index<0?'':'/'+index)};
  nodes.push(n);return n
@@ -198,6 +211,10 @@ function paint(){
  if(!r)return;
  dx-=Math.round(dx/period)*period;dy-=Math.round(dy/period)*period;
  const focus=hover||selected||hits[match];
+ const hint=focus?.index<0?parts[focus.k].purpose||parts[focus.k].summary:'';
+ if(plot.title!==hint){
+  plot.title=hint;plot.setAttribute('aria-description',hint)
+ }
  $('reset').textContent=Math.round(zoom*100)+'%';
  g.clearRect(0,0,w,h);g.fillStyle=g.strokeStyle='white';visible=[];
  const cx=w/2+dx,cy=h/2+dy;
@@ -245,14 +262,14 @@ function paint(){
    g.restore();
    if(central&&Math.abs(dx)<w*.42&&Math.abs(dy)<h*.41){
     g.textAlign='center';g.globalAlpha=1;
-    const title=focus&&!selected?label(focus):subject;
+    const title=focus?label(focus):subject;
     g.font='500 '+Math.min(68,r*.155)+'px Helvetica,Arial,sans-serif';
     g.letterSpacing='-0.055em';
     const max=Math.min(.82*r,w*.62);
     const size=Math.min(68,r*.155)*Math.min(1,max/g.measureText(title).width);
     g.font='500 '+Math.max(12,size)+'px Helvetica,Arial,sans-serif';
-    g.fillText(title,x,y,max);g.letterSpacing='0px';
-    if(r>108){g.font=Math.min(14,Math.max(9,r*.033))+'px monospace';g.fillText(focus&&!selected?(focus.index<0?parts[focus.k].files.length+unitName(parts[focus.k].files.length):focus.k+'.den'):totals,x,y+Math.min(30,.11*r),r*.65)}
+    g.fillText(title,x,y);g.letterSpacing='0px';
+    if(r>108){g.font=Math.min(14,Math.max(9,r*.033))+'px monospace';g.fillText(focus?(focus.index<0?parts[focus.k].files.length+unitName(parts[focus.k].files.length):focus.k+'.den'):totals,x,y+Math.min(30,.11*r))}
    }
   }
  }
@@ -293,7 +310,12 @@ function reset(){dx=dy=0;zoom=1;hover=null;$('find').value='';hits=[];$('step').
 $('reset').onclick=reset;$('plus').onclick=()=>scaleBy(1.6);$('minus').onclick=()=>scaleBy(.625);
 function find(next){
  const q=$('find').value.trim().toLowerCase();
- hits=q?nodes.filter(n=>n.label.toLowerCase().includes(q)||label(n).toLowerCase().includes(q)||(local&&n.index<0&&parts[n.k].summary.toLowerCase().includes(q))):[];
+ hits=q?nodes.filter(n=>{
+  if(n.label.toLowerCase().includes(q))return true;
+  if(n.index>=0)return false;
+  const {title,name,purpose,summary}=parts[n.k];
+  return [title,name,purpose,summary].some(s=>s?.toLowerCase().includes(q))
+ }):[];
  match=next&&hits.length?(match+1)%hits.length:0;
  $('step').hidden=hits.length<2;hover=null;close();
  if(!q)return reset();

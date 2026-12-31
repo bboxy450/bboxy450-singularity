@@ -1,7 +1,7 @@
 // bboxy450 Singularity · Keep credit attached https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 // A read-only outline of the published records. Never execute a Den expression.
 (() => {
-  const {parts={},edges=[]}=document.currentScript.atlas||{}
+  const {parts={},edges=[],fileHistory}=document.currentScript.atlas||{}
   const dialog = document.createElement('dialog')
   dialog.setAttribute('aria-label','Den file viewer')
   dialog.style.cssText='padding:0;border:0;width:min(1100px,96vw);height:min(810px,94dvh);max-width:96vw;max-height:94dvh;overflow:hidden;background:#124aff;margin:auto'
@@ -63,7 +63,8 @@ svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:no
 #inspect{min-width:0;padding:30px;color:#10277a;background:#f4f6ff}
 h2{font-size:32px;margin:10px 0 20px}
 b{color:var(--ink);margin-top:20px;border-top:1px solid #b9c9ff;padding-top:8px}
-#inspect p{margin-top:5px;white-space:pre-wrap}
+#inspect p{margin-top:5px;white-space:pre-wrap;overflow-wrap:anywhere}
+#inspect p a{text-decoration:underline;color:var(--ink)}
 .link{display:block;text-align:left;padding:10px 0;color:var(--ink);overflow-wrap:anywhere;text-decoration:underline}
 pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 ui-monospace,monospace}
 #code{flex:1;background:#061651;color:#ecf7ff;margin:0;padding:24px;tab-size:2}
@@ -112,7 +113,7 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
   const palette=['#c9ff60','#82edff','#ffce7a','#efb9ff','#fff']
   // Read only the outer declarations. Quoted text, including embedded Rust ledgers,
   // stays text. The Source view always shows the unmodified file.
-  function outline(source){
+  function outline(source,url){
     const lines=source.split(/\r?\n/)
     const start=lines.findIndex(l=>/^[a-z]+\s+\S+\s*\{/.test(l))
     if(start<0)return
@@ -150,7 +151,8 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
     const purpose=fields.find(f=>f.key==='intent')||fields.find(f=>f.key==='goal')||title
     const refs=fields.filter(f=>['link','include','ward','servitor'].includes(f.key)&&!/^include\s+infer"/.test(f.raw))
     const items=blocks.length?blocks:fields.filter(f=>f!==title&&f!==purpose&&!refs.includes(f)).map(f=>({...f}))
-    const heading={key:kind,label:title?.label||name,parents:[]}
+    const filename=url.pathname.split('/').pop()
+    const heading={key:kind,label:parts[filename.slice(0,-4)]?filename:title?.label||name,parents:[]}
     if(!blocks.length){
       for(const f of items){
         const symbol=f.raw.split(/\s+/)[1]?.split('(')[0]
@@ -228,9 +230,10 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
     function select(i){
       rows.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
       detail.replaceChildren()
-      const [path,hash,notes,names,tests]=files[i]
+      const [path,hash,notes,names,tests,entries]=files[i]
       detail.append(node('h2',path.split('/').pop()))
-      if(notes)detail.append(node('p',notes))
+      detail.append(node('p',notes||prop('intent')||'Purpose unavailable'))
+      fileHistory?.(detail,entries)
       source(path,false,detail)
       for(const [label,list] of [['Public names',names],['Test examples',tests]]){
         detail.append(node('b',label+' · '+list.length))
@@ -318,6 +321,7 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
         const b=n.button=node('button','','tile')
         b.style.setProperty('--tone',palette[all.indexOf(n)%palette.length])
         b.append(node('small',n.key),node('strong',n.label))
+        if(n===heading)b.title=purpose
         if(n.hint)b.append(node('span',n.hint.slice(0,100)))
         b.onclick=()=>select(n)
         row.append(b)
@@ -441,14 +445,14 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
       const key=target?.pathname.split('/').pop().slice(0,-4)
       const part=target&&new URL('.',target).href===directory?parts[key]:null
       const b=node('button','','bubble')
-      const title=node('strong',part?.title||part?.name||key||label)
+      const title=node('strong',part?key+'.den':key||label)
       const relation=node('small','')
       const n={...place(parent),url:target,key,b,title,relation,hint:part?.purpose||part?.summary}
       nodes.set(id,n)
       b.append(relation,title)
       b.style.left=n.x-78+'px'
       b.style.top=n.y-78+'px'
-      b.title=title.textContent
+      b.title=n.hint||title.textContent
       b.onpointerenter=e=>{if(e.pointerType==='mouse')emphasize(n)}
       b.onpointerleave=()=>emphasize(root.activeElement===b?n:selected)
       b.onfocus=()=>{
@@ -474,15 +478,17 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
       world.append(b)
       return n
     }
+    function populate(n,data,text){
+      Object.assign(n,{data,text,hint:data.purpose})
+      n.title.textContent=data.heading.label
+      n.b.title=data.purpose||data.heading.label
+    }
     async function load(n){
       if(n.data)return
       if(!n.loading)n.loading=read(n.url,signal).then(source=>{
-        const parsed=outline(source)
+        const parsed=outline(source,n.url)
         if(!parsed)throw Error()
-        n.data=parsed
-        n.text=source
-        n.b.title=n.title.textContent=parsed.heading.label
-        n.hint=parsed.purpose
+        populate(n,parsed,source)
       }).finally(()=>{n.loading=null})
       return n.loading
     }
@@ -596,8 +602,7 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
     $('home').onclick=()=>choose(first)
     $('back').onclick=()=>{if(history.length)choose(history.pop(),true)}
     const first=record(url)
-    Object.assign(first,{data,text,hint:data.purpose})
-    first.b.title=first.title.textContent=data.heading.label
+    populate(first,data,text)
     choose(first)
   }
 
@@ -629,7 +634,7 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
       if(controller!==request)return
       $('code').textContent=text
       $('code').scrollTop=0
-      const data=outline(text)
+      const data=outline(text,url)
       if(data){$('graph').disabled=false;explore(url,data,text,controller.signal)}
     }catch{
       if(controller===request)$('code').textContent='Could not open this record. Try the direct download.'

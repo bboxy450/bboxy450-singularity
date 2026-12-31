@@ -19,11 +19,20 @@ atlas = (root / "crates/bboxy450-den/atlas.html").read_text()
 parts, routes = {}, {"/den-view.js": viewer, "/architecture/": atlas}
 digest = "a" * 64
 files = [[f"src/{i}.rs", digest, "Notes", ["api"], [f"test_{i}"]] for i in range(12)]
+pin = "https://github.com/bboxy450/.bboxy-example/blob/" + "c"*40 + "/tasks/music.den"
+d8 = ("https://github.com/bboxy450/.bboxy-bboxy450-singularity/blob/"
+      "2aab6c513b02791030d08a15d14c4336020131a6/specs/terminal-core.md#L125-L135")
+history = [dict(date="2026-01-01", kind="task", title="Mix <voices>", url=pin, via="Task trailer"),
+           dict(date="2026-02-01", kind="decision", title="D8", url=d8, via="Linked task"),
+           dict(date="2026-03-01", kind="task", title="Wrong host", url=pin.replace("github.com", "github.com.invalid"), via="Mention"),
+           dict(date="2026-04-01", kind="task", title="Moving branch", url=pin.replace("c"*40, "main"), via="Mention"),
+           dict(date="2026-05-01", kind="task", title="Use stereo", url="javascript:alert(1)", via="Linked task")]
+files[11].append(history)
 body = "\n".join(["Source https://github.com/bboxy450/example/blob/" + "b"*40 + "/src",
                   "Declared dependencies", json.dumps({
                       "sound": ["all dependencies", "cfg(unix) dev-dependencies"],
                       "generator": ["all build-dependencies"]}), "Coverage and limits", "[]", "",
-                  "Rust source ledger [path,sha256,module notes,public names,test examples]",
+                  "Rust source ledger [path,sha256,module notes,public names,test examples,history]",
                   *map(json.dumps, files)])
 
 
@@ -42,11 +51,13 @@ record("Hub", "Internal", keys, "Combine inputs", "Sound mixer")
 record("Parent", "Parent", ["Hub"], "Call mixer")
 for i, key in enumerate(keys):
     record(key, key, [], f"Process input {i}" if i else "", "Voice input" if i == 48 else "")
+parts["Hub"].update(files=["src/11.rs"], models=[], history={"src/11.rs": history},
+                    url="https://github.com/bboxy450/example/blob/" + "b"*40 + "/")
 routes["/architecture/map.json"] = json.dumps(dict(
     parts=parts, edges=[[k, d, "link"] for k, v in parts.items() for d in v["deps"]], prompt=""
 ))
 routes["/offline/"] = atlas.replace('id="atlas">null', 'id="atlas">' + json.dumps(dict(
-    title="Offline", parts={"Hub": dict(parts["Hub"], deps=[], body="Local only")},
+    title="Offline", parts={"Hub": dict(parts["Hub"], deps=[], files=[], history={}, body="Local only\n"+body)},
     edges=[], prompt="", sources={"Hub.den": routes["/architecture/Hub.den"]}
 )))
 for name in ["vessel", "maker", "fit"]:
@@ -70,7 +81,27 @@ routes["/42.den"] = """grimoire Internal {
 """
 
 
+def check_history(panel):
+    panel.get_by_text("Notes", exact=True).wait_for()
+    text = panel.inner_text()
+    assert text.index("Notes") < text.index("2026-01-01") < text.index("2026-02-01")
+    assert "Task trailer" in text and "Use stereo" in text and "decision" in text
+    assert panel.get_by_text("Mix <voices>", exact=True).get_attribute("href") == pin
+    assert panel.get_by_text("D8", exact=True).get_attribute("href") == d8
+    for title in ["Wrong host", "Moving branch", "Use stereo"]:
+        assert panel.get_by_text(title, exact=True).get_attribute("href") is None
+    assert not panel.locator('a[href^="javascript:"]').count()
+
+
 def check(page, origin):
+    page.add_init_script("""{
+        const draw = CanvasRenderingContext2D.prototype.fillText
+        window.labels = []
+        CanvasRenderingContext2D.prototype.fillText = function(...args) {
+            labels.push([args[0],args.length,this.textAlign])
+            return draw.apply(this,args)
+        }
+    }""")
     errors = []
     page.on("pageerror", lambda e: errors.append(str(e)))
     page.set_default_timeout(3000)
@@ -105,9 +136,12 @@ def check(page, origin):
     page.unroute("**/den-view.js")
     view = page.locator("dialog")
     center = view.locator(".bubble[aria-pressed=true]")
-    assert center.locator("strong").inner_text() == "Sound mixer"
+    assert center.locator("strong").inner_text() == "Hub.den"
+    assert "Combine inputs" in center.get_attribute("title")
+    assert "1 Rust file ·" in page.locator("#body").text_content()
+    assert page.locator("#body h2").text_content() == "Hub.den"
     assert "Combine inputs" in view.locator("#inspect").inner_text()
-    assert ".den" not in view.locator(".viewer").inner_text() and not view.locator(".file").first.is_visible()
+    assert "Internal" not in view.locator(".viewer").inner_text() and not view.locator(".file").first.is_visible()
     links = view.locator(".bubble.outgoing")
     assert links.count() == 49 and view.locator(".bubble.incoming").count() == 1
     geometry = """field => {
@@ -131,24 +165,29 @@ def check(page, origin):
     assert "link →" in view.locator(".incoming").inner_text()
     assert "→ depends on" in links.first.inner_text()
     assert view.locator("svg path").count() >= 2
-    assert "Voice input" in links.last.inner_text()
+    assert "Unit48.den" in links.last.inner_text()
+    assert "Process input 48" in links.last.get_attribute("title")
     for role, package in [("dependencies", "sound"), ("dev-dependencies", "sound"), ("build-dependencies", "generator")]:
         assert package in view.locator("#inspect details").filter(
             has=page.locator("summary", has_text=re.compile("^" + role + " ·"))).last.text_content()
     links.last.focus()
     assert "Process input 48" in view.locator("#inspect").inner_text()
     links.last.press("Enter")
-    page.wait_for_selector("dialog h1:text-is('Voice input')")
-    assert "Sound mixer" in view.locator(".incoming", has_text="Sound mixer").inner_text()
+    page.wait_for_selector("dialog h1:text-is('Unit48.den')")
+    assert "Hub.den" in view.locator(".incoming", has_text="Hub.den").inner_text()
     view.locator("#back").click()
     links.first.press("Enter")
-    page.wait_for_selector("dialog h1:text-is('Unit0')")
+    page.wait_for_selector("dialog h1:text-is('Unit0.den')")
     assert "Purpose unavailable" in view.locator(".viewer").inner_text()
     view.locator("#back").click()
     view.locator("summary", has_text="Pinned source").click()
     view.locator("input").fill("test_11")
     assert view.locator(".file:visible").count() == 1
     view.locator(".file:visible").click()
+    check_history(view.locator("#inspect"))
+    view.locator("input").fill("test_0")
+    view.locator(".file:visible").click()
+    assert "History unavailable" in view.locator("#inspect").inner_text()
     assert digest in view.locator("#inspect").text_content()
     view.locator("#source").click()
     assert view.locator("#code").text_content() == routes["/architecture/Hub.den"]
@@ -157,6 +196,21 @@ def check(page, origin):
     assert download.value.path().read_text() == routes["/architecture/Hub.den"]
     page.keyboard.press("Escape")
     assert page.url.endswith("#part/Hub")
+    page.fill("#find", "Combine inputs")
+    page.press("#find", "Enter")
+    assert page.locator("#body h2").inner_text() == "Hub.den"
+    page.fill("#find", "Sound mixer")
+    page.press("#find", "Enter")
+    assert page.locator("#body h2").inner_text() == "Hub.den"
+    assert page.evaluate("""labels.every(([,n])=>n===3) && ['center','left'].every(
+        align=>labels.some(([s,,a])=>s==='Hub.den' && a===align))""")
+    page.goto(origin + "/architecture/#part/Hub/0")
+    page.get_by_text("Mix <voices>", exact=True).wait_for()
+    check_history(page.locator("#body"))
+    page.route("**/architecture/Hub.den", lambda route: route.abort())
+    page.reload()
+    page.get_by_text("Mix <voices>", exact=True).wait_for()
+    assert "Combine inputs" in page.inner_text("#body")
     page.goto(origin + "/live/")
     page.click("a")
     page.wait_for_selector("dialog .tile")
@@ -186,6 +240,10 @@ def check(page, origin):
     page.goto(origin + "/offline/#part/Hub")
     page.wait_for_selector("#body a[download]")
     assert "Local only" in page.inner_text("#body")
+    page.get_by_text("src/11.rs", exact=True).click()
+    check_history(page.locator("#body"))
+    page.goto(origin + "/offline/#part/Hub/0")
+    page.get_by_text("History unavailable", exact=True).wait_for()
     assert not errors, errors
 
 

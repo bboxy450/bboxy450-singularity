@@ -64,11 +64,12 @@ with sync_playwright() as p:
         page.press('#find','Enter')
         page.click('#body a[href="System.den"]')
         center = page.locator('dialog .bubble[aria-pressed=true] strong, dialog #field:not(.spatial) .tile[aria-pressed=true] strong')
-        system = 'An agent is a file that thinks.'
-        parser = 'Parser and bounded soundness checker for Den specifications'
+        system, parser = 'System.den', 'Den.den'
         expect(page.locator('dialog h1')).to_have_text(system)
         expect(center).to_have_text(system)
+        expect(page.locator('dialog #inspect')).to_contain_text('Trace a role from a Den record')
         page.locator('dialog .bubble.outgoing', has_text=parser).press('Enter')
+        expect(page.locator('dialog #inspect')).to_contain_text('Turn hand-editable specifications into checked records')
         expect(center).to_have_text(parser)
         incoming = page.locator('dialog .bubble.incoming', has_text=system)
         incoming.focus()
