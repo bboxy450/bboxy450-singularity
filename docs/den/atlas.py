@@ -4,6 +4,7 @@
 import hashlib, io, json, re, subprocess, tarfile, tempfile, tomllib, zipfile
 from pathlib import Path
 from intent import intent
+import history
 
 base = Path(__file__).resolve().parent
 root = base.parents[1]
@@ -28,10 +29,12 @@ def record(name, title, body, deps=()):
             + ''.join(f'  link "{dep}.den"\n' for dep in deps)
             + '  body '+quote(body)+'\n}\n')
 
+kb = history.records(git, root)
 for repo,sha in pins.items():
     folder = root if repo=='singularity' else root/sub
     paths = git(folder,'ls-tree','-r','--name-only',sha).decode().splitlines()
     rust = {p for p in paths if p.endswith('.rs')}
+    changes = history.changes(git, folder, sha, rust)
     expected.update((repo,p) for p in rust)
     data = {}
     archive = git(folder,'archive',sha,'*.rs','*Cargo.toml','verification/coverage.toml','verification/contracts.toml')
@@ -68,7 +71,8 @@ for repo,sha in pins.items():
         api=re.findall(r'(?m)^\s*pub\s+(?:async\s+|unsafe\s+)?(?:fn|struct|enum|trait|type|mod|const)\s+(\w+)',source)
         tests=re.findall(r'#\[(?:\w+::)?test(?:\(.*?\))?\]\s*(?:#\[.*?\]\s*)*(?:async )?fn (\w+)',source)
         doc=' '.join(re.findall(r'(?m)^//! (.+)',source)[:2])[:220]
-        parts[key]['files'].append([p,hashlib.sha256(source.encode()).hexdigest(),doc,sorted(set(api)),tests])
+        trail = history.history(repo, p, parts[key]['path'], changes[p], kb)
+        parts[key]['files'].append([p,hashlib.sha256(source.encode()).hexdigest(),doc,sorted(set(api)),tests,trail])
     for c in contracts:
         matches=[(len({f[0] for f in v['files']}.intersection(c.get('sources',[]))),k) for k,v in parts.items() if v['repo']==repo]
         n,k=max(matches)
@@ -89,11 +93,12 @@ for k,v in parts.items():
     body+='\n'.join(map(quote,v['files']))
     records[k]=record(k,v['summary'],body,deps)
     index[k]=dict(name=v['name'],summary=v['summary'],deps=deps,repo=repo,url=url,path=v["path"],
+                  history={f[0]:f[5] for f in v['files']},
                   files=[f[0] for f in v['files']],models=sorted(set(m for c in v['coverage'] for m in c['models'])),
                   laws=[c.get('title',c['name']) for c in v['contracts']])
 print(len(parts),'components,',len(expected),'pinned Rust files')
 
-prompt=f"""Rebuild Singularity and its harness in one private, empty workspace. Start with Rebuild.den, then read System.den and follow the component records. Use the attached bundle as the architecture and test plan. For exact source fidelity fetch https://github.com/bboxy450/bboxy450-singularity at {pin}, initialize its pinned submodules recursively and verify crates/bboxy450-harness is at {rev}. Fetch the public knowledge checkout https://github.com/bboxy450/.bboxy-bboxy450-singularity at 2aab6c513b02791030d08a15d14c4336020131a6 into the empty .bboxy path for test inputs. Verify every Rust file against the SHA-256 ledgers before building. If source is unavailable, implement from the interfaces and properties, marking every inferred decision. Keep attribution and license terms. Inspect build instructions first. Build with make build, then run make test and make smoke in an isolated environment. Run the broken controls as expected failures. Exercise a two-seat message, a restart and a stale grimoire handoff. Report revisions, test exits, missing dependencies and differences. Do not install globally, deploy, access credentials or claim equivalence from a bounded model."""
+prompt=f"""Rebuild Singularity and its harness in one private, empty workspace. Start with Rebuild.den, then read System.den and follow the component records. Use the attached bundle as the architecture and test plan. For exact source fidelity fetch https://github.com/bboxy450/bboxy450-singularity at {pin}, initialize its pinned submodules recursively and verify crates/bboxy450-harness is at {rev}. Fetch the public knowledge checkout https://github.com/bboxy450/.bboxy-bboxy450-singularity at {history.KB} into the empty .bboxy path for test inputs. Read the sixth ledger field for dated evidence. Follow Task trailers, exact file or component mentions and one hop from selected tasks. Sample up to two distinct matching trailer tasks in Git log order. Prefer exact file references to component directories, breaking ties by record path. Mentions and links give context without proving causation. Dates represent commits, record creation or task filenames, with snapshot dates marked. Expect at most the first and last changes at each exact path, two tasks and one record per other kind. Missing or renamed records and prior paths can leave only source commits. Verify every Rust file against the SHA-256 ledgers before building. If source is unavailable, implement from the interfaces and properties, marking every inferred decision. Keep attribution and license terms. Inspect build instructions first. Build with make build, then run make test and make smoke in an isolated environment. Run the broken controls as expected failures. Exercise a two-seat message, a restart and a stale grimoire handoff. Report revisions, test exits, missing dependencies and differences. Do not install globally, deploy, access credentials or claim equivalence from a bounded model."""
 records['Prompt']=record('Prompt','One request to reconstitute the system',prompt)
 records['System']=record('System','An agent is a file that thinks.',"""Read in three passes. Den states intent. Harness IR records the interaction. The host joins the two through granted operations.
 
