@@ -3,8 +3,9 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+import re
 import sys
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import expect, sync_playwright
 
 root = Path(__file__).resolve().parents[2]
 def serve(path):
@@ -37,12 +38,22 @@ with sync_playwright() as p:
         page.fill('#find','System.den')
         page.press('#find','Enter')
         page.click('#body a[href="System.den"]')
-        page.wait_for_selector('.tile')
-        assert page.locator('dialog h1').inner_text()=='System'
-        page.locator('#inspect button.link').first.click()
-        page.wait_for_function("document.querySelector('dialog div').shadowRoot.querySelector('h1').textContent!=='System'")
+        center = page.locator('dialog .tile[aria-pressed=true] strong')
+        system = 'An agent is a file that thinks.'
+        parser = 'Parser and bounded soundness checker for Den specifications'
+        expect(page.locator('dialog h1')).to_have_text(system)
+        expect(center).to_have_text(system)
+        page.locator('dialog .outgoing button', has_text=parser).press('Enter')
+        expect(center).to_have_text(parser)
+        incoming = page.locator('dialog .incoming button', has_text=system)
+        incoming.focus()
+        expect(page.locator('dialog #inspect h2')).to_have_text(system)
+        incoming.press('Enter')
+        expect(center).to_have_text(system)
         page.click('dialog #back')
-        page.wait_for_selector('dialog #page')
+        expect(center).to_have_text(parser)
+        page.click('dialog #back')
+        expect(center).to_have_text(system)
         page.keyboard.press('Escape')
         assert page.locator('#detail').is_visible()
         for part in ['Mermaid','TermMux']:
@@ -51,7 +62,10 @@ with sync_playwright() as p:
             page.fill('#find',part+'.den')
             page.press('#find','Enter')
             page.click(f'#body a[href="{part}.den"]')
-            page.wait_for_selector('dialog .file')
+            pinned = page.locator('dialog summary', has_text='Pinned source')
+            expect(pinned).to_be_visible()
+            assert not page.locator('dialog .file').first.is_visible()
+            pinned.click()
             assert 'Design constraint' in page.inner_text('dialog #inspect')
             assert page.locator('dialog #field').evaluate('el=>el.scrollWidth<=el.clientWidth+1')
             if part=='Mermaid':
@@ -59,10 +73,19 @@ with sync_playwright() as p:
                 assert '42 public names' in page.inner_text('dialog .legend')
             else:
                 page.fill('dialog input','src/lib.rs')
-            page.locator('dialog .file:visible').first.click()
-            assert 'SHA-256' in page.inner_text('dialog #inspect')
-            page.click('dialog #inspect button.link')
-            assert page.inner_text('dialog #inspect h2')=='Purpose'
+            row = page.locator('dialog .file:visible').first
+            path = row.locator('span').first.inner_text()
+            if part=='TermMux':
+                assert path=='src/lib.rs'
+            row.click()
+            inspect = page.locator('dialog #inspect')
+            expect(inspect.locator('h2').last).to_have_text(Path(path).name)
+            digest = inspect.locator('details', has=page.locator('> summary', has_text='SHA-256'))
+            digest.locator('summary').click()
+            expect(digest.locator('p')).to_have_text(re.compile('[a-f0-9]{64}'))
+            assert digest.locator('p').inner_text() in (root/f'docs/den/public/architecture/{part}.den').read_text()
+            page.locator('dialog .tile[aria-pressed=true]').click()
+            expect(inspect.locator('h2').first).to_have_text('Purpose')
             page.click('dialog #source')
             assert page.locator('dialog #code').text_content()==(root/f'docs/den/public/architecture/{part}.den').read_text()
             page.keyboard.press('Escape')
@@ -78,12 +101,15 @@ with sync_playwright() as p:
             link.evaluate("a=>{const parent=a.closest('details'); if(parent)parent.open=true}")
             link.click()
             page.wait_for_selector('dialog .tile')
-            assert page.locator('dialog #name').inner_text()==name+'.den'
+            title = {'vessel':'Ripple','fit':'Fit','maker':'Maker','Website':'Manifestation'}.get(name,name)
+            expect(page.locator('dialog #name')).to_have_text(title)
+            expect(center).to_have_text(title)
             assert page.locator('dialog #field').evaluate('el=>el.scrollWidth<=el.clientWidth+1'),name
             if name in ['Studio','Releases','Octopus']:
                 assert page.locator('dialog path').count()==dict(Studio=2,Releases=6,Octopus=7)[name]
-            page.locator('dialog .tile').last.click()
+            page.locator('dialog .tile[aria-pressed]').last.click()
             page.click('dialog #source')
+            expect(page.locator('dialog #name')).to_have_text(name+'.den')
             assert page.locator('#code').text_content()==(root/'docs/den/public'/(name+'.den')).read_text()
             page.click('dialog #graph')
             if name in ('Studio','Observatory'):

@@ -3,6 +3,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+import re
 import sys
 from playwright.sync_api import sync_playwright
 
@@ -14,6 +15,8 @@ if len(sys.argv) == 1:
     base = 'http://127.0.0.1:' + str(server.server_port)
 else:
     base = sys.argv[1].rstrip('/')
+version = re.search(r"const VERSION = '([0-9]+\.[0-9]+\.[0-9]+)'", (root/'site.js').read_text())[1]
+archive = f'https://github.com/bboxy450/releases/releases/download/singularity-v{version}/bboxy450-singularity-{version}-macos-arm64.zip'
 with sync_playwright() as p:
     browser = p.chromium.launch(channel='chrome', headless=True)
     for width in [1360,390,320]:
@@ -32,7 +35,7 @@ with sync_playwright() as p:
         company.click(trial=True)
         assert company.evaluate('a=>a.getBoundingClientRect().right<=innerWidth')
         page.click('.dl-btn')
-        assert page.locator('.dl .opt.sel').get_attribute('href').endswith('/singularity-v0.3.30/bboxy450-singularity-0.3.30-macos-arm64.zip')
+        assert page.locator('.dl .opt.sel').get_attribute('href') == archive
         page.keyboard.press('Escape')
         link.click()
         page.wait_for_selector('#jobs button')
