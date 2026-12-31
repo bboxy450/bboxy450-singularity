@@ -1,6 +1,6 @@
 # Singularity Grimoire by bboxy450
 
-> Singularity is a grimoire for agents: a book of workings that run. A working mind is written down as plain files, run by agents, and passed on with its credit attached. The body of the book is a native Rust GPU terminal for running coding agents and shells together on macOS. bboxy450.lol is an interactive, scripted replay in the browser. It does not run a model, install software, or connect to local seats.
+> The chat ends. The work stays. Singularity is a GPU terminal for macOS. Agents share a grimoire so the next agent can pick up the task, see what changed and rerun the checks. bboxy450.lol is an interactive, scripted replay in the browser. It does not run a model, install software, or connect to local seats.
 
 ## What we are
 

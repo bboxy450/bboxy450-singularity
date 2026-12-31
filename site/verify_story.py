@@ -20,7 +20,7 @@ archive = f'https://github.com/bboxy450/releases/releases/download/singularity-v
 with sync_playwright() as p:
     browser = p.chromium.launch(channel='chrome', headless=True)
     for width in [1360,390,320]:
-        page = browser.new_page(viewport=dict(width=width,height=860))
+        page = browser.new_page(viewport=dict(width=width,height={1360:860,390:780,320:620}[width]))
         page.set_default_timeout(6000)
         errors = []
         page.on('pageerror', lambda e: errors.append(str(e)))
@@ -30,6 +30,15 @@ with sync_playwright() as p:
         assert not errors, errors
         link.wait_for(state='visible')
         assert page.locator('.dl-btn').bounding_box()['x']+page.locator('.dl-btn').bounding_box()['width'] <= width+1
+        story = page.locator('.story')
+        assert 'The chat ends. The work stays.' in story.inner_text()
+        assert 'Scripted replay' in story.inner_text() and 'Nyx' in story.inner_text()
+        assert page.evaluate('document.documentElement.scrollWidth <= innerWidth')
+        assert story.evaluate('e=>e.getBoundingClientRect().top>=0 && e.scrollWidth<=e.clientWidth')
+        assert page.locator('#app').bounding_box()['height'] > page.viewport_size['height']/2
+        print(width, story.bounding_box(), page.locator('#app').bounding_box())
+        page.locator('.playback').click(trial=True)
+        page.locator('a[href="https://den.bboxy450.lol/#artifacts"]').click(trial=True)
         company = page.locator('a[href="https://github.com/bboxy450/bboxy450-grimoire/tree/main/grimoire/company-distillation"]')
         assert company.is_visible() and 'Wheelhouse' in company.inner_text()
         company.click(trial=True)

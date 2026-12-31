@@ -3,6 +3,7 @@ from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from threading import Thread
+import json
 import re
 import sys
 from playwright.sync_api import expect, sync_playwright
@@ -21,11 +22,35 @@ else:
 
 with sync_playwright() as p:
     b=p.webkit.launch(headless=True) if '--webkit' in sys.argv else p.chromium.launch(channel='chrome',headless=True)
-    for density,w,h in [(2,1322,1018),(1,1024,640),(2,390,780),(1.5,320,620)]:
+    for density,w,h in [(2,1360,1018),(1,1024,640),(2,390,780),(1.5,320,620)]:
         page=b.new_page(viewport=dict(width=w,height=h),device_scale_factor=density,reduced_motion='reduce')
         page.set_default_timeout(6000)
         errors=[]
         page.on('pageerror',lambda e:errors.append(str(e)))
+        if '--home' in sys.argv:
+            # Preview the cover directly from source without building the Rust atlas.
+            source = (root/'docs/den/home.html').read_text()
+            spell = (root/'docs/den/public/FirstCast.den').read_text()
+            page.route(den+'/', lambda route: route.fulfill(content_type='text/html',
+                body=source.replace('@GRIMOIRE@', json.dumps(spell))))
+        page.goto(den+'/')
+        lead = page.locator('.lead')
+        assert 'Cast a spell you can check.' in lead.inner_text()
+        assert '90 mm shelf' in lead.inner_text()
+        assert page.evaluate('document.documentElement.scrollWidth<=innerWidth')
+        assert lead.evaluate('e=>e.getBoundingClientRect().bottom<=innerHeight')
+        print(w, lead.bounding_box())
+        lead.locator('a[href="#blueprint"]').click()
+        assert 'Measure the print' in page.inner_text('#blueprint') and 'Pending' in page.inner_text('#blueprint')
+        page.locator('#blueprint a[href="/Ripple.den"]').click(trial=True)
+        company = page.locator('a[href="https://github.com/bboxy450/bboxy450-grimoire/tree/main/grimoire/company-distillation"]')
+        assert company.is_visible() and 'Wheelhouse' in company.inner_text()
+        company.click(trial=True)
+        assert company.evaluate('a=>a.getBoundingClientRect().right<=innerWidth')
+        assert not errors,errors
+        if '--home' in sys.argv:
+            page.close()
+            continue
         page.goto(den+'/architecture/')
         page.wait_for_function("plot.width>300")
         for width,height in [(w,h),(h,w),(w,h)]:
@@ -90,10 +115,6 @@ with sync_playwright() as p:
             assert page.locator('dialog #code').text_content()==(root/f'docs/den/public/architecture/{part}.den').read_text()
             page.keyboard.press('Escape')
         page.goto(den+'/')
-        company = page.locator('a[href="https://github.com/bboxy450/bboxy450-grimoire/tree/main/grimoire/company-distillation"]')
-        assert company.is_visible() and 'Wheelhouse' in company.inner_text()
-        company.click(trial=True)
-        assert company.evaluate('a=>a.getBoundingClientRect().right<=innerWidth')
         for name in ['Observatory','Studio','Octopus','Releases','vessel','fit','maker','Website','FirstCast','Ripple']:
             link=page.locator(f'a[href="/{name}.den"]').first
             assert link.count(), name
