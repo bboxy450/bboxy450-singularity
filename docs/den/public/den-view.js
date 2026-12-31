@@ -1,6 +1,7 @@
 // bboxy450 Singularity · Keep credit attached https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md
 // A read-only outline of the published records. Never execute a Den expression.
 (() => {
+  const {parts={},edges=[]}=document.currentScript.atlas||{}
   const dialog = document.createElement('dialog')
   dialog.setAttribute('aria-label','Den file viewer')
   dialog.style.cssText='padding:0;border:0;width:min(1100px,96vw);height:min(810px,94dvh);max-width:96vw;max-height:94dvh;overflow:hidden;background:#124aff;margin:auto'
@@ -37,6 +38,12 @@ svg{position:absolute;inset:0;width:100%;height:100%;pointer-events:none;fill:no
 .tile strong{font-size:19px;letter-spacing:-.04em;overflow-wrap:anywhere;line-height:1.15}
 .tile span{display:block;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%;min-width:0;font-size:13px;margin-top:5px}
 .tile small,small,b{display:block;font:12px/1.5 ui-monospace,monospace}
+.focus{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));align-items:center;gap:12px}
+.focus>.tile{grid-column:2;grid-row:1;width:100%;justify-self:center}
+.incoming,.outgoing{grid-row:1;display:grid;gap:8px;max-height:52dvh;overflow:auto;scrollbar-width:thin;padding:5px}
+.incoming{grid-column:1}.outgoing{grid-column:3}
+.focus .tile{width:100%;padding:10px;grid-template-columns:minmax(0,1fr)}
+.focus small{overflow-wrap:anywhere}
 #inspect{min-width:0;padding:30px;color:#10277a;background:#f4f6ff}
 h2{font-size:32px;margin:10px 0 20px}
 b{color:var(--ink);margin-top:20px;border-top:1px solid #b9c9ff;padding-top:8px}
@@ -51,25 +58,28 @@ pre{white-space:pre-wrap;overflow-wrap:anywhere;font:14px/1.65 ui-monospace,mono
 #back{padding:0}
 #page{grid-template-columns:100%;grid-template-rows:57% 43%}
 #field,#inspect,#code{padding:16px}#intro{margin-bottom:16px;font-size:14px}
+.focus{gap:6px}
+.incoming,.outgoing{max-height:26dvh;padding:3px}
+.focus .tile{padding:6px;border-left-width:2px}
 #map{gap:25px}.layer{gap:8px}.tile{flex-basis:108px;padding:7px 9px}.tile strong{font-size:16px}
 h2{font-size:25px;margin:4px 0 10px}b{margin-top:10px}
 }
 @media(max-height:490px){#intro{display:none}.bar{padding:4px 10px}#field,#inspect{padding:10px}#page{grid-template-columns:55% 45%;grid-template-rows:100%}}
-#map.ledger{gap:4px;max-width:620px;margin:auto;grid-template-columns:100%}
+.ledger{display:grid;gap:4px;max-width:620px;margin:auto;grid-template-columns:100%}
 .legend,.file,.track{display:flex;align-items:center}
-.legend{gap:12px;flex-wrap:wrap;font:13px ui-monospace,monospace;padding-bottom:10px}
+.legend{gap:7px;flex-wrap:wrap;font:11px ui-monospace,monospace;padding-bottom:10px}
 .legend strong{margin-right:auto}
-.file{display:grid;grid-template-columns:minmax(0,1.5fr) 1fr 4ch 4ch;gap:6px;text-align:left;background:#092fbc;font:13px/1.4 ui-monospace,monospace;padding:13px 12px;overflow-wrap:anywhere}
+.file{display:grid;grid-template-columns:minmax(0,1fr) 4ch 4ch;gap:6px;text-align:left;background:#092fbc;color:white;font:13px/1.4 ui-monospace,monospace;padding:8px;overflow-wrap:anywhere}
 .file:hover,.file[aria-pressed=true]{background:#061651;box-shadow:inset 4px 0 #c9ff60}
-.track{background:#ffffff21;height:9px}
+.track{background:#ffffff21;grid-row:2;grid-column:1/-1;height:4px}
 .track i{background:#82edff;height:100%}.track i+i{background:#c9ff60}
+.legend span{background:#092fbc;padding:3px}
 .legend span,.file span:nth-child(3){color:#82edff;text-align:right}
 .legend span:last-child,.file span:last-child{color:#c9ff60;text-align:right}
-.ledger input{min-width:0;padding:10px;border:none;font:16px Helvetica,Arial,sans-serif;color:#061651}
+.ledger input{min-width:0;padding:10px;border:1px solid #b9c9ff;font:16px Helvetica,Arial,sans-serif;color:#061651}
 #inspect code,.status{display:inline-block;margin:6px 4px 0 0;padding:3px 6px;background:#dfe8ff;font:13px/1.45 ui-monospace,monospace;overflow-wrap:anywhere;max-width:100%}
 .status{background:#c9ff60;margin-bottom:6px}
 details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(--ink)}
-@media(max-width:500px){.file{grid-template-columns:minmax(0,1fr) 4ch 4ch;padding:8px}.track{grid-row:2;grid-column:1/-1;height:4px}.legend{font-size:11px;gap:7px}}
 </style>`+
     '<div class="viewer"><div class="bar"><button id="back" hidden>← Back</button><strong id="name"></strong>'+
     '<div class="switch"><button id="graph">Graph</button><button id="source">Source</button></div>'+
@@ -114,15 +124,15 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
       blocks.find(b=>b.label===target)?.parents.push(step.label)
     }
     const title=fields.find(f=>f.key==='intent')||fields.find(f=>f.key==='goal')||fields.find(f=>f.key==='title')
-    const refs=fields.filter(f=>/^[\w./-]+\.den$/.test(f.label))
-    const items=blocks.length?blocks:fields.filter(f=>f!==title)
-    const heading={key:kind,label:name,hint:kind,props:fields.filter(f=>!refs.includes(f)).map(f=>[f.key,[f.label]]),parents:[]}
+    const refs=fields.filter(f=>['link','include','ward','servitor'].includes(f.key)&&/^[\w./-]+\.den$/.test(f.label))
+    const items=blocks.length?blocks:fields.filter(f=>f!==title&&!refs.includes(f)).map(f=>({...f}))
+    const heading={key:kind,label:name,parents:[]}
     if(!blocks.length){
       for(const f of items){
         const symbol=f.raw.split(/\s+/)[1]?.split('(')[0]
         if(['event','on','invariant','scenario'].includes(f.key))f.label=f.key==='scenario'?f.label:symbol
         if(f.key==='on')f.parents=[items.find(v=>v.key==='event'&&v.label===symbol)].filter(Boolean)
-        if(!refs.includes(f)&&!['event','on','invariant','scenario'].includes(f.key)){
+        if(!['event','on','invariant','scenario'].includes(f.key)){
           f.hint=f.label
           f.label=f.key
         }
@@ -132,7 +142,7 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
       if(blocks.length)item.parents=item.parents.map(id=>items.find(v=>v.label===id)).filter(Boolean)
       if(!item.parents.length)item.parents=[heading]
     }
-    return {heading,title,items,refs}
+    return {heading,title,items,refs,fields}
   }
 
   let history=[],request,redraw=()=>{}
@@ -141,11 +151,11 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
     $('code').hidden=graph
     $('graph').setAttribute('aria-pressed',graph)
     $('source').setAttribute('aria-pressed',!graph)
+    $('name').textContent=graph?$('intro').firstChild.textContent:$('save').download
     if(graph)redraw()
   }
   // Read the pinned atlas ledger from the record itself, including offline copies.
-  function component({heading,refs},url){
-    const prop=k=>heading.props.find(([key])=>key===k)?.[1][0]
+  function component(prop,panel){
     const lines=prop('body')?.split('\n')
     if(!lines?.[0].startsWith('Source https://github.com/bboxy450/')||lines[3]!=='Coverage and limits')return false
     const base=lines[0].slice(7).match(/^(https:\/\/github\.com\/bboxy450\/[\w-]+\/blob\/)([a-f0-9]{40})\/(.*)$/)
@@ -154,62 +164,49 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
     const deps=Object.entries(JSON.parse(lines[2])), coverage=JSON.parse(lines[4])
     const contracts=lines.slice(6,ledger).filter(Boolean).map(JSON.parse)
     const files=lines.slice(ledger+1).filter(Boolean).map(JSON.parse)
-    const map=$('map'), panel=$('inspect')
-    redraw=()=>{}
-    map.replaceChildren()
-    map.className='ledger'
-    $('intro').lastChild.textContent=prop('title')
-    function source(path,tree=false){
+    const overview=node('div',''), pinned=node('details',''), map=node('div','','ledger')
+    pinned.append(node('summary','Pinned source · '+files.length+' files'))
+    overview.append(node('b','Coverage and limits'))
+    if(!coverage.length)overview.append(node('p','No coverage entry in this snapshot.'))
+    for(const c of coverage){
+      overview.append(node('strong',c.status.replaceAll('-',' '),'status'),node('p',c.scope))
+      group('Models',c.models)
+    }
+    group('Contracts',contracts.map(c=>c.title||c.name))
+    group('Dependencies',deps.map(([name,uses])=>name+' · '+uses.join(', ')))
+    overview.append(pinned)
+    source(base[3],true)
+    const detail=node('div','')
+    pinned.append(detail,map)
+    panel.append(overview)
+    function source(path,tree,target=pinned){
       const a=node('a',(path||'Repository')+' ↗','link')
       a.href=(tree?base[1].replace('/blob/','/tree/'):base[1])+base[2]+'/'+path
       a.target='_blank'
       a.rel='noopener'
-      panel.append(a,node('small','Revision '+base[2].slice(0,10)))
+      target.append(a,node('small','Revision '+base[2].slice(0,10)))
     }
-    function group(label,rows){
+    function group(label,rows,target=overview){
       if(!rows.length)return
       const d=node('details','')
       d.append(node('summary',label+' · '+rows.length))
       for(const row of rows)d.append(node('p',row))
-      panel.append(d)
+      target.append(d)
     }
     const rows=[]
     function select(i){
       rows.forEach((b,j)=>b.setAttribute('aria-pressed',i===j))
-      panel.replaceChildren()
-      panel.scrollTop=0
-      if(i===-1){
-        panel.append(node('h2','Purpose'),node('p',prop('intent')||prop('title')))
-        if(prop('constraint'))panel.append(node('b','Design constraint'),node('p',prop('constraint')))
-        panel.append(node('b','Pinned source'))
-        source(base[3],true)
-        panel.append(node('b','Coverage and limits'))
-        if(!coverage.length)panel.append(node('p','No coverage entry in this snapshot.'))
-        for(const c of coverage){
-          panel.append(node('strong',c.status.replaceAll('-',' '),'status'),node('p',c.scope))
-          group('Models',c.models)
-        }
-        group('Contracts',contracts.map(c=>c.title||c.name))
-        group('Dependencies',deps.map(([name,uses])=>name+' · '+uses.join(', ')))
-        if(refs.length)panel.append(node('b','Related records'))
-        for(const ref of refs){
-          const a=node('button',ref.label+' ↗','link')
-          a.onclick=()=>open(new URL(ref.label,url))
-          panel.append(a)
-        }
-      }else{
-        const [path,hash,notes,names,tests]=files[i]
-        const back=node('button','← Overview','link')
-        back.onclick=()=>select(-1)
-        panel.append(back,node('h2',path.split('/').pop()))
-        if(notes)panel.append(node('p',notes))
-        source(path)
-        for(const [label,list] of [['Public names',names],['Test examples',tests]]){
-          panel.append(node('b',label+' · '+list.length))
-          for(const name of list)panel.append(node('code',name))
-        }
-        group('SHA-256',[hash])
+      detail.replaceChildren()
+      const [path,hash,notes,names,tests]=files[i]
+      detail.append(node('h2',path.split('/').pop()))
+      if(notes)detail.append(node('p',notes))
+      source(path,false,detail)
+      for(const [label,list] of [['Public names',names],['Test examples',tests]]){
+        detail.append(node('b',label+' · '+list.length))
+        for(const name of list)detail.append(node('code',name))
       }
+      group('SHA-256',[hash],detail)
+      detail.scrollIntoView({block:'nearest'})
     }
     const total=j=>files.reduce((n,f)=>n+f[j].length,0)
     const key=node('div','','legend')
@@ -238,17 +235,26 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
       rows.push(b)
       map.append(b)
     })
-    select(-1)
     return true
   }
 
-  function draw({heading,title,items,refs},url){
+  function draw({heading,title,items,refs,fields},url){
+    const prop=k=>fields.find(f=>f.key===k)?.label
     const field=$('field'), map=$('map'), panel=$('inspect')
-    $('intro').replaceChildren(node('h1',heading.label),node('p',title?.label||heading.key))
+    const purpose=title?.label||'Purpose unavailable'
+    $('intro').replaceChildren(node('h1',heading.label))
     field.scrollTop=0
-    map.className=''
+    const key=url.pathname.split('/').pop().slice(0,-4)
+    const incoming=edges.filter(([,to])=>to===key).map(([from,,mode])=>({key:mode,label:from+'.den'}))
+    const overview=node('div','')
+    overview.append(node('h2','Purpose'),node('p',purpose))
+    const constraint=prop('constraint')
+    if(constraint)overview.append(node('b','Design constraint'),node('p',constraint))
     try{
-      if(component({heading,refs},url)){mode(true);return}
+      if(component(prop,overview)){
+        items=[]
+        for(const ref of refs)ref.key='depends on'
+      }
     }catch{ /* Unknown ledger format. Keep the ordinary record readable. */ }
     const svg=document.createElementNS('http://www.w3.org/2000/svg','svg')
     svg.setAttribute('aria-hidden','true')
@@ -256,21 +262,55 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
     const all=[heading,...items]
     function select(item){
       for(const b of all)b.button.setAttribute('aria-pressed',item===b)
-      panel.replaceChildren(node('small',item.key+'  /  '+(all.indexOf(item)+1)+' of '+all.length),node('h2',item.label))
-      if(item.props){
-        for(const [k,vals] of item.props){
-          panel.append(node('b',k),node('p',vals.join(', ')))
-        }
-      }else if(item.key==='body')panel.append(node('p',item.hint))
-      else panel.append(node('pre',item.raw))
-      const links=item===heading?refs:refs.filter(f=>f===item)
-      for(const ref of links){
-        const a=node('button','Open '+ref.label+' ↗','link')
-        a.onclick=()=>open(new URL(ref.label,url))
-        panel.append(a)
+      if(item===heading)panel.replaceChildren(overview)
+      else{
+        panel.replaceChildren(node('small',item.key+'  /  '+(all.indexOf(item)+1)+' of '+all.length),node('h2',item.label))
+        if(item.props){
+          for(const [k,vals] of item.props)panel.append(node('b',k),node('p',vals.join(', ')))
+        }else if(item.key==='body')panel.append(node('p',item.hint))
+        else panel.append(node('pre',item.raw))
       }
       panel.scrollTop=0
       redraw()
+    }
+    const lanes=[]
+    function neighbors(row,direction,links){
+      if(!links.length)return
+      const lane=node('div','',direction)
+      const inbound=direction==='incoming'
+      lane.append(node('small',(inbound?'Incoming':'Outgoing')+' · '+links.length))
+      for(const {key:kind,label} of links){
+        const target=new URL(label,url), id=label.slice(0,-4)
+        const b=node('button','','tile')
+        b.style.setProperty('--tone',inbound?palette[2]:palette[1])
+        const name=node('strong',id.split('/').pop())
+        const relation=inbound?kind+' →':'→ '+kind
+        b.append(node('small',relation),name)
+        let hint=parts[id]?.summary
+        b.onfocus=async()=>{
+          redraw()
+          const text=node('p',hint||'Purpose unavailable')
+          panel.replaceChildren(node('h2',name.textContent),text)
+          panel.scrollTop=0
+          if(!hint&&target.origin===location.origin){
+            try{
+              const data=outline(await read(target,request.signal))
+              if(data){
+                name.textContent=data.heading.label
+                hint=data.title?.label
+                text.textContent=hint||'Purpose unavailable'
+                if(text.isConnected)panel.firstChild.textContent=name.textContent
+              }
+            }catch{ /* The link remains usable without a preview. */ }
+          }
+        }
+        b.onblur=()=>select(heading)
+        b.onclick=()=>open(target)
+        lane.append(b)
+      }
+      lanes.push(lane)
+      lane.onscroll=()=>redraw()
+      row.append(lane)
     }
     // Layer by dependency depth. Independent declarations share a row.
     const pending=new Set(all)
@@ -284,7 +324,12 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
         const b=n.button=node('button','','tile')
         b.style.setProperty('--tone',palette[all.indexOf(n)%palette.length])
         b.append(node('small',n.key),node('strong',n.label))
-        if(n.hint&&n!==heading)b.append(node('span',n.hint.slice(0,100)))
+        if(n.hint)b.append(node('span',n.hint.slice(0,100)))
+        if(n===heading&&(refs.length||incoming.length)){
+          row.className='focus'
+          neighbors(row,'incoming',incoming)
+          neighbors(row,'outgoing',refs)
+        }
         b.onclick=()=>select(n)
         row.append(b)
       }
@@ -292,20 +337,39 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
     redraw=()=>{
       if(!map.clientWidth)return
       svg.replaceChildren()
-      for(const n of items)for(const p of n.parents){
-        const a=p.button,b=n.button
-        const x=a.offsetLeft+a.offsetWidth/2,y=a.offsetTop+a.offsetHeight
-        const u=b.offsetLeft+b.offsetWidth/2,v=b.offsetTop
+      function connect(d,hot){
         const path=document.createElementNS(svg.namespaceURI,'path')
-        const hot=[a,b].some(c=>c.getAttribute('aria-pressed')==='true')
-        path.setAttribute('d','M'+x+' '+y+' C'+x+' '+(y+24)+' '+u+' '+(v-24)+' '+u+' '+v)
+        path.setAttribute('d',d)
         path.setAttribute('stroke',hot?'#c9ff60':'#abc7ff')
         path.setAttribute('stroke-width',hot?2.5:1.4)
         svg.append(path)
       }
+      for(const lane of lanes){
+        const center=heading.button, left=lane.className==='incoming'
+        const x=center.offsetLeft+(left?0:center.offsetWidth), y=center.offsetTop+center.offsetHeight/2
+        for(const b of lane.querySelectorAll('button')){
+          const v=b.offsetTop-lane.scrollTop+b.offsetHeight/2
+          if(v<lane.offsetTop||v>lane.offsetTop+lane.clientHeight)continue
+          const u=b.offsetLeft+(left?b.offsetWidth:0)
+          connect('M'+x+' '+y+' L'+u+' '+v,b===root.activeElement)
+        }
+      }
+      for(const n of items)for(const p of n.parents){
+        const a=p.button,b=n.button
+        const x=a.offsetLeft+a.offsetWidth/2,y=a.offsetTop+a.offsetHeight
+        const u=b.offsetLeft+b.offsetWidth/2,v=b.offsetTop
+        const hot=[a,b].some(c=>c.getAttribute('aria-pressed')==='true')
+        connect('M'+x+' '+y+' C'+x+' '+(y+24)+' '+u+' '+(v-24)+' '+u+' '+v,hot)
+      }
     }
-    select(refs.length?heading:items[0]||heading)
+    select(heading)
     mode(true)
+  }
+
+  async function read(url,signal){
+    const response=await fetch(url,{signal})
+    if(!response.ok||response.headers.get('content-type')?.includes('text/html'))throw Error()
+    return response.text()
   }
 
   async function open(url,back=false){
@@ -327,9 +391,7 @@ details{margin-top:14px;overflow-wrap:anywhere}summary{cursor:pointer;color:var(
     }
     $('close').focus()
     try{
-      const response=await fetch(url,{signal:controller.signal})
-      if(!response.ok||response.headers.get('content-type')?.includes('text/html'))throw Error()
-      const text=await response.text()
+      const text=await read(url,controller.signal)
       if(controller!==request)return
       $('code').textContent=text
       $('code').scrollTop=0

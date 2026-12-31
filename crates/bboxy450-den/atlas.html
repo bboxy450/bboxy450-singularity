@@ -67,10 +67,10 @@ input::placeholder{color:white}
 <script type="module">
 const $=id=>document.getElementById(id);
 const local=JSON.parse($('atlas').textContent);
-if(!local && location.protocol.startsWith('http')){
- const viewer=document.createElement('script');viewer.src='../den-view.js';document.head.append(viewer)
-}
 const {parts,prompt,edges}=local??await fetch('map.json').then(r=>{if(!r.ok)throw Error();return r.json()}).catch(e=>{$('notice').textContent='Graph unavailable. Download the Den bundle above.';throw e});
+if(!local && location.protocol.startsWith('http')){
+ const viewer=document.createElement('script');viewer.src='../den-view.js';viewer.atlas={parts,edges};document.head.append(viewer)
+}
 const keys=Object.keys(parts).sort(),plot=$('plot'),g=plot.getContext('2d'),tau=2*Math.PI;
 function ledger(rows){
  return new Map(rows.trim().split('\n').filter(Boolean).map(line=>{const [file,...rest]=JSON.parse(line);return [file,rest]}))
@@ -125,9 +125,9 @@ async function inspect(){
  const n=nodes.find(v=>v.href===location.hash);
  if(n&&!motion.matches&&$('detail').hidden)$('detail').animate([{opacity:0,transform:'translateY(10px)'},{opacity:1,transform:'none'}],{duration:240,easing:'ease-out'});
  selected=n;$('detail').hidden=!n;$('body').replaceChildren();if(!n)return;
- const v=parts[n.k];add('h2',n.label.split('/').pop());
+ const v=parts[n.k];add('h2',label(n));
  if(n.index<0){
-  add('p',v.summary);add('a','Read '+n.label,n.label);
+  add('p',v.summary);add('a','Read '+n.k,n.label);
   if(v.files.length)add('small',v.files.length+unitName(v.files.length)+(local?'':' · '+v.models.length+' mapped models'));
   if(local&&v.files.length<=32)for(const [i,label] of v.files.entries())add('a',label,n.href+'/'+i);
   if(v.deps.length)add('small',local?'Linked records':n.k==='Rebuild'?'Includes':n.k==='System'?'Linked records':'Declared dependencies');
@@ -153,6 +153,7 @@ function close(){history.replaceState(null,'',location.href.split('#')[0]);inspe
 $('close').onclick=close;addEventListener('hashchange',inspect);
 const roots=Object.create(null),nodes=[],arcs=[],gap=3;
 const count=keys.reduce((s,k)=>s+parts[k].files.length+gap,0);
+function label(n){return n.index<0?n.k:n.label.split('/').pop()}
 function node(k,index,a,r){
  const n={k,index,a,r,label:index<0?k+'.den':parts[k].files[index],x:r*Math.cos(a),y:r*Math.sin(a),href:'#part/'+k+(index<0?'':'/'+index)};
  nodes.push(n);return n
@@ -231,7 +232,7 @@ function paint(){
    g.restore();
    if(central&&Math.abs(dx)<w*.42&&Math.abs(dy)<h*.41){
     g.textAlign='center';g.globalAlpha=1;
-    const title=focus&&!selected?focus.label.split('/').pop():subject;
+    const title=focus&&!selected?label(focus):subject;
     g.font='500 '+Math.min(68,r*.155)+'px Helvetica,Arial,sans-serif';
     g.letterSpacing='-0.055em';
     const max=Math.min(.82*r,w*.62);
@@ -249,7 +250,7 @@ function paint(){
   if(active&&zoom<=1.1)continue;
   if(!active&&(n.index<0?!sparse&&zoom<1.38:zoom<5))continue;
   if(y<80||y>h-58||x<0||x>w)continue;
-  const text=n.label.split('/').pop();
+  const text=label(n);
   g.font='12px monospace';const len=g.measureText(text).width+14;
   const a=Math.max(4,Math.min(w-len-4,sparse&&x>w/2?x-len-8:x+8)),b=y-6;
   if(labels.some(([u,v,l])=>Math.abs(b-v)<20&&a<u+l&&u<a+len))continue;
