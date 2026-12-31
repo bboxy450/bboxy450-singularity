@@ -1,0 +1,84 @@
+<!doctype html>
+<!-- bboxy450 Singularity · Keep credit attached https://github.com/bboxy450/bboxy450-singularity/blob/main/ATTRIBUTION.md -->
+<html lang="en"><head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Singularity Live · From one Den file to first frame</title>
+<meta name="description" content="Replay a real Electric Den run that builds a bootable Linux ISO, then boots Singularity on Wayland through BIOS and UEFI.">
+<link rel="canonical" href="https://bboxy450.lol/live/">
+<link rel="icon" href="/bboxy.png"><link rel="stylesheet" href="/lab.css"><link rel="stylesheet" href="./live.css">
+<script src="/tokens.js"></script><script src="/lab.js"></script>
+</head><body>
+<script>Lab.applyTokens()</script>
+<header><nav><a href="/" class="home"><img src="/bboxy.png" alt="" width="26" height="26">Singularity</a>
+<span>/</span> Live <div></div><a href="#frames">Boot checks</a><a href="https://den.bboxy450.lol/">Den ↗</a></nav></header>
+<main>
+<section class="hero">
+<div><h1>Singularity <em>Live</em></h1>
+<p>One 30-line <code>.den</code> file. Three harness sessions. Replay the 112.172 seconds from Rust build to a bootable ISO tested under BIOS and UEFI.</p>
+<div class="links"><a class="primary" href="https://github.com/bboxy450/singularity-isos/releases/download/v2026.12.30/Singularity.iso">↓ Download ISO <small>442 MiB</small></a>
+<a href="https://github.com/bboxy450/bboxy450-grimoire/tree/main/grimoire/bootable-applications">Build recipe ↗</a></div>
+<div class="meta">x86-64 PC · Secure Boot off · <a href="#verify">Verify download</a></div></div>
+<div id="art" aria-hidden="true"><svg viewBox="0 0 500 286" fill="none" xmlns="http://www.w3.org/2000/svg">
+<defs>
+<pattern id="dots" width="15" height="15" patternUnits="userSpaceOnUse"><circle cx="1" cy="1" r=".9" fill="#3b4876"/></pattern>
+<linearGradient id="rim0"><stop stop-color="#428eff"/><stop offset=".35" stop-color="#151832"/><stop offset=".9" stop-color="#428eff"/><stop offset="1" stop-color="#121633"/></linearGradient>
+<radialGradient id="face0"><stop stop-color="#0d1229"/><stop offset=".52" stop-color="#428eff" stop-opacity=".46"/><stop offset=".96" stop-color="#11162a"/><stop offset="1" stop-color="#428eff"/></radialGradient>
+<linearGradient id="rim1"><stop stop-color="#ac6aff"/><stop offset=".35" stop-color="#151832"/><stop offset=".9" stop-color="#ac6aff"/><stop offset="1" stop-color="#121633"/></linearGradient>
+<radialGradient id="face1"><stop stop-color="#0d1229"/><stop offset=".52" stop-color="#ac6aff" stop-opacity=".46"/><stop offset=".96" stop-color="#11162a"/><stop offset="1" stop-color="#ac6aff"/></radialGradient>
+<linearGradient id="rim2"><stop stop-color="#10cfad"/><stop offset=".35" stop-color="#151832"/><stop offset=".9" stop-color="#10cfad"/><stop offset="1" stop-color="#121633"/></linearGradient>
+<radialGradient id="face2"><stop stop-color="#0d1229"/><stop offset=".52" stop-color="#10cfad" stop-opacity=".46"/><stop offset=".96" stop-color="#11162a"/><stop offset="1" stop-color="#10cfad"/></radialGradient><g id="disc0" stroke="currentColor">
+<path d="M-147 0v9a147 51 0 0 0 294 0V0" fill="url(#rim0)" stroke-width="1.4"/>
+<ellipse rx="147" ry="51" fill="#0d1022"/><ellipse rx="147" ry="51" fill="url(#face0)" stroke-width="1.6"/>
+<ellipse rx="139" ry="47" stroke-dasharray="1 4"/><ellipse rx="128" ry="43" stroke-dasharray="32 4 5 9 120 24" opacity=".8"/>
+<ellipse rx="119" ry="40" stroke-width="3" stroke-dasharray="1 2 4 3" opacity=".7"/>
+<ellipse rx="105" ry="35" stroke-dasharray="14 36 1 3 90 4" opacity=".6"/>
+<ellipse rx="85" ry="29" opacity=".5"/><ellipse rx="55" ry="19" fill="#10142b"/><ellipse rx="43" ry="14" stroke-dasharray="2 4"/>
+<ellipse rx="26" ry="9" fill="#070816" stroke-width="2"/>
+</g>
+<g id="disc1" stroke="currentColor">
+<path d="M-147 0v9a147 51 0 0 0 294 0V0" fill="url(#rim1)" stroke-width="1.4"/>
+<ellipse rx="147" ry="51" fill="#0d1022"/><ellipse rx="147" ry="51" fill="url(#face1)" stroke-width="1.6"/>
+<ellipse rx="139" ry="47" stroke-dasharray="1 4"/><ellipse rx="128" ry="43" stroke-dasharray="32 4 5 9 120 24" opacity=".8"/>
+<ellipse rx="119" ry="40" stroke-width="3" stroke-dasharray="1 2 4 3" opacity=".7"/>
+<ellipse rx="105" ry="35" stroke-dasharray="14 36 1 3 90 4" opacity=".6"/>
+<ellipse rx="85" ry="29" opacity=".5"/><ellipse rx="55" ry="19" fill="#10142b"/><ellipse rx="43" ry="14" stroke-dasharray="2 4"/>
+<ellipse rx="26" ry="9" fill="#070816" stroke-width="2"/>
+</g>
+<g id="disc2" stroke="currentColor">
+<path d="M-147 0v9a147 51 0 0 0 294 0V0" fill="url(#rim2)" stroke-width="1.4"/>
+<ellipse rx="147" ry="51" fill="#0d1022"/><ellipse rx="147" ry="51" fill="url(#face2)" stroke-width="1.6"/>
+<ellipse rx="139" ry="47" stroke-dasharray="1 4"/><ellipse rx="128" ry="43" stroke-dasharray="32 4 5 9 120 24" opacity=".8"/>
+<ellipse rx="119" ry="40" stroke-width="3" stroke-dasharray="1 2 4 3" opacity=".7"/>
+<ellipse rx="105" ry="35" stroke-dasharray="14 36 1 3 90 4" opacity=".6"/>
+<ellipse rx="85" ry="29" opacity=".5"/><ellipse rx="55" ry="19" fill="#10142b"/><ellipse rx="43" ry="14" stroke-dasharray="2 4"/>
+<ellipse rx="26" ry="9" fill="#070816" stroke-width="2"/>
+</g></defs>
+<rect width="500" height="286" fill="url(#dots)"/>
+<path d="M50 77v124M344 77v124M197 30v230" stroke="#8297e6" stroke-dasharray="2 5"/>
+<use href="#disc2" x="197" y="200" color="var(--mint)"/>
+<use href="#disc1" x="197" y="138" color="var(--violet)"/>
+<use href="#disc0" x="197" y="76" color="var(--blue)"/>
+<g font-family="monospace" font-size="13"><g transform="translate(0 76)" color="var(--blue)" fill="currentColor"><path d="M310 31h36l22-22h18" stroke="currentColor" fill="none"/><circle cx="310" cy="31" r="3"/><text x="396" y="13">Desktop</text></g><g transform="translate(0 138)" color="var(--violet)" fill="currentColor"><path d="M310 31h36l22-22h18" stroke="currentColor" fill="none"/><circle cx="310" cy="31" r="3"/><text x="396" y="13">Image</text></g><g transform="translate(0 200)" color="var(--mint)" fill="currentColor"><path d="M310 31h36l22-22h18" stroke="currentColor" fill="none"/><circle cx="310" cy="31" r="3"/><text x="396" y="13">Boot</text></g></g></svg></div></section>
+<section class="console" aria-label="Run replay">
+<div class="bar"><b>Singularity.den</b><span>e-den 0.4.0</span><span id="pulse"></span><span class="ok">✓ 3 passed</span></div>
+<div class="transport"><button id="play">▶ Play</button><select aria-label="Playback speed" id="speed"><option>1×</option><option>4×</option><option selected>12×</option><option>32×</option></select>
+<input aria-label="Elapsed milliseconds" type="range" id="scrub" min="0" max="112172" value="0"><output id="clock">0.000 s</output></div>
+<div id="activity"></div><div id="ticker"><span id="last"></span><span id="next"></span></div>
+<div class="work"><aside><div class="label">Sessions</div><div id="jobs"></div>
+<div class="asideFoot">66 harness events<br>30 Dec 2026<br>Prepared Debian base</div></aside>
+<article><div class="tabs"><button data-tab="0">Commands</button><button data-tab="1">Python</button><button data-tab="2">Events</button><button data-tab="3">.den</button></div>
+<div id="view"></div></article></div>
+</section>
+<p class="caption">This run reused a prepared Debian base. Replay follows the harness clock. Select a session to inspect its full record. Commands and Python excerpts come from the <a href="https://github.com/bboxy450/bboxy450-singularity/tree/41892ed48538ba0b2f0e1f578fd9a6245c97c6e2/lab/live">pinned scripts</a>. The <a href="./run.json">event extract</a> omits private paths, prompts and identifiers.</p>
+<section id="frames"><div><h2>First frame, twice.</h2>
+<p>QEMU booted the same read-only USB image with no network or host disk. Each guest had to present a Wayland frame and pass a pixel check.</p>
+<div id="switch"><button data-fw="0">BIOS</button><button data-fw="1">UEFI</button></div>
+<pre id="serial"></pre><small>Each timestamp starts at that guest’s kernel boot.</small></div>
+<a id="full"><img id="shot" width="1024" height="768" alt="Captured Singularity window"><span id="enlarge"></span></a></section>
+<section id="verify"><h2>Check the image</h2><p>Download the <a href="https://github.com/bboxy450/singularity-isos/releases/tag/v2026.12.30">checksum and signature</a> beside the ISO. Verify the signature with the trusted Boxy key, then check the image.</p>
+<pre>gpg --verify Singularity.iso.sha256.asc Singularity.iso.sha256
+shasum -a 256 -c Singularity.iso.sha256</pre>
+<small>SHA-256</small><code id="digest">bb057cf0c740bc6a7a8586a59e99664a49d1e788c396c3bf93b017d7b6fcdfff</code>
+<p>This development image automatically signs in as an unprivileged user. Closing Singularity restarts it. Changes disappear at shutdown. Physical hardware remains untested. <strong>Writing the ISO erases the selected drive.</strong></p></section>
+<footer><a href="/">← Singularity</a> <a href="https://github.com/bboxy450/singularity-isos">Release repository ↗</a></footer>
+</main><script src="./live.js"></script></body></html>

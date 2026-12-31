@@ -89,3 +89,6 @@
   .mv-stack { grid-template-rows: minmax(0, 1fr); }
   .movement, .mv-status { display: none; }
 }
+
+.app-bar .iso { color:var(--accent-soft); white-space:nowrap; }
+@media (max-width: 520px) { .app-bar .source:not(.iso) { display:none } }

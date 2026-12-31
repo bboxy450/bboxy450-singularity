@@ -1,0 +1,440 @@
+{
+ "events": [
+  [
+   0,
+   1,
+   "session_started",
+   ""
+  ],
+  [
+   0,
+   2,
+   "profile_changed",
+   "live-desktop"
+  ],
+  [
+   1,
+   3,
+   "item_started",
+   "notice"
+  ],
+  [
+   1,
+   4,
+   "item_completed",
+   "mcp bboxy_python: starting"
+  ],
+  [
+   1,
+   5,
+   "item_started",
+   "notice"
+  ],
+  [
+   1,
+   6,
+   "item_completed",
+   "mcp den: starting"
+  ],
+  [
+   2,
+   7,
+   "turn_queued",
+   ""
+  ],
+  [
+   2,
+   8,
+   "turn_started",
+   ""
+  ],
+  [
+   2,
+   9,
+   "item_started",
+   "user_message"
+  ],
+  [
+   2,
+   10,
+   "item_completed",
+   "user_message"
+  ],
+  [
+   2,
+   null,
+   "status",
+   "thinking"
+  ],
+  [
+   3,
+   11,
+   "item_started",
+   "notice"
+  ],
+  [
+   3,
+   12,
+   "item_completed",
+   "mcp bboxy_python: ready"
+  ],
+  [
+   4,
+   13,
+   "item_started",
+   "notice"
+  ],
+  [
+   4,
+   14,
+   "item_completed",
+   "mcp den: ready"
+  ],
+  [
+   28,
+   15,
+   "context_changed",
+   ""
+  ],
+  [
+   14982,
+   16,
+   "item_started",
+   "agent_message"
+  ],
+  [
+   14982,
+   null,
+   "status",
+   "streaming"
+  ],
+  [
+   14982,
+   17,
+   "item_completed",
+   "live-desktop exited 0. See live-desktop.log."
+  ],
+  [
+   14982,
+   18,
+   "turn_ended",
+   "end_turn"
+  ],
+  [
+   14989,
+   null,
+   "status",
+   "idle"
+  ],
+  [
+   14989,
+   19,
+   "session_closed",
+   ""
+  ],
+  [
+   15124,
+   1,
+   "session_started",
+   ""
+  ],
+  [
+   15124,
+   2,
+   "profile_changed",
+   "live-image"
+  ],
+  [
+   15125,
+   3,
+   "item_started",
+   "notice"
+  ],
+  [
+   15125,
+   4,
+   "item_completed",
+   "mcp den: starting"
+  ],
+  [
+   15125,
+   5,
+   "item_started",
+   "notice"
+  ],
+  [
+   15125,
+   6,
+   "item_completed",
+   "mcp bboxy_python: starting"
+  ],
+  [
+   15125,
+   7,
+   "turn_queued",
+   ""
+  ],
+  [
+   15125,
+   8,
+   "turn_started",
+   ""
+  ],
+  [
+   15125,
+   9,
+   "item_started",
+   "user_message"
+  ],
+  [
+   15125,
+   10,
+   "item_completed",
+   "user_message"
+  ],
+  [
+   15125,
+   null,
+   "status",
+   "thinking"
+  ],
+  [
+   15126,
+   11,
+   "item_started",
+   "notice"
+  ],
+  [
+   15126,
+   12,
+   "item_completed",
+   "mcp bboxy_python: ready"
+  ],
+  [
+   15128,
+   13,
+   "item_started",
+   "notice"
+  ],
+  [
+   15128,
+   14,
+   "item_completed",
+   "mcp den: ready"
+  ],
+  [
+   15152,
+   15,
+   "context_changed",
+   ""
+  ],
+  [
+   21283,
+   16,
+   "item_started",
+   "agent_message"
+  ],
+  [
+   21284,
+   null,
+   "status",
+   "streaming"
+  ],
+  [
+   21284,
+   17,
+   "item_completed",
+   "live-image exited 0. See live-image.log."
+  ],
+  [
+   21284,
+   18,
+   "turn_ended",
+   "end_turn"
+  ],
+  [
+   21289,
+   null,
+   "status",
+   "idle"
+  ],
+  [
+   21289,
+   19,
+   "session_closed",
+   ""
+  ],
+  [
+   21434,
+   1,
+   "session_started",
+   ""
+  ],
+  [
+   21434,
+   2,
+   "profile_changed",
+   "live-boot"
+  ],
+  [
+   21434,
+   3,
+   "item_started",
+   "notice"
+  ],
+  [
+   21434,
+   4,
+   "item_completed",
+   "mcp bboxy_python: starting"
+  ],
+  [
+   21435,
+   5,
+   "item_started",
+   "notice"
+  ],
+  [
+   21435,
+   6,
+   "item_completed",
+   "mcp den: starting"
+  ],
+  [
+   21435,
+   7,
+   "turn_queued",
+   ""
+  ],
+  [
+   21435,
+   8,
+   "turn_started",
+   ""
+  ],
+  [
+   21435,
+   9,
+   "item_started",
+   "user_message"
+  ],
+  [
+   21435,
+   10,
+   "item_completed",
+   "user_message"
+  ],
+  [
+   21435,
+   null,
+   "status",
+   "thinking"
+  ],
+  [
+   21436,
+   11,
+   "item_started",
+   "notice"
+  ],
+  [
+   21436,
+   12,
+   "item_completed",
+   "mcp bboxy_python: ready"
+  ],
+  [
+   21438,
+   13,
+   "item_started",
+   "notice"
+  ],
+  [
+   21438,
+   14,
+   "item_completed",
+   "mcp den: ready"
+  ],
+  [
+   21460,
+   15,
+   "context_changed",
+   ""
+  ],
+  [
+   112164,
+   16,
+   "item_started",
+   "agent_message"
+  ],
+  [
+   112164,
+   null,
+   "status",
+   "streaming"
+  ],
+  [
+   112164,
+   17,
+   "item_completed",
+   "live-boot exited 0. See live-boot.log."
+  ],
+  [
+   112164,
+   18,
+   "turn_ended",
+   "end_turn"
+  ],
+  [
+   112172,
+   null,
+   "status",
+   "idle"
+  ],
+  [
+   112172,
+   19,
+   "session_closed",
+   ""
+  ]
+ ],
+ "den": "module live.Singularity\ngrimoire Singularity {\n  intent \"Build a disposable x86-64 live system. Start only Singularity in Cage on Wayland. Never write a physical disk.\"\n  step Desktop {\n    profile \"live-desktop\"\n    run \"Executor\"\n    prompt \"Build the full Linux desktop with Wayland support.\"\n    gives \"binary\"\n    check \"Executable is an x86-64 ELF and the dependency tree contains wayland-client.\"\n  }\n  step Image {\n    profile \"live-image\"\n    run \"Executor\"\n    needs \"Desktop.binary\"\n    prompt \"Package the executable and the live root with BIOS and EFI boot entries.\"\n    gives \"iso\"\n    check \"ISO contains the Linux kernel, live initramfs and root filesystem.\"\n  }\n  step Boot {\n    profile \"live-boot\"\n    run \"Executor\"\n    needs \"Image.iso\"\n    prompt \"Boot a read-only virtual USB stick and observe a Wayland frame in the isolated guest.\"\n    gives \"evidence\"\n    check \"The login starts Cage and the real Singularity process maps a window.\"\n  }\n}\n",
+ "python": [
+  "def main():\n    OUT.mkdir(parents=True, exist_ok=True)\n    with tempfile.TemporaryDirectory(prefix=\"eden-\", dir=\"/tmp\") as tmp:\n        home = Path(tmp)\n        profiles = home / \".bboxy450-harness/profiles\"\n        profiles.mkdir(parents=True)\n        for role, name in JOBS.items():\n            cmd = [sys.executable, \"-I\", str(HERE), role, str(Path.home()), os.environ[\"PATH\"]]\n            (profiles / (name + \".md\")).write_text(\n                f\"---\\nname: {role}\\nprovider: acp-agent\\nagent:\\n  command: {json.dumps(cmd)}\\n---\\n\")\n        with (OUT / \"events.jsonl\").open(\"w\") as ir:\n            subprocess.run([os.environ.get(\"EDEN\", \"e-den\"), str(HERE.with_name(\"Singularity.den\")), \"--json\"],\n                           env=dict(os.environ, HOME=tmp), cwd=tmp, stdout=ir, check=True)",
+  "elif method == \"session/prompt\" and not used:\n            used = True\n            assert any(f\"Task Singularity_{role}.\" in b.get(\"text\", \"\")\n                       for b in req[\"params\"][\"prompt\"])\n            log = OUT / (target + \".log\")\n            with log.open(\"wb\") as out:\n                proc = subprocess.run([\"make\", target], cwd=ROOT, stdout=out, env=dict(os.environ, HOME=sys.argv[2], PATH=sys.argv[3]),\n                                      stderr=subprocess.STDOUT, timeout=3600)\n            if proc.returncode:\n                print(json.dumps({\"jsonrpc\": \"2.0\", \"id\": req[\"id\"], \"error\": {\n                    \"code\": -32603, \"message\": f\"{target} exited {proc.returncode}, see {log.name}\"}}), flush=True)\n                continue",
+  "with image.open(\"rb\") as stream:\n    digest = hashlib.file_digest(stream, \"sha256\").hexdigest()\nassert digest == (out / \"Singularity.iso.sha256\").read_text().split()[0]",
+  "cmd = [\n    \"qemu-system-x86_64\", \"-machine\", \"q35,accel=tcg\", \"-cpu\", \"max\",\n    \"-smp\", \"4\", \"-m\", \"3072\", \"-nic\", \"none\", \"-display\", \"none\",\n    \"-vga\", \"none\", \"-device\", \"virtio-vga,xres=1024,yres=768\",\n    \"-device\", \"qemu-xhci,id=usb\", \"-drive\",\n    \"if=none,id=stick,format=raw,readonly=on,file=Singularity.iso\",\n    \"-device\", \"usb-storage,bus=usb.0,drive=stick,bootindex=1\",\n    \"-no-reboot\", \"-serial\", \"file:\" + serial.name, \"-monitor\", \"stdio\",\n]\nif firmware == \"uefi\":\n    rom = Path(shutil.which(\"qemu-system-x86_64\")).resolve().parents[1] / \"share/qemu\"\n    shutil.copyfile(rom / \"edk2-i386-vars.fd\", out / \"test-vars.fd\")\n    cmd += [\"-drive\", f\"if=pflash,format=raw,unit=0,readonly=on,file={rom}/edk2-x86_64-code.fd\",\n            \"-drive\", \"if=pflash,format=raw,unit=1,file=test-vars.fd\"]",
+  "with subprocess.Popen(cmd, cwd=out, stdin=subprocess.PIPE, stdout=subprocess.DEVNULL) as vm:\n    def monitor(command):\n        vm.stdin.write((command + \"\\n\").encode())\n        vm.stdin.flush()\n\n    try:\n        limit = time.monotonic() + 600\n        while time.monotonic() < limit:\n            assert vm.poll() is None, \"QEMU exited early\"\n            text = serial.read_text(errors=\"replace\")\n            if \"Singularity Wayland frame presented:\" in text:\n                print(next(line for line in text.splitlines() if \"Singularity Wayland frame presented:\" in line))\n                time.sleep(6)\n                break\n            if any(msg in text for msg in [\"Kernel panic\", \"Start request repeated too quickly\", \"Unable to find a medium\", \"Failed to start singularity.service\"]):\n                raise RuntimeError(text[-1200:])\n            time.sleep(2)\n        else:\n            raise RuntimeError(\"no Wayland frame in 600 seconds\")\n        monitor(\"screendump \" + shot.name)\n        time.sleep(2)\n        pixels = shot.read_bytes().split(b\"\\n\", 3)[-1]\n        assert len(pixels) >= 640 * 480 * 3\n        assert len(set(pixels)) > 32, \"blank display\"\n        print(firmware, digest, image.name, \"virtual USB first frame verified\")\n    finally:\n        if vm.poll() is None:\n            monitor(\"screendump last.ppm\")\n            monitor(\"quit\")\n            try:\n                vm.wait(timeout=8)\n            except subprocess.TimeoutExpired:\n                vm.kill()\n                vm.wait()\n"
+ ],
+ "commands": [
+  "cargo zigbuild --target x86_64-unknown-linux-gnu.2.36 --locked -j 5 -p bboxy450-term --bin bboxy450-singularity\nfile target/x86_64-unknown-linux-gnu/debug/bboxy450-singularity\nfile target/x86_64-unknown-linux-gnu/debug/bboxy450-singularity | grep 'ELF 64-bit.*x86-64'\ncargo tree --locked --target x86_64-unknown-linux-gnu -p bboxy450-term >\"$tools/tree\"\ngrep -q 'wayland-client v' \"$tools/tree\"",
+  "remote 'cat >singularity' <../x86_64-unknown-linux-gnu/debug/bboxy450-singularity\nremote 'cat >LICENSE' <../../LICENSE\nremote 'cat >ATTRIBUTION.md' <../../ATTRIBUTION.md\nremote 'sudo -n sh -s' <../../lab/live/image.sh\nremote 'cat Singularity.iso' >Singularity.iso.part\nhash=$(remote \"sha256sum Singularity.iso\" | cut -d' ' -f1)\necho \"$hash  Singularity.iso.part\" | shasum -a 256 -c -\nmv Singularity.iso.part Singularity.iso\nshasum -a 256 Singularity.iso >Singularity.iso.sha256\n",
+  "mksquashfs /live /iso/live/filesystem.squashfs -noappend -no-progress -comp zstd -Xcompression-level 4 -wildcards -e 'boot/*' 'dev/*' 'proc/*' 'sys/*' 'run/*' 'tmp/*' 'var/cache/apt/*' 'var/lib/apt/lists/*' 'var/log/*'\ngrub-mkrescue -o /home/build/Singularity.iso /iso -- -volid SINGULARITY\nxorriso -indev /home/build/Singularity.iso -report_el_torito plain -report_system_area plain",
+  "cd lab/live && python3 verify_iso.py && python3 verify_iso.py --uefi"
+ ],
+ "output": [
+  [
+   "Finished `dev` profile [optimized] target(s) in 14.34s",
+   "target/x86_64-unknown-linux-gnu/debug/bboxy450-singularity: ELF 64-bit LSB pie executable, x86-64, version 1 (SYSV), dynamically linked, interpreter /lib64/ld-linux-x86-64.so.2, for GNU/Linux 2.0.0, stripped"
+  ],
+  [
+   "Parallel mksquashfs: Using 4 processors",
+   "Filesystem size 376443.77 Kbytes (367.62 Mbytes)",
+   "Number of files 19272",
+   "ISO image produced: 226553 sectors",
+   "Boot record  : El Torito , MBR protective-msdos-label grub2-mbr cyl-align-off GPT APM",
+   "El Torito boot img :   1  BIOS  y   none  0x0000  0x00      4        4478",
+   "El Torito boot img :   2  UEFI  y   none  0x0000  0x00   5760          92",
+   "Singularity.iso.part: OK"
+  ],
+  [
+   "[   34.559867] dbus-run-session[679]: Singularity Wayland frame presented: 1024x768",
+   "bios bb057cf0c740bc6a7a8586a59e99664a49d1e788c396c3bf93b017d7b6fcdfff Singularity.iso virtual USB first frame verified",
+   "[   30.566260] dbus-run-session[681]: Singularity Wayland frame presented: 1024x768",
+   "uefi bb057cf0c740bc6a7a8586a59e99664a49d1e788c396c3bf93b017d7b6fcdfff Singularity.iso virtual USB first frame verified"
+  ]
+ ],
+ "serial": [
+  "[    2.377939] Run /init as init process\n[    3.583479] usb-storage 2-1:1.0: USB Mass Storage device detected\n[   34.559867] dbus-run-session[679]: Singularity Wayland frame presented: 1024x768",
+  "[    2.575674] Run /init as init process\n[    4.267426] usb-storage 2-1:1.0: USB Mass Storage device detected\n[   30.566260] dbus-run-session[681]: Singularity Wayland frame presented: 1024x768"
+ ]
+}

@@ -57,6 +57,7 @@
   setPaused(matchMedia('(prefers-reduced-motion: reduce)').matches);
   pause.onclick = () => setPaused(!app.classList.contains('paused'));
   bar.querySelector('.spacer').after(pause,
+    el('a', { class: 'source iso', href: '/live/' }, 'Live ISO'),
     el('a', { class: 'source', href: 'https://github.com/bboxy450/bboxy450-singularity#install' }, 'GitHub'),
     el('button', { class: 'dl-btn', type: 'button', onclick: show }, 'Download'));
   if (location.hash === '#download') show();
