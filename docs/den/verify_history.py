@@ -31,7 +31,7 @@ with zipfile.ZipFile(dest/'Singularity.zip') as bundle:
             continue
         source = bundle.read(key+'.den').decode()
         body = json.loads(source.split('\n  body ')[1].splitlines()[0])
-        ledger = body.split('Rust source ledger [path,sha256,module notes,public names,test examples]\n')[1]
+        ledger = body.split('Rust source ledger [path,sha256,module notes,public names,test examples,history]\n')[1]
         assert list(part['history']) == part['files']
         for line in ledger.splitlines():
             path, digest, notes, api, tests, trail = json.loads(line)

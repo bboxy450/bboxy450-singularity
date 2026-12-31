@@ -82,6 +82,7 @@ assert expected==owned and sum(len(v['files']) for v in parts.values())==len(exp
 assert len(expected)==1389
 names={v['name']:k for k,v in parts.items()}
 assert set(intent)==set(parts)|{'System','Prompt'}
+ledger_header = 'Rust source ledger [path,sha256,module notes,public names,test examples,history]\n'
 index={}
 for k,v in parts.items():
     deps=sorted({names[x] for x in v['deps'] if x in names and names[x]!=k})
@@ -89,7 +90,7 @@ for k,v in parts.items():
     url=host+repo+'/blob/'+pins[repo]+'/'
     body='Source '+url+v['path']+'\nDeclared dependencies by target and use\n'+quote(v['deps'])
     body+='\nCoverage and limits\n'+quote(v['coverage'])+'\nContracts grouped by strongest source overlap\n'
-    body+='\n'.join(map(quote,v['contracts']))+'\nRust source ledger [path,sha256,module notes,public names,test examples]\n'
+    body+='\n'.join(map(quote,v['contracts']))+'\n'+ledger_header
     body+='\n'.join(map(quote,v['files']))
     records[k]=record(k,v['summary'],body,deps)
     index[k]=dict(name=v['name'],summary=v['summary'],deps=deps,repo=repo,url=url,path=v["path"],
@@ -153,7 +154,7 @@ with tempfile.TemporaryDirectory() as tmp:
                 assert value and f'  {field} {quote(value)}' in node['source'].splitlines()
         if key in parts:
             body=json.loads(node['source'].split('\n  body ')[1].splitlines()[0])
-            assert [json.loads(row) for row in body.split('test examples]\n')[-1].splitlines()]==parts[key]['files']
+            assert [json.loads(row) for row in body.split(ledger_header)[1].splitlines()]==parts[key]['files']
 for key,title in {'System':'Architecture and operating principles','Prompt':'Rebuild the two pinned source trees','Rebuild':'Materialize the snapshot, build, and verify'}.items():
     index[key]=dict(name=key,summary=title,deps=[],repo='singularity',url=host+'singularity/tree/'+pin+'/',path='',files=[],models=[],laws=[])
 edges=[[Path(e['from']).stem,Path(e['to']).stem,e['mode']] for e in graph['edges']]
